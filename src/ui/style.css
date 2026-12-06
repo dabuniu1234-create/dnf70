@@ -1230,6 +1230,16 @@ kbd {
   text-overflow: ellipsis;
 }
 
+/* 关卡目标下方的角色说明行（剑魂训练场：技能页 N/4 · 页名 · 武器） */
+.hud-loadout {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--gold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hud-boss {
   margin-top: 6px;
   padding-top: 6px;
