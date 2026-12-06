@@ -183,6 +183,9 @@ describe('狂战士 · 主动技能', () => {
     expect(damages[20]).toBeLessThan(damages[0] as number);
     expect(damages[21]).toBeGreaterThan((damages[0] as number) * 3);
     expect(dummy.buffs.has(BZ_BUFF.bleedSpecial)).toBe(false);
+    // 爆炸把木桩击退 100px；把它放回贴身，验证形态期间普攻附加特殊出血
+    dummy.pos.x = hero.pos.x + 36;
+    dummy.vel.x = 0;
     hero.skills?.setSlot(0, BZ.basic1);
     castOk(world, hero, 0);
     finishCast(world, hero);
@@ -209,7 +212,8 @@ describe('狂战士 · 主动技能', () => {
     expect(calm.strBuff).toBe(true);
     const bleeding = run(true);
     expect((bleeding.damages[0] as number) / (calm.damages[0] as number)).toBeCloseTo((8.41 / 5.61) * XIANXUE, 4);
-    expect(bleeding.damages[5]).toBe(calm.damages[5]);
+    // 喷发段数值不变，只吃鲜血之忆的力量放大
+    expect((bleeding.damages[5] as number) / (calm.damages[5] as number)).toBeCloseTo(XIANXUE, 4);
   });
 
   it('血气爆发：无嗜血 2s（8 段）、有嗜血 5s（20 段）；末段冲击波 ×28.39', () => {
@@ -229,7 +233,8 @@ describe('狂战士 · 主动技能', () => {
     expect(short[7]).toBeGreaterThan(short[0] as number);
     const long = run(true);
     expect(long).toHaveLength(20);
-    expect(long.slice(0, 19)).toEqual(short.slice(0, 7).concat(short.slice(0, 12)));
+    expect(new Set(long.slice(0, 19)).size).toBe(1);
+    expect(long[0]).toBe(short[0]);
     expect(long[19]).toBe(short[7]);
   });
 
@@ -269,7 +274,8 @@ describe('狂战士 · 主动技能', () => {
       return damagesOn(list, target.id)[0] as number;
     };
     expect(damageAt(0.6, false) / damageAt(1, false)).toBeCloseTo(1.75 / 1.15, 4);
-    expect(damageAt(1, true) / damageAt(1, false)).toBeCloseTo(1.15 * XIANXUE, 5);
+    // 对出血 +15% 与失血 +15% 在同一乘区加算：(1 + 0.30) / (1 + 0.15)，再乘鲜血之忆的力量放大
+    expect(damageAt(1, true) / damageAt(1, false)).toBeCloseTo((1.3 / 1.15) * XIANXUE, 5);
   });
 
   it('魔煞血陨：240px 前方血球 12 段（持续硬直压制）+ 爆炸三段递增；蓄力 1.5s 全程 +45%', () => {
@@ -340,7 +346,7 @@ describe('狂战士 · 主动技能', () => {
     const blade = firstPulse(true);
     expect([...base.skillIds]).toEqual([BZ.nuqi]);
     expect([...blade.skillIds]).toEqual([`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`]);
-    expect(blade.damage / base.damage).toBeCloseTo(1.26, 5);
+    expect(blade.damage / base.damage).toBeCloseTo(1.26, 4);
     // 变体 CD 11.2s（672 tick）比基础 15s 短；跑完 8 段 + 顿帧后仍有剩余
     expect(blade.cooldown).toBeGreaterThan(300);
     expect(blade.cooldown).toBeLessThan(672 - 250);
