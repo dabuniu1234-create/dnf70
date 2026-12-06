@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "mainDocumentId": "index",
+  "boards": [{ "id": "main", "name": "设计板" }],
+  "documents": [{ "id": "index", "title": "DNF70 横版动作 · 主设计文档" }]
+}

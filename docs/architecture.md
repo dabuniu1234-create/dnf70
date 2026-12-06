@@ -1,0 +1,228 @@
+# 架构（docs/architecture.md）
+
+> DNF 70 版本风格横版动作游戏 · Web 期（Phaser 3 + TypeScript + Vite）。
+> 本文件是工程结构的唯一依据；数值与机制的依据是 `docs/design/70/*.md`。
+> 最后更新：脚手架阶段（t2）。改动结构时同步更新本文件。
+
+---
+
+## 1. 一句话
+
+`src/sim/**` 是纯规则层（固定 60Hz 步进、种子随机、可单测），`src/phaser/**` 只做表现（读规则状态 → 画面），
+`src/ui/**` 是 DOM 覆盖层（HUD / 菜单 / 触屏 / localStorage 适配器），`src/data/**` 是数据表，`src/save/**` 是版本化存档规则。
+规则层与表现层之间只通过「状态只读」+「事件总线」两条单向通道连接。
+
+---
+
+## 2. 目录与分层硬规则
+
+```
+D:\DNF
+├─ index.html              # 全屏容器 #game-root + DOM 覆盖层挂载点 #ui-root
+├─ public/tuning.json      # OhMyGame Tune 面板读写的调参文件（用 fetch，不要 import）
+├─ canvas/                 # OhMyGame 画布（documents/index.md = 主设计文档）
+├─ docs/
+│  ├─ architecture.md      # 本文件
+│  ├─ api/combat.md        # 战斗接口文档（战斗任务产出）
+│  └─ design/70/*.md       # 研究员整理的数值 / 机制（唯一数值依据）
+└─ src/
+   ├─ sim/                 # ★ 纯规则层
+   ├─ data/                # ★ 纯数据表
+   ├─ save/                # ★ 纯存档规则（版本化、迁移链）
+   ├─ phaser/              # 表现层（唯一允许 import phaser 的地方）
+   ├─ ui/                  # DOM 覆盖层（唯一允许直接碰 DOM 的地方）
+   ├─ tuning.ts            # 浏览器侧：fetch tuning.json + window.__OHMYGAME_TUNING__
+   ├─ playtest.ts          # 浏览器侧：window.__OHMYGAME_PLAYTEST__
+   └─ main.ts              # 入口
+```
+
+| 层 | 允许 | 禁止 | 守护 |
+|---|---|---|---|
+| `src/sim`, `src/data`, `src/save` | 纯 TS、纯函数、类型、常量 | `import phaser`；访问 `window/document/navigator/localStorage/fetch/requestAnimationFrame` | `src/sim/purity.test.ts` 扫描源码 |
+| `src/phaser` | import phaser + sim（只读状态、emit 事件） | 改规则状态；写 DOM（HUD 走 src/ui） | 评审 |
+| `src/ui` | DOM、CSS、localStorage 适配器、读 sim 类型 | 改规则状态；import phaser | 评审 |
+| `src/*.ts`（tuning/playtest/main） | 浏览器胶水：fetch、window 桥、创建 Phaser.Game | 游戏逻辑 | — |
+
+**依赖方向**：`phaser → sim ← ui`，`data/save → sim`（类型）。`sim` 不依赖任何上层。
+
+---
+
+## 3. 运行时数据流
+
+```
+键盘 / 触屏 ──► InputState(src/sim/input.ts) ──readFrame()──► InputFrame
+                                                            │
+Phaser update(time, delta) ──► FixedStepper.advance(delta) ─┤  每步：
+                                                            │  stepPlayer(player, frame, tuning, dt, bounds, events)
+                                                            │  endStep(input)
+                                                            ▼
+                                           SimEventBus.emit('player:land' | 'player:attack' | ...)
+                                                            │
+HUD(src/ui) ◄── 只读 player / stepper 状态      表现层订阅事件 → 粒子 / 弧光 / 音效 / 飘字
+```
+
+- 规则推进只发生在 `GameScene.simStep()`，一帧可能执行 0~5 步。
+- 表现层 `syncView()` 只读规则状态做投影与镜头，**不写**规则状态。
+- 场景重启（`scene.restart()`）= 新建 `PlayerState` + `stepper.reset()` + 新种子 RNG，规则状态不跨场景存活。
+  需要跨场景 / 跨会话存活的东西（等级、装备、通关记录）走 `src/save`。
+
+---
+
+## 4. 固定步长循环（src/sim/loop.ts）
+
+```ts
+const stepper = createFixedStepper({ hz: 60, maxCatchUp: 5, maxFrameMs: 250 });
+const steps = stepper.advance(deltaMs);   // 本帧应执行的步数
+for (let i = 0; i < steps; i++) simStep(); // dt = stepper.stepMs / 1000
+stepper.tick        // 累计步数（帧数据 / 冷却都用它计时，不用真实时间）
+stepper.alpha       // accumulatorMs / stepMs，渲染插值用（预留）
+```
+
+- 一律用 `tick`（步数）表示游戏内时间：帧数据「起手 6 帧」= 6 步 = 100ms。
+- 卡顿后只补 ≤5 步，多余时间丢弃 → 不会死亡螺旋；切后台再回来最多走 5 步。
+- **顿帧（hit stop）接入点**：在 `simStep()` 之前判断 `hitStopTicks > 0`，是则 `hitStopTicks--` 并跳过本步规则推进
+  （HUD / 粒子照常渲染）。`combat.hitStopMs` 调参项 → `hitStopTicks = round(ms / stepMs)`。
+- 规则层的所有计时（冷却、 buff、无敌帧）都用 tick，不用 `Date.now()`。
+
+---
+
+## 5. 2.5D 坐标约定与三轴判定
+
+```
+        z (高度, 像素, 地面 = 0)
+        ▲
+        │     ┌──┐
+        │     │人│  ← screenY = groundY + y - z
+        │     └──┘
+        └──────────────► x (横向, 像素, 右为正)
+       /
+      ▼ y (纵深, 像素, 0 = 后(远离镜头) → ROOM.depth = 前(靠近镜头))
+```
+
+| 轴 | 含义 | 范围 | 说明 |
+|---|---|---|---|
+| x | 横向 | `bounds.minX .. maxX`（房间宽 1600，内缩 60） | 左右键 |
+| y | 纵深 | `0 .. 140` | ↑ 减小（向后）、↓ 增大（向前） |
+| z | 高度 | `≥ 0` | 跳跃只改 z；z=0 即在地面 |
+
+单位统一是**像素 / 秒**（移速 320 ≈ 1 秒走 5 个身位）。
+
+### 命中 = 横向重叠 ∧ 纵深重叠 ∧ 高度重叠（src/sim/hitbox.ts）
+
+```ts
+interface Box3 { cx; cy; hw; hd; z0; z1 }        // 中心 + 半宽 / 半深 + 底 / 顶高度
+boxesOverlap(a, b)  // |Δx| < a.hw+b.hw && |Δy| < a.hd+b.hd && a.z0 < b.z1 && b.z0 < a.z1
+facingBox(attacker, facing, reach, z0, z1)        // 从身体前缘向朝向侧伸出 reach 的攻击框
+```
+
+- 攻击框：白色描边；受击框：绿色；预警：红；无敌：半透明（调试开关后期加）。
+- 跳跃能躲掉低矮攻击（z 不重叠），站在另一条纵深上打不到（y 不重叠）——这是 DNF 手感的核心，别退化成 2D 矩形。
+
+### 渲染投影（src/phaser/ysort.ts · StageProjection）
+
+- **位置**：`screenX = x`，`screenY = groundY + y - z`（`groundY` = 地面后缘在屏幕上的 y，随视口高度变化，见 `room.ts`）。
+- **排序**：按纵深 `y` 升序（Phaser `depth = round(y)`），**与 z 无关**——跳跃不改变遮挡关系；影子 `depth - 0.5` 永远压在自己脚下。
+- 角色图形一律以「脚底中心」为原点绘制（`greybox.drawActor`），方便投影。
+
+---
+
+## 6. 输入（src/sim/input.ts）
+
+```ts
+type Action = 'left'|'right'|'up'|'down'|'attack'|'jump'|'recover'|'skill1'..'skill6'|'inventory'|'skillPanel'|'map'|'pause'|'confirm'
+type KeyMap = Record<Action, readonly string[]>   // 动作 → 多个 KeyboardEvent.code
+pressCode(state, 'KeyC') / releaseCode(state, 'KeyC')   // 键盘
+pressAction(state, 'jump') / releaseAction(state, 'jump') // 触屏 / 手柄虚拟键
+readFrame(state) → { moveX, moveY, held, pressed }     // 规则步用
+endStep(state)                                           // 清空 pressed（边沿）
+```
+
+默认键位 = `docs/design/70/main-design.md §3`：方向键移动、X 攻击、C 跳跃、Z A S D F G 六格技能、Space 受身、I 背包、K 技能面板、M 选图、Esc 菜单。
+改键 = 替换 `KeyMap`；存档 `settings.keybinds` 存的就是它（JSON 可序列化）。
+
+---
+
+## 7. 事件总线（src/sim/events.ts）
+
+```ts
+const events = createEventBus<SimEvents>();
+events.on('player:land', (p) => dust(p.x, p.y));   // 表现层订阅，返回取消函数
+events.emit('player:attack', { x, y, z, facing });  // 规则层只发事实
+```
+
+已有事件：`player:jump`、`player:land{impact}`、`player:attack{facing}`、`sim:tick`。
+战斗任务新增：`hit{attacker, target, damage, crit, pos}`、`enemy:died`、`skill:cast{id}` 等，**先在 `SimEvents` 登记类型**再 emit。
+表现层不得通过事件总线往规则层传指令。
+
+---
+
+## 8. 调参（OhMyGame Tune 面板）
+
+| 文件 | 职责 |
+|---|---|
+| `public/tuning.json` | 人可读的调参文件（`{ schemaVersion: 1, values: [{ id, label, value, min, max, step }] }`），Tune 面板「保存」写回这里 |
+| `src/sim/tuning.ts` | 纯规则侧：`DEFAULT_TUNING_DEFINITIONS`（默认值镜像 tuning.json）、`parseTuningFile`、`resolveTuning` → 具名 `ResolvedTuning` |
+| `src/tuning.ts` | 浏览器侧：`loadTuning()` 用 **fetch**（不能 import：dev server 会整页刷新丢状态）→ `TuningStore`；`installTuningBridge` 暴露 `window.__OHMYGAME_TUNING__.set(id, value)` |
+
+规则层每次使用都重新 `store.resolved()`，所以拖滑块立即生效；必须复制一次的值（如物理世界的重力）要在 `onChange` 里重新应用。
+新增调参项：三处同步（tuning.json、DEFAULT_TUNING_DEFINITIONS、ResolvedTuning 字段）。当前 9 项：移速、纵深移速、跳跃高度、重力、加速度、顿帧（预留）、击退（预留）、镜头平滑、调试读数。
+
+---
+
+## 9. 种子随机（src/sim/rng.ts）
+
+`createRng(seed)` → mulberry32：`next / range / int / chance / pick`。掉落、刷怪位置、AI 抖动等影响结果的随机必须走它，并在快照里暴露 `seed`（试玩桥 `setSeed` 可复现）。纯视觉随机（粒子）不受此限。
+
+---
+
+## 10. 存档层（src/save）
+
+- 位置：`src/save/**`，**纯规则层**（同 sim 约束，purity 测试守护）；localStorage 的实际读写放在浏览器适配器 `src/ui/storage.ts`。
+- 常量已定：`SAVE_SCHEMA_VERSION = 1`、`SAVE_STORAGE_KEY = 'dnf70.save.v1'`、`SAVE_BACKUP_KEY = 'dnf70.save.backup'`。
+- 数据清单（角色 / 技能等级 / 装备实例 / 背包 / 金币 / 材料 / 通关记录 / 设置）、写入时机、迁移原则（只升不降、迁移前备份、失败不覆盖）见 `docs/design/70/main-design.md §7`。
+- 存档结构 `SaveData` 与迁移链 `migrate_vN_to_vN+1()` 由存档任务实现；Godot 版沿用同一 JSON 结构。
+
+---
+
+## 11. 注册表（src/data）
+
+- `characters/index.ts`：`CHARACTERS`、`getCharacter(id)`、`CHARACTER_LIST`；id 固定 `swordmaster | berserker | asura`。
+- `dungeons/index.ts`：`DUNGEONS`、`getDungeon(id)`、`DUNGEON_LIST`；id 固定 `ghost-train | pirates-train | painful-village | creeping-city | goblin-kingdom`。
+- 条目带 `stub: true` 表示占位；成员替换内容后把 `stub` 改为 `false`。**id 永不改、永不复用**（存档引用它）。
+
+---
+
+## 12. OhMyGame 契约
+
+| 项 | 我们要做的 |
+|---|---|
+| 预览 | OhMyGame 自己执行 `pnpm dev`（注入 HOST/PORT）。**不要自己留着 dev server**；需要验证就跑 `pnpm build` 一次性命令 |
+| 发布 | `pnpm build` 产 `dist/`，`base: './'` 相对路径，任何静态托管可用 |
+| iframe | 画布 `Scale.RESIZE` 铺满 `#game-root`（fixed inset 0）；`#ui-root` overflow hidden；面板 `max-width: calc(100vw - 24px)`；无横向溢出 |
+| 输入 | 键盘 + 指针（菜单按钮）+ 触屏虚拟键（`(pointer: coarse)` 显示） |
+| 调参 | `public/tuning.json` + `window.__OHMYGAME_TUNING__.set` |
+| 试玩桥 | `window.__OHMYGAME_PLAYTEST__`：`snapshot()` 纯数据、`reset()` 重开场景、`setSeed(seed)`、`step(ms)` 推进规则；**合并不替换**已有对象；正常玩法不依赖它 |
+| 画布 | `canvas/index.json` 登记看板与主文档 `canvas/documents/index.md`；看板改动用 OhMyGame `canvas_edit`，不要手写 boards 文件 |
+| 文件 | 中文只用 write/edit 工具写（UTF-8 无 BOM），禁止 PowerShell `Set-Content` 写源码 |
+
+---
+
+## 13. 测试与验证
+
+```bash
+pnpm typecheck && pnpm test && pnpm build     # 提交前必跑
+pnpm sim                                      # 只跑规则层测试（src/sim）
+```
+
+- 规则层新逻辑必须带 vitest（纯函数好测）；表现层靠 `game_use` 试玩 + 截图。
+- `purity.test.ts` 守护分层；`registries.test.ts` 守护 id 稳定。
+- 当前 54 个用例：循环步进、输入映射、玩家物理、三轴判定、RNG、调参解析、注册表、分层守卫。
+
+---
+
+## 14. 已知简化（后续任务处理）
+
+- 渲染不做插值（`alpha` 已预留）；镜头只横向跟随，纵向固定地面带。
+- 没有音频、没有伤害数值（攻击只发事件）、木桩不会动。
+- 没有房间切换 / 波次；单一测试房间（1600×140）。
+- `docs/api/combat.md` 由战斗任务产出；本文件只定接口位置。
