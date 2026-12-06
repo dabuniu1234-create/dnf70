@@ -353,6 +353,57 @@ await step('选角：→ 切职业 / 起名 / 创建', async () => {
   await checkNoOverflow('城镇');
 });
 
+await step('城镇：I 背包 / 装备栏（选物品 → 穿戴 → 脱下）→ K 技能窗口', async () => {
+  await press(letter('i'));
+  await waitFor(`!!document.querySelector('.inv-panel')`, '背包面板');
+  check('I 打开背包（城镇，页面标记 data-panel=inventory）', (await snapshot())?.screen === 'town' && (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === 'inventory');
+  await settle();
+  const inv = await evaluate(`({
+    slots: document.querySelectorAll('.inv-slot').length,
+    items: document.querySelectorAll('.inv-cell:not(.is-empty)').length,
+    weapon: document.querySelector('.inv-slot[data-slot="weapon"] .inv-slot-name')?.textContent,
+    gold: document.querySelector('.inv-gold')?.textContent,
+    totals: document.querySelectorAll('.inv-totals-list li').length,
+    materials: document.querySelectorAll('.inv-material').length,
+    dockButtons: [...document.querySelectorAll('.dock-right [data-action]')].map((b) => b.getAttribute('data-action')),
+  })`);
+  check('背包：14 部位 + 演示物品 + 金币 + 穿戴汇总 + 材料 + 城镇入口按钮', inv.slots === 14 && inv.items >= 6 && inv.weapon === '万仞圣光剑' && !!inv.gold && inv.totals > 0 && inv.materials >= 3 && inv.dockButtons.includes('open-inventory') && inv.dockButtons.includes('open-skill-window'), JSON.stringify(inv));
+  await shot('1280-03b-inventory-town');
+  await checkNoOverflow('背包（城镇）');
+  const tuluUid = await evaluate(`[...document.querySelectorAll('.inv-cell[data-uid]')].find((c) => c.textContent.includes('屠戮之刃'))?.dataset.uid ?? ''`);
+  await click(`.inv-cell[data-uid="${tuluUid}"]`);
+  await waitFor(`!!document.querySelector('[data-action="equip"]')`, '穿戴按钮');
+  const detail = await evaluate(`({ name: document.querySelector('.inv-card-name')?.textContent, lines: document.querySelectorAll('.inv-card-lines li').length, rarity: document.querySelector('.inv-card-name')?.dataset.rarity })`);
+  check('点击物品 → 详情卡（名称 / 品级 / 属性）', detail.name === '屠戮之刃' && detail.rarity === 'pink' && detail.lines > 0, JSON.stringify(detail));
+  await click('[data-action="equip"]');
+  await waitFor(`(document.querySelector('.inv-slot[data-slot="weapon"] .inv-slot-name')?.textContent ?? '').startsWith('屠戮之刃')`, '穿上屠戮之刃');
+  check('穿戴 → 武器槽更新、原武器换回背包', await evaluate(`[...document.querySelectorAll('.inv-cell')].some((c) => c.textContent.includes('万仞圣光剑'))`));
+  await click('.inv-slot[data-slot="weapon"]');
+  await waitFor(`!!document.querySelector('[data-action="unequip"]')`, '脱下按钮');
+  await click('[data-action="unequip"]');
+  await waitFor(`document.querySelector('.inv-slot[data-slot="weapon"] .inv-slot-name')?.textContent === '—'`, '脱下');
+  check('脱下 → 武器槽空、物品回背包', await evaluate(`[...document.querySelectorAll('.inv-cell')].some((c) => c.textContent.includes('屠戮之刃'))`));
+  await press(letter('i'));
+  await waitFor(`!document.querySelector('.inv-panel')`, 'I 关闭背包');
+  check('再按 I 关闭背包（城镇不回标题）', (await snapshot())?.screen === 'town' && (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === undefined);
+  await press(letter('k'));
+  await waitFor(`!!document.querySelector('.skillwin-panel')`, '技能窗口');
+  const skill = await evaluate(`({
+    slots: document.querySelectorAll('.skillwin-slot').length,
+    rows: document.querySelectorAll('.skillwin-row').length,
+    passive: document.querySelectorAll('.skillwin-passive-row').length,
+    key0: document.querySelector('.skillwin-slot .skillwin-slot-key')?.textContent,
+    title: document.querySelector('.gamepanel-kicker')?.textContent,
+  })`);
+  check('K 技能窗口（狂战士）：14 格 + 主动 + 被动 + 角色二觉名', skill.slots === 14 && skill.rows > 0 && skill.passive > 0 && skill.key0 === 'X' && skill.title.includes('帝血弑天'), JSON.stringify(skill));
+  await settle();
+  await shot('1280-03c-skillwin-town');
+  await checkNoOverflow('技能窗口（城镇）');
+  await press(KEYS.Escape);
+  await waitFor(`!document.querySelector('.skillwin-panel')`, 'Esc 关闭技能窗口');
+  check('Esc 关闭技能窗口（城镇不回标题）', (await snapshot())?.screen === 'town');
+});
+
 await step('城镇：NPC 入口（DOM dock + 画布方块）', async () => {
   await click('[data-npc="kiri"]');
   await waitFor(`!!document.querySelector('.dialog-panel')`, '凯丽对话');
@@ -411,6 +462,46 @@ await step('战斗：HUD 内容', async () => {
   check('HUD：无 Boss 时 Boss 条隐藏；无连击时连击隐藏', hud.bossHidden && hud.comboHidden === true, JSON.stringify({ bossHidden: hud.bossHidden, comboHidden: hud.comboHidden }));
   await shot('1280-06-game');
   await checkNoOverflow('战斗 HUD');
+});
+
+await step('战斗：I / K / M 面板（不暂停、Esc 先关面板、再按一次关闭）', async () => {
+  const t0 = (await snapshot()).tick;
+  await press(letter('i'));
+  await waitFor(`!!document.querySelector('.inv-panel')`, '战斗中背包');
+  await sleep(350);
+  check('战斗中开背包：规则继续推进（不暂停）', (await snapshot()).tick > t0, `tick ${t0} → ${(await snapshot()).tick}`);
+  check('页面标记 data-panel=inventory', (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === 'inventory');
+  await settle();
+  await shot('1280-06b-inventory-game');
+  await checkNoOverflow('背包（战斗中）');
+  await press(KEYS.Escape);
+  await waitFor(`!document.querySelector('.inv-panel')`, 'Esc 关面板');
+  check('Esc 先关面板，不进暂停菜单', (await evaluate(`!document.querySelector('[data-action="resume"]')`)) && (await snapshot())?.screen === 'game');
+  await press(letter('k'));
+  await waitFor(`!!document.querySelector('.skillwin-panel')`, '技能窗口（战斗）');
+  const skillGame = await evaluate(`({ slots: document.querySelectorAll('.skillwin-slot').length, filled: document.querySelectorAll('.skillwin-slot:not(.is-empty)').length })`);
+  check('战斗中 K 技能窗口：14 格、场景技能栏有技能', skillGame.slots === 14 && skillGame.filled >= 7, JSON.stringify(skillGame));
+  await settle();
+  await shot('1280-06c-skillwin-game');
+  await checkNoOverflow('技能窗口（战斗中）');
+  await press(letter('k'));
+  await waitFor(`!document.querySelector('.skillwin-panel')`, 'K 关闭');
+  await press(letter('m'));
+  await waitFor(`!!document.querySelector('.mapwin-panel')`, '状态窗口');
+  const map = await evaluate(`({
+    current: document.querySelector('.mapwin-current-name')?.textContent,
+    rooms: document.querySelectorAll('.mapwin-room').length,
+    rows: document.querySelectorAll('.mapwin-row').length,
+    currentRow: document.querySelectorAll('.mapwin-row.is-current').length,
+    town: !!document.querySelector('[data-action="map-town"]'),
+  })`);
+  check('M 状态窗口：当前关卡 + 房间 + 全部条目（当前高亮）+ 回城入口', map.current === '修炼道场' && map.rooms === 1 && map.rows === 6 && map.currentRow === 1 && map.town, JSON.stringify(map));
+  await settle();
+  await shot('1280-06d-mapwin-game');
+  await checkNoOverflow('状态窗口（战斗中）');
+  await press(letter('m'));
+  await waitFor(`!document.querySelector('.mapwin-panel')`, 'M 关闭');
+  check('再按 M 关闭状态窗口（仍在战斗）', (await snapshot())?.screen === 'game');
 });
 
 await step('战斗：真实按键普攻 → 命中 / 连击 / 冷却', async () => {
@@ -580,6 +671,48 @@ await step('900×600 · 选图 → 战斗 HUD → 暂停 → 键盘设置', asyn
   await checkNoOverflow('战斗 HUD');
   const slots = await evaluate(`document.querySelectorAll('.hud .slot').length`);
   check('HUD 14 格技能槽（900 宽两行）', slots === 14, String(slots));
+  // 触屏：模拟手机（mobile + touch）→ pointer: coarse → 虚拟键显示，技能行 = 快捷栏 2 + 指令槽共 7 个
+  await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 600, deviceScaleFactor: 1, mobile: true });
+  await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await sleep(400);
+  const touch = await evaluate(`({
+    shown: getComputedStyle(document.querySelector('.touch')).display !== 'none',
+    skills: document.querySelectorAll('.touch-skill').length,
+    empty: document.querySelectorAll('.touch-skill.is-empty').length,
+    hudEmpty: [...document.querySelectorAll('.hud .slot')].filter((s) => Number(s.dataset.slot) >= 7 && s.classList.contains('is-empty')).length,
+    command: document.querySelector('.touch-skill.is-command')?.textContent,
+    commandHud: document.querySelector('.hud .slot[data-slot="13"] .name')?.textContent,
+    actions: [...document.querySelectorAll('.touch-skill')].map((b) => b.dataset.touchAction).join(','),
+    xs: [...document.querySelectorAll('.touch-skill')].map((b) => Math.round(b.getBoundingClientRect().left)),
+  })`);
+  // 键面 = HUD 上行（槽 7–13）同一批技能：HUD 空槽数 = 触屏空槽数；指令键面 = HUD 指令槽技能名前 2 字（空槽则回退「指令」）
+  const expectCommand = touch.commandHud && touch.commandHud !== '—' ? touch.commandHud.replace(/[\s·・,，。]/g, '').slice(0, 2) : '指令';
+  check(
+    '触屏虚拟键：技能行 7 键（skill7–12 + command），键面与 HUD 上行一致，空槽变淡',
+    touch.shown && touch.skills === 7 && touch.actions === 'skill7,skill8,skill9,skill10,skill11,skill12,command' && touch.empty === touch.hudEmpty && touch.command === expectCommand && new Set(touch.xs).size === 7,
+    JSON.stringify({ ...touch, expectCommand }),
+  );
+  await settle();
+  await shot('900-04a-touch');
+  await checkNoOverflow('触屏虚拟键（900×600 手机）');
+  await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 600, deviceScaleFactor: 1, mobile: false });
+  await sleep(300);
+  // 面板：背包 / 技能窗口 / 状态窗口 在 900×600 都不溢出
+  for (const [key, panel, shotName, label] of [
+    ['i', '.inv-panel', '900-04b-inventory', '背包'],
+    ['k', '.skillwin-panel', '900-04c-skillwin', '技能窗口'],
+    ['m', '.mapwin-panel', '900-04d-mapwin', '状态窗口'],
+  ]) {
+    await press(letter(key));
+    await waitFor(`!!document.querySelector('${panel}')`, `${label}（900×600）`);
+    await settle();
+    await shot(shotName);
+    await checkNoOverflow(`${label}（900×600 战斗中）`);
+    await press(letter(key));
+    await waitFor(`!document.querySelector('${panel}')`, `${label} 关闭`);
+  }
+  check('900×600：I / K / M 三个面板开关正常', (await snapshot())?.screen === 'game');
   await press(KEYS.Escape);
   await waitFor(`!!document.querySelector('[data-action="resume"]')`, '暂停菜单');
   await checkNoOverflow('暂停菜单');

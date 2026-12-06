@@ -19,6 +19,11 @@ export interface TownScreenOptions extends ScreenOptions {
   keybinds?: Keybinds;
   onEnterDungeon: (entry: DungeonEntry) => void;
   onBackTitle: () => void;
+  /** t13：背包（I）/ 技能窗口（K）由流程的面板承接（城镇里页面自己监听开关键） */
+  onOpenInventory?: () => void;
+  onOpenSkillWindow?: () => void;
+  /** 流程面板（背包 / 技能窗）开着时为 true：城镇不再响应 Esc / Enter，交给面板 */
+  overlayOpen?: () => boolean;
 }
 
 export interface TownScreenHandle extends ScreenHandle {
@@ -78,6 +83,21 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   const dockRight = el('div', 'dock-right');
   dockRight.append(selectDungeon, keyHintRow(actionKeys('map', options.keybinds), '选图'));
   dock.appendChild(dockRight);
+  // t13：背包 / 技能窗口入口（单独一组，窄视口时整组换行，不横向溢出）
+  const dockPanels = el('div', 'dock-right');
+  if (options.onOpenInventory) {
+    const inventory = button('背包', 'btn btn-ghost btn-sm');
+    inventory.setAttribute('data-action', 'open-inventory');
+    inventory.addEventListener('click', () => options.onOpenInventory?.());
+    dockPanels.append(inventory, keyHintRow(actionKeys('inventory', options.keybinds), ''));
+  }
+  if (options.onOpenSkillWindow) {
+    const skillWindow = button('技能', 'btn btn-ghost btn-sm');
+    skillWindow.setAttribute('data-action', 'open-skill-window');
+    skillWindow.addEventListener('click', () => options.onOpenSkillWindow?.());
+    dockPanels.append(skillWindow, keyHintRow(actionKeys('skillPanel', options.keybinds), ''));
+  }
+  if (dockPanels.childElementCount > 0) dock.appendChild(dockPanels);
 
   panel.append(player, topActions, dock);
   [player, topActions, dock].forEach((node, index) => node.style.setProperty('--i', String(index)));
@@ -180,10 +200,18 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   mount.addKeyHandler((event) => {
     const inInput = event.target instanceof HTMLInputElement;
     if (inInput) return;
+    // 流程面板（背包 / 技能窗）开着：它自己处理开关键与 Esc，城镇不抢
+    if (options.overlayOpen?.()) return;
     if (keybindsHave(options.keybinds, 'map', event.code)) {
       event.preventDefault();
       if (modal && modal.panel.classList.contains('dungeon-panel')) closeModal();
       else openDungeonList();
+    } else if (options.onOpenInventory && keybindsHave(options.keybinds, 'inventory', event.code)) {
+      event.preventDefault();
+      options.onOpenInventory();
+    } else if (options.onOpenSkillWindow && keybindsHave(options.keybinds, 'skillPanel', event.code)) {
+      event.preventDefault();
+      options.onOpenSkillWindow();
     } else if (isEscapeKey(event)) {
       event.preventDefault();
       if (modal) closeModal();

@@ -7,28 +7,43 @@
  * - 战斗场景通过 bindGame() 挂钩：Esc → requestPause()（场景自行 pause），HUD 刷新 → setTick()，
  *   通关 / 死亡由 run-stats 订阅规则事件判定，结算面板的数据全部来自统计与评分函数；
  * - 键位表按角色存在 keybindStore（localStorage，重启不丢）；keybindsFor() 给页面提示与战斗场景（输入映射 / HUD 角标）
- *   同一份引用，改键后缓存失效、下一次调用拿到新表。
+ *   同一份引用，改键后缓存失效、下一次调用拿到新表；
+ * - t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）在战斗与城镇都能开；战斗中不暂停（DNF 口径），
+ *   键盘动作由战斗场景转发到 session.requestPanel()；面板开着时 Esc / 菜单键 = 先关面板。背包按角色存内存
+ *   （一期无存档，t14 接 SaveData 后换 backing，面板接口不变）。
  */
 
 import type { CharacterId } from '../data/characters';
+import type { SkillSlots } from '../sim/combat/skills';
+import type { EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
 import type { Keybinds } from '../sim/keybinds';
 import { el, getUiRoot } from './dom';
-import { DEFAULT_CHARACTER_ID, FLOW_SCENE, launchFor, MAX_FATIGUE, rollDrops, scoreRun, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
+import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollDrops, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
+import { createStarterBag } from './inventory-data';
 import { createKeybindStore, type KeybindStore } from './keybind-store';
+import type { CurrentRun, RoomState } from './map-window-data';
 import { createRunTracker, type RunStats } from './run-stats';
 import { showCharacterScreen, type CharacterChoice } from './screens/CharacterScreen';
+import { showInventoryScreen } from './screens/InventoryScreen';
 import { showKeybindScreen } from './screens/KeybindScreen';
+import { showMapWindowScreen } from './screens/MapWindowScreen';
 import { showPauseScreen } from './screens/PauseScreen';
 import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
 import type { ScreenHandle } from './screens/screen';
+import { showSkillWindowScreen } from './screens/SkillWindowScreen';
+import { defaultSlotsFor } from './skill-window-data';
 import { showTitleScreen } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { browserStorage } from './storage';
 
 export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'keybinds' | 'result';
 
-export type RoomState = 'done' | 'current' | 'next';
+/** 小地图房间状态（HUD 与状态窗口共用；副本框架 setRoom 推进） */
+export type { RoomState };
+
+/** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口（动作名与 src/sim/input 一致） */
+export type PanelKind = 'inventory' | 'skillPanel' | 'map';
 
 /** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
 export interface SceneDriver {
@@ -48,6 +63,8 @@ export interface GameHost {
   events: SimEventBus;
   heroId: number;
   launch: GameLaunch;
+  /** 当前技能栏（技能窗口预览用；下标 0 普攻 … 13 指令） */
+  slots: SkillSlots;
   controls: GameControls;
 }
 
@@ -59,10 +76,14 @@ export interface GameSession {
   /** 当前房间下标 / 目标文案（HUD 读；setRoom 更新） */
   roomIndex: number;
   objective: string;
+  /** 当前技能栏（技能窗口读） */
+  readonly slots: SkillSlots;
   /** HUD 每次刷新调用：告知世界当前 tick（用时 / 连击间隔） */
   setTick(tick: number): void;
-  /** Esc：暂停场景并弹出菜单 */
+  /** Esc：暂停场景并弹出菜单（面板开着时 = 先关面板） */
   requestPause(): void;
+  /** I / K / M：开 / 关背包、技能窗口、状态窗口（战斗不暂停；再按一次或 Esc 关闭） */
+  requestPanel(kind: PanelKind): void;
   /** 关卡推进（副本框架用）：更新小地图与目标文案 */
   setRoom(index: number, rooms: readonly RoomState[], objective?: string): void;
   dispose(): void;
@@ -97,6 +118,11 @@ class FlowController {
   private session: GameSession | null = null;
   private host: GameHost | null = null;
   private townHandle: TownScreenHandle | null = null;
+  /** t13 面板（背包 / 技能窗口 / 状态窗口）：同一时间只开一个；战斗中不暂停，城镇里也不挡场景 */
+  private panel: (ScreenHandle & { refresh?: () => void }) | null = null;
+  private panelKind: PanelKind | null = null;
+  /** 背包按角色存内存（一期无存档，第一次打开发演示配装；t14 接 SaveData 后换 backing，面板接口不变） */
+  private readonly bags = new Map<CharacterId, EquipmentBag>();
   /** 键位表按角色持久化（localStorage 不可用时退回内存：本局有效） */
   private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage() });
   /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
@@ -128,6 +154,66 @@ class FlowController {
   /** 当前角色键位表（页面提示用；选角前 = 默认角色） */
   private get currentKeybinds(): Keybinds {
     return this.keybindsFor(this.state.characterId);
+  }
+
+  // ---------------------------------------------------------------- 背包 / 面板
+
+  /** 某角色的背包（第一次取时发一套演示配装；穿脱直接改它） */
+  bagFor(characterId: string): EquipmentBag {
+    let bag = this.bags.get(characterId as CharacterId);
+    if (!bag) {
+      bag = createStarterBag(characterId as CharacterId);
+      this.bags.set(characterId as CharacterId, bag);
+    }
+    return bag;
+  }
+
+  /** 当前开着的面板（null = 没开） */
+  get currentPanel(): PanelKind | null {
+    return this.panelKind;
+  }
+
+  /**
+   * 开面板（已开着别的面板就先关）；战斗与城镇共用。
+   * keyMode：'scene' = 键盘动作由战斗场景转发（页面不监听）；'dom' = 页面自己监听开关键 / Esc（城镇）。
+   */
+  openPanel(kind: PanelKind, options: { keyMode: 'dom' | 'scene'; current?: CurrentRun | null; onTown?: () => void }): void {
+    this.closePanel();
+    const parent = this.container();
+    const keybinds = this.currentKeybinds;
+    const characterId = this.state.characterId;
+    const characterName = this.state.characterName;
+    const onClose = (): void => {
+      if (this.panelKind !== kind) return;
+      this.panel = null;
+      this.panelKind = null;
+      delete this.root?.dataset.panel;
+    };
+    const common = { parent, keybinds, keyMode: options.keyMode, onClose } as const;
+    if (kind === 'inventory') {
+      this.panel = showInventoryScreen({ ...common, character: { name: characterName, characterId }, bag: this.bagFor(characterId) });
+    } else if (kind === 'skillPanel') {
+      // 战斗中用场景当前的技能栏；城镇里用该角色的默认技能栏（与训练场一致）
+      this.panel = showSkillWindowScreen({ ...common, characterId, slots: this.session?.slots ?? defaultSlotsFor(characterId) });
+    } else {
+      this.panel = showMapWindowScreen({ ...common, entries: listDungeonEntries(), current: options.current ?? null, onTown: options.onTown });
+    }
+    this.panelKind = kind;
+    this.container().dataset.panel = kind;
+  }
+
+  closePanel(): void {
+    const panel = this.panel;
+    this.panel = null;
+    this.panelKind = null;
+    delete this.root?.dataset.panel;
+    panel?.dispose();
+  }
+
+  /** 再按一次开关键 = 关闭 */
+  togglePanel(kind: PanelKind, options: { keyMode: 'dom' | 'scene'; current?: CurrentRun | null; onTown?: () => void }): void {
+    if (this.panelKind === kind) this.closePanel();
+    else this.openPanel(kind, options);
   }
 
   // ---------------------------------------------------------------- 页面
@@ -178,6 +264,9 @@ class FlowController {
           keybinds,
           onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
           onBackTitle: () => this.toTitle(),
+          onOpenInventory: () => this.togglePanel('inventory', { keyMode: 'dom' }),
+          onOpenSkillWindow: () => this.togglePanel('skillPanel', { keyMode: 'dom' }),
+          overlayOpen: () => this.panelKind !== null,
         }),
     );
     this.townHandle = this.screenHandle as TownScreenHandle | null;
@@ -226,17 +315,27 @@ class FlowController {
       rooms,
       roomIndex: launch.roomIndex,
       objective: launch.objective,
+      slots: host.slots,
       setTick: (tick) => tracker.setTick(tick),
       requestPause: () => this.openPause(session),
+      requestPanel: (kind) => {
+        if (this.session !== session || this.state.screen !== 'game') return;
+        this.togglePanel(kind, { keyMode: 'scene', current: this.currentRunOf(session), onTown: () => {
+          this.closePanel();
+          host.controls.toTown();
+        } });
+      },
       setRoom: (index, next, objective) => {
         rooms.length = 0;
         rooms.push(...next);
         session.roomIndex = index;
         if (objective) session.objective = objective;
+        if (this.panelKind === 'map') this.panel?.refresh?.();
       },
       dispose: () => {
         tracker.dispose();
         if (this.session === session) {
+          this.closePanel();
           this.session = null;
           this.host = null;
           this.closeScreen();
@@ -251,8 +350,23 @@ class FlowController {
 
   private openPause(session: GameSession): void {
     if (this.session !== session || this.state.screen !== 'game' || !this.host) return;
+    // 面板开着时 Esc / 菜单键 = 先关面板（DNF 口径），不进暂停菜单
+    if (this.panelKind) {
+      this.closePanel();
+      return;
+    }
     this.host.controls.pause();
     this.showPauseMenu(session);
+  }
+
+  /** 状态窗口的「当前地下城」数据（房间 / 目标来自 session） */
+  private currentRunOf(session: GameSession): CurrentRun {
+    return {
+      entry: getDungeonEntry(session.launch.dungeonId) ?? TRAINING_ENTRY,
+      rooms: session.rooms,
+      roomIndex: session.roomIndex,
+      objective: session.objective,
+    };
   }
 
   /** 暂停菜单（场景已暂停；从键盘设置返回时也走这里，不会再次 pause） */
@@ -379,6 +493,7 @@ class FlowController {
   }
 
   private closeScreen(): void {
+    this.closePanel();
     this.screenHandle?.dispose();
     this.screenHandle = null;
     this.root?.replaceChildren();

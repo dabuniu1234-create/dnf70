@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = join(__dirname);
 
-const PURE_MODULES = ['flow-data.ts', 'run-stats.ts', 'keys.ts', 'keybind-store.ts'];
+const PURE_MODULES = ['flow-data.ts', 'run-stats.ts', 'keys.ts', 'keybind-store.ts', 'inventory-data.ts', 'skill-window-data.ts', 'map-window-data.ts'];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

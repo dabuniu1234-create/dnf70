@@ -1,0 +1,876 @@
+/*
+ * t13 面板样式：背包 / 装备栏（.inv-）、技能窗口（.skillwin-）、状态窗口 / 选图（.mapwin-）、触屏技能键（.touch-skills）。
+ *
+ * 独立 class 前缀，不改 HUD 相关样式（HUD 皮肤由像素风任务单独维护）；只在 src/ui/panels.css 里加规则。
+ * 配色沿用 :root 变量（深色玻璃 + 香槟金 #d8bf8c）；品级色与 src/sim/equipment RARITY_COLORS 一一对应。
+ * 响应式硬规则：面板 max-width: calc(100vw - 24px)、max-height: calc(100vh - 24px)，内容多时内部滚动，绝不横向溢出。
+ */
+
+/* ---------- 公共：战斗中打开的非模态窗口（不盖暗色遮罩，战斗画面继续跑） ---------- */
+.screen.gamepanel {
+  place-items: center;
+}
+
+.screen-panel.inv-panel,
+.screen-panel.skillwin-panel,
+.screen-panel.mapwin-panel {
+  text-align: left;
+  padding: 18px 22px 20px;
+  background: var(--glass-strong);
+}
+
+.gamepanel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-bottom: 12px;
+}
+
+.gamepanel-title {
+  margin: 0;
+  font-size: clamp(18px, 2.6vw, 22px);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  text-shadow: 0 0 12px rgba(216, 191, 140, 0.28);
+}
+
+.gamepanel-kicker {
+  margin: 0 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.gamepanel-sub {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.gamepanel-hints {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.gamepanel-hints kbd {
+  margin-right: 4px;
+}
+
+.gamepanel-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.gamepanel-empty {
+  padding: 18px 14px;
+  border: 1px dashed var(--glass-border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* 品级色（与 RARITY_COLORS 对应；白 / 蓝 / 紫 / 粉 / SS 橙；传承紫、勇者青） */
+.inv-rarity[data-rarity='white'],
+.skillwin-rarity[data-rarity='white'] {
+  color: #c8c8c8;
+}
+.inv-rarity[data-rarity='blue'],
+.skillwin-rarity[data-rarity='blue'] {
+  color: #4f8cff;
+}
+.inv-rarity[data-rarity='purple'],
+.skillwin-rarity[data-rarity='purple'] {
+  color: #b06bff;
+}
+.inv-rarity[data-rarity='pink'],
+.skillwin-rarity[data-rarity='pink'] {
+  color: #ff7fd0;
+}
+.inv-rarity[data-rarity='ss'],
+.skillwin-rarity[data-rarity='ss'] {
+  color: #ff9a2e;
+}
+.inv-rarity[data-rarity='inherit'],
+.skillwin-rarity[data-rarity='inherit'] {
+  color: #9a7bff;
+}
+.inv-rarity[data-rarity='brave'],
+.skillwin-rarity[data-rarity='brave'] {
+  color: #3fd0c9;
+}
+
+/* 面板内的小按钮（沿用 .btn 胶囊，尺寸收到 28px 高） */
+.gamepanel .btn-sm {
+  min-height: 28px;
+  padding: 4px 12px;
+}
+
+.gamepanel-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.inv-notice {
+  font-size: 12px;
+  color: var(--gold);
+}
+
+/* ---------- 背包 / 装备栏（I） ---------- */
+/* 面板根规则一律用 .screen-panel.xxx（两级）：panels.css 可能先于 style.css 打包，不能靠先后顺序压过 .screen-panel 的 560px */
+.screen-panel.inv-panel {
+  width: min(1120px, 100%);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  grid-template-areas:
+    'head head'
+    'doll bag'
+    'totals detail';
+  gap: 14px 22px;
+  align-items: start;
+}
+
+.inv-head {
+  grid-area: head;
+}
+
+.inv-doll {
+  grid-area: doll;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    'weapon top shoulder'
+    'weapon bottom necklace'
+    'support shoes belt'
+    'stone bracelet1 bracelet2'
+    'title ring1 ring2';
+  gap: 6px;
+}
+
+.inv-slot {
+  appearance: none;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  min-height: 54px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+
+.inv-slot:hover,
+.inv-slot.is-selected {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.inv-slot:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.inv-slot[data-slot='weapon'] {
+  grid-area: weapon;
+}
+.inv-slot[data-slot='top'] {
+  grid-area: top;
+}
+.inv-slot[data-slot='shoulder'] {
+  grid-area: shoulder;
+}
+.inv-slot[data-slot='bottom'] {
+  grid-area: bottom;
+}
+.inv-slot[data-slot='shoes'] {
+  grid-area: shoes;
+}
+.inv-slot[data-slot='belt'] {
+  grid-area: belt;
+}
+.inv-slot[data-slot='necklace'] {
+  grid-area: necklace;
+}
+.inv-slot[data-slot='bracelet1'] {
+  grid-area: bracelet1;
+}
+.inv-slot[data-slot='bracelet2'] {
+  grid-area: bracelet2;
+}
+.inv-slot[data-slot='ring1'] {
+  grid-area: ring1;
+}
+.inv-slot[data-slot='ring2'] {
+  grid-area: ring2;
+}
+.inv-slot[data-slot='support'] {
+  grid-area: support;
+}
+.inv-slot[data-slot='stone'] {
+  grid-area: stone;
+}
+.inv-slot[data-slot='title'] {
+  grid-area: title;
+}
+
+.inv-slot-label {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.inv-slot-name {
+  font-size: 12px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.inv-slot-name.is-empty {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.inv-plus {
+  color: var(--gold);
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+.inv-plus.is-amplify {
+  color: #ff7fd0;
+}
+
+.inv-totals {
+  grid-area: totals;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.inv-totals-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.inv-totals-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-bag {
+  grid-area: bag;
+  min-width: 0;
+}
+
+.inv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 14px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inv-gold {
+  color: var(--gold);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(66px, 1fr));
+  gap: 6px;
+}
+
+.inv-cell {
+  appearance: none;
+  font: inherit;
+  position: relative;
+  min-height: 56px;
+  padding: 6px 6px 5px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 2px;
+  min-width: 0;
+  overflow: hidden;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+
+.inv-cell[data-rarity='blue'] {
+  border-color: rgba(79, 140, 255, 0.55);
+}
+.inv-cell[data-rarity='purple'] {
+  border-color: rgba(176, 107, 255, 0.6);
+}
+.inv-cell[data-rarity='pink'] {
+  border-color: rgba(255, 127, 208, 0.65);
+}
+.inv-cell[data-rarity='ss'] {
+  border-color: rgba(255, 154, 46, 0.75);
+  box-shadow: inset 0 0 10px rgba(255, 154, 46, 0.15);
+}
+.inv-cell[data-rarity='inherit'] {
+  border-color: rgba(154, 123, 255, 0.6);
+}
+.inv-cell[data-rarity='brave'] {
+  border-color: rgba(63, 208, 201, 0.6);
+}
+
+.inv-cell:hover,
+.inv-cell.is-selected {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.inv-cell:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.inv-cell.is-empty {
+  cursor: default;
+  background: rgba(255, 255, 255, 0.02);
+  border-style: dashed;
+}
+
+.inv-cell-name {
+  font-size: 11px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.inv-cell-badge {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  font-size: 10px;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.inv-cell-badge.is-amplify {
+  color: #ff7fd0;
+}
+
+.inv-cell-level {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.inv-materials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.inv-material {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+}
+
+.inv-material-count {
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-detail {
+  grid-area: detail;
+  min-width: 0;
+}
+
+.inv-card {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.inv-card-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.inv-card-meta {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.inv-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.inv-badge {
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  color: var(--gold);
+}
+
+.inv-badge.is-amplify {
+  border-color: #ff7fd0;
+  color: #ff7fd0;
+}
+
+.inv-badge.is-enchant {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: var(--text);
+}
+
+.inv-card-lines {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 2px 12px;
+  font-size: 12px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+
+.inv-card-effects {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.inv-card-source {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.inv-stub {
+  color: var(--gold);
+}
+
+@media (max-width: 900px) {
+  .screen-panel.inv-panel {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'head'
+      'doll'
+      'totals'
+      'bag'
+      'detail';
+    gap: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .inv-grid {
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  }
+  .inv-slot {
+    min-height: 48px;
+    padding: 4px 6px;
+  }
+}
+
+/* ---------- 技能窗口（K，只读） ---------- */
+.screen-panel.skillwin-panel {
+  width: min(980px, 100%);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.skillwin-bar {
+  display: grid;
+  grid-template-columns: repeat(14, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.skillwin-slot {
+  position: relative;
+  min-height: 50px;
+  padding: 14px 4px 4px;
+  border-radius: 8px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.skillwin-slot.is-basic,
+.skillwin-slot.is-command {
+  border-color: rgba(216, 191, 140, 0.6);
+}
+
+.skillwin-slot.is-empty {
+  opacity: 0.45;
+}
+
+.skillwin-slot-key {
+  position: absolute;
+  top: 3px;
+  left: 5px;
+  font-size: 10px;
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.skillwin-slot-name {
+  font-size: 11px;
+  line-height: 1.2;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-all;
+}
+
+.skillwin-section {
+  margin-top: 12px;
+}
+
+.skillwin-section-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.skillwin-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 1.2fr) minmax(128px, 1.3fr) minmax(60px, 0.6fr) minmax(56px, 0.5fr) 48px 36px;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.skillwin-row:nth-child(even) {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.skillwin-row.is-in-bar {
+  border-color: rgba(216, 191, 140, 0.25);
+}
+
+.skillwin-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skillwin-name.is-stub::after {
+  content: ' ※';
+  color: var(--gold);
+  font-size: 11px;
+}
+
+.skillwin-meta {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skillwin-key {
+  justify-self: end;
+}
+
+.skillwin-passive-row {
+  grid-template-columns: minmax(120px, 1.4fr) minmax(48px, 0.6fr) minmax(0, 3fr) 64px;
+}
+
+@media (max-width: 900px) {
+  .skillwin-bar {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+  .skillwin-row {
+    grid-template-columns: minmax(100px, 1.2fr) minmax(110px, 1.2fr) 60px 56px 36px;
+  }
+  .skillwin-row .skillwin-meta.is-learn {
+    display: none;
+  }
+  .skillwin-passive-row {
+    grid-template-columns: minmax(100px, 1.2fr) minmax(0, 2.5fr) 56px;
+  }
+  .skillwin-passive-row .skillwin-meta.is-max {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .skillwin-row {
+    grid-template-columns: minmax(90px, 1.2fr) minmax(90px, 1fr) 56px 36px;
+  }
+  .skillwin-row .skillwin-meta.is-mp {
+    display: none;
+  }
+}
+
+/* ---------- 状态窗口 / 选图（M） ---------- */
+.screen-panel.mapwin-panel {
+  width: min(760px, 100%);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.mapwin-current {
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(216, 191, 140, 0.35);
+  background: var(--gold-soft);
+  margin-bottom: 12px;
+}
+
+.mapwin-current-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--gold);
+}
+
+.mapwin-current-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mapwin-rooms {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.mapwin-room {
+  width: 26px;
+  height: 18px;
+  border-radius: 5px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.06);
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.mapwin-room.is-done {
+  border-color: rgba(134, 220, 180, 0.6);
+  background: rgba(134, 220, 180, 0.18);
+}
+
+.mapwin-room.is-current {
+  border-color: var(--gold);
+  background: rgba(216, 191, 140, 0.3);
+  color: var(--gold);
+}
+
+.mapwin-objective {
+  margin: 8px 0 0;
+  font-size: 13px;
+}
+
+.mapwin-progress {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapwin-list {
+  display: grid;
+  gap: 6px;
+}
+
+.mapwin-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 2px 14px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.mapwin-row.is-current {
+  border-color: rgba(216, 191, 140, 0.55);
+  background: var(--gold-soft);
+}
+
+.mapwin-row-name {
+  font-size: 14px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapwin-row-sub {
+  grid-column: 1;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapwin-row-meta {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 2px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mapwin-row-boss {
+  color: var(--danger);
+}
+
+@media (max-width: 600px) {
+  .mapwin-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mapwin-row-meta {
+    grid-column: 1;
+    grid-row: auto;
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- 触屏：技能快捷栏 2（skill7–12）+ 指令槽虚拟键 ---------- */
+.touch-skills {
+  position: absolute;
+  right: 16px;
+  bottom: 96px;
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+/* .touch-btn 默认 absolute（方向键用）；技能行里要按 flex 排，不能叠在一起 */
+.touch-skills .touch-btn {
+  position: relative;
+}
+
+.touch-skill {
+  width: 48px;
+  height: 48px;
+  font-size: 11px;
+  letter-spacing: 0;
+  text-align: center;
+  line-height: 1.15;
+  padding: 4px;
+  overflow: hidden;
+}
+
+.touch-skill.is-command {
+  border-color: rgba(216, 191, 140, 0.6);
+  color: var(--gold);
+}
+
+.touch-skill.is-empty {
+  opacity: 0.35;
+}
+
+@media (pointer: coarse) and (max-width: 600px) {
+  .touch-skills {
+    right: 8px;
+    bottom: 92px;
+    gap: 5px;
+  }
+  .touch-skill {
+    width: 40px;
+    height: 40px;
+    font-size: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-slot,
+  .inv-cell {
+    transition: none;
+  }
+}

@@ -194,7 +194,11 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 - `src/ui` 是唯一碰 DOM 的层，**不 import phaser**（`src/ui/layering.test.ts` 守护）；表现层 → UI 单向依赖。
 - 流程控制器 `flow`（`src/ui/flow.ts`，单例）：`title → select → town → game ⇄ pause ⇄ keybinds → result → town`，只管页面与会话状态
   （当前角色 / 疲劳 / 上局结果），不含游戏规则。切场景通过 `SceneDriver`（场景 `create()` 里 `flow.attach({ start })`），
-  战斗场景通过 `flow.bindGame({ events, heroId, launch, controls })` 拿到 `GameSession`（`setTick / requestPause / setRoom / dispose`）。
+  战斗场景通过 `flow.bindGame({ events, heroId, launch, slots, controls })` 拿到 `GameSession`（`setTick / requestPause / requestPanel / setRoom / dispose`）。
+- 面板（t13）：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）由 `flow.openPanel / togglePanel` 挂成非模态层——战斗中不暂停，动作由战斗场景的规则步
+  转发到 `session.requestPanel()`（面板开着时 Esc = 先关面板）；城镇里 TownScreen 把动作键 / dock 按钮接到 `flow.togglePanel`。数据经纯模块整理
+  （`inventory-data` 读 `EquipmentBag` + 装备注册表、`skill-window-data` 读 `SKILL_REGISTRY` + 角色被动表、`map-window-data` 读地下城表 + session），
+  背包按角色存内存（一期演示配装，t14 换 SaveData）。样式在 `panels.css`，独立前缀，不碰 HUD 皮肤。
 - 页面 = `mountScreen()` 挂出的深色玻璃面板（`.plate.screen-panel`，限宽 `calc(100vw - 24px)`，内部滚动，不横向溢出）；
   场景暂停期间 Phaser 收不到键盘事件，页面在 `window` 捕获阶段用 `event.code` 接管 Enter / Esc / 菜单键。
 - HUD（`overlay.ts`）只读 `HudSnapshot`（表现层 ~10Hz 刷新），不持有游戏状态；技能槽按 `SLOT_COUNT` 画满（普攻 + 两排快捷栏 + 指令，两行各 7 格），
