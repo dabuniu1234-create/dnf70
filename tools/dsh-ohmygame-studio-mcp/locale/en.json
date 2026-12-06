@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "OhMyGame Studio",
+    "description": "Connects the local OhMyGame desktop app to DSH: media generation, the Design and Asset Canvas, and real-window playtesting. Needs OhMyGame's Settings > MCP Server switch on.",
+    "detail": "docs/DETAIL.md"
+  }
+}
