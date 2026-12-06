@@ -1,8 +1,8 @@
 /**
  * 普攻四段（bz_basic_1..4）· 行为。
  * 魔狱血刹形态期间，普攻命中附加「特殊出血」（S02：特殊出血 2570）。
- * 汲血之力对普攻的追加固伤（地面 / 空中不同）在伤害函数之后由 BerserkerCombatWorld.applyHit 追加，
- * 见 world.ts 的 basicBonusFixed。
+ * 汲血之力对普攻的追加固伤（地面 ×2.52 / 空中 ×5.76，独立 × k）在伤害函数里加到固伤面板上，
+ * 见 damage.ts 的 jixueBonusK / hitOf。
  */
 
 import type { HitOutcome } from '../../../combat/combat';

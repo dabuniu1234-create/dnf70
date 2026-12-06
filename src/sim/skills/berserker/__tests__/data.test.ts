@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { computePanel } from '../../../stats/panel';
 import { hitCountOf } from '../../../core/frame-data';
-import { SLOT_COUNT } from '../../../combat/skills';
+import { SLOT_COUNT, SLOT_KEYS, COMMAND_SLOT } from '../../../combat/skills';
 import {
   BERSERKER,
   BERSERKER_ALL_SKILL_DEFS,
@@ -25,6 +25,8 @@ import {
   BZ,
   BZ_DOUBLE_BLADE_SUFFIX,
   BZ_BUFF,
+  berserkerSlotPageSkillIds,
+  nextBerserkerSlotPage,
 } from '../../../../data/characters/berserker';
 
 const skillIds = new Set(BERSERKER_ALL_SKILL_DEFS.map((skill) => skill.id));
@@ -96,6 +98,74 @@ describe('狂战士数据表 · 完整性', () => {
     expect(BERSERKER_TRAINING.stats.mp).toBe(8000);
     expect(BERSERKER_TRAINING.slots).toBe(BERSERKER_SLOTS);
     expect(BERSERKER.panel70.str).toBe(2300);
+  });
+
+  it('默认键位：两页都是 14 格、1–13 格填满且页内不重复；17 个主动每个至少在一页；两页的 0–6 格与 Z 相同', () => {
+    expect(Object.keys(BERSERKER_SLOT_PAGES)).toEqual(['damage', 'blood']);
+    const pages = Object.values(BERSERKER_SLOT_PAGES);
+    for (const page of pages) {
+      expect(page.length).toBe(SLOT_COUNT);
+      expect(page[0]).toBe(BZ.basic1);
+      expect(page.slice(1).every((id) => id !== null), '技能格应全部填满').toBe(true);
+      expect(new Set(page).size, '页内技能不应重复').toBe(SLOT_COUNT);
+    }
+    const actives = Object.keys(BERSERKER_SKILL_META);
+    expect(actives).toHaveLength(17);
+    const onBars = new Set(berserkerSlotPageSkillIds());
+    expect(onBars.size).toBe(17);
+    for (const id of actives) expect(onBars.has(id), `主动技能 ${id} 不在任何技能页`).toBe(true);
+    expect(pages[0]!.slice(0, 7)).toEqual(pages[1]!.slice(0, 7));
+    expect(pages[0]![COMMAND_SLOT]).toBe(pages[1]![COMMAND_SLOT]);
+    // 血气页独有 = 4 个 buff 主动；输出页 = 13 个输出技（没有 buff 主动）
+    const buffSkills = BERSERKER_SKILLS.filter((skill) => skill.type === 'buff').map((skill) => skill.id);
+    // 魔狱血刹虽是形态类（type buff），但 65s 常驻、按一次开形态，放在两页的 Z
+    expect(buffSkills).toEqual([BZ.xuezhiKuangbao, BZ.siwangKangju, BZ.baozou, BZ.shixue, BZ.moyuXuesha]);
+    for (const id of [BZ.xuezhiKuangbao, BZ.siwangKangju, BZ.baozou, BZ.shixue]) {
+      expect(pages[0], `输出页不应放 buff ${id}`).not.toContain(id);
+      expect(pages[1]).toContain(id);
+    }
+    expect(pages[0]!.filter((id) => id !== null && id !== BZ.basic1)).toHaveLength(COMMAND_SLOT);
+    expect(nextBerserkerSlotPage('damage')).toBe('blood');
+    expect(nextBerserkerSlotPage('blood')).toBe('damage');
+  });
+
+  it('默认键位表（※ 设计值，与 berserker.md §6.2 一致）：键 → 技能', () => {
+    const keyOf = (skillId: string, page: readonly (string | null)[]): string => {
+      const slot = page.indexOf(skillId);
+      expect(slot, `${skillId} 不在页上`).toBeGreaterThan(0);
+      return SLOT_KEYS[slot]!;
+    };
+    const damage = BERSERKER_SLOT_PAGES.damage;
+    const blood = BERSERKER_SLOT_PAGES.blood;
+    const expectKeys = (page: readonly (string | null)[], pairs: readonly [string, string][]): void => {
+      for (const [key, skillId] of pairs) expect(keyOf(skillId, page), `${skillId} 应在 ${key}`).toBe(key);
+    };
+    expectKeys(damage, [
+      ['A', BZ.bengshan],
+      ['S', BZ.shizijian],
+      ['D', BZ.nuqi],
+      ['F', BZ.xuejian],
+      ['G', BZ.dabeng],
+      ['H', BZ.daxi],
+      ['Q', BZ.shihunZhishou],
+      ['W', BZ.miehunZhishou],
+      ['E', BZ.xueqiBaofa],
+      ['R', BZ.yuxueZhinu],
+      ['T', BZ.moshaXueyun],
+      ['Y', BZ.xuemoShitian],
+      ['Z', BZ.moyuXuesha],
+    ]);
+    expectKeys(blood, [
+      ['A', BZ.bengshan],
+      ['H', BZ.daxi],
+      ['Q', BZ.baozou],
+      ['W', BZ.xuezhiKuangbao],
+      ['E', BZ.shixue],
+      ['R', BZ.siwangKangju],
+      ['T', BZ.shihunZhishou],
+      ['Y', BZ.miehunZhishou],
+      ['Z', BZ.moyuXuesha],
+    ]);
   });
 
   it('核心口径：damageFlat = 独立×k 的 k×1000；双刀变体 CD 更短且名称不变', () => {

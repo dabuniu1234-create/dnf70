@@ -10,7 +10,8 @@
  */
 
 import type { CombatEntity } from '../../core/entity';
-import { EMPTY_EFFECTS } from '../../core/buffs';import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
+import { EMPTY_EFFECTS } from '../../core/buffs';
+import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
 import type { HitSpec, SkillDef } from '../../combat/skills';
 import { computeDamage } from '../../stats/damage';
 import type { DamageHit } from '../../stats/types';

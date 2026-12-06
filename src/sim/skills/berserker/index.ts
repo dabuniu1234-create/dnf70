@@ -29,3 +29,5 @@ export {
 export { applyBaozouRage, applyLifesteal, updatePassives } from './passives';
 export { applyStanceToSlots, drainDoubleBlade, syncDoubleBlade } from './stance';
 export { BEHAVIORS, behaviorOf, resolveHitSpec, type CastFinishedInfo, type HitContext, type SkillBehavior } from './behavior';
+// 默认键位（槽位页）与切页辅助：表现层 / 存档默认槽位从这里拿，不必再引数据表
+export { BERSERKER_SLOT_PAGES, BERSERKER_SLOTS, BERSERKER_SLOT_PAGE_ORDER, berserkerSlotPageSkillIds, nextBerserkerSlotPage } from '../../../data/characters/berserker';

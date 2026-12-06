@@ -779,20 +779,42 @@ export const BERSERKER_SKILL_META: Readonly<Record<string, { learnLv: number; ma
 };
 
 // ---------------------------------------------------------------------------
-// 默认键位（槽位页）。main-design §3.2：14 格 = [普攻 X, A S D F G H, Q W E R T Y, 指令槽 Z]；
-// 第 1–6 格位置不变，7–13 格暂空（berserker.md 未给默认键位列）；全部 17 个主动按页切换（切页键位由表现层绑定）
+// 默认键位（槽位页）。main-design §3.2：14 格 = [普攻 X, A S D F G H, Q W E R T Y, 指令槽 Z]。
+// berserker.md 没有「默认键位」列，下面是 ※ 设计值（依据与备选见 berserker.md §6.2）：
+//   · 17 个主动 = 13 个输出技 + 4 个 buff；13 格正好放满输出技 → 默认「输出页」一页打完全部输出技能；
+//   · 两页的第 0 格与第 1–6 格（A–H）、第 13 格（Z）完全相同（肌肉记忆不变）；第 7–12 格（Q–Y）输出页放
+//     觉醒大技能，血气页换成 4 个 buff + 两个抓取；
+//   · 同一行按冷却由短到长排；Z（指令槽）放 CD 最长的觉醒技之一、最少按的魔狱血刹。
+// 全部主动技能至少在一页出现、页内不重复、13 格填满（测试守护）；切页键位由表现层绑定。
 // ---------------------------------------------------------------------------
 
-const BZ_PAD: readonly null[] = new Array<null>(SLOT_COUNT - 7).fill(null);
+/** 一页必须是 SLOT_COUNT 格且第 0 格是普攻（定义期校验：手填 14 项时错位会立刻抛错，而不是静默换键） */
+function slotPage(...rest: readonly (string | null)[]): SkillSlots {
+  if (rest.length !== SLOT_COUNT) throw new Error(`berserker: 技能页应为 ${SLOT_COUNT} 格，实际 ${rest.length}`);
+  if (rest[0] !== BZ.basic1) throw new Error('berserker: 技能页第 0 格必须是普通攻击');
+  return rest;
+}
 
-export const BERSERKER_SLOT_PAGES: Readonly<Record<'damage' | 'awakening' | 'blood', SkillSlots>> = {
-  /** 默认页：X 普攻 / A 崩山击 / S 十字斩 / D 怒气爆发 / F 血气之刃 / G 崩山裂地斩 / H 嗜魂封魔斩 */
-  damage: [BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, ...BZ_PAD],
-  /** 觉醒页：A 灭魂之手 / S 血气爆发 / D 浴血之怒 / F 魔煞血陨 / G 血魔·弑天 / H 魔狱血刹 */
-  awakening: [BZ.basic1, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.xuemoShitian, BZ.moyuXuesha, ...BZ_PAD],
-  /** 血气页：A 暴走 / S 血之狂暴 / D 嗜血 / F 死亡抗拒 / G 噬魂之手 */
-  blood: [BZ.basic1, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, null, ...BZ_PAD],
+export const BERSERKER_SLOT_PAGES: Readonly<Record<'damage' | 'blood', SkillSlots>> = {
+  /** 输出页（默认）：A 崩山击 / S 十字斩 / D 怒气爆发 / F 血气之刃 / G 崩山裂地斩 / H 嗜魂封魔斩 / Q 噬魂之手 / W 灭魂之手 / E 血气爆发 / R 浴血之怒 / T 魔煞血陨 / Y 血魔·弑天 / Z 魔狱血刹 */
+  damage: slotPage(BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, BZ.shihunZhishou, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.xuemoShitian, BZ.moyuXuesha),
+  /** 血气页：A–H、Z 同输出页；Q 暴走 / W 血之狂暴 / E 嗜血 / R 死亡抗拒 / T 噬魂之手 / Y 灭魂之手 */
+  blood: slotPage(BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, BZ.miehunZhishou, BZ.moyuXuesha),
 };
+
+/** 切到下一页（循环），给表现层的切页键用 */
+export const BERSERKER_SLOT_PAGE_ORDER: readonly (keyof typeof BERSERKER_SLOT_PAGES)[] = ['damage', 'blood'];
+export function nextBerserkerSlotPage(page: keyof typeof BERSERKER_SLOT_PAGES): keyof typeof BERSERKER_SLOT_PAGES {
+  const index = BERSERKER_SLOT_PAGE_ORDER.indexOf(page);
+  return BERSERKER_SLOT_PAGE_ORDER[(index + 1) % BERSERKER_SLOT_PAGE_ORDER.length]!;
+}
+
+/** 全部技能页里出现过的主动技能 id（去重；不含第 0 格的普攻） */
+export function berserkerSlotPageSkillIds(): string[] {
+  const out = new Set<string>();
+  for (const page of Object.values(BERSERKER_SLOT_PAGES)) for (const id of page.slice(1)) if (id !== null) out.add(id);
+  return [...out];
+}
 
 export const BERSERKER_SLOTS: SkillSlots = BERSERKER_SLOT_PAGES.damage;
 export const BERSERKER_BASIC = BZ.basic1;

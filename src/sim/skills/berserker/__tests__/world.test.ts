@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { NO_MODIFIERS, SkillRuntime, type SkillDef } from '../../../combat/skills';
+import { COMMAND_SLOT, NO_MODIFIERS, SkillRuntime, type SkillDef } from '../../../combat/skills';
 import { defaultTuningValues, resolveTuning } from '../../../tuning';
 import { createRng } from '../../../rng';
 import { BERSERKER_ALL_SKILL_DEFS, BERSERKER_OPENING_BUFFS, BERSERKER_SLOT_PAGES, BZ, BZ_BUFF, BZ_DOUBLE_BLADE_SUFFIX } from '../../../../data/characters/berserker';
@@ -58,19 +58,34 @@ describe('BerserkerCombatWorld · 接入', () => {
     expect(mine[0]?.damage).toBe(expected);
   });
 
-  it('切页：觉醒页 / 血气页全部可装备，双刀形态下自动换成变体', () => {
+  it('切页：输出页 / 血气页逐格可装备；双刀形态下两页里的抓头 / 怒气 / 十字斩都换成变体，冷却剩余带过去', () => {
     const { world, hero } = makeWorld();
-    world.setSlotPage(hero, 'awakening');
-    expect(hero.skills?.slots).toEqual(BERSERKER_SLOT_PAGES.awakening);
+    expect(hero.skills?.slots).toEqual(BERSERKER_SLOT_PAGES.damage);
     world.setSlotPage(hero, 'blood');
-    expect(hero.skills?.slots.slice(1)).toEqual(BERSERKER_SLOT_PAGES.blood.slice(1));
+    expect(hero.skills?.slots).toEqual(BERSERKER_SLOT_PAGES.blood);
+    // 两页的第 0 格、A–H、Z 完全相同（换页不改变已经记住的键）
+    expect(BERSERKER_SLOT_PAGES.blood.slice(0, 7)).toEqual(BERSERKER_SLOT_PAGES.damage.slice(0, 7));
+    expect(BERSERKER_SLOT_PAGES.blood[COMMAND_SLOT]).toBe(BERSERKER_SLOT_PAGES.damage[COMMAND_SLOT]);
+    // 血气页：抓头在第 11 格（T）；先让它带着冷却，验证换变体时冷却剩余带过去
+    hero.skills?.startCooldown(BZ.shihunZhishou, 100);
     world.applyBuff(hero, hero, BZ_BUFF.xuezhiKuangbao);
     drive(world, hero, 1);
-    expect(hero.skills?.slots[5]).toBe(`${BZ.shihunZhishou}${BZ_DOUBLE_BLADE_SUFFIX}`);
-    world.setSlotPage(hero, 'damage');
+    const variant = `${BZ.shihunZhishou}${BZ_DOUBLE_BLADE_SUFFIX}`;
     expect(hero.skills?.slots[2]).toBe(`${BZ.shizijian}${BZ_DOUBLE_BLADE_SUFFIX}`);
     expect(hero.skills?.slots[3]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
+    expect(hero.skills?.slots[7]).toBe(BZ.baozou);
+    expect(hero.skills?.slots[11]).toBe(variant);
+    expect(hero.skills?.remaining(variant)).toBe(99);
+    world.setSlotPage(hero, 'damage');
+    // 输出页：抓头在第 7 格（Q）；变体随页带过去，其余输出技不变
+    expect(hero.skills?.slots[7]).toBe(variant);
+    expect(hero.skills?.slots[8]).toBe(BZ.miehunZhishou);
     expect(hero.skills?.slots[1]).toBe(BZ.bengshan);
+    expect(hero.skills?.slots[13]).toBe(BZ.moyuXuesha);
+    // 换页那一步冷却还没走：基础 id 与变体 id 的冷却表一直同步在走，带过去仍是 99
+    expect(hero.skills?.remaining(variant)).toBe(99);
+    drive(world, hero, 1);
+    expect(hero.skills?.remaining(variant)).toBe(98);
   });
 
   it('进本自动施放 暴走 → 血之狂暴 → 嗜血：三个 buff 生效、扣 3% + 12% HP、进冷却、槽位切到双刀变体', () => {
