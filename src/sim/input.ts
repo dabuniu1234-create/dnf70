@@ -22,6 +22,16 @@ export const ACTIONS = [
   'skill4',
   'skill5',
   'skill6',
+  'skill7',
+  'skill8',
+  'skill9',
+  'skill10',
+  'skill11',
+  'skill12',
+  /** 指令技能槽（第 13 格，默认 Z） */
+  'command',
+  /** 宠物攻击（一期预留） */
+  'pet',
   'inventory',
   'skillPanel',
   'map',
@@ -34,7 +44,41 @@ export type Action = (typeof ACTIONS)[number];
 /** 动作 → 键码列表（KeyboardEvent.code，或触屏用的 virtual:<来源>:<动作>）。任一按下即生效。 */
 export type KeyMap = Readonly<Record<Action, readonly string[]>>;
 
-/** 与 main-design.md §3 一致：方向键移动、X 攻击、C 跳跃、Z A S D F G 六格技能、Space 受身 */
+/** 动作的中文名（改键面板用） */
+export const ACTION_LABELS: Readonly<Record<Action, string>> = {
+  left: '左移',
+  right: '右移',
+  up: '后移',
+  down: '前移',
+  attack: '普通攻击',
+  jump: '跳跃',
+  recover: '受身',
+  skill1: '技能快捷栏 1',
+  skill2: '技能快捷栏 2',
+  skill3: '技能快捷栏 3',
+  skill4: '技能快捷栏 4',
+  skill5: '技能快捷栏 5',
+  skill6: '技能快捷栏 6',
+  skill7: '技能快捷栏 7',
+  skill8: '技能快捷栏 8',
+  skill9: '技能快捷栏 9',
+  skill10: '技能快捷栏 10',
+  skill11: '技能快捷栏 11',
+  skill12: '技能快捷栏 12',
+  command: '指令技能',
+  pet: '宠物攻击',
+  inventory: '背包',
+  skillPanel: '技能窗口',
+  map: '状态窗口 / 选图',
+  pause: '菜单',
+  confirm: '确认',
+};
+
+/**
+ * 与 main-design.md §3.1 一致（原版 DNF 默认）：方向键移动、X 攻击、C 跳跃、Space 受身、
+ * A S D F G H 快捷栏 1、Q W E R T Y 快捷栏 2、Z 指令技能、V 宠物、I 背包、K 技能窗口、M 状态窗口、Esc 菜单。
+ * 改键后的键位表按角色保存（src/sim/keybinds.ts）。
+ */
 export const DEFAULT_KEYMAP: KeyMap = {
   left: ['ArrowLeft'],
   right: ['ArrowRight'],
@@ -43,12 +87,20 @@ export const DEFAULT_KEYMAP: KeyMap = {
   attack: ['KeyX'],
   jump: ['KeyC'],
   recover: ['Space'],
-  skill1: ['KeyZ'],
-  skill2: ['KeyA'],
-  skill3: ['KeyS'],
-  skill4: ['KeyD'],
-  skill5: ['KeyF'],
-  skill6: ['KeyG'],
+  skill1: ['KeyA'],
+  skill2: ['KeyS'],
+  skill3: ['KeyD'],
+  skill4: ['KeyF'],
+  skill5: ['KeyG'],
+  skill6: ['KeyH'],
+  skill7: ['KeyQ'],
+  skill8: ['KeyW'],
+  skill9: ['KeyE'],
+  skill10: ['KeyR'],
+  skill11: ['KeyT'],
+  skill12: ['KeyY'],
+  command: ['KeyZ'],
+  pet: ['KeyV'],
   inventory: ['KeyI'],
   skillPanel: ['KeyK'],
   map: ['KeyM'],

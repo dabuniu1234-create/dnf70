@@ -14,7 +14,7 @@
  * 1 秒 = 60 tick。
  */
 
-import type { HitSpec, SkillDef, SkillSlots } from '../../sim/combat/skills';
+import { SLOT_COUNT, type HitSpec, type SkillDef, type SkillSlots } from '../../sim/combat/skills';
 import type { BuffDef } from '../../sim/core/buffs';
 import { addLayers, defineLayer, withLayer } from '../../sim/stats/block';
 import { entityStatsFromBlock } from '../../sim/stats/panel';
@@ -779,16 +779,19 @@ export const BERSERKER_SKILL_META: Readonly<Record<string, { learnLv: number; ma
 };
 
 // ---------------------------------------------------------------------------
-// 默认键位（槽位页）。核心只支持 普攻 + 6 格，全部 17 个主动按页切换（切页键位由表现层绑定）
+// 默认键位（槽位页）。main-design §3.2：14 格 = [普攻 X, A S D F G H, Q W E R T Y, 指令槽 Z]；
+// 第 1–6 格位置不变，7–13 格暂空（berserker.md 未给默认键位列）；全部 17 个主动按页切换（切页键位由表现层绑定）
 // ---------------------------------------------------------------------------
 
+const BZ_PAD: readonly null[] = new Array<null>(SLOT_COUNT - 7).fill(null);
+
 export const BERSERKER_SLOT_PAGES: Readonly<Record<'damage' | 'awakening' | 'blood', SkillSlots>> = {
-  /** 默认页：X 普攻 / Z 崩山击 / A 十字斩 / S 怒气爆发 / D 血气之刃 / F 崩山裂地斩 / G 嗜魂封魔斩 */
-  damage: [BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi],
-  /** 觉醒页：Z 灭魂之手 / A 血气爆发 / S 浴血之怒 / D 魔煞血陨 / F 血魔·弑天 / G 魔狱血刹 */
-  awakening: [BZ.basic1, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.xuemoShitian, BZ.moyuXuesha],
-  /** 血气页：Z 暴走 / A 血之狂暴 / S 嗜血 / D 死亡抗拒 / F 噬魂之手 */
-  blood: [BZ.basic1, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, null],
+  /** 默认页：X 普攻 / A 崩山击 / S 十字斩 / D 怒气爆发 / F 血气之刃 / G 崩山裂地斩 / H 嗜魂封魔斩 */
+  damage: [BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, ...BZ_PAD],
+  /** 觉醒页：A 灭魂之手 / S 血气爆发 / D 浴血之怒 / F 魔煞血陨 / G 血魔·弑天 / H 魔狱血刹 */
+  awakening: [BZ.basic1, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.xuemoShitian, BZ.moyuXuesha, ...BZ_PAD],
+  /** 血气页：A 暴走 / S 血之狂暴 / D 嗜血 / F 死亡抗拒 / G 噬魂之手 */
+  blood: [BZ.basic1, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, null, ...BZ_PAD],
 };
 
 export const BERSERKER_SLOTS: SkillSlots = BERSERKER_SLOT_PAGES.damage;

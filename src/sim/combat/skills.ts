@@ -152,13 +152,33 @@ export interface ActiveCast {
   spawned: boolean;
 }
 
-/** 技能槽：下标 0 = 普攻，1..6 = Z A S D F G */
+/**
+ * 技能槽（main-design §3.2）：下标 0 = 普攻（X），1..6 = 快捷栏 1（A S D F G H），
+ * 7..12 = 快捷栏 2（Q W E R T Y），13 = 指令槽（Z）。
+ */
 export type SkillSlots = readonly (string | null)[];
 
-export const SLOT_ACTIONS: readonly Action[] = ['attack', 'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6'];
-/** 与 SLOT_ACTIONS 对应的默认按键名（HUD 显示用） */
-export const SLOT_KEYS: readonly string[] = ['X', 'Z', 'A', 'S', 'D', 'F', 'G'];
+export const SLOT_ACTIONS: readonly Action[] = [
+  'attack',
+  'skill1',
+  'skill2',
+  'skill3',
+  'skill4',
+  'skill5',
+  'skill6',
+  'skill7',
+  'skill8',
+  'skill9',
+  'skill10',
+  'skill11',
+  'skill12',
+  'command',
+];
+/** 与 SLOT_ACTIONS 对应的默认按键名（HUD 显示用；改键后表现层应改用 sim/keybinds 的 keyLabel） */
+export const SLOT_KEYS: readonly string[] = ['X', 'A', 'S', 'D', 'F', 'G', 'H', 'Q', 'W', 'E', 'R', 'T', 'Y', 'Z'];
 export const SLOT_COUNT = SLOT_ACTIONS.length;
+/** 指令槽下标（Z） */
+export const COMMAND_SLOT = 13;
 
 export function slotOfAction(action: Action): number | undefined {
   const index = SLOT_ACTIONS.indexOf(action);
@@ -171,8 +191,9 @@ export class SkillRuntime {
   private readonly cooldowns = new Map<string, number>();
 
   constructor(slots: SkillSlots = new Array<string | null>(SLOT_COUNT).fill(null)) {
-    if (slots.length !== SLOT_COUNT) throw new Error(`SkillRuntime: 需要 ${SLOT_COUNT} 个槽，实际 ${slots.length}`);
-    this.slots = [...slots];
+    if (slots.length > SLOT_COUNT) throw new Error(`SkillRuntime: 最多 ${SLOT_COUNT} 个槽，实际 ${slots.length}`);
+    // 旧数据（7 格：普攻 + 6）自动补空到 SLOT_COUNT，槽位下标不变
+    this.slots = [...slots, ...new Array<string | null>(SLOT_COUNT - slots.length).fill(null)];
   }
 
   setSlot(slot: number, skillId: string | null): void {

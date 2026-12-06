@@ -117,7 +117,8 @@ export const TEST_SKILLS: readonly SkillDef[] = [
   },
 ];
 
-export const TEST_SLOTS: SkillSlots = ['t_basic_1', 't_upper', 't_bolt', 't_freeze_nova', 't_nuke', 't_dance', 't_wave'];
+/** [普攻, A, S, D, F, G, H, Q…Y(空), Z(空)]，见 main-design §3.2 */
+export const TEST_SLOTS: SkillSlots = ['t_basic_1', 't_upper', 't_bolt', 't_freeze_nova', 't_nuke', 't_dance', 't_wave', null, null, null, null, null, null, null];
 
 export const TEST_BUFFS: readonly BuffDef[] = [
   ...ALL_MONSTER_BUFFS,

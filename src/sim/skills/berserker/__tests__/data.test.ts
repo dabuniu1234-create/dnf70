@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { computePanel } from '../../../stats/panel';
 import { hitCountOf } from '../../../core/frame-data';
+import { SLOT_COUNT } from '../../../combat/skills';
 import {
   BERSERKER,
   BERSERKER_ALL_SKILL_DEFS,
@@ -45,7 +46,7 @@ describe('狂战士数据表 · 完整性', () => {
       expect(skill.source, `${skill.id} 缺少 source`).toBeTruthy();
     }
     for (const page of Object.values(BERSERKER_SLOT_PAGES)) {
-      expect(page.length).toBe(7);
+      expect(page.length).toBe(SLOT_COUNT);
       for (const id of page) if (id) expect(skillIds.has(id), `槽位页 ${id}`).toBe(true);
     }
     expect(BERSERKER_SLOTS[0]).toBe(BZ.basic1);

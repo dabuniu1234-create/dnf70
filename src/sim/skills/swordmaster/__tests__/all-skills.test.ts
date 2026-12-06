@@ -4,7 +4,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { SkillRuntime } from '../../../combat/skills';
+import { SLOT_COUNT, SkillRuntime } from '../../../combat/skills';
 import { totalFrames } from '../../../core/frame-data';
 import {
   SWORDMASTER_ACTIVE_SKILL_IDS,
@@ -115,13 +115,13 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(SWORDMASTER_BASIC).toBe('sm_basic_1');
     expect(SWORDMASTER_BASIC_CHAIN.map((skill) => skill.id)).toEqual(['sm_basic_1', 'sm_basic_2', 'sm_basic_3', 'sm_basic_4']);
-    expect([...SWORDMASTER_SLOTS]).toEqual(['sm_basic_1', 'sm_uppercut', 'sm_triple', 'sm_lx_ci', 'sm_badao', 'sm_jianwu', 'sm_dabadao']);
+    expect([...SWORDMASTER_SLOTS]).toEqual(['sm_basic_1', 'sm_uppercut', 'sm_triple', 'sm_lx_ci', 'sm_badao', 'sm_jianwu', 'sm_dabadao', null, null, null, null, null, null, null]);
     expect(() => new SkillRuntime(SWORDMASTER_SLOTS)).not.toThrow();
   });
 
-  it('每页 7 格且第 0 格是普攻；全部主动技能至少在一页出现', () => {
+  it(`每页 ${SLOT_COUNT} 格且第 0 格是普攻；全部主动技能至少在一页出现`, () => {
     for (const loadout of SWORDMASTER_LOADOUTS) {
-      expect(loadout.slots.length).toBe(7);
+      expect(loadout.slots.length).toBe(SLOT_COUNT);
       expect(loadout.slots[0]).toBe(SWORDMASTER_BASIC);
     }
     const covered = new Set(swordmasterLoadoutSkillIds());

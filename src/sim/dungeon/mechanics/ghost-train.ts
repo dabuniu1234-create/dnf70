@@ -114,7 +114,7 @@ export class GhostTrainMechanic implements DungeonMechanic {
           trackHeroTicks: 12,
           ticks: 1,
           hitInterval: 1,
-          hit: { damagePercent: 150, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 24, knockbackDistance: 80, knockdownTicks: 40 },
+          hit: { damagePercent: 100, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 22, knockbackDistance: 60 },
         });
         break;
       case 'shockwave':

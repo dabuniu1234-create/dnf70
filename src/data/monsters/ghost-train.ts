@@ -119,7 +119,7 @@ export const GHOST_TRAIN_SKILLS: readonly SkillDef[] = [
     frame: { startup: 24, active: 4, recovery: 16 },
     cooldownTicks: 0,
     mpCost: 0,
-    hit: { damagePercent: 100, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 20, knockbackDistance: 110 },
+    hit: { damagePercent: 80, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 20, knockbackDistance: 60 },
     range: { reach: 110, depth: 50, z0: 0, z1: 120 },
     source: '※ Boss 普攻',
   },

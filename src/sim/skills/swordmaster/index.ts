@@ -69,7 +69,7 @@ export const SWORDMASTER_ACTIVE_SKILL_IDS: readonly string[] = SWORDMASTER_BASE_
 /** 普攻链头（技能槽 0 永远放它） */
 export const SWORDMASTER_BASIC = SM.basic1;
 
-/** 默认技能槽（基础页 · 太刀）：[普攻, Z, A, S, D, F, G] */
+/** 默认技能槽（基础页 · 太刀）：[普攻, A, S, D, F, G, H, Q…Y, Z]（main-design §3.2） */
 export const SWORDMASTER_SLOTS: SkillSlots = buildSwordmasterSlots();
 
 export function getSwordmasterSkill(id: string): SkillDef | undefined {

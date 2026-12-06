@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_KEYMAP, actionForCode, createInputState, endStep, isDown, pressAction, pressCode, readFrame, releaseAction, releaseAll, releaseCode, wasPressed, type KeyMap } from './input';
+import { DEFAULT_KEYMAP, ACTIONS, ACTION_LABELS, actionForCode, createInputState, endStep, isDown, pressAction, pressCode, readFrame, releaseAction, releaseAll, releaseCode, wasPressed, type KeyMap } from './input';
+import { SLOT_ACTIONS, SLOT_COUNT, SLOT_KEYS } from './combat/skills';
 
 describe('输入映射', () => {
-  it('默认键位与 main-design §3 一致：方向键移动、X 攻击、C 跳跃、ZASDFG 技能、Space 受身', () => {
+  it('默认键位与 main-design §3.1 一致（原版 DNF 默认）：方向键移动、X 攻击、C 跳跃、Space 受身、ASDFGH + QWERTY 快捷栏、Z 指令', () => {
     expect(actionForCode('ArrowLeft')).toBe('left');
     expect(actionForCode('ArrowRight')).toBe('right');
     expect(actionForCode('ArrowUp')).toBe('up');
@@ -10,15 +11,29 @@ describe('输入映射', () => {
     expect(actionForCode('KeyX')).toBe('attack');
     expect(actionForCode('KeyC')).toBe('jump');
     expect(actionForCode('Space')).toBe('recover');
-    expect(actionForCode('KeyZ')).toBe('skill1');
-    expect(actionForCode('KeyG')).toBe('skill6');
+    expect(actionForCode('KeyZ')).toBe('command');
+    expect(actionForCode('KeyV')).toBe('pet');
+    expect('ASDFGH'.split('').map((k) => actionForCode(`Key${k}`))).toEqual(['skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6']);
+    expect('QWERTY'.split('').map((k) => actionForCode(`Key${k}`))).toEqual(['skill7', 'skill8', 'skill9', 'skill10', 'skill11', 'skill12']);
     expect(actionForCode('KeyI')).toBe('inventory');
+    expect(actionForCode('KeyK')).toBe('skillPanel');
+    expect(actionForCode('KeyM')).toBe('map');
     expect(actionForCode('Escape')).toBe('pause');
     expect(actionForCode('Enter')).toBe('confirm');
     // WASD 不是移动键（A/S/D 是技能格）
-    expect(actionForCode('KeyW')).toBeUndefined();
-    expect(actionForCode('KeyA')).toBe('skill2');
+    expect(actionForCode('KeyW')).toBe('skill8');
+    expect(actionForCode('KeyA')).toBe('skill1');
     expect(actionForCode('F13')).toBeUndefined();
+    expect(actionForCode('KeyB')).toBeUndefined();
+    // 原版药水栏 1–6 一期未绑定
+    expect(actionForCode('Digit1')).toBeUndefined();
+  });
+
+  it('每个动作都有中文标签；技能槽动作与 combat/skills 的 SLOT_ACTIONS 对齐', () => {
+    for (const action of ACTIONS) expect(ACTION_LABELS[action], action).toBeTruthy();
+    expect(SLOT_ACTIONS.map((action) => DEFAULT_KEYMAP[action][0])).toEqual(SLOT_KEYS);
+    expect(SLOT_COUNT).toBe(14);
+    expect(SLOT_ACTIONS[13]).toBe('command');
   });
 
   it('每个动作至少绑定一个键码，且没有键码绑到两个动作', () => {
@@ -71,11 +86,12 @@ describe('输入映射', () => {
   });
 
   it('改键：换一份 KeyMap 即可', () => {
-    const remap: KeyMap = { ...DEFAULT_KEYMAP, jump: ['KeyQ'], left: ['KeyH'] };
+    const remap: KeyMap = { ...DEFAULT_KEYMAP, jump: ['KeyB'], left: ['KeyP'] };
     const state = createInputState();
-    expect(pressCode(state, 'KeyQ', remap)).toBe('jump');
+    expect(pressCode(state, 'KeyB', remap)).toBe('jump');
     expect(pressCode(state, 'KeyC', remap)).toBeUndefined();
-    expect(pressCode(state, 'KeyH', remap)).toBe('left');
+    expect(pressCode(state, 'KeyP', remap)).toBe('left');
+    expect(pressCode(state, 'KeyW', remap)).toBe('skill8');
     expect(isDown(state, 'jump')).toBe(true);
   });
 
