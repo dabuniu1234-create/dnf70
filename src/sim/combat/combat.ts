@@ -10,7 +10,7 @@
  * 顿帧：命中后整个世界冻结 N tick（含施放帧、冷却、buff 计时），表现层照常渲染。
  */
 
-import { DEFAULT_BOUNDS, KNOCKBACK_FRICTION, integrateBody, jumpVelocityFor, knockbackVelocityFor, type Vec3 } from '../core/body';
+import { KNOCKBACK_FRICTION, integrateBody, jumpVelocityFor, knockbackVelocityFor, DEFAULT_BOUNDS, type Vec3 } from '../core/body';
 import { createBuffRegistry, type BuffDef } from '../core/buffs';
 import { canAct, createEntity, hurtboxOf, isAlive, type CombatEntity, type EntitySpawn } from '../core/entity';
 import { canCancelAt, hitCountOf, phaseAt, totalFrames } from '../core/frame-data';
@@ -18,7 +18,7 @@ import { isStunned, setState } from '../core/state-machine';
 import type { CastRejectionReason, SimEventBus } from '../events';
 import { box3, boxesOverlap, type Box3 } from '../hitbox';
 import type { Action } from '../input';
-import type { Rng } from '../rng';
+import { createRng, type Rng } from '../rng';
 import type { ResolvedTuning } from '../tuning';
 import { defaultDamage, type DamageFunction, type DamageResult } from './damage';
 import { NO_MODIFIERS, SLOT_ACTIONS, type ActiveCast, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from './skills';
@@ -105,8 +105,8 @@ export class CombatWorld {
   lastHit: { attackerId: number; targetId: number; damage: number; crit: boolean; tick: number } | null = null;
   private hitStopTotal = 0;
 
-  private readonly tuning: ResolvedTuning;
-  private readonly rng: Rng;
+  private tuning: ResolvedTuning;
+  private rng: Rng;
   private readonly events: SimEventBus | undefined;
   private readonly damageFn: DamageFunction;
   private readonly modifierProvider: ModifierProvider;
@@ -124,6 +124,11 @@ export class CombatWorld {
 
   get stepMs(): number {
     return 1000 / 60;
+  }
+
+  /** 换种子（试玩桥 setSeed 用）：影响暴击等后续随机 */
+  reseed(seed: number): void {
+    this.rng = createRng(seed);
   }
 
   // ---------- 实体 ----------
