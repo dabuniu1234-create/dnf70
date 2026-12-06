@@ -75,6 +75,8 @@ export const SM_BADAO: SkillDef = {
 /** 猛龙断空斩：※4 段 × 811% + 终结 1622% */
 export const MENGLONG_DASH_HITS = 4;
 export const MENGLONG_TOTAL_PERCENT = 811 * MENGLONG_DASH_HITS + 1622;
+/** 短剑变体：冲刺 +2 → 6 段突进 + 终结（weapons.ts；分段表按 world.ts phaseSpecForHit 取用） */
+export const MENGLONG_SHORTSWORD_DASH_HITS = MENGLONG_DASH_HITS + 2;
 export const SM_MENGLONG: SkillDef = {
   id: SM.menglong,
   name: '猛龙断空斩',
@@ -97,9 +99,14 @@ export const SM_MENGLONG: SkillDef = {
   source: 'S01 猛龙断空斩 LV23 每段 811% / 最后一击 1622%（※4 段突进 + 终结；霸体仅前 20 tick ≈ 霸体空隙；光剑感电 / 短剑冲刺 +2 见 weapons.ts）',
 };
 
-/** 猛龙断空斩分段：4 段突进各 811%（硬直）→ 终结 1622%（浮空） */
+/**
+ * 猛龙断空斩分段：4 段突进各 811%（硬直）→ 终结 1622%（浮空）。
+ * 突进段击退 ※ 30：英雄突进每段只前进约 6px，击退再大目标就会在第 5 段（短剑第 6、7 段）前脱离 reach 80 的判定框。
+ * 短剑变体（7 段）由 world.ts phaseSpecForHit 取「6 × 首段 + 终结」= 811 × 6 + 1622。
+ */
+export const MENGLONG_DASH_KNOCKBACK = 30;
 export const SM_MENGLONG_PHASES: readonly Partial<HitSpec>[] = [
-  ...Array.from({ length: MENGLONG_DASH_HITS }, () => ({ damagePercent: 811, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 14, knockbackDistance: 50 })),
+  ...Array.from({ length: MENGLONG_DASH_HITS }, () => ({ damagePercent: 811, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 14, knockbackDistance: MENGLONG_DASH_KNOCKBACK })),
   { damagePercent: 1622, launchHeight: 70, knockdownTicks: 40, hitstunTicks: 20, knockbackDistance: 60 },
 ];
 

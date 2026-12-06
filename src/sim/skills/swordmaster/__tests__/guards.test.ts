@@ -38,16 +38,18 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     expect(dummy.pos.x).toBeGreaterThan(240 + 100);
   });
 
-  it('后跳：向后位移、无敌 0.3s；取消窗内按攻击接后跳斩', () => {
+  it('后跳：向后位移 60、无敌 0.3s；取消窗内按攻击接后跳斩', () => {
     const rig = makeRig({ slots: slotsWith('sm_backstep') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x - 40);
+    const dummy = spawnDummy(rig.world, rig.hero.pos.x - 15); // 贴脸：后跳 60 后目标在身前 75，仍在后跳斩 90 的宽弧内
     rig.hero.facing = -1; // 面朝目标，后跳 = 向右退
     const cast = rig.world.tryCast(rig.hero.id, 6);
     expect('rejected' in cast).toBe(false);
     expect(rig.hero.invulnerableTicks).toBe(18);
     expect(rig.hero.mp).toBe(9000);
-    for (let i = 0; i < 5; i++) rig.world.step(STEP);
-    expect(rig.hero.pos.x).toBeGreaterThan(200);
+    // 推进到冲刺 10 帧走完、施放尚未结束（第 11 帧结束）：此刻的位移才是后跳本身的 60
+    drive(rig.world, rig.hero, 10);
+    expect(rig.hero.pos.x).toBeGreaterThan(200 + 60 - 10);
+    expect(rig.hero.pos.x).toBeLessThan(200 + 60 + 10);
     const next = rig.world.tryCast(rig.hero.id, 0);
     expect('rejected' in next).toBe(false);
     expect('skillId' in next && next.skillId).toBe('sm_backstep_slash');
@@ -73,9 +75,16 @@ describe('鬼剑士共通 · 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞
     const spec = { damagePercent: 100, damageType: 'physical' as const, hitstunTicks: 6 };
     const before = rig.world.applyHit(enemy, rig.hero, spec, null, NO_MODIFIERS, 0, 0);
     expect(before.damage.amount).toBe(1000);
+    drive(rig.world, rig.hero, 12); // 顿帧 4 tick + 硬直 6 tick 结束后才能施放（canAct）
+    expect(rig.hero.state).toBe('idle');
     rig.hero.hp = rig.hero.maxHp;
-    rig.world.tryCast(rig.hero.id, 6);
+    const cast = rig.world.tryCast(rig.hero.id, 6);
+    expect('rejected' in cast).toBe(false);
     expect(rig.hero.buffs.has('sm_block')).toBe(true);
+    // 施放动作 8 帧结束后再挨打：动作中被击按引擎口径算破招（×1.25），与格挡减伤无关
+    drive(rig.world, rig.hero, 9);
+    expect(rig.hero.state).toBe('idle');
+    expect(rig.hero.buffs.remainingOf('sm_block')).toBeGreaterThan(0);
     const blocked = rig.world.applyHit(enemy, rig.hero, spec, null, NO_MODIFIERS, 0, 0);
     expect(blocked.damage.amount).toBe(100);
     for (let i = 0; i < 40; i++) rig.world.step(STEP);

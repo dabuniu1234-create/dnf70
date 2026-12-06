@@ -51,7 +51,7 @@ export interface Rig {
 
 export interface RigOptions {
   stats?: EntityStats;
-  /** 7 格；缺省默认页 */
+  /** 技能槽（14 格 = 普攻 + A S D F G H + Q W E R T Y + Z）；缺省默认页 */
   slots?: SkillSlots;
   rules?: ConstructorParameters<typeof SwordmasterRules>[0];
   seed?: number;
@@ -94,6 +94,25 @@ export function spawnDummy(world: SwordmasterCombatWorld, x: number, y = 70, ext
   return world.spawn({ kind: 'dummy', name: '木桩', pos: { x, y }, stats: { hp: 1_000_000, maxHp: 1_000_000, defense: 0, level: 70 }, body: { hw: 18, hd: 8, z0: 0, z1: 56 }, ...extra });
 }
 
+/** 高血量木桩：预设面板下多段技能（剑舞 20 斩 / 流星落 42 段）单段 3~6 万，100 万 HP 撑不到最后一段 */
+export const TOUGH_DUMMY_STATS: EntityStats = { hp: 5_000_000, maxHp: 5_000_000, defense: 0, level: 70 };
+
+export function spawnToughDummy(world: SwordmasterCombatWorld, x: number, y = 70, extra: Partial<EntitySpawn> = {}): CombatEntity {
+  return spawnDummy(world, x, y, { ...extra, stats: { ...TOUGH_DUMMY_STATS, ...extra.stats } });
+}
+
+/** 预设面板的力量倍率（力量 1800）与独立倍率（独立 1200） */
+export const PRESET_STR_MULT = 1 + 1800 / 250;
+export const PRESET_INDEPENDENT_MULT = 1200 / 1000;
+
+/**
+ * 预设面板的物理攻击。取整口径同 panel.ts computePanel：
+ * 武器物攻 = round(基础 × 精通)，面板物攻 = round(武器物攻 × 力量倍率) + 无视 —— 两处各取整一次，不能浮点连乘。
+ */
+export function presetPanelAtk(weaponAtk = 720, str = 1800): number {
+  return Math.round(Math.round(weaponAtk * MASTERY) * (1 + str / 250));
+}
+
 /** 像场景一样推进：英雄不能行动时由世界积分其运动，再推进世界 */
 export function drive(world: SwordmasterCombatWorld, hero: CombatEntity, ticks: number, held?: ReadonlySet<Action>): void {
   for (let i = 0; i < ticks; i++) {
@@ -109,6 +128,18 @@ export function collect<T>(events: SimEventBus, type: keyof SimEvents & string):
     out.push(payload as T);
   });
   return out;
+}
+
+/**
+ * 推进到条件成立（每个 tick 先判后推，最多 maxTicks）。状态类断言用它卡在「命中当拍」：
+ * 浮空 → 落地倒地 → 起身、硬直结束都会让 drive 固定 tick 数后的状态断言失真。
+ */
+export function driveUntil(world: SwordmasterCombatWorld, hero: CombatEntity, until: () => boolean, maxTicks: number, held?: ReadonlySet<Action>): boolean {
+  for (let i = 0; i < maxTicks; i++) {
+    if (until()) return true;
+    drive(world, hero, 1, held);
+  }
+  return until();
 }
 
 /** 施放某格技能并推进到动作结束（含顿帧），返回命中事件；被拒绝则抛错 */

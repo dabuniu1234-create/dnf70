@@ -11,7 +11,7 @@
 import type { FrameData } from '../../core/frame-data';
 import type { AttackRange, ChargeSpec, HitSpec, ProjectileSpec, SkillDef } from '../../combat/skills';
 import { WEAPON_NAMES, baseSkillIdOf, independentFlat, perHit, variantIdOf, type WeaponType } from './common';
-import { MENGLONG_DASH_HITS } from './arts';
+import { MENGLONG_SHORTSWORD_DASH_HITS } from './arts';
 import { LX_CI_STAB_PERCENT } from './stance';
 
 export interface WeaponDef {
@@ -136,7 +136,11 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
   },
   sm_menglong: {
     light: { note: '光剑感电', hit: { debuffId: 'sm_electrocuted' } },
-    shortsword: { note: '冲刺 +2（※6 段 + 终结，总百分比不变）', frame: { hits: MENGLONG_DASH_HITS + 3 }, hit: { damagePercent: perHit(811 * 6 + 1622, MENGLONG_DASH_HITS + 3) } },
+    shortsword: {
+      note: `冲刺 +2 → ${MENGLONG_SHORTSWORD_DASH_HITS} 段突进 + 终结（总 6488%；本体按 7 段均摊只是直接用通用 CombatWorld 时的回退口径，分段伤害由 world.ts phaseSpecForHit 取 811 × ${MENGLONG_SHORTSWORD_DASH_HITS} + 1622）`,
+      frame: { hits: MENGLONG_SHORTSWORD_DASH_HITS + 1 },
+      hit: { damagePercent: perHit(811 * MENGLONG_SHORTSWORD_DASH_HITS + 1622, MENGLONG_SHORTSWORD_DASH_HITS + 1) },
+    },
   },
   sm_jianwu: {
     light: { note: '光剑 24 斩', frame: { hits: 24 } },

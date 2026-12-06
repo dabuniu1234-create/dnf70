@@ -52,10 +52,10 @@ export const SM_BACKSTEP: SkillDef = {
   frame: { startup: 2, active: 1, recovery: 8, cancelFrom: 4, cancelInto: ['attack', 'skill', 'jump'] },
   cooldownTicks: sec(2),
   mpCost: 0,
-  dash: { distance: -90, frames: 10 },
+  dash: { distance: -60, frames: 10 },
   invulnerableTicks: Math.round(0.3 * S),
   comboNext: SM.backstepSlash,
-  source: '常识 后跳（文档 cb_backstep）CD 2s / MP 0（※ 无敌 0.3s / 位移距离）',
+  source: '常识 后跳（文档 cb_backstep）CD 2s / MP 0（※ 无敌 0.3s / 后退 60 像素）',
 };
 
 /**
@@ -70,9 +70,9 @@ export const SM_BACKSTEP_SLASH: SkillDef = {
   cooldownTicks: 0,
   mpCost: 0,
   hit: { damagePercent: 300, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 60 },
-  range: { reach: 60, depth: 44, z0: 0, z1: 70 },
+  range: { reach: 90, depth: 50, z0: 0, z1: 70 },
   airOk: true,
-  source: '极限境界「后跳斩」（S01）※ 斩击 300% 待确认；剑气 独立×6.5 见 rules.ts',
+  source: '极限境界「后跳斩」（S01）※ 斩击 300% 待确认（宽弧 90 覆盖后跳前的位置）；剑气 独立×6.5 见 world.ts',
   stub: true,
 };
 

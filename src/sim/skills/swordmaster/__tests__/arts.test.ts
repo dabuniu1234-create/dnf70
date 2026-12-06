@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EMPTY_EFFECTS } from '../../../core/buffs';
-import { collect, drive, makeRig, pct, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
+import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
 import { variantIdOf, type WeaponType } from '../index';
 
 const PRESET_FLAT = 1200 / 1000; // 独立倍率
@@ -19,7 +19,8 @@ describe('破极兵刃', () => {
     expect(rig.hero.buffs.remainingOf('sm_poji')).toBe(120 * 60);
     const effects = rig.hero.buffs.aggregate(rig.world.buffs);
     const after = rig.rules.attackerPanel(rig.hero, effects, 'katana');
-    expect(after.weaponPhysicalAtk - before.weaponPhysicalAtk).toBe(Math.round(252 * 1.12));
+    // 面板各自取整（panel.ts）：round(972 × 1.12) − round(720 × 1.12) = 1089 − 806
+    expect(after.weaponPhysicalAtk - before.weaponPhysicalAtk).toBe(Math.round(972 * 1.12) - Math.round(720 * 1.12));
     expect(rig.rules.critChanceOf(rig.hero, 'sm_badao')).toBeCloseTo(0.15);
   });
 });
@@ -62,10 +63,22 @@ describe('猛龙断空斩', () => {
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 120);
-    expect(hits.length).toBe(5);
+    // 卡在终结段命中当拍：浮空约 33 tick 后落地转倒地，drive 固定 120 tick 时已是 down
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 5, 120)).toBe(true);
     expect(hits.map((hit) => hit.damage)).toEqual([pct(811), pct(811), pct(811), pct(811), pct(1622)]);
+    expect(hits[4]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
+  });
+
+  it('突进段击退 30：目标全程留在判定框内，5 段全中', () => {
+    const rig = makeRig({ slots: slotsWith('sm_menglong') });
+    const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 44);
+    const hits = collect<HitEvent>(rig.events, 'combat:hit');
+    rig.world.tryCast(rig.hero.id, 6);
+    drive(rig.world, rig.hero, 60);
+    expect(hits.length).toBe(5);
+    expect(dummy.pos.x - rig.hero.pos.x).toBeLessThan(130);
+    expect(dummy.pos.x - rig.hero.pos.x).toBeGreaterThan(0);
   });
 
   it('极限境界：猛龙旋风 独立×3.89 均摊到 5 段（独立 1200、力量 1800）', () => {
@@ -93,10 +106,14 @@ describe('幻影剑舞', () => {
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 20);
     expect(rig.hero.superArmor).toBe(true);
-    drive(rig.world, rig.hero, 200);
+    // 卡在第 20 斩命中当拍：硬直 10 tick 后（约第 117 tick）目标已回 idle
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 20, 200)).toBe(true);
     expect(hits.length).toBe(20);
     expect(hits.every((hit) => hit.damage === pct(662))).toBe(true);
+    expect(hits[19]?.targetState).toBe('hit');
     expect(dummy.state).toBe('hit');
+    drive(rig.world, rig.hero, 200);
+    expect(rig.world.casts.size).toBe(0);
   });
 
   it('光剑 24 斩 / 短剑剑气 10 次 1458.5% / 钝器一次冲击波 7160%', () => {
@@ -122,18 +139,20 @@ describe('幻影剑舞', () => {
 describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {
   it('剑舞影子 独立×32.96 均摊到 20 斩；后跳斩剑气 独立×6.5；LV6 取契约值', () => {
     const preset = presetStats();
+    // 预设面板下每斩 ≈ 6 万：100 万 HP 的木桩第 17 斩就死，用高血量木桩才能吃满 20 斩
     const withPassive = makeRig({ stats: preset, slots: slotsWith('sm_jianwu') });
-    spawnDummy(withPassive.world, withPassive.hero.pos.x + 44);
+    spawnToughDummy(withPassive.world, withPassive.hero.pos.x + 44);
     const hitsA = collect<HitEvent>(withPassive.events, 'combat:hit');
     withPassive.world.tryCast(withPassive.hero.id, 6);
     drive(withPassive.world, withPassive.hero, 200);
     const without = makeRig({ stats: preset, slots: slotsWith('sm_jianwu'), rules: { passives: { sm_jixian: 0 } } });
-    spawnDummy(without.world, without.hero.pos.x + 44);
+    spawnToughDummy(without.world, without.hero.pos.x + 44);
     const hitsB = collect<HitEvent>(without.events, 'combat:hit');
     without.world.tryCast(without.hero.id, 6);
     drive(without.world, without.hero, 200);
     const extra = ((32.96 * 1000) / 20) * PRESET_FLAT * STR_MULT;
     expect(hitsA.length).toBe(20);
+    expect(hitsB.length).toBe(20);
     for (let i = 0; i < 20; i++) expect(Math.abs(hitsA[i]!.damage - hitsB[i]!.damage - extra)).toBeLessThanOrEqual(1);
 
     const slash = makeRig({ stats: preset, slots: slotsWith('sm_backstep_slash') });
@@ -143,8 +162,7 @@ describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {
     drive(slash.world, slash.hero, 30);
     expect(hitsC.length).toBe(1);
     // 300% 面板 + 剑气固伤 6.5 × 1000 × 1.2 × 8.2
-    const panelAtk = Math.round(720 * 1.12) * STR_MULT;
-    const expected = Math.round((300 / 100) * panelAtk + 6.5 * 1000 * PRESET_FLAT * STR_MULT);
+    const expected = Math.round((300 / 100) * presetPanelAtk() + 6.5 * 1000 * PRESET_FLAT * STR_MULT);
     expect(Math.abs(hitsC[0]!.damage - expected)).toBeLessThanOrEqual(2);
   });
 });

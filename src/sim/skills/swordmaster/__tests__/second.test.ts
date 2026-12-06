@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { collect, drive, makeRig, pct, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
+import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
 
 const STR_MULT = 1 + 1800 / 250;
 
@@ -15,7 +15,8 @@ describe('极·神剑术（破空斩）', () => {
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 80);
     expect(hits.length).toBe(6);
-    expect(hits.every((hit) => hit.damage === pct(1672))).toBe(true);    expect(dummy.buffs.has('sm_bleed')).toBe(true);
+    expect(hits.every((hit) => hit.damage === pct(1672))).toBe(true);
+    expect(dummy.buffs.has('sm_bleed')).toBe(true); // 太刀：命中附加出血
 
     const run = (charged: boolean): HitEvent[] => {
       const r = makeRig({ stats: presetStats(), slots: slotsWith('sm_shenkong') });
@@ -29,29 +30,39 @@ describe('极·神剑术（破空斩）', () => {
     const plain = run(false);
     const full = run(true);
     expect(full.length).toBe(6);
-    for (let i = 0; i < 5; i++) expect(full[i]!.damage).toBe(plain[i]!.damage);
-    // 蓄力 30 tick × 1.5% = +45%（作用在全部段）；末段另加爆炸固伤 25.08 × 1000 × 1.2 × 8.2
+    expect(plain.length).toBe(6);
+    // 蓄力 30 tick × 1.5% = +45%：独立乘区，乘在（百分比 + 固伤）整体上（formulas §2.3）——
+    // 6 段全部 × 1.45，末段追加的爆炸固伤 25.08 × 1000 × 1.2 × 8.2 同样吃蓄力
+    for (let i = 0; i < 5; i++) expect(Math.abs(full[i]!.damage - plain[i]!.damage * 1.45)).toBeLessThanOrEqual(2);
     const explosion = 25.08 * 1000 * (1200 / 1000) * STR_MULT;
-    expect(Math.abs(full[5]!.damage - Math.round(plain[5]!.damage * 1.45 + explosion))).toBeLessThanOrEqual(3);
+    expect(Math.abs(full[5]!.damage - (plain[5]!.damage + explosion) * 1.45)).toBeLessThanOrEqual(3);
+    // 不蓄力时没有爆炸固伤
+    expect(plain[5]!.damage).toBe(Math.round(16.72 * presetPanelAtk()));
   });
 });
 
 describe('极·神剑术（流星落）', () => {
   it('42 段 449%，首段起跳固伤、末段下坠固伤；掷剑期间无敌', () => {
+    // 预设面板下每段 ≈ 3 万 + 首段 13 万：100 万 HP 的木桩第 30 段就死，用高血量木桩吃满 42 段
     const rig = makeRig({ stats: presetStats(), slots: slotsWith('sm_liuxing') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x + 60);
+    const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 60);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 14);
     expect(rig.hero.invulnerableTicks).toBeGreaterThan(0);
     expect(rig.hero.superArmor).toBe(true);
-    drive(rig.world, rig.hero, 200);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 42, 300)).toBe(true);
     expect(hits.length).toBe(42);
     const jump = 13.46 * 1000 * (1200 / 1000) * STR_MULT;
     const fall = 80.75 * 1000 * (1200 / 1000) * STR_MULT;
     expect(Math.abs(hits[0]!.damage - hits[1]!.damage - jump)).toBeLessThanOrEqual(1);
     expect(Math.abs(hits[41]!.damage - hits[1]!.damage - fall)).toBeLessThanOrEqual(1);
+    expect(hits[1]!.damage).toBe(Math.round(4.49 * presetPanelAtk())); // 中间段只有 449%
+    // 末段下坠浮空：卡在第 42 段命中当拍（约 0.6s 后落地转倒地）
+    expect(hits[41]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
+    drive(rig.world, rig.hero, 200);
+    expect(rig.world.areas.length).toBe(0);
   });
 });
 

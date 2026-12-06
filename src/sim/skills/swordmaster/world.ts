@@ -60,6 +60,21 @@ function mergeBuffRegistry(buffs: CombatWorldOptions['buffs']): Map<string, Buff
   return merged;
 }
 
+/**
+ * 按命中序号取多阶段技能的分段 HitSpec。
+ * 段数 = frame.hits；frame.hits 缺省（多段由区域 / 投射物次数决定，如暴风式 / 流星落）时以表长为准。
+ * 表长 = 段数：逐段对应（越界沿用末段）。
+ * 表长 ≠ 段数（武器变体显式改了段数，如短剑猛龙 7 段 vs 太刀 5 段表）：只有最后一次命中取终结段
+ * （浮空 / 释放抓取），之前的全部取首段非终结段 —— 短剑猛龙 = 811% × 6 + 1622%，
+ * 总百分比与变体本体（6488%）一致，且不会第 5 段就浮空把目标打出院。
+ */
+export function phaseSpecForHit(phases: readonly Partial<HitSpec>[], hitIndex: number, declaredHits?: number): Partial<HitSpec> | undefined {
+  const last = phases.length - 1;
+  const hits = declaredHits === undefined ? phases.length : Math.max(1, Math.floor(declaredHits));
+  if (hits === phases.length) return phases[Math.min(Math.max(0, hitIndex), last)];
+  return phases[hitIndex >= hits - 1 ? last : 0];
+}
+
 /** 按命中序号解析 HitSpec：分段表 + 固伤追加（极限境界均摊、蓄力末段） */
 export function resolveSwordmasterHitSpec(
   skill: SkillDef,
@@ -72,7 +87,7 @@ export function resolveSwordmasterHitSpec(
   let out: HitSpec = spec;
   const phases = SWORDMASTER_HIT_PHASES[base];
   if (phases && phases.length > 0) {
-    const phase = phases[Math.min(Math.max(0, hitIndex), phases.length - 1)];
+    const phase = phaseSpecForHit(phases, hitIndex, skill.frame.hits);
     if (phase) out = { ...out, ...phase };
   }
   const hits = hitCountOf(skill.frame);
