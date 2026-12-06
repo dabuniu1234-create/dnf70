@@ -355,15 +355,21 @@ export class DungeonRun implements BrainHost, BossHost {
       } else {
         this.world.stepBody(hero, dt, isStunned(hero.state) ? KNOCKBACK_FRICTION : undefined);
       }
-      if (frame.pressed.has('attack')) this.world.tryCast(hero.id, 0);
+      if (frame.pressed.has('attack')) this.castHero(0);
       for (let slot = 1; slot < SLOT_ACTIONS.length; slot++) {
         const action = SLOT_ACTIONS[slot];
-        if (action && frame.pressed.has(action)) this.world.tryCast(hero.id, slot);
+        if (action && frame.pressed.has(action)) this.castHero(slot);
       }
     }
 
     // —— 怪物 / Boss ——
-    for (const record of this.monsters) record.brain.tick(this, dt);
+    // Boss 控制器忙（特殊技预警 / 破招硬直 / 潜地）时大脑只刹车站桩：不再追击、不出手
+    const bossEntity = this.boss?.entity;
+    const bossBusy = this.boss?.busy ?? false;
+    for (const record of this.monsters) {
+      record.brain.busy = bossBusy && record.entity === bossEntity;
+      record.brain.tick(this, dt);
+    }
     this.boss?.tick(this, this.tick);
 
     // —— 区域 ——
@@ -433,7 +439,8 @@ export class DungeonRun implements BrainHost, BossHost {
       motion: 'world',
       stats,
       skills: new SkillRuntime(elite ? (eliteDef.skills ?? def.skills) : def.skills),
-      superArmor: isBoss || elite,
+      // 站桩物（封印柱等）不被打退 / 打断：命中不吃硬直与击退
+      superArmor: isBoss || elite || (def.behaviors?.includes('stationary') ?? false),
       superArmorHits: isBoss ? BOSS_SUPER_ARMOR_HITS : elite ? eliteDef.superArmorHits : undefined,
     });
     const brain = new MonsterBrain(entity, def);
@@ -472,6 +479,11 @@ export class DungeonRun implements BrainHost, BossHost {
 
   countMonstersAlive(monsterId: string): number {
     return this.monstersOf(monsterId).filter((record) => isAlive(record.entity)).length;
+  }
+
+  /** BrainHost：某种怪还活着几只 */
+  countAlive(monsterId: string): number {
+    return this.countMonstersAlive(monsterId);
   }
 
   recordOf(entityId: number): MonsterRecord | undefined {
@@ -549,6 +561,20 @@ export class DungeonRun implements BrainHost, BossHost {
   }
 
   // ———————————————————————————————— 内部 ————————————————————————————————
+
+  /**
+   * 玩家起手。地面出招（非位移技）时清掉横向 / 纵深残余速度：出招即站定，
+   * 不会带着起手前的速度滑过整个施放（空中攻击保留惯性，位移技自带速度）。
+   */
+  private castHero(slot: number): void {
+    const hero = this.hero;
+    const attempt = this.world.tryCast(hero.id, slot);
+    if ('rejected' in attempt) return;
+    if (hero.onGround && !attempt.def.dash) {
+      hero.vel.x = 0;
+      hero.vel.y = 0;
+    }
+  }
 
   private heroTuning(): ResolvedTuning {
     const t = this.tuning();

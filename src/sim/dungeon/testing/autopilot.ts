@@ -5,16 +5,19 @@
  * 不是游戏逻辑的一部分：正常玩法不依赖它；它只读 DungeonRun，通过 step(dt, frame) 驱动。
  *
  * 优先级（高 → 低）：
- *   1. 地面威胁（副本区域红框 / 怪物的区域技能）：带余量判定——离开红框后还要多走一段才停（滞回，
+ *   1. 地面威胁（副本区域红框 / 怪的区域技能 / 怪正在读的区域技）：带余量判定——离开红框后还要多走一段才停（滞回，
  *      避免刚出红框就折返），横向 / 纵深哪边近走哪边，撞墙换轴；低矮的（冲击波 / 自爆 / 尸爆）在生效前起跳；
- *   2. Boss 可破招预警（全屏冲击波）：贴身普攻，普攻最后一段进入取消窗时接最短的技能凑满破招次数，收尾前起跳；
+ *   2. Boss 可破招预警（全屏冲击波）：贴身普攻凑破招次数，收尾前起跳；
+ *   2.5 Boss 潜地（无色感应）：走到房间中央再等它冒出——撕咬红框要 120 px 的横向余地才躲得开，贴墙必中；
  *   3. 迷雾压到身后（或在雾里）：一直向右推进，只打前方够得着的怪；
- *   4. 侧移躲开：朝自己起手的近战、飞来的投射物；
+ *   4. 侧移躲开：朝自己起手的近战 / 突进 / 投射物施放、飞来的投射物（方向保持一段，不在怪身上左右横跳；贴墙换边穿过它）；
  *   5. 船长安全地带外往里走；
- *   6. 打最近的怪（优先封印柱；无敌 / 潜地的目标不打）：普攻距离取自普攻技能的攻击框（不再用常量）；
- *      附近有怪很快就能出手、或 Boss 的可破招技快到预警时，只出不锁身的短技能（※ 总帧数 ≤ 20）。
+ *   6. Boss 房贴墙时先离墙（背靠墙时拳头 / 撕咬只能沿纵深躲，错不开）；
+ *   7. 打目标（封印柱绝对优先 → 远程小怪 → 最近）：普攻距离取自普攻技能的攻击框；
+ *      起手前先算「这一下把我锁到第几帧」，锁身期间如果有怪能在自己站位、赶在我收招前就出手（距它出手 + 它的起手 < 锁身 + 躲避余量），
+ *      就不起手——等它出手进了冷却再输出。
  *
- * 诊断依据：docs/reports/diag-ghost-train-headless.md §3.2。
+ * 诊断依据：docs/reports/diag-ghost-train-headless.md。
  */
 
 import { SLOT_ACTIONS, type SkillDef } from '../../combat/skills';
@@ -23,6 +26,7 @@ import { DEFAULT_BOUNDS, ROOM } from '../../core/body';
 import { isAlive, type CombatEntity } from '../../core/entity';
 import type { Action, InputFrame } from '../../input';
 import type { DungeonRun } from '../dungeon-run';
+import type { MonsterRecord } from '../ai';
 
 export interface AutopilotOptions {
   /** 技能槽优先级（下标 1..13），越靠前越优先放 */
@@ -35,6 +39,10 @@ export interface AutopilotOptions {
   readonly zoneMargin?: number;
   /** 低矮区域生效前多少 tick 起跳（跳跃高度 160：起跳约 20 tick 后接近顶点） */
   readonly jumpLeadTicks?: number;
+  /** Boss 房离侧墙至少这么远才出手（贴墙时拳头 / 撕咬躲不开） */
+  readonly wallMargin?: number;
+  /** 决策回调（诊断用）：每 tick 命中的规则名 + 细节 */
+  readonly trace?: (rule: string, detail?: string) => void;
 }
 
 export const DEFAULT_AUTOPILOT: AutopilotOptions = {
@@ -43,6 +51,7 @@ export const DEFAULT_AUTOPILOT: AutopilotOptions = {
   fogPressure: 140,
   zoneMargin: 24,
   jumpLeadTicks: 20,
+  wallMargin: 150,
 };
 
 type Dir = -1 | 0 | 1;
@@ -51,15 +60,22 @@ type Dir = -1 | 0 | 1;
 const JUMPABLE_Z = 110;
 /** 「短技能」上限：总帧数不超过它的技能不会把人锁在怪物的起手时间里 */
 const SHORT_CAST_TICKS = 20;
-/** 怪物距下一次出手要比技能总帧数长这么多，才认为读条期间它打不到自己 */
-const CAST_SAFETY_MARGIN = 24;
-/** 近战怪在这个横向距离内就算「马上能贴到出手位置」 */
-const MELEE_APPROACH_X = 120;
+/** 收招后至少还要留这么多 tick 给自己错位躲开（Boss 巨爪纵深判定 33 px ≈ 10 tick + 余量） */
+const DODGE_TICKS = 12;
+/** 没有技能表的怪按这个起手算 */
+const DEFAULT_STARTUP = 24;
 /** Boss 的可破招特殊技还有这么多 tick 到预警时，不再起手长技能 */
 const BREAK_WINDOW_GUARD = 60;
 /** 投射物 / 自身区域 / 纯 buff 的远放距离 */
 const RANGED_CAST_X = 260;
 const RANGED_CAST_Y = 24;
+/** 远程普通怪的目标优先距离加成（先清干扰的小怪） */
+const RANGED_PRIORITY = 160;
+/** Boss 潜地时退守的房间中央位置 */
+const CENTER_X = Math.round(ROOM.width / 2);
+const CENTER_Y = Math.round(ROOM.depth / 2);
+/** 玩家横向移速的估算（默认调参 320 px/s；只用来估「走过去要多久」） */
+const HERO_SPEED_X = 320;
 
 interface ResolvedOptions {
   readonly skillPriority: readonly number[];
@@ -67,6 +83,8 @@ interface ResolvedOptions {
   readonly fogPressure: number;
   readonly zoneMargin: number;
   readonly jumpLeadTicks: number;
+  readonly wallMargin: number;
+  readonly trace: ((rule: string, detail?: string) => void) | undefined;
 }
 
 function resolve(options: AutopilotOptions): ResolvedOptions {
@@ -76,6 +94,8 @@ function resolve(options: AutopilotOptions): ResolvedOptions {
     fogPressure: options.fogPressure ?? DEFAULT_AUTOPILOT.fogPressure ?? 140,
     zoneMargin: options.zoneMargin ?? DEFAULT_AUTOPILOT.zoneMargin ?? 24,
     jumpLeadTicks: options.jumpLeadTicks ?? DEFAULT_AUTOPILOT.jumpLeadTicks ?? 20,
+    wallMargin: options.wallMargin ?? DEFAULT_AUTOPILOT.wallMargin ?? 150,
+    trace: options.trace,
   };
 }
 
@@ -91,28 +111,51 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
   let moveX: Dir = 0;
   let moveY: Dir = 0;
   const enemy = nearestEnemy(run, hero);
+  const casting = run.world.casts.has(hero.id);
 
-  // —— 1. 地面威胁：红框 / 已生效的敌方区域（带余量 = 滞回） ——
+  // —— 1. 地面威胁：红框 / 已生效的敌方区域 / 怪正在读的区域技（带余量 = 滞回） ——
   const threat = pickThreat(run, hero, opt.zoneMargin);
   if (threat) {
     // 低矮的（冲击波 / 自爆 / 尸爆）：生效前起跳从头顶过去；同时横向 / 纵深离开红框
     if (threat.jumpable && threat.telegraph > 0 && threat.telegraph <= opt.jumpLeadTicks && hero.onGround) pressed.add('jump');
     const dirs = fleeDirs(threat, hero, enemy, opt.zoneMargin);
+    opt.trace?.('zone', `${threat.kind}@${Math.round(threat.x)},${Math.round(threat.y)}`);
     return finish(frame, dirs.dirX, dirs.dirY);
   }
 
   // —— 2. Boss 可破招预警（全屏冲击波）：贴身打满破招次数，收尾前起跳 ——
-  if (bossTelegraph(run, hero, opt, frame, pressed)) return frame;
+  if (bossTelegraph(run, hero, opt, frame, pressed)) {
+    opt.trace?.('boss-telegraph');
+    return frame;
+  }
+
+  // —— 2.5 Boss 潜地：走到房间中央等它冒出（不出手） ——
+  if (run.boss?.burrowed) {
+    moveX = Math.abs(hero.pos.x - CENTER_X) > 30 ? (CENTER_X > hero.pos.x ? 1 : -1) : 0;
+    moveY = Math.abs(hero.pos.y - CENTER_Y) > 10 ? (CENTER_Y > hero.pos.y ? 1 : -1) : 0;
+    opt.trace?.('burrow');
+    return finish(frame, moveX, moveY);
+  }
 
   // —— 3. 迷雾压力：雾前沿贴到身后（或在雾里）时向右推进；身后的怪交给普通逻辑回头打 ——
+  // Boss 房的雾是软狂暴计时（推满整间要两三分钟），躲不掉：不以躲雾为优先，站定了打
   const fog = run.fog;
-  const fogActive = fog !== undefined && fog.started && !fog.done;
+  const fogActive = fog !== undefined && fog.started && !fog.done && run.room.kind !== 'boss';
+  const fogGap = fog ? hero.pos.x - fog.x : Number.POSITIVE_INFINITY;
+  // 只剩身后的怪、它还没被雾吞掉、且呼吸来得及（走过去 + 打完 + 回头）：先回头清掉，不然会被雾追着永远打不到它
+  const behindOnly =
+    fogActive && enemy !== undefined && enemy.pos.x < hero.pos.x && enemy.pos.x > fog.x + 150 && Math.abs(enemy.pos.x - hero.pos.x) / (HERO_SPEED_X / 60) + 150 < (fog.breath ?? 0);
   const ahead = enemy !== undefined && enemy.pos.x - hero.pos.x > 0 && Math.abs(enemy.pos.x - hero.pos.x) < 420;
-  const pressure = fogActive && ((hero.pos.x - fog.x < opt.fogPressure && ahead) || fog.inFog);
+  // 雾前沿贴到身后且要打怪在前方，或正在躲雾（进了雾就一直跑到拉开 fogPressure 为止，不在雾沿上左右横跳）
+  const escaping = fogStates.get(run)?.escaping ?? false;
+  if (fogActive && fog?.inFog) fogStates.set(run, { escaping: true });
+  else if (!fogActive || fogGap >= opt.fogPressure) fogStates.set(run, { escaping: false });
+  const pressure = fogActive && !behindOnly && (escaping || (fogGap < opt.fogPressure && ahead));
 
   // —— 4. 侧移躲威胁 ——
   const sidestep = incomingThreat(run, hero);
   if (sidestep) {
+    opt.trace?.('sidestep', sidestep > 0 ? '+y' : '-y');
     return finish(frame, pressure ? 1 : 0, sidestep);
   }
 
@@ -142,6 +185,17 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
     return finish(frame, moveX, moveY);
   }
 
+  // —— 6.5 Boss 房贴墙：背靠侧墙时不出手，先往房间中间走（穿过 Boss 也走；没有身体碰撞） ——
+  const boss = run.boss;
+  if (boss && isAlive(boss.entity) && !boss.busy && !casting) {
+    const wallGap = Math.min(hero.pos.x - DEFAULT_BOUNDS.minX, DEFAULT_BOUNDS.maxX - hero.pos.x);
+    if (wallGap < opt.wallMargin) {
+      moveX = hero.pos.x - DEFAULT_BOUNDS.minX < DEFAULT_BOUNDS.maxX - hero.pos.x ? 1 : -1;
+      opt.trace?.('wall');
+      return finish(frame, moveX, 0);
+    }
+  }
+
   const dx = target.pos.x - hero.pos.x;
   const dy = target.pos.y - hero.pos.y;
   const adx = Math.abs(dx);
@@ -149,12 +203,18 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
   // 普攻距离取自普攻技能的攻击框：从自己身体前缘伸出 reach，打到目标受击框
   const range = attackRangeOf(run, hero, target, opt);
   const inRange = adx <= range.x && ady <= range.y;
+  const mayAttack = canStartAttack(run, hero);
 
   if (pressure) {
     // 推进优先：横向一直向右；只顺手打前方的怪
     moveX = 1;
     if (ady > 8) moveY = dy > 0 ? 1 : -1;
-    if (inRange && dx >= -target.body.hw) pressed.add('attack');
+    if (inRange && dx >= -target.body.hw && mayAttack) {
+      pressed.add('attack');
+      opt.trace?.('fog-attack');
+      return finish(frame, moveX, moveY);
+    }
+    opt.trace?.('fog-push', mayAttack ? 'not-in-range' : 'hold');
     return finish(frame, moveX, moveY);
   }
 
@@ -165,9 +225,9 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
       moveY = safeY !== 0 ? safeY : ady > 8 ? (dy > 0 ? 1 : -1) : 0;
       return finish(frame, moveX, moveY);
     }
-    const skill = trySkills(run, hero, target, inRange, adx, ady, opt);
+    const skill = mayAttack ? trySkills(run, hero, target, inRange, adx, ady, opt) : undefined;
     if (skill) return finish(frame, 0, 0, skill, pressed);
-    pressed.add('attack');
+    if (mayAttack) pressed.add('attack');
     return finish(frame, 0, 0);
   }
 
@@ -184,10 +244,25 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
     else moveY = hero.pos.y < ROOM.depth / 2 ? 1 : -1;
   }
 
-  // —— 出手 ——
-  const skill = trySkills(run, hero, target, inRange, adx, ady, opt);
-  if (skill) return finish(frame, moveX, moveY, skill, pressed);
-  if (inRange) pressed.add('attack');
+  // —— 7. 出手（先看锁身期间会不会挨打） ——
+  if (mayAttack) {
+    const skill = trySkills(run, hero, target, inRange, adx, ady, opt);
+    if (skill) {
+      opt.trace?.('attack-skill', skill);
+      return finish(frame, moveX, moveY, skill, pressed);
+    }
+    if (inRange) {
+      pressed.add('attack');
+      opt.trace?.('attack-basic');
+      return finish(frame, moveX, moveY);
+    }
+    opt.trace?.('approach', `${run.recordOf(target.id)?.def.id ?? 'hero'}@${Math.round(adx)},${Math.round(ady)} range=${Math.round(range.x)},${Math.round(range.y)}`);
+    return finish(frame, moveX, moveY);
+  }
+  const lock = basicLockTicks(run, hero) ?? 0;
+  const blocker = threatDuringLock(run, hero, lock);
+  const who = run.recordOf(target.id)?.def.id ?? 'hero';
+  opt.trace?.(inRange ? 'hold' : 'approach', `${who}@${Math.round(adx)},${Math.round(ady)}${blocker ? ` blocked-by=${blocker.who ?? 'projectile'}@${Math.round(blocker.wait)}` : ''}`);
   return finish(frame, moveX, moveY);
 }
 
@@ -204,8 +279,149 @@ function attackRangeOf(run: DungeonRun, hero: CombatEntity, target: CombatEntity
   const basicId = hero.skills?.slots[0];
   const basic: SkillDef | undefined = basicId ? run.skills.get(basicId) : undefined;
   const reach = basic?.range?.reach ?? opt.reach;
+  // 攻击框以施放者中心为纵深中心、从身体前缘伸出 reach：目标受击框要碰到它
   const depth = (basic?.range?.depth ?? 44) / 2;
-  return { x: target.body.hw + hero.body.hw + reach, y: Math.max(10, depth + hero.body.hd + target.body.hd - 2) };
+  return { x: target.body.hw + hero.body.hw + reach - 2, y: Math.max(6, depth + target.body.hd - 1) };
+}
+
+// ———————————————————————————————— 威胁包络 / 锁身 ————————————————————————————————
+
+interface Incoming {
+  /** 距它生效还有多少 tick（引信点燃 = 0） */
+  readonly wait: number;
+  /** 威胁来源（诊断用） */
+  readonly who?: string;
+}
+
+/**
+ * 这只怪接下来会不会打到自己：会 → 返回距生效的 tick 数；不会 → undefined。
+ *   - 正在读条（起手帧内）：按它这一招的判定范围算包络，wait = 剩余起手；
+ *   - 引信点燃的自爆怪：wait = 0（爆炸区域跟着它，规则 1 会躲）；
+ *   - 空闲 / 冷却：按 AI 出手条件算包络，wait = 距出手 + 它最短的起手。
+ */
+function incomingOf(run: DungeonRun, hero: CombatEntity, record: MonsterRecord): Incoming | undefined {
+  const e = record.entity;
+  if (!isAlive(e) || record.brain.busy || !record.brain.canAttackNow) return undefined;
+  const cast = run.world.casts.get(e.id);
+  if (cast) {
+    if (cast.def.type === 'buff' || cast.frame >= cast.def.frame.startup) return undefined;
+    const reach = castReach(cast.def);
+    const depth = castDepth(cast.def) / 2;
+    const facingHero = Math.sign(hero.pos.x - e.pos.x) === e.facing;
+    if (!facingHero) return undefined;
+    if (Math.abs(e.pos.x - hero.pos.x) > reach + e.body.hw + hero.body.hw) return undefined;
+    if (Math.abs(e.pos.y - hero.pos.y) > depth + hero.body.hd) return undefined;
+    return { wait: cast.def.frame.startup - cast.frame, who: `${record.def.id}:${cast.skillId}` };
+  }
+  if (record.brain.fuseLit) return { wait: 0, who: record.def.id };
+  return idleIncoming(run, record, hero);
+}
+
+/**
+ * 空闲 / 冷却中的怪接下来那一招：逐个看就绪技能（含普攻）能否打到自己——
+ * 距出手 + 起手 + （投射物）飞行时间 + （还没进入出手距离时）走近的时间；取最小。都打不到 = undefined。
+ */
+function idleIncoming(run: DungeonRun, record: MonsterRecord, hero: CombatEntity): Incoming | undefined {
+  const e = record.entity;
+  const profile = record.def.ai;
+  if (profile.aggroRangeX <= 0 && !record.brain.aggro) return undefined;
+  const adx = Math.abs(e.pos.x - hero.pos.x);
+  const ady = Math.abs(e.pos.y - hero.pos.y);
+  const walk = Math.max(0, adx - (profile.attackRangeX + hero.body.hw));
+  const walkTicks = profile.attackRangeX > 0 && record.def.speed.x > 0 ? (walk / record.def.speed.x) * 60 : walk > 0 ? Number.POSITIVE_INFINITY : 0;
+  if (!Number.isFinite(walkTicks)) return undefined;
+  const skills = e.skills;
+  let best: number | undefined;
+  let bestWho: string | undefined;
+  const consider = (def: SkillDef | undefined, fallbackStartup: number): void => {
+    if (def?.type === 'buff') return;
+    const reach = def ? castReach(def) + e.body.hw : profile.attackRangeX;
+    const depth = def ? castDepth(def) / 2 : profile.attackRangeY;
+    if (adx > reach + hero.body.hw) return;
+    if (ady > depth + hero.body.hd) return;
+    let wait = record.brain.attackCooldownTicks + walkTicks + (def ? def.frame.startup : fallbackStartup);
+    if (def?.projectile) wait += Math.max(0, adx - e.body.hw - hero.body.hw) / (def.projectile.speed / 60);
+    if (best === undefined || wait < best) {
+      best = wait;
+      bestWho = `${record.def.id}:${def?.id ?? 'basic'}`;
+    }
+  };
+  if (skills) {
+    for (let slot = 0; slot < skills.slots.length; slot++) {
+      const id = skills.slots[slot];
+      if (!id || !skills.isReady(id)) continue;
+      consider(run.skills.get(id), DEFAULT_STARTUP);
+    }
+  }
+  if (skills?.slots[0] === null || !skills) consider(undefined, DEFAULT_STARTUP);
+  return best === undefined ? undefined : { wait: best, who: bestWho };
+}
+
+/** 招式的横向触及（从身体前缘；突进加位移距离；投射物按射程） */
+function castReach(def: SkillDef): number {
+  if (def.range) return def.range.reach + (def.dash?.distance ?? 0);
+  if (def.projectile) return (def.projectile.speed * def.projectile.lifetimeTicks) / 60;
+  if (def.area) return def.area.radius;
+  return 0;
+}
+
+/** 招式的纵深判定全深 */
+function castDepth(def: SkillDef): number {
+  if (def.range) return def.range.depth;
+  if (def.projectile) return def.projectile.radius * 2;
+  if (def.area) return def.area.radius * 2;
+  return 0;
+}
+
+/** 飞向自己的敌方投射物到达还要多少 tick（已错开纵深 / 正在远离的不算）；没有 = undefined */
+function incomingProjectileTicks(run: DungeonRun, hero: CombatEntity): number | undefined {
+  let best: number | undefined;
+  for (const projectile of run.world.projectiles) {
+    if (!run.recordOf(projectile.ownerId)) continue;
+    const dx = projectile.pos.x - hero.pos.x;
+    if (Math.sign(dx) === Math.sign(projectile.vel.x)) continue; // 正在远离
+    if (Math.abs(projectile.pos.y - hero.pos.y) > projectile.radius + hero.body.hd + 4) continue;
+    const speed = Math.max(1, Math.abs(projectile.vel.x) / 60);
+    const wait = Math.max(0, (Math.abs(dx) - projectile.radius - hero.body.hw) / speed);
+    if (best === undefined || wait < best) best = wait;
+  }
+  return best;
+}
+
+/** 接下来 lockTicks 内会打到自己的最近威胁：wait < lockTicks + 躲避余量 */
+function threatDuringLock(run: DungeonRun, hero: CombatEntity, lockTicks: number): Incoming | undefined {
+  let best: Incoming | undefined;
+  for (const record of run.monsters) {
+    if (record.def.grade === 'summon' && record.def.behaviors?.includes('healBoss')) continue;
+    const incoming = incomingOf(run, hero, record);
+    if (!incoming || incoming.wait >= lockTicks + DODGE_TICKS) continue;
+    if (!best || incoming.wait < best.wait) best = incoming;
+  }
+  const projectile = incomingProjectileTicks(run, hero);
+  if (projectile !== undefined && projectile < lockTicks + DODGE_TICKS && (!best || projectile < best.wait)) best = { wait: projectile };
+  return best;
+}
+
+/** 现在按下普攻会把自己锁到动作结束的 tick 数（没有移动取消；连段 = 下一段的总帧数） */
+function basicLockTicks(run: DungeonRun, hero: CombatEntity): number | undefined {
+  const skills = hero.skills;
+  if (!skills) return undefined;
+  const cast = run.world.casts.get(hero.id);
+  if (cast) {
+    if (!canCancelAt(cast.def.frame, cast.frame, 'attack')) return undefined;
+    const next = cast.def.comboNext ?? skills.slots[cast.slot];
+    const def = next ? run.skills.get(next) : undefined;
+    return def ? totalFrames(def.frame) : undefined;
+  }
+  const def = skills.slots[0] ? run.skills.get(skills.slots[0]) : undefined;
+  return def ? totalFrames(def.frame) : undefined;
+}
+
+/** 现在起手普攻是否安全：锁身期间没有怪能在我收招前就出手打到自己 */
+function canStartAttack(run: DungeonRun, hero: CombatEntity): boolean {
+  const lock = basicLockTicks(run, hero);
+  if (lock === undefined) return false;
+  return threatDuringLock(run, hero, lock) === undefined;
 }
 
 // ———————————————————————————————— 地面威胁 ————————————————————————————————
@@ -231,6 +447,15 @@ function collectThreats(run: DungeonRun): Threat[] {
   for (const area of run.world.areas) {
     if (!run.recordOf(area.ownerId)) continue; // 玩家的区域不用躲
     out.push({ key: `a${area.id}`, kind: area.skillId, x: area.pos.x, y: area.pos.y, radius: area.radius, jumpable: false, telegraph: 0 });
+  }
+  // 怪正在读的区域技：生效前就按它的范围躲（跟随施放者的按施放者位置算）
+  for (const [casterId, cast] of run.world.casts) {
+    if (!run.recordOf(casterId) || !cast.def.area || cast.frame >= cast.def.frame.startup || cast.def.type === 'buff') continue;
+    const caster = run.world.get(casterId);
+    if (!caster) continue;
+    const spec = cast.def.area;
+    const x = spec.followCaster ? caster.pos.x : caster.pos.x + caster.facing * (cast.def.range?.reach ?? 0) * 0.5;
+    out.push({ key: `c${casterId}`, kind: cast.skillId, x, y: caster.pos.y, radius: spec.radius, jumpable: false, telegraph: cast.def.frame.startup - cast.frame });
   }
   return out;
 }
@@ -297,9 +522,12 @@ function bossTelegraph(run: DungeonRun, hero: CombatEntity, opt: ResolvedOptions
     const dy = entity.pos.y - hero.pos.y;
     const near = Math.abs(dx) <= range.x && Math.abs(dy) <= range.y;
     if (near && !ending) {
-      // 贴身普攻凑破招次数；普攻最后一段进入取消窗就接最短的技能（第 4 下）
-      pressed.add('attack');
-      chainShortestSkill(run, hero, pressed);
+      // 贴身普攻凑破招次数；这一下锁身结束后还得来得及起跳，否则停手
+      const lock = basicLockTicks(run, hero);
+      if (lock !== undefined && view.remainingTicks > lock + opt.jumpLeadTicks) {
+        pressed.add('attack');
+        chainShortestSkill(run, hero, pressed, view.remainingTicks - opt.jumpLeadTicks);
+      }
       return true;
     }
     if (!near && !ending) {
@@ -314,7 +542,7 @@ function bossTelegraph(run: DungeonRun, hero: CombatEntity, opt: ResolvedOptions
 }
 
 /** 当前施放是不带下一段的普攻、且已进入可取消到技能的窗口 → 按下最短的就绪近战技能 */
-function chainShortestSkill(run: DungeonRun, hero: CombatEntity, pressed: Set<Action>): void {
+function chainShortestSkill(run: DungeonRun, hero: CombatEntity, pressed: Set<Action>, budget: number): void {
   const cast = run.world.casts.get(hero.id);
   const skills = hero.skills;
   if (!cast || !skills || cast.def.comboNext) return;
@@ -335,24 +563,24 @@ function chainShortestSkill(run: DungeonRun, hero: CombatEntity, pressed: Set<Ac
       bestSlot = slot;
     }
   }
-  if (bestSlot !== undefined) pressed.add(SLOT_ACTIONS[bestSlot] ?? 'attack');
+  if (bestSlot !== undefined && bestFrames <= budget) pressed.add(SLOT_ACTIONS[bestSlot] ?? 'attack');
 }
 
 // ———————————————————————————————— 出手 ————————————————————————————————
 
-/** 按优先级找一个冷却好了、MP 够、范围合适、读条期间不会挨打的技能；返回要按的动作（没有则 undefined） */
+/** 按优先级找一个冷却好了、MP 够、范围合适、锁身期间不会挨打的技能；返回要按的动作（没有则 undefined） */
 function trySkills(run: DungeonRun, hero: CombatEntity, target: CombatEntity, inRange: boolean, adx: number, ady: number, opt: ResolvedOptions): Action | undefined {
   const skills = hero.skills;
   if (!skills) return undefined;
   if (!(inRange || adx <= RANGED_CAST_X && ady <= RANGED_CAST_Y)) return undefined;
   if (target.invulnerableTicks > 0) return undefined; // 无敌 / 召唤中的目标：大招留着
-  const safeTicks = safeCastTicks(run, hero);
+  const budget = castBudget(run, hero);
   for (const slot of opt.skillPriority) {
     const id = skills.slots[slot];
     if (!id || !skills.isReady(id)) continue;
     const def = run.skills.get(id);
     if (!def || hero.mp < def.mpCost) continue;
-    if (totalFrames(def.frame) > safeTicks) continue;
+    if (totalFrames(def.frame) > budget) continue;
     if (def.type === 'buff') return SLOT_ACTIONS[slot] ?? 'attack';
     // 投射物 / 自身区域允许远放；其余要贴身
     if (def.type !== 'projectile' && def.type !== 'area' && !inRange) continue;
@@ -364,24 +592,17 @@ function trySkills(run: DungeonRun, hero: CombatEntity, target: CombatEntity, in
 
 /**
  * 现在起手技能最多能读多少 tick 不挨打：
- * 附近（或已点燃引信的自爆怪）很快就能出手的怪 → 它距下次出手的 tick 减余量；
- * Boss 的可破招特殊技快到预警 → 0（要留手去破招）。没有威胁 = Infinity。
+ * 包络里的怪「距生效」减去躲避余量；Boss 的可破招特殊技快到预警 → 0（要留手去破招）。没有威胁 = Infinity。
  */
-function safeCastTicks(run: DungeonRun, hero: CombatEntity): number {
+function castBudget(run: DungeonRun, hero: CombatEntity): number {
   let safest = Number.POSITIVE_INFINITY;
   for (const record of run.monsters) {
-    const e = record.entity;
-    if (!isAlive(e) || !record.brain.canAttackNow || run.world.casts.has(e.id)) continue;
-    const profile = record.def.ai;
-    const adx = Math.abs(e.pos.x - hero.pos.x);
-    const ady = Math.abs(e.pos.y - hero.pos.y);
-    const fuse = record.brain.fuseLit;
-    const approach = record.def.archetype === 'ranged' ? 60 : MELEE_APPROACH_X;
-    const inPosition = adx <= profile.attackRangeX + hero.body.hw + approach && ady <= profile.attackRangeY + 36;
-    if (!inPosition && !fuse) continue;
-    const wait = fuse ? 12 : record.brain.attackCooldownTicks;
-    safest = Math.min(safest, wait - CAST_SAFETY_MARGIN);
+    if (record.def.grade === 'summon' && record.def.behaviors?.includes('healBoss')) continue;
+    const incoming = incomingOf(run, hero, record);
+    if (incoming) safest = Math.min(safest, incoming.wait - DODGE_TICKS);
   }
+  const projectile = incomingProjectileTicks(run, hero);
+  if (projectile !== undefined) safest = Math.min(safest, projectile - DODGE_TICKS);
   const boss = run.boss;
   if (boss) {
     for (const special of boss.specials) {
@@ -406,54 +627,101 @@ function nearestEnemy(run: DungeonRun, hero: CombatEntity): CombatEntity | undef
   let bestDist = Number.POSITIVE_INFINITY;
   const bossEntity = run.boss?.entity;
   const bossBurrowed = run.boss?.burrowed ?? false;
+  // 给 Boss 回血的（封印柱）绝对优先：不清柱子 Boss 打不动
+  let pillarBest: CombatEntity | undefined;
+  let pillarDist = Number.POSITIVE_INFINITY;
   for (const record of run.monsters) {
     const e = record.entity;
     if (!isAlive(e) || e.invulnerableTicks > 0) continue;
     if (bossBurrowed && e === bossEntity) continue;
-    // 给 Boss 回血的（封印柱）稍微优先；其次最近的
-    const priority = record.def.behaviors?.includes('healBoss') ? 150 : 0;
-    const dist = Math.abs(e.pos.x - hero.pos.x) + Math.abs(e.pos.y - hero.pos.y) * 1.5 - priority;
-    if (dist < bestDist) {
-      bestDist = dist;
+    const dist = Math.abs(e.pos.x - hero.pos.x) + Math.abs(e.pos.y - hero.pos.y) * 1.5;
+    if (record.def.behaviors?.includes('healBoss')) {
+      if (dist < pillarDist) {
+        pillarDist = dist;
+        pillarBest = e;
+      }
+      continue;
+    }
+    // 远程普通怪（小恶灵 / 食灵者）会一直放冷箭：够得着就先清
+    const priority = record.def.archetype === 'ranged' && record.def.grade === 'normal' ? RANGED_PRIORITY : 0;
+    const score = dist - priority;
+    if (score < bestDist) {
+      bestDist = score;
       best = e;
     }
   }
-  return best;
+  return pillarBest ?? best;
 }
 
 /**
- * 需要侧移躲开的威胁：朝自己起手（预警帧）的近战 / 飞向自己的投射物。
+ * 需要侧移躲开的威胁：先看飞来的投射物（最急、等不起），再看朝自己起手的近战 / 突进 / 投射物施放。
  * 返回纵深方向（-1 后 / 1 前），不需要躲返回 0。
  */
 function incomingThreat(run: DungeonRun, hero: CombatEntity): Dir {
   const enemies = new Set<number>();
   for (const record of run.monsters) if (isAlive(record.entity)) enemies.add(record.entity.id);
-  const dy = (y: number): number => hero.pos.y - y;
-
-  for (const record of run.monsters) {
-    const e = record.entity;
-    if (!isAlive(e)) continue;
-    const cast = run.world.casts.get(e.id);
-    if (!cast || !cast.def.range || cast.def.type === 'buff') continue;
-    if (cast.frame >= cast.def.frame.startup) continue; // 已进入有效帧，躲不掉
-    if (Math.abs(e.pos.x - hero.pos.x) > cast.def.range.reach + e.body.hw + hero.body.hw + 24) continue;
-    if (Math.abs(e.pos.y - hero.pos.y) > cast.def.range.depth / 2 + hero.body.hd + 6) continue;
-    return pickSide(dy(e.pos.y), hero.pos.y);
-  }
+  let projectileSide: Dir = 0;
   for (const projectile of run.world.projectiles) {
     if (!enemies.has(projectile.ownerId)) continue;
     const dx = projectile.pos.x - hero.pos.x;
     if (Math.abs(dx) > 180) continue;
-    if (Math.sign(dx) !== Math.sign(projectile.vel.x)) continue; // 正在远离
+    if (Math.sign(dx) === Math.sign(projectile.vel.x)) continue; // 正在远离
     if (Math.abs(projectile.pos.y - hero.pos.y) > 14) continue;
-    return pickSide(dy(projectile.pos.y), hero.pos.y);
+    projectileSide = dodgeSide(run, hero, projectile.pos.y, projectile.radius + hero.body.hd + 4);
+  }
+  if (projectileSide !== 0) return projectileSide;
+  for (const record of run.monsters) {
+    const e = record.entity;
+    const cast = run.world.casts.get(e.id);
+    if (!cast || !isAlive(e) || cast.def.type === 'buff' || cast.def.area) continue;
+    if (cast.frame >= cast.def.frame.startup) continue; // 已进入有效帧，躲不掉
+    const facingHero = Math.sign(hero.pos.x - e.pos.x) === e.facing;
+    if (!facingHero || Math.abs(e.pos.x - hero.pos.x) > castReach(cast.def) + e.body.hw + hero.body.hw + 24) continue;
+    if (Math.abs(e.pos.y - hero.pos.y) > castDepth(cast.def) / 2 + hero.body.hd + 6) continue;
+    return dodgeSide(run, hero, e.pos.y, castDepth(cast.def) / 2 + hero.body.hd + 4);
   }
   return 0;
 }
 
-function pickSide(offset: number, heroY: number): -1 | 1 {
-  const away = offset >= 0 ? 1 : -1;
-  if (away === 1 && ROOM.depth - heroY < 40) return -1;
-  if (away === -1 && heroY < 40) return 1;
-  return away;
+interface DodgeState {
+  side: -1 | 1;
+  /** 到这一 tick 为止沿用上次的方向（怪会跟着玩家在纵深上贴过来，按偏移正负逐帧取方向会左右横跳） */
+  untilTick: number;
+}
+
+const dodgeStates = new WeakMap<DungeonRun, DodgeState>();
+/** 方向至少保持这么多 tick */
+const DODGE_HOLD_TICKS = 30;
+
+/** 躲雾的滞回状态：进了雾就一直往右跑到拉开 fogPressure */
+const fogStates = new WeakMap<DungeonRun, { escaping: boolean }>();
+
+/**
+ * 纵深错位方向：远离 enemyY。
+ * - 怪会跟着贴过来，所以方向保持一段时间不逐帧翻转；
+ * - 「敌人在 need 之外」那一侧没有空间（贴墙）就换边穿过它；
+ * - 换边 / 选边时不往飞来的投射物弹道上撞（弹道在自己与目标位置之间就换另一边）。
+ */
+function dodgeSide(run: DungeonRun, hero: CombatEntity, enemyY: number, need: number): -1 | 1 {
+  const state = dodgeStates.get(run);
+  const preferred: -1 | 1 = state && state.untilTick > run.tick ? state.side : hero.pos.y >= enemyY ? 1 : -1;
+  const lanes: number[] = [];
+  for (const projectile of run.world.projectiles) {
+    if (!run.recordOf(projectile.ownerId)) continue;
+    const dx = projectile.pos.x - hero.pos.x;
+    if (Math.abs(dx) > 220 || Math.sign(dx) === Math.sign(projectile.vel.x)) continue;
+    lanes.push(projectile.pos.y);
+  }
+  const ok = (side: -1 | 1): boolean => {
+    if (side > 0 ? enemyY + need > ROOM.depth : enemyY - need < 0) return false;
+    const target = hero.pos.y + side * need;
+    for (const lane of lanes) {
+      if ((lane - hero.pos.y) * side > 0 && (lane - target) * side <= 0 && Math.abs(lane - hero.pos.y) < 26 + need) return false;
+    }
+    return true;
+  };
+  let side = preferred;
+  if (!ok(side)) side = side > 0 ? -1 : 1;
+  dodgeStates.set(run, { side, untilTick: run.tick + DODGE_HOLD_TICKS });
+  return side;
 }
