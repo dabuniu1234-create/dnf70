@@ -136,7 +136,7 @@ export const GHOST_TRAIN: DungeonDef = {
       grid: { col: 4, row: 0 },
       doors: [],
       waves: [{ spawns: [{ monsterId: 'gt_bru', x: 1250, y: 70, facing: -1 }] }],
-      hazard: { type: 'fog', pushTicks: 120 * S, breathTicks: 240, suffocateHpPctPerSec: 3, startAfterTicks: 600 },
+      hazard: { type: 'fog', pushTicks: 210 * S, breathTicks: 240, suffocateHpPctPerSec: 3, startAfterTicks: 750 },
       mechanic: '阶段 1（HP>50%）：封印柱 ×3 持续给布鲁回血（可打掉，清掉后一段时间再召唤）+ 追踪拳头（脚下红框）；阶段 2（HP≤50%）：全屏冲击波（预警 45 tick，跳起可躲；预警期打中 4 次破招）；全程：无色技 → 潜地 → 追踪撕咬',
       telegraph: '冲击波预警 = Boss 周身红色扩散圈；拳头 / 撕咬 = 脚下红框；潜地时 Boss 半透明且无敌',
     },
@@ -149,7 +149,7 @@ export const GHOST_TRAIN: DungeonDef = {
       { name: '狂暴', untilHpPct: 0 },
     ],
     specials: [
-      { id: 'pillars', name: '封印柱', cooldownTicks: 25 * S, telegraphTicks: 0, effect: 'summon_pillars', phases: [0], firstDelayTicks: 90 },
+      { id: 'pillars', name: '封印柱', cooldownTicks: 30 * S, telegraphTicks: 0, effect: 'summon_pillars', phases: [0], firstDelayTicks: 90 },
       { id: 'fist', name: '追踪拳头', cooldownTicks: 7 * S, telegraphTicks: 0, effect: 'fist', phases: [0, 1], firstDelayTicks: 4 * S },
       { id: 'shockwave', name: '全屏冲击波', cooldownTicks: 10 * S, telegraphTicks: 45, breakHits: 4, brokenStunTicks: 120, effect: 'shockwave', phases: [1], firstDelayTicks: 3 * S },
     ],

@@ -32,6 +32,8 @@ export interface BrainHost {
   spawnMonster(monsterId: string, x: number, y: number, options?: { elite?: boolean; summonedBy?: number; facing?: 1 | -1 }): CombatEntity | undefined;
   /** 让实体「自毁」（自爆怪爆炸后消失）：走 applyHit 的死亡流程 */
   killEntity(id: number): void;
+  /** 某种怪还活着几只（回血物分摊回血量用） */
+  countAlive(monsterId: string): number;
   emit(type: 'monster:aggro' | 'monster:blink' | 'monster:summon' | 'monster:revive' | 'monster:armor' | 'boss:heal', payload: Record<string, unknown>): void;
 }
 
@@ -340,11 +342,12 @@ export class MonsterBrain {
       }
     }
 
-    // 给 Boss 回血（封印柱）
+    // 给 Boss 回血（封印柱）：hpPct 是「同类回血物每秒合计」的比例，多根同时在场时分摊
     if (this.has('healBoss') && this.timer('heal') <= 0) {
       const boss = host.bossEntity;
       if (boss && isAlive(boss)) {
-        const amount = Math.round((this.param('hpPct', 1.5) / 100) * boss.maxHp);
+        const sharers = Math.max(1, host.countAlive(this.def.id));
+        const amount = Math.round((this.param('hpPct', 0.5) / 100) * boss.maxHp / sharers);
         boss.hp = Math.min(boss.maxHp, boss.hp + amount);
         host.emit('boss:heal', { id: boss.id, amount, sourceId: e.id });
       }
@@ -408,7 +411,8 @@ export class MonsterBrain {
         }
       }
     }
-    if (e.skills?.slots[0]) {
+    const basicId = e.skills?.slots[0];
+    if (basicId && e.skills?.isReady(basicId)) {
       const attempt = host.world.tryCast(e.id, 0);
       if (!('rejected' in attempt)) this.resetCooldown(host);
     }

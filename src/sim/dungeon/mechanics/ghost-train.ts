@@ -9,6 +9,7 @@
  *   迷雾由房间 hazard 驱动（Boss 房也推雾，更慢）。
  */
 
+import { ROOM } from '../../core/body';
 import type { BossController } from '../boss';
 import type { DungeonRun } from '../dungeon-run';
 import type { BossSpecialDef, RoomDef } from '../schema';
@@ -19,9 +20,11 @@ const SAFE_ZONE_RADIUS = 150;
 const SAFE_ZONE_DPS_PCT = 2;
 const REPORT_TICKS = 15;
 const PILLAR_COUNT = 3;
+/** 三根封印柱的横向间距（像素）※ */
+const PILLAR_GAP = 260;
 const PILLAR_ID = 'gt_seal_pillar';
-/** 封印柱被清掉后多久再召唤 ※ */
-const PILLAR_RESUMMON_TICKS = 1200;
+/** 封印柱被清掉后多久再召唤 ※（与 Boss 计划里「封印柱」特殊技 30s 冷却取齐） */
+const PILLAR_RESUMMON_TICKS = 1500;
 /** 封印柱首次召唤延迟 ※ */
 const PILLAR_FIRST_TICKS = 90;
 const BURROW_TICKS = 90;
@@ -184,8 +187,9 @@ export class GhostTrainMechanic implements DungeonMechanic {
 
   private summonPillars(run: DungeonRun, ownerId: number): void {
     if (run.countMonstersAlive(PILLAR_ID) > 0) return;
+    // 三根柱子以房间中央为轴各隔 PILLAR_GAP（※）：离得太散跑图时间比打柱子还长
     for (let i = 0; i < PILLAR_COUNT; i++) {
-      const x = 400 + i * 400;
+      const x = Math.round(ROOM.width / 2) + (i - (PILLAR_COUNT - 1) / 2) * PILLAR_GAP;
       const y = 24;
       const spawned = run.spawnMonster(PILLAR_ID, x, y, { summonedBy: ownerId });
       if (spawned) run.emit('monster:summon', { id: spawned.id, monsterId: PILLAR_ID, x, y, by: ownerId });
