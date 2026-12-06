@@ -6,10 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { NO_MODIFIERS } from '../../../combat/skills';
 import { EMPTY_EFFECTS } from '../../../core/buffs';
 import { PRESET_BLOCK, collect, drive, makeRig, pct, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
+import { entityStatsFromBlock } from '../../../stats/panel';
 import { KAZAN_STRENGTH } from '../index';
 
 const STEP = 1 / 60;
-const presetStatsOf = presetStats;
 
 describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
   it('上挑：浮空 → 落地倒地 → 起身无敌', () => {
@@ -57,7 +57,7 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
 
   it('后跳斩也可直接放进技能格：300% ※', () => {
     const rig = makeRig({ slots: slotsWith('sm_backstep_slash') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x + 40);
+    spawnDummy(rig.world, rig.hero.pos.x + 40);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 30);
@@ -102,7 +102,7 @@ describe('鬼剑士共通 · 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞
   it('裂波斩：3 段 + 固伤部分按独立 / 力量放大', () => {
     const run = (independent: number): number => {
       const block = { ...PRESET_BLOCK, base: { ...PRESET_BLOCK.base, independent } };
-      const rig = makeRig({ stats: presetStatsOf(block), slots: slotsWith('sm_wave', { 5: 'sm_liuxin' }) });
+      const rig = makeRig({ stats: entityStatsFromBlock(block), slots: slotsWith('sm_wave', { 5: 'sm_liuxin' }) });
       spawnDummy(rig.world, rig.hero.pos.x + 44);
       rig.world.tryCast(rig.hero.id, 5);
       for (let i = 0; i < 4; i++) rig.world.step(STEP);

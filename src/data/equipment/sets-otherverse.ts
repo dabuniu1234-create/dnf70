@@ -306,7 +306,7 @@ export const OTHERVERSE_SETS: readonly SetDef[] = [
 type ArmorProfile = 'light' | 'heavy' | 'plate';
 
 /** 勇者散件的单件属性（※ 设计值：原版勇者装基础属性未整理；抗魔值 9 件合计 115 ≥ 地狱门槛 110） */
-const BRAVE_BASE: Readonly<Record<SlotFamily, StatLayer>> = Object.freeze({
+const BRAVE_BASE: Readonly<Partial<Record<SlotFamily, StatLayer>>> = Object.freeze({
   top: { str: 30, int: 15, vit: 22, hp: 320 },
   shoulder: { str: 20, int: 10, vit: 15, hp: 220 },
   bottom: { str: 28, int: 14, vit: 20, hp: 300 },
@@ -323,7 +323,7 @@ const ARMOR_ANTI_MAGIC: Readonly<Partial<Record<SlotFamily, number>>> = Object.f
 const SLOT_NAME: Readonly<Record<SlotFamily, string>> = Object.freeze({ weapon: '武器', top: '战甲', shoulder: '护肩', bottom: '绑腿', shoes: '战靴', belt: '腰带', necklace: '项链', bracelet: '手镯', ring: '戒指', support: '左槽', stone: '魔法石', title: '称号' });
 
 function braveLayer(slot: SlotFamily, armor: ArmorProfile): StatLayer {
-  const base = BRAVE_BASE[slot];
+  const base = BRAVE_BASE[slot] ?? {};
   const out: Record<string, number> = {};
   for (const [key, value] of Object.entries(base)) {
     let v = value;

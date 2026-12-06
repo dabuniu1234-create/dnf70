@@ -134,7 +134,7 @@ describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {
     drive(without.world, without.hero, 200);
     const extra = ((32.96 * 1000) / 20) * PRESET_FLAT * STR_MULT;
     expect(hitsA.length).toBe(20);
-    for (let i = 0; i < 20; i++) expect(Math.abs(hitsA[i]! - hitsB[i]! - extra)).toBeLessThanOrEqual(1);
+    for (let i = 0; i < 20; i++) expect(Math.abs(hitsA[i]!.damage - hitsB[i]!.damage - extra)).toBeLessThanOrEqual(1);
 
     const slash = makeRig({ stats: preset, slots: slotsWith('sm_backstep_slash') });
     spawnDummy(slash.world, slash.hero.pos.x + 40);
@@ -145,6 +145,6 @@ describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {
     // 300% 面板 + 剑气固伤 6.5 × 1000 × 1.2 × 8.2
     const panelAtk = Math.round(720 * 1.12) * STR_MULT;
     const expected = Math.round((300 / 100) * panelAtk + 6.5 * 1000 * PRESET_FLAT * STR_MULT);
-    expect(Math.abs(hitsC[0]! - expected)).toBeLessThanOrEqual(2);
+    expect(Math.abs(hitsC[0]!.damage - expected)).toBeLessThanOrEqual(2);
   });
 });

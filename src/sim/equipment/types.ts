@@ -10,6 +10,8 @@
 
 import type { Element, StatLayer } from '../stats/types';
 
+export type { Element };
+
 /** 13 个装备部位（实例槽位；手镯 / 戒指各 2 个） */
 export type EquipSlot = 'weapon' | 'top' | 'shoulder' | 'bottom' | 'shoes' | 'belt' | 'necklace' | 'bracelet1' | 'bracelet2' | 'ring1' | 'ring2' | 'support' | 'stone' | 'title';
 

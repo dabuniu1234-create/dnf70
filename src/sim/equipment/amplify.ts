@@ -72,7 +72,7 @@ export function assignRedStat(instance: ItemInstance, def: ItemDef, redStat: Red
 }
 
 /** 扭曲书：改变红字属性类型（增幅等级保留） */
-export function twistRedStat(instance: ItemInstance, def: ItemDef, wallet: Wallet, redStat: RedStat): { ok: boolean; reason?: string; instance: ItemInstance; gold: number } {
+export function twistRedStat(instance: ItemInstance, _def: ItemDef, wallet: Wallet, redStat: RedStat): { ok: boolean; reason?: string; instance: ItemInstance; gold: number } {
   if (!instance.redStat) return { ok: false, reason: '该装备没有红字', instance, gold: 0 };
   if (instance.redStat === redStat) return { ok: false, reason: '红字属性已相同', instance, gold: 0 };
   if (wallet.gold < TWIST_COST_GOLD) return { ok: false, reason: `金币不足（需要 ${TWIST_COST_GOLD.toLocaleString('en-US')}）`, instance, gold: 0 };

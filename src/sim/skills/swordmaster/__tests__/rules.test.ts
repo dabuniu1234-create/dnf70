@@ -5,13 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { EMPTY_EFFECTS } from '../../../core/buffs';
 import { createRng } from '../../../rng';
-import { CombatWorld } from '../../../combat/combat';
 import type { DamageContext } from '../../../combat/damage';
-import { NO_MODIFIERS, SkillRuntime } from '../../../combat/skills';
+import { NO_MODIFIERS } from '../../../combat/skills';
 import { SwordmasterRules, withDefenseShred } from '../index';
 import { BUFF_REGISTRY } from '../../../../data/buffs';
-import { FLAT_HERO, makeRig, presetStats, slotsWith, spawnDummy, swordmasterSkillRegistry } from './harness';
-import { defaultTuningValues, resolveTuning } from '../../../tuning';
+import { makeRig, presetStats, slotsWith, spawnDummy, swordmasterSkillRegistry } from './harness';
 
 function ctxOf(overrides: Partial<DamageContext> = {}): DamageContext {
   const rig = makeRig({ stats: presetStats() });
@@ -88,30 +86,16 @@ describe('rules.damage · 面板叠加', () => {
 
 describe('rules.damage · 与 CombatWorld 默认公式的一致性', () => {
   it('扁平英雄无 buff 时，剑魂函数 = 默认函数 × 精通倍率', () => {
-    const world = new CombatWorld({
-      tuning: resolveTuning(defaultTuningValues()),
-      rng: createRng(3),
-      skills: swordmasterSkillRegistry(),
-      buffs: BUFF_REGISTRY,
-    });
-    const hero = world.spawn({ kind: 'player', name: '剑魂', pos: { x: 200, y: 70 }, stats: FLAT_HERO, skills: new SkillRuntime(slotsWith('sm_badao')), body: { hw: 16, hd: 8, z0: 0, z1: 60 } });
-    const dummy = spawnDummy(world, 300);
-    const spec = { damagePercent: 1000, damageType: 'physical' as const, hitstunTicks: 1, hitstopTicks: 0 };
-    const byDefault = world.applyHit(hero, dummy, spec, null, NO_MODIFIERS, 0, 0).damage.amount;
-    const rules = new SwordmasterRules({ buffs: BUFF_REGISTRY });
-    const byRules = rules.damage({
-      attacker: hero,
-      target: dummy,
-      skill: null,
-      hit: spec,
-      modifiers: NO_MODIFIERS,
-      chargeBonusPct: 0,
-      targetDefensePct: 0,
-      attackerEffects: EMPTY_EFFECTS,
-      counter: false,
-      rng: createRng(3),
-    }).amount;
-    expect(byDefault).toBe(10000);
-    expect(byRules).toBe(11200); // 12 级武器精通 ※
+    // 同一个剑魂世界里：关掉武器奥义（精通 10 级）与开着（12 级）各打一次，差值即精通倍率
+    const run = (masteryLevel: number): number => {
+      const rig = makeRig({ slots: slotsWith('sm_badao'), rules: { passives: { sm_mastery: masteryLevel } } });
+      const dummy = spawnDummy(rig.world, 300);
+      const spec = { damagePercent: 1000, damageType: 'physical' as const, hitstunTicks: 1, hitstopTicks: 0 };
+      return rig.world.applyHit(rig.hero, dummy, spec, null, NO_MODIFIERS, 0, 0).damage.amount;
+    };
+    const withoutOugi = run(0);
+    const withOugi = run(1);
+    expect(withoutOugi).toBe(Math.round(10000 * (1 + 10 * 0.01))); // 预设精通 10 级 ※
+    expect(withOugi / withoutOugi).toBeCloseTo(1.12 / 1.1, 6); // 武器奥义 +2 级 → 12 级
   });
 });

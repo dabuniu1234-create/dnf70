@@ -13,7 +13,7 @@ import { ENCHANTABLE_SLOTS } from './types';
 import type { Element, EnchantDef, ItemDef, ItemInstance } from './types';
 
 /** 能否附魔：装备部位可附魔、卡片适用该部位 */
-export function canEnchant(instance: ItemInstance, def: ItemDef, card: EnchantDef): { ok: boolean; reason?: string } {
+export function canEnchant(_instance: ItemInstance, def: ItemDef, card: EnchantDef): { ok: boolean; reason?: string } {
   if (def.category !== 'equipment' || !def.slot) return { ok: false, reason: '该物品不能附魔' };
   if (!ENCHANTABLE_SLOTS.includes(def.slot)) return { ok: false, reason: `${def.slot === 'stone' ? '70 版本魔法石无附魔' : '该部位不能附魔'}` };
   if (!card.slots.includes(def.slot)) return { ok: false, reason: `「${card.name}」不能附在${def.slot === 'support' ? '辅助装备' : '该部位'}上` };

@@ -85,7 +85,7 @@ export function itemLayer(instance: ItemInstance, def: ItemDef, registry: Equipm
 }
 
 /** 能否穿到该部位 */
-export function canEquip(instance: ItemInstance, def: ItemDef, slot: EquipSlot, characterLevel = 70): { ok: boolean; reason?: string } {
+export function canEquip(_instance: ItemInstance, def: ItemDef, slot: EquipSlot, characterLevel = 70): { ok: boolean; reason?: string } {
   if (def.category !== 'equipment' || !def.slot) return { ok: false, reason: '该物品不是装备' };
   if (SLOT_FAMILY[slot] !== def.slot) return { ok: false, reason: `「${def.name}」不能穿在${slot}部位` };
   if (def.level > characterLevel) return { ok: false, reason: `需要等级 ${def.level}` };
@@ -151,7 +151,7 @@ export function computeLoadout(loadout: Loadout, deps: LoadoutDeps): LoadoutResu
   const layerParts: StatLayer[] = [];
   let weaponElement: Element | undefined;
   const itemMods: SkillContribution[] = [];
-  const specials: LoadoutResult['specials'] = [];
+  const specials: { source: string; effect: SpecialEffect }[] = [];
   for (const item of items) {
     layerParts.push(itemLayer(item.instance, item.def, registry));
     if (item.def.slot === 'weapon') weaponElement = weaponElementOf(item.instance, item.def, registry);
@@ -162,7 +162,7 @@ export function computeLoadout(loadout: Loadout, deps: LoadoutDeps): LoadoutResu
   }
 
   const setCounts = countSets(items, registry);
-  const activeThresholds: LoadoutResult['activeThresholds'] = [];
+  const activeThresholds: { setId: string; threshold: number }[] = [];
   const setMods: SkillContribution[] = [];
   const skillLevels: Record<string, number> = {};
   for (const [setId, count] of Object.entries(setCounts)) {

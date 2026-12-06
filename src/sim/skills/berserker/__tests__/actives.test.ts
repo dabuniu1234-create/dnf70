@@ -3,6 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import type { Action } from '../../../input';
 import { defaultTuningValues, resolveTuning, type ResolvedTuning } from '../../../tuning';
 import { BZ, BZ_BUFF, BZ_DOUBLE_BLADE_SUFFIX } from '../../../../data/characters/berserker';
 import { collect, damagesOn, drive, finishCast, makeWorld, slotsOf, spawnDummy, tickUntil, type HitEvent } from './helpers';
@@ -41,7 +42,7 @@ describe('狂战士 · 主动技能', () => {
       const dummy = spawnDummy(world, 236);
       const hits = collect<HitEvent>(events, 'combat:hit');
       castOk(world, hero, 1);
-      finishCast(world, hero, hold ? new Set(['skill1']) : undefined);
+      finishCast(world, hero, hold ? new Set<Action>(['skill1']) : undefined);
       return { damages: damagesOn(hits, dummy.id), bleed: dummy.buffs.has(BZ_BUFF.bleed), cooldown: hero.skills?.remaining(BZ.shizijian) ?? 0 };
     };
     const plain = run(false);
@@ -277,7 +278,7 @@ describe('狂战士 · 主动技能', () => {
       const dummy = spawnDummy(world, 440);
       const hits = collect<HitEvent>(events, 'combat:hit');
       castOk(world, hero, 1);
-      const held = charge ? new Set(['skill1']) : undefined;
+      const held = charge ? new Set<Action>(['skill1']) : undefined;
       const stunned = tickUntil(world, hero, () => dummy.state === 'hit', 120, held);
       finishCast(world, hero, held);
       drive(world, hero, 240);
@@ -300,7 +301,7 @@ describe('狂战士 · 主动技能', () => {
       const dummy = spawnDummy(world, 236);
       const hits = collect<HitEvent>(events, 'combat:hit');
       castOk(world, hero, 1);
-      const held = charge ? new Set(['skill1']) : undefined;
+      const held = charge ? new Set<Action>(['skill1']) : undefined;
       const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, charge ? 120 : 30, held);
       // 突进中：敌人被拖在身前
       tickUntil(world, hero, () => (world.casts.get(hero.id)?.frame ?? 0) >= 25, 60, held);
