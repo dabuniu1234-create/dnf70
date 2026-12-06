@@ -1,0 +1,15 @@
+# 统一用 LF（Windows 上 core.autocrlf 会反复提示）；二进制资源按类型声明
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
+*.glb binary
+*.gltf binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
