@@ -2,6 +2,7 @@
 
 > 检索日期：2026-12-06。置信度：高 = 同期（2010–2014）玩家百科/数据库/官方口径且有明确数值；中 = 同期文章间接数据、或大转移改版后用于 70 版本条目；低 = 口碑/记忆/乱码页解读。
 > 排除项：检索中出现的大量 2026 年「实测/终极方案」文章（biliplay.com.cn、biligame.com.cn、17173.hl.cn 等）为 AI 生成内容，数值不可信，**未采用**。
+> S50–S85：技能视觉规格表（`docs/design/70/fx/`）新增来源，「用于」列以 fx: 开头；S63 / S75 为检索到但按排除规则未采用的占位编号。
 
 | 编号 | 标题 | 站点/日期 | URL | 用于 | 置信度 |
 |---|---|---|---|---|---|
@@ -51,3 +52,39 @@
 | S47 | 游戏设置-快捷键设置（官方资料站） | dnf.qq.com 资料站 book2011 | http://dnf.qq.com/book2011/gdc/10024/10041/31.shtml | 原版默认键位：X 攻击 / C 跳跃 / Z 技能 / 快捷栏 1 = A S D F G H / 技能窗口 K / 可改键、有「默认设置」 | 高 |
 | S48 | dnf 基本操作 | 百度百科 | https://baike.baidu.com/item/dnf%E5%9F%BA%E6%9C%AC%E6%93%8D%E4%BD%9C/15422173 | 6 个快捷施放栏 a s d f g h + 基本键 z/x/c；所有键位可随意修改（与 S47 互证） | 高 |
 | S49 | 扩展技能栏默认 Q W E R T Y | 玩家社区（韩服 DNF 板块 / biligame 攻略，2024–2026） | https://df.game.naver.com/community/dnfboard/article/2885689 、https://www.biligame.com.cn/movement/2026dnfrmajszqjxscgjzmtcbsw/ | 「ASDFGH QWERTY 的基本设定」、扩展栏可用 QWER 替换 F 系列 | 中 |
+| S50 | 极鬼剑术暴风式 | 百度百科 | https://baike.baidu.com/item/极鬼剑术暴风式/4162580 | fx：暴风式 24 把剑（12 浮空 12 插地）成阵、吸入阵心、范围 568px ≈ 全屏 660px（像素换算锚点） | 中 |
+| S51 | 猛龙断空斩 | 百度百科 | https://baike.baidu.com/item/猛龙断空斩/668646 | fx：向前突进斩击、方向键改向、末段单手上斩浮空 | 中 |
+| S52 | 幻影剑舞 | 百度百科 | https://baike.baidu.com/item/幻影剑舞/2715506 | fx：原地霸体连斩 + 终结剑气、连按加段、各武器段数差异 | 中 |
+| S53 | 破军升龙击 | 百度百科 | https://baike.baidu.com/item/破军升龙击/1074624 | fx：肩撞击退 + 单手上斩浮空、70 版仅突进段霸体、巨/钝蓄力锤击 | 中 |
+| S54 | 破军斩龙击 | 百度百科 | https://baike.baidu.com/item/破军斩龙击/3973301 | fx：三段 冲撞浮空眩晕 → 转身刺击聚怪 → 上挑 | 中 |
+| S55 | 破空拔刀斩 | 百度百科 | https://wapbaike.baidu.com/item/破空拔刀斩/4934498 | fx：大拔刀 快速拔刀 → 能量波 → 砸地效果 | 中 |
+| S56 | 第二季第二章战鼓震天（新增主动技能表） | dnf.qq.com 官方 | https://dnf.qq.com/act/chapter1.17/page1.shtml | fx：流心 / 刺 / 跃 / 升 / 狂、血气之刃官方描述 | 高 |
+| S57 | 鬼剑士（职业介绍·初始技能） | dnf.qq.com 官方 | https://dnf.qq.com/web200804/profession01.htm | fx：鬼斩 / 上挑 / 三段斩 / 裂波斩 / 刀魂之卡赞官方描述 | 高 |
+| S58 | 阿修罗（职业介绍） | dnf.qq.com 官方 | http://dnf.qq.com/web200804/profession019.htm | fx：波动刻印 / 杀意波动 / 无双波官方描述 | 高 |
+| S59 | 好奇实验室 揭秘剑魂部分拔刀闪光特效的真相 | 17173 / 2015-03-03 | https://dnf.17173.com/content/2015-03-03/20150303101125928.shtml | fx：拔刀斩小概率白色闪光（动作判定触发，非攻击判定） | 中 |
+| S60 | 剑魂 | dnf.fandom.com 中文 Wiki | https://dnf.fandom.com/zh/wiki/剑魂 | fx：疾影手 / 拔刀斩 / 神影手 / 暴风式描述 | 中 |
+| S61 | [简单教学]这流心到底是个啥？ | NGA 玩家社区 / 2024 | https://ngabbs.com/read.php?tid=20241705 | fx：流心姿态、流心跃武器形态（短/太横斩、其余竖斩、钝器冲击波） | 低/中 |
+| S62 | 与技术无关的基础操作 DNF剑魂的入门常识攻略 | 9game / 2023-11-20 | https://www.9game.cn/dxcyysol/9382410.html | fx：银光落刃冲击波、连突刺、三段斩 / 里鬼各武器附加表现 | 低 |
+| S63 | （未采用）DNF剑魂职业进阶攻略：剑之极境我最行 | langshao / 2026-02 | https://www.langshao.cn/index.php/gonglue/zdOkWWQOQZ.html | 2026 年聚合文，按排除规则不采用；破空斩 / 流星落形态改以 S32 为准、细节标 ※ | 未采用 |
+| S64 | 崩山击 | 百度百科 | https://baike.baidu.com/item/崩山击/9715354 | fx：低跃砸地多段、末段倒地、狂战落地范围近半屏、血气旺盛 → 血气冲击波 | 中 |
+| S65 | 怒气爆发 | 百度百科 | https://wapbaike.baidu.com/item/怒气爆发 | fx：身体周围爆发红色血气并浮空 | 中 |
+| S66 | 崩山裂地斩 | 百度百科 | https://baike.baidu.com/item/崩山裂地斩 | fx：召唤血气之剑砸地 → 冲击波浮空 → 岩浆多段 | 中 |
+| S67 | 狂战士技能 | 百度百科 | https://baike.baidu.com/item/狂战士技能 | fx：嗜魂之手 / 血之狂暴 / 魔狱血刹 / 鲜血之忆描述 | 中 |
+| S68 | 魔狱血刹 | 百度百科 | https://wapbaike.baidu.com/item/魔狱血刹/2495355 | fx：召唤血气之剑、吸附 480px、长剑变白自动扔剑 | 中 |
+| S69 | 十字斩 | 百度百科 | https://baike.baidu.com/item/十字斩/5093067 | fx：十字斩击 + 召唤血十字 + 瞬按追击击退 | 中 |
+| S70 | 血气之刃 | 百度百科 | https://baike.baidu.com/item/血气之刃/5157003 | fx：喷出血气成刃 → 抓刃刺击 → 刺入爆炸 | 中 |
+| S71 | dnf手游狂战士技能血之狂暴是什么样的 | 17173 / 2016-11-10 | https://news.17173.com/z/dnf/content/11102016/092743817.shtml | fx：双刀 普攻变二刀流并出血（手游页，描述与端游一致） | 低 |
+| S72 | dnf红眼86级刷图加点推荐 | 蚕豆网 / 2016-01-05 | http://m.candou.com/news/638604_12.shtml | fx：大蹦「举起大剑跳出全屏再砸下」玩家描述 | 低 |
+| S73 | 《DNF》红眼三觉技能展示 | 9game / 2024-02-16 | https://www.9game.cn/dxcyysol/9810616.html | fx：嗜魂封魔斩「血气龙卷吸附后斩击」、十字斩原版为斩击 | 低 |
+| S74 | 觉醒（网络游戏《地下城与勇士》技能） | 百度百科 | https://wapbaike.baidu.com/item/觉醒/3038175 | fx：二觉描述 浴血之怒 / 魔煞血陨 / 汲血之力 / 血魔·弑天 | 中 |
+| S75 | （未采用）DNF红眼SB2版本技能改版后刷图加点分享 | 52pk / 2014-12（仅检索到 sm.cn 转码页） | — | 嗜血「蓄力后必有冲击波」；原始 URL 未能取得，嗜血视觉改标 ※ 推断 | 未采用 |
+| S76 | 邪光斩 | 百度百科 | https://wapbaike.baidu.com/item/邪光斩/4805909 | fx：挥剑向前发射巨大剑气多段、推怪 | 中 |
+| S77 | 不动明王阵 | 百度百科 | https://baike.baidu.com/item/不动明王阵/5897255 | fx：浮空阵 + 焰珠绕阵旋转 + 爆炸、焰珠数 = 刻印数、70 版 4s | 中 |
+| S78 | 阿修罗 | 百度百科 | https://baike.baidu.com/item/阿修罗/5469056 | fx：冰刃 / 波动爆发 / 爆炎 / 邪光波动阵 / 邪光斩描述 | 中 |
+| S79 | 暗天波动眼 | 百度百科 | https://baike.baidu.com/item/暗天波动眼/2486705 | fx：黑暗领域 + 天照 / 光翼 / 闪枪 / 刺轮四形态 + 终结无数眼睛 | 中 |
+| S80 | 阿修罗 Asura | 新浪游戏 DNF 官方合作专区 / 2008-08-06 | http://games.sina.com.cn/o/z/dnf/2008-08-06/1127291269.shtml | fx：鬼印珠 / 杀意波动 / 无双波早期官方描述 | 中 |
+| S81 | 《DNF》阿修罗CP技能怎么样 | 9game / 2020-01-02 | https://www.9game.cn/news/4038287.html | fx：极冰「生成冰柱」、极炎原版「火焰地带」 | 低 |
+| S82 | dnf手游职业图鉴大全 | 9game / 2024-05-16 | https://www.9game.cn/dxcyysol/10118602.html | fx：地裂·波动剑「向前方快速施放波动剑，击退倒地，随等级变大」 | 低 |
+| S83 | dnf刀魂之卡赞怎么偷学技能 | 9game / 2023-11-17 | https://www.9game.cn/dxcyysol/9364255.html | fx：刀魂之卡赞俗称「红阵」、精·领域支配者 3 范围 +30% | 低 |
+| S84 | 地下城与勇士起源剑魂技能介绍 | 9game / 2024-06-19 | https://9game.cn/news/10213824.html | fx：银光落刃 / 连突刺 / 逆转反击基础描述（手游页，与端游一致） | 低 |
+| S85 | 阿修罗-아수라 | gamekee DNF 手册 | https://www.gamekee.com/dnfm/152682.html | fx：杀气感知、爆炎「火焰爆炸连锁」 | 低 |
