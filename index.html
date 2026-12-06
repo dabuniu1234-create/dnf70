@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="color-scheme" content="dark" />
+    <title>DNF70 灰盒原型</title>
+    <style>
+      /* 关键样式内联，避免首帧闪烁；组件样式在 src/ui/style.css */
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #0b0d12;
+        color-scheme: dark;
+      }
+      /* 游戏画布：铺满整个视口（iframe 内自适应，不横向溢出） */
+      #game-root {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+      }
+      #game-root canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      /* DOM 覆盖层：HUD / 菜单 / 触屏按钮挂载点。根层不拦截指针，子元素按需开启 */
+      #ui-root {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game-root" role="application" aria-label="游戏画面"></div>
+    <div id="ui-root"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

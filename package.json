@@ -1,0 +1,29 @@
+{
+  "name": "dnf70-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "DNF 70 版本风格横版动作游戏 · Web 原型（Phaser 3 + TypeScript + Vite，原创灰盒美术）",
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "sim": "vitest run src/sim"
+  },
+  "dependencies": {
+    "phaser": "^3.90.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "vitest": "^3.2.7"
+  }
+}
