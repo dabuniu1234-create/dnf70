@@ -1,0 +1,39 @@
+import Phaser from 'phaser';
+import { createGameConfig } from './phaser/config';
+import { installPlaytestBridge } from './playtest';
+import { installTuningBridge, loadTuning } from './tuning';
+import { getGameRoot, getUiRoot, showFatal } from './ui/dom';
+import './ui/style.css';
+
+/**
+ * 入口：
+ * 1. fetch public/tuning.json（失败回退默认）→ 安装 window.__OHMYGAME_TUNING__.set
+ * 2. 安装 window.__OHMYGAME_PLAYTEST__（snapshot / reset / setSeed / step）
+ * 3. 创建 Phaser 游戏（画布铺满 #game-root，HUD / 菜单挂到 #ui-root）
+ */
+async function boot(): Promise<void> {
+  const gameRoot = getGameRoot();
+  const uiRoot = getUiRoot();
+
+  const tuning = await loadTuning();
+  installTuningBridge(tuning);
+  installPlaytestBridge();
+
+  // 让 Phaser 实例可被调试工具找到（不参与玩法）
+  const game = new Phaser.Game(createGameConfig({ parent: gameRoot.id, tuning }));
+  uiRoot.dataset.scene = 'boot';
+  game.events.on(Phaser.Core.Events.POST_STEP, () => {
+    const active = game.scene.getScenes(true)[0];
+    const key = active?.scene.key;
+    if (key && uiRoot.dataset.scene !== key) uiRoot.dataset.scene = key;
+  });
+}
+
+boot().catch((error: unknown) => {
+  console.error(error);
+  try {
+    showFatal(getUiRoot(), error);
+  } catch {
+    // 连 #ui-root 都没有：只能留给控制台
+  }
+});

@@ -1,0 +1,292 @@
+/* 深色玻璃 + 香槟金强调。战斗画面以清晰可读为先，HUD 只占边角。 */
+:root {
+  --bg: #0b0d12;
+  --glass: rgba(16, 20, 28, 0.72);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --text: #e9edf3;
+  --muted: #9aa3b2;
+  --gold: #d4b46a;
+  --gold-soft: rgba(212, 180, 106, 0.18);
+  --hp: #e5484d;
+  --hp-bg: rgba(255, 255, 255, 0.08);
+  --danger: #ffb4b4;
+  --radius: 14px;
+  --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+#ui-root {
+  font-family: var(--font);
+  color: var(--text);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.plate {
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+kbd {
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+/* ---------- HUD ---------- */
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-plate {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  min-width: 200px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+}
+
+.hud-name {
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+}
+
+.hp-bar {
+  margin-top: 6px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--hp-bg);
+  overflow: hidden;
+}
+
+.hp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff6b6f, var(--hp));
+  transition: width 0.15s ease-out;
+}
+
+.hp-text {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-readout {
+  position: absolute;
+  right: 12px;
+  top: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  text-align: right;
+}
+
+.hud-hint {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: calc(100vw - 24px);
+}
+
+.hud-hint span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ---------- 主菜单 ---------- */
+.menu {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  padding: 16px;
+}
+
+.menu-panel {
+  pointer-events: auto;
+  width: min(440px, 100%);
+  padding: 28px 28px 24px;
+  text-align: center;
+}
+
+.menu-kicker {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: var(--muted);
+}
+
+.menu-title {
+  margin: 8px 0 0;
+  font-size: clamp(24px, 6vw, 32px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  text-shadow: 0 0 18px rgba(212, 180, 106, 0.25);
+}
+
+.menu-subtitle {
+  margin: 8px 0 20px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.btn-primary {
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  color: var(--text);
+  background: var(--gold-soft);
+  border: 1px solid var(--gold);
+  border-radius: 999px;
+  padding: 12px 28px;
+  transition: transform 0.12s ease-out, background 0.12s ease-out, box-shadow 0.12s ease-out;
+}
+
+.btn-primary:hover,
+.btn-primary:focus-visible {
+  background: rgba(212, 180, 106, 0.28);
+  box-shadow: 0 0 0 4px rgba(212, 180, 106, 0.12);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+.controls {
+  margin: 20px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 6px 14px;
+  justify-content: center;
+  align-items: center;
+  text-align: left;
+}
+
+/* ---------- 触屏 ---------- */
+.touch {
+  position: absolute;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+}
+
+.touch-pad {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 156px;
+  height: 156px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  position: absolute;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  touch-action: none;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.touch-btn.is-down {
+  background: rgba(212, 180, 106, 0.3);
+  border-color: var(--gold);
+}
+
+.touch-actions {
+  position: absolute;
+  right: 16px;
+  bottom: 20px;
+  display: flex;
+  gap: 12px;
+  pointer-events: auto;
+}
+
+.touch-action {
+  width: 64px;
+  height: 64px;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+
+@media (pointer: coarse) {
+  .touch {
+    display: block;
+  }
+  .hud-hint {
+    display: none;
+  }
+}
+
+/* ---------- 致命错误 ---------- */
+.fatal {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.fatal-panel {
+  pointer-events: auto;
+  max-width: min(560px, 100%);
+  padding: 20px 24px;
+  color: var(--danger);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fatal-panel + .fatal-panel {
+  margin-top: 8px;
+}
+
+.fatal-panel div:last-child {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-primary,
+  .hp-fill {
+    transition: none;
+  }
+}
