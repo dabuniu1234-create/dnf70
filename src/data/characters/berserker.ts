@@ -21,7 +21,6 @@ import { entityStatsFromBlock } from '../../sim/stats/panel';
 import type { GraduationTemplate } from '../../sim/stats/growth';
 import type { StatBlock, StatLayer } from '../../sim/stats/types';
 import type { CharacterBaseStats, CharacterDef } from './index';
-import { getCharacter } from './index';
 import { GRADUATION_BLOCKS, GRADUATION_TEMPLATES } from '../panels';
 
 const S = 60;
@@ -92,15 +91,11 @@ export const BZ_BUFF = {
 // ---------------------------------------------------------------------------
 
 /**
- * 1 级裸属性（成长种子）：以注册表 index.ts 的 berserker.baseStats 为准，角色数据不另写一套 HP / 四维；
+ * 1 级裸属性（成长种子）：与 src/data/panels.ts 的 SEEDS.berserker 保持一致（角色数据不另写一套 HP / 四维）；
  * 70 级基准见 src/data/panels.ts GRADUATION_STATS.berserker 与 src/sim/stats/growth.ts（formulas-impl.md）。
+ * 注：不能从注册表 index 反向读取（index 导入本文件，会形成循环引用）。
  */
-function registryBaseStats(): CharacterBaseStats {
-  const def = getCharacter('berserker');
-  if (!def) throw new Error('berserker: 注册表缺少 berserker 条目');
-  return def.baseStats;
-}
-export const BERSERKER_BASE_STATS: CharacterBaseStats = registryBaseStats();
+export const BERSERKER_BASE_STATS: CharacterBaseStats = { hp: 1250, mp: 380, strength: 78, intellect: 35, vitality: 68, spirit: 40 };
 
 // ---------------------------------------------------------------------------
 // 被动（SkillDef 只描述主动；被动是数据 + 规则层 passives）

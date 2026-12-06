@@ -1,11 +1,14 @@
 /**
  * 角色注册表 · 数据表。
  *
- * ⚠ 三个条目目前都是脚手架占位（stub: true）。角色成员按 docs/design/70 的数值与技能
- *    替换内容即可，**不要改 id**（存档、UI、场景都用 id 引用）。
+ * 剑魂 / 狂战士已按 docs/design/70 的数值与技能实现（见 ./swordmaster.ts、./berserker.ts）；
+ * 阿修罗仍为占位（stub: true），角色成员替换内容即可，**不要改 id**（存档、UI、场景都用 id 引用）。
  *
  * 本目录是纯数据：不得 import phaser，也不得访问浏览器 API（有测试守护）。
  */
+
+import { SWORDMASTER } from './swordmaster';
+import { BERSERKER } from './berserker';
 
 export type CharacterId = 'swordmaster' | 'berserker' | 'asura';
 
@@ -45,40 +48,14 @@ export interface CharacterDef {
   baseStats: CharacterBaseStats;
   /** 技能 id 列表（技能成员按 docs/design/70/characters/<id>.md 填充） */
   skillIds: readonly string[];
-  /** true = 占位条目，等待对应成员替换 */
-  stub: true;
+  /** true = 占位条目，等待对应成员替换；false = 已按设计文档实现 */
+  stub: boolean;
   notes?: string;
 }
 
 const CHARACTERS: Record<CharacterId, CharacterDef> = {
-  swordmaster: {
-    id: 'swordmaster',
-    name: '剑魂',
-    title: '鬼剑士（剑魂）',
-    awakening1Name: '剑圣',
-    awakening2Name: '剑神',
-    weapons: ['光剑', '短剑', '太刀', '巨剑', '钝器'],
-    armorType: '轻甲',
-    greybox: { body: 0x9ad7ff, dark: 0x3d6f94, accent: 0xd4b46a },
-    baseStats: { hp: 1050, mp: 420, strength: 70, intellect: 40, vitality: 60, spirit: 45 },
-    skillIds: [],
-    stub: true,
-    notes: '数值与技能为占位，等待角色成员按 docs/design/70/characters/swordmaster.md 替换。',
-  },
-  berserker: {
-    id: 'berserker',
-    name: '狂战士',
-    title: '鬼剑士（狂战士）',
-    awakening1Name: '狱血魔神',
-    awakening2Name: '帝血弑天',
-    weapons: ['巨剑', '太刀', '钝器', '短剑', '光剑'],
-    armorType: '重甲',
-    greybox: { body: 0xe5484d, dark: 0x7a2326, accent: 0xffb3b5 },
-    baseStats: { hp: 1250, mp: 380, strength: 78, intellect: 35, vitality: 68, spirit: 40 },
-    skillIds: [],
-    stub: true,
-    notes: '数值与技能为占位，等待角色成员按 docs/design/70/characters/berserker.md 替换。',
-  },
+  swordmaster: SWORDMASTER,
+  berserker: BERSERKER,
   asura: {
     id: 'asura',
     name: '阿修罗',

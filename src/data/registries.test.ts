@@ -20,8 +20,14 @@ describe('注册表', () => {
     expect(getDungeon('ghost-train')?.category).toBe('normal');
   });
 
-  it('占位条目带 stub 标记，替换内容后由成员把 stub 去掉', () => {
-    for (const c of CHARACTER_LIST) expect(c.stub).toBe(true);
+  it('已实现的角色 stub=false 且技能表非空；未实现的仍 stub=true', () => {
+    for (const c of CHARACTER_LIST) {
+      if (c.stub) continue;
+      expect(c.skillIds.length).toBeGreaterThan(0);
+    }
+    expect(getCharacter('swordmaster')?.stub).toBe(false);
+    expect(getCharacter('berserker')?.stub).toBe(false);
+    expect(getCharacter('asura')?.stub).toBe(true);
     for (const d of DUNGEON_LIST) expect(d.stub).toBe(true);
   });
 

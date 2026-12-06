@@ -12,7 +12,24 @@
 import { entityStatsFromBlock, type EntityStatsFromBlock } from '../sim/stats/panel';
 import type { StatBlock } from '../sim/stats/types';
 import { graduationBlock, type GraduationTemplate } from '../sim/stats/growth';
-import { CHARACTER_LIST, isCharacterId, type CharacterDef, type CharacterId } from './characters';
+
+/**
+ * 角色 id（与 src/data/characters/index.ts 的 CharacterId 同步；这里独立声明以避免
+ * characters/index → panels → characters/index 的循环引用：角色数据文件要在模块顶层读 GRADUATION_*）。
+ */
+export type CharacterId = 'swordmaster' | 'berserker' | 'asura';
+const CHARACTER_IDS: readonly CharacterId[] = ['swordmaster', 'berserker', 'asura'];
+
+function isCharacterId(value: unknown): value is CharacterId {
+  return typeof value === 'string' && (CHARACTER_IDS as readonly string[]).includes(value);
+}
+
+/** 1 级成长种子（= 各角色数据文件的 *_SEED 常量；str/int/vit/spr + hp/mp 为体力/精神加成前基础值，formulas-impl.md §5） */
+const SEEDS: Readonly<Record<CharacterId, { str: number; int: number; vit: number; spr: number; hp: number; mp: number }>> = Object.freeze({
+  swordmaster: { str: 70, int: 40, vit: 60, spr: 45, hp: 1050, mp: 420 },
+  berserker: { str: 78, int: 35, vit: 68, spr: 40, hp: 1250, mp: 380 },
+  asura: { str: 50, int: 75, vit: 55, spr: 60, hp: 1000, mp: 520 },
+});
 
 /** 武器属性口径（※）：模板「属强（单一）」即角色主属性 → 光剑自带光 / 火属性攻击附魔 / 雷神之息 */
 export const GRADUATION_TEMPLATES: Readonly<Record<CharacterId, GraduationTemplate>> = Object.freeze({
@@ -90,17 +107,12 @@ export const GRADUATION_TEMPLATES: Readonly<Record<CharacterId, GraduationTempla
   },
 });
 
-/** 角色注册表 baseStats → 成长种子（1 级） */
-function seedOf(def: CharacterDef): { str: number; int: number; vit: number; spr: number; hp: number; mp: number } {
-  return { str: def.baseStats.strength, int: def.baseStats.intellect, vit: def.baseStats.vitality, spr: def.baseStats.spirit, hp: def.baseStats.hp, mp: def.baseStats.mp };
-}
-
 function buildAll(): { blocks: Readonly<Record<CharacterId, StatBlock>>; stats: Readonly<Record<CharacterId, EntityStatsFromBlock>> } {
   const blocks = {} as Record<CharacterId, StatBlock>;
   const stats = {} as Record<CharacterId, EntityStatsFromBlock>;
-  for (const def of CHARACTER_LIST) {
-    blocks[def.id] = graduationBlock(seedOf(def), GRADUATION_TEMPLATES[def.id]);
-    stats[def.id] = entityStatsFromBlock(blocks[def.id]); // 与 blocks 共用同一个对象
+  for (const id of CHARACTER_IDS) {
+    blocks[id] = graduationBlock(SEEDS[id], GRADUATION_TEMPLATES[id]);
+    stats[id] = entityStatsFromBlock(blocks[id]); // 与 blocks 共用同一个对象
   }
   return { blocks: Object.freeze(blocks), stats: Object.freeze(stats) };
 }
