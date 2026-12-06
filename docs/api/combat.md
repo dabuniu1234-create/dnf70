@@ -96,6 +96,8 @@ interface SkillDef {
 
 interface HitSpec {
   damagePercent?; damageFlat?; damageType: 'physical'|'magical'|'fixed'|'true';
+  fixedScale?: 'str'|'int';   // 固伤按力量 / 智力加成（默认 str），决定物防 / 魔防与物暴 / 魔暴
+  element?; elements?;        // 技能自带属性；缺省继承武器属性；多重属性取目标最低属抗
   hitstopTicks?;          // 缺省 = 调参 combat.hitStopMs
   hitstunTicks;           // 受击硬直
   knockbackDistance?;     // 沿攻击者朝向；缺省 = 调参 combat.knockbackDistance；0 = 不退
@@ -151,11 +153,13 @@ world.reseed(seed)
 ### 伤害接口（combat/damage.ts）
 
 ```ts
-type DamageFunction = (ctx: { attacker; target; skill; hit; modifiers; chargeBonusPct; targetDefensePct; rng }) => { amount; crit };
+type DamageFunction = (ctx: { attacker; target; skill; hit; modifiers; chargeBonusPct; targetDefensePct;
+  attackerEffects: AggregatedEffects; antiMagicThreshold?: number; rng }) => { amount; crit; breakdown? };
 ```
 
-默认实现：`(flat + percent/100 × 面板攻击) × (1 + damagePct + 蓄力%) × (1 − 防御/(防御 + 等级×200)) × (1 − buff减伤%) × 暴击 1.5`。
-`formulas.ts`（属强 / 黄字 / 白字 / 破招 / 抗魔）落地时替换该函数即可，规则层其它部分不变。
+默认实现 `defaultDamage` 现在是**属性 / 公式层的适配器**（接口见 [docs/api/stats.md](stats.md)，算例见 [formulas-impl.md](../design/70/formulas-impl.md)）：
+`panelOfEntity(entity)` 把实体换成 `StatPanel`（有 `entity.block` 走 formulas.md 全公式：属强 / 无视拆分 / 固伤 / 等级差 / 暴击 / 破招 / 白字 / 抗魔；没有 block 则用扁平字段 `physicalAtk / magicalAtk / critChance / defense` 拼最小面板，旧行为不变）→ `computeDamage()`。
+`breakdown` 带每个乘区的取值。`CombatWorldOptions.antiMagicThreshold` 为地下城抗魔门槛；`HitSpec` 新增 `fixedScale` / `element` / `elements`，`damageFlat` = 1000 独立基准的固伤面板（「独立×k」→ k×1000）。
 
 ---
 

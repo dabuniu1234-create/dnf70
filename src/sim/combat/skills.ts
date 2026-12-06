@@ -7,6 +7,7 @@
 
 import type { FrameData } from '../core/frame-data';
 import type { Action } from '../input';
+import type { Element, FixedScale } from '../stats/types';
 
 export type SkillType = 'melee' | 'multi' | 'projectile' | 'area' | 'sustained' | 'dash' | 'grab' | 'buff';
 export type DamageType = 'physical' | 'magical' | 'fixed' | 'true';
@@ -15,9 +16,19 @@ export type DamageType = 'physical' | 'magical' | 'fixed' | 'true';
 export interface HitSpec {
   /** 百分比伤害（技能%），伤害函数按攻击者面板换算 */
   damagePercent?: number;
-  /** 固定伤害（独立攻击 / 固伤），与百分比相加 */
+  /**
+   * 固定伤害。damageType 非 true 时 = 技能基础固伤（1000 独立基准下的固伤面板，
+   * 即 characters/*.md「独立×k」的 k × 1000；实际 = × 独立/1000 × (1 + 力量/250)）；
+   * damageType = true 时为绝对值。可与 damagePercent 同时给（如崩山击 691% + 独立×12.44）。
+   */
   damageFlat?: number;
   damageType: DamageType;
+  /** 固伤按力量（物理固伤，默认）还是智力（魔法固伤）加成；同时决定走物防 / 魔防与物暴 / 魔暴 */
+  fixedScale?: FixedScale;
+  /** 技能自带属性（火 / 冰 / 光 / 暗）；缺省无属性 → 继承武器属性（formulas §5） */
+  element?: Element;
+  /** 多重属性技能：结算时取目标最低属抗的那个（formulas §2.3）；非空时优先于 element */
+  elements?: readonly Element[];
   /** 顿帧 tick（攻击者与受击者同时冻结）；缺省用调参 combat.hitStopMs */
   hitstopTicks?: number;
   /** 受击硬直 tick */

@@ -20,7 +20,7 @@ import { box3, boxesOverlap, type Box3 } from '../hitbox';
 import type { Action } from '../input';
 import { createRng, type Rng } from '../rng';
 import type { ResolvedTuning } from '../tuning';
-import { defaultDamage, type DamageFunction, type DamageResult } from './damage';
+import { defaultDamage, isCounterHit, type DamageFunction, type DamageResult } from './damage';
 import { NO_MODIFIERS, SLOT_ACTIONS, type ActiveCast, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from './skills';
 
 export interface Projectile {
@@ -68,6 +68,13 @@ export interface CombatWorldOptions {
   /** 装备（异界套等）注入的技能修改器 */
   modifiers?: ModifierProvider;
   buffs?: Iterable<BuffDef> | ReadonlyMap<string, BuffDef>;
+  /** 地下城抗魔门槛（formulas §6）；缺省 = 不结算抗魔 */
+  antiMagicThreshold?: number;
+  /**
+   * 破招判定（formulas §2.3 破招 ×1.25）。缺省 = 目标处于攻击 / 技能动作中（isCounterHit）；
+   * false 关闭；也可传自定义判定（如只在起手 / 有效帧内）。
+   */
+  counterHits?: boolean | ((target: CombatEntity) => boolean);
 }
 
 export interface HitOutcome {
@@ -110,6 +117,9 @@ export class CombatWorld {
   private readonly events: SimEventBus | undefined;
   private readonly damageFn: DamageFunction;
   private readonly modifierProvider: ModifierProvider;
+  /** 抗魔门槛（地下城属性） */
+  readonly antiMagicThreshold: number | undefined;
+  private readonly counterPredicate: (target: CombatEntity) => boolean;
   private nextId = 1;
 
   constructor(options: CombatWorldOptions) {
@@ -118,8 +128,11 @@ export class CombatWorld {
     this.events = options.events;
     this.damageFn = options.damage ?? defaultDamage;
     this.modifierProvider = options.modifiers ?? (() => NO_MODIFIERS);
+    this.antiMagicThreshold = options.antiMagicThreshold;
+    this.counterPredicate = options.counterHits === undefined ? isCounterHit : typeof options.counterHits === 'function' ? options.counterHits : () => false;
     const buffs = options.buffs;
-    this.buffs = buffs instanceof Map ? buffs : createBuffRegistry(buffs ? [...(buffs as Iterable<BuffDef>)] : []);    this.skills = options.skills;
+    this.buffs = buffs instanceof Map ? buffs : createBuffRegistry(buffs ? [...(buffs as Iterable<BuffDef>)] : []);
+    this.skills = options.skills;
   }
 
   get stepMs(): number {
@@ -547,6 +560,9 @@ export class CombatWorld {
       modifiers: mods,
       chargeBonusPct,
       targetDefensePct: targetEffects.defensePct,
+      attackerEffects: attacker.buffs.aggregate(this.buffs),
+      antiMagicThreshold: this.antiMagicThreshold,
+      counter: this.counterPredicate(target),
       rng: this.rng,
     });
     target.hp = Math.max(0, target.hp - damage.amount);

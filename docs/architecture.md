@@ -26,8 +26,8 @@ D:\DNF
 │  ├─ api/combat.md        # 战斗接口文档（战斗任务产出）
 │  └─ design/70/*.md       # 研究员整理的数值 / 机制（唯一数值依据）
 └─ src/
-   ├─ sim/                 # ★ 纯规则层
-   ├─ data/                # ★ 纯数据表
+   ├─ sim/                 # ★ 纯规则层（loop / rng / input / player / hitbox / tuning；core/ combat/ stats/ 属性·面板·伤害公式）
+   ├─ data/                # ★ 纯数据表（characters / dungeons / skills / buffs / training / panels；后续 equipment / monsters / items）
    ├─ save/                # ★ 纯存档规则（版本化、迁移链）
    ├─ phaser/              # 表现层（唯一允许 import phaser 的地方）
    ├─ ui/                  # DOM 覆盖层（唯一允许直接碰 DOM 的地方）
@@ -166,6 +166,19 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 - 伤害公式可注入（`DamageFunction`），异界套通过 `SkillModifiers` 注入（伤害% / CD% / MP% / 段数% / 范围%）。
 - 技能数据在 `src/data/skills/*`，buff 在 `src/data/buffs.ts`；训练场配置在 `src/data/training.ts`。
 - 玩家实体 `motion = 'external'`：能行动时用 `stepPlayer`，否则 `world.stepBody()`。
+- 伤害接口的默认实现是属性 / 公式层的适配器（见 §7.6）：有 `entity.block` 走全公式，没有则用扁平字段。
+
+---
+
+## 7.6 属性模型与伤害公式（src/sim/stats）
+
+接口见 **docs/api/stats.md**，算例与口径见 **docs/design/70/formulas-impl.md**。要点：
+
+- `StatBlock`：base（等级成长）/ equipment（部位 + 附魔 + 强化 / 增幅 + 套装）/ buff 三层 `StatLayer`（逐 key 加算）+ 等级 + 武器属性；不可变，换装备 = `withLayer()`。
+- `computePanel(block, { antiMagicThreshold })` → `StatPanel`：四维倍率（1 + STR/250）、面板物魔攻（基础 × 倍率 + 无视）、独立、暴击、属强属抗、物魔防、速度、抗魔奖惩。
+- `computeDamage(attacker, hit, defender, rng, options)`：百分比 / 固伤 / 属强区 / 防御区 / 等级差 / 异界套乘算 / 黄字 / 暴击 / 破招 / 抗魔 / 白字，返回带各乘区的 `breakdown`。
+- 实体通过 `EntityStats.block` 携带 `StatBlock`；`GRADUATION_STATS[id]`（src/data/panels.ts）= §7 毕业模板的出生属性；训练场英雄与木桩都走这条路径。
+- `src/sim/stats` 不依赖 `combat` / `core`；依赖方向 `combat → stats ← data`。
 
 ---
 
@@ -229,7 +242,7 @@ pnpm sim                                      # 只跑规则层测试（src/sim�
 
 - 规则层新逻辑必须带 vitest（纯函数好测）；表现层靠 `game_use` 试玩 + 截图。
 - `purity.test.ts` 守护分层；`registries.test.ts` 守护 id 稳定。
-- 当前 93 个用例：循环步进、输入映射、玩家物理、三轴判定、RNG、调参解析、注册表、分层守卫、帧时序、状态机、buff 叠加、顿帧、多段、击退 / 浮空 / 倒地、霸体、冷却 / MP、连段取消、蓄力、投射物、区域、抓取、修改器。
+- 用例：循环步进、输入映射、玩家物理、三轴判定、RNG、调参解析、注册表、分层守卫、帧时序、状态机、buff 叠加、顿帧、多段、击退 / 浮空 / 倒地、霸体、冷却 / MP、连段取消、蓄力、投射物、区域、抓取、修改器（t2 / t3，93 个）；属性分层 / 面板 / 防御 / 等级差 / 抗魔 / 提升率、伤害公式各乘区、基准成长、§7 预设面板与训练场手算（t4，51 个）；其余成员的用例随任务增加。
 
 ---
 

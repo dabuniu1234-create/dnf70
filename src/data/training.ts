@@ -1,32 +1,42 @@
 /**
- * 训练场配置 · 数据表（占位，※）。
- * 英雄面板按 docs/design/70/formulas.md §7「一期预设面板 · 剑神」换算：
- *   面板物攻 = 武器物攻 720 × (1 + 力量 1800 / 250) = 5904
+ * 训练场配置 · 数据表。
+ *
+ * 英雄 = formulas.md §7「一期预设面板 · 剑神」毕业模板（src/data/panels.ts），经 graduationStats() 生成实体出生属性：
+ *   面板物攻 = 武器物攻 720 × (1 + 力量 1800 / 250) + 无视 232（+12 强化）= 5904 + 232 = 6136
+ *   属强 光 60（光剑）→ 对 0 属抗木桩的属强区 = 1 + 60/220；HP 18000 / MP 9000；物暴 50%。
+ * 手算与各技能期望伤害见 docs/design/70/formulas-impl.md §4。
+ * 木桩：0 防御、0 属抗、70 级（走与怪物相同的 StatBlock 结算路径），高血量，死亡后由场景重新放置。
  */
 
 import type { SkillSlots } from '../sim/combat/skills';
+import { entityStatsFromBlock, type EntityStatsFromBlock } from '../sim/stats/panel';
+import { createBlock } from '../sim/stats/block';
+import { GRADUATION_STATS } from './panels';
 import { SWORDMASTER_SLOTS } from './skills';
 
 export interface TrainingHero {
   name: string;
   slots: SkillSlots;
-  stats: { hp: number; maxHp: number; mp: number; maxMp: number; level: number; physicalAtk: number; critChance: number; defense: number };
+  stats: EntityStatsFromBlock;
 }
+
+export const TRAINING_HERO_ID = 'swordmaster' as const;
 
 export const TRAINING_HERO: TrainingHero = {
   name: '剑魂（灰盒·训练场）',
   slots: SWORDMASTER_SLOTS,
-  stats: { hp: 18000, maxHp: 18000, mp: 9000, maxMp: 9000, level: 70, physicalAtk: 5904, critChance: 0.5, defense: 0 },
+  stats: GRADUATION_STATS[TRAINING_HERO_ID],
 };
 
-/** 木桩：高血量、低防御，死亡后由场景重新放置 */
 export const TRAINING_DUMMY_SPAWNS: readonly { pos: { x: number; y: number } }[] = [
   { pos: { x: 520, y: 40 } },
   { pos: { x: 760, y: 70 } },
   { pos: { x: 1000, y: 105 } },
 ];
 
-export const TRAINING_DUMMY_STATS = { hp: 500_000, maxHp: 500_000, defense: 0, level: 70 } as const;
+/** 木桩属性源：0 防御 / 0 属抗 / 70 级，HP 500000；死亡后由场景重新放置 */
+export const TRAINING_DUMMY_BLOCK = createBlock({ level: 70, base: { hp: 500_000, pdef: 0, mdef: 0 } });
+export const TRAINING_DUMMY_STATS = entityStatsFromBlock(TRAINING_DUMMY_BLOCK);
 
 /** 木桩死亡后多少 tick 重生（1.5s） */
 export const DUMMY_RESPAWN_TICKS = 90;

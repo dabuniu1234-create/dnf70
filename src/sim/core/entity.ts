@@ -11,6 +11,7 @@ import { box3, type Box3 } from '../hitbox';
 import type { SkillRuntime } from '../combat/skills';
 import { BuffRuntime } from './buffs';
 import type { Vec3 } from './body';
+import type { StatBlock } from '../stats/types';
 
 export type Team = 'player' | 'enemy';
 /** external = 位置由场景的受控移动推进（玩家）；world = 由 CombatWorld 推进（怪 / 木桩） */
@@ -34,6 +35,11 @@ export interface EntityStats {
   /** 0..1 */
   critChance?: number;
   defense?: number;
+  /**
+   * 分层属性源（基础 / 装备 / buff，含属强 / 独立 / 无视 / 属抗 / 魔防…）。
+   * 给了它，伤害就按 docs/design/70/formulas.md 全公式结算；缺省只用上面的扁平字段（简化公式）。
+   */
+  block?: StatBlock;
 }
 
 export interface CombatEntity {
@@ -55,6 +61,8 @@ export interface CombatEntity {
   magicalAtk: number;
   critChance: number;
   defense: number;
+  /** 分层属性源（出生时由 stats.block 带入）；伤害公式与面板重算用它 */
+  block: StatBlock | undefined;
   state: EntityState;
   /** 已处于当前状态的 tick 数 */
   stateTicks: number;
@@ -117,6 +125,7 @@ export function createEntity(id: number, spawn: EntitySpawn): CombatEntity {
     magicalAtk: stats.magicalAtk ?? 0,
     critChance: Math.max(0, Math.min(1, stats.critChance ?? 0)),
     defense: stats.defense ?? 0,
+    block: stats.block,
     state: 'idle',
     stateTicks: 0,
     hitstunTicks: 0,

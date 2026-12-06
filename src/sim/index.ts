@@ -10,5 +10,6 @@ export * from './input';
 export * from './player';
 export * from './hitbox';
 export * from './tuning';
+export * from './stats';
 export * from './core';
 export * from './combat';
