@@ -1,0 +1,643 @@
+/**
+ * CombatWorld · 战斗核心（纯规则层）。
+ *
+ * 负责：施放推进（帧数据）、三轴判定、命中结算（伤害接口 / 顿帧 / 击退 / 浮空 / 倒地 / 起身无敌 / 霸体破除）、
+ * 投射物、区域、buff 计时、实体运动（怪 / 木桩）。
+ *
+ * 不负责：玩家受控移动（stepPlayer）、表现。玩家实体 motion = 'external'：
+ * 场景在它能行动时调用 stepPlayer，不能行动时（受击 / 施放中 / 倒地）调用 world.stepBody()。
+ *
+ * 顿帧：命中后整个世界冻结 N tick（含施放帧、冷却、buff 计时），表现层照常渲染。
+ */
+
+import { DEFAULT_BOUNDS, KNOCKBACK_FRICTION, integrateBody, jumpVelocityFor, knockbackVelocityFor, type Vec3 } from '../core/body';
+import { createBuffRegistry, type BuffDef } from '../core/buffs';
+import { canAct, createEntity, hurtboxOf, isAlive, type CombatEntity, type EntitySpawn } from '../core/entity';
+import { canCancelAt, hitCountOf, phaseAt, totalFrames } from '../core/frame-data';
+import { isStunned, setState } from '../core/state-machine';
+import type { CastRejectionReason, SimEventBus } from '../events';
+import { box3, boxesOverlap, type Box3 } from '../hitbox';
+import type { Action } from '../input';
+import type { Rng } from '../rng';
+import type { ResolvedTuning } from '../tuning';
+import { defaultDamage, type DamageFunction, type DamageResult } from './damage';
+import { NO_MODIFIERS, SLOT_ACTIONS, type ActiveCast, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from './skills';
+
+export interface Projectile {
+  readonly id: number;
+  readonly ownerId: number;
+  readonly skillId: string;
+  readonly hit: HitSpec;
+  readonly mods: SkillModifiers;
+  readonly chargeBonusPct: number;
+  pos: Vec3;
+  vel: Vec3;
+  readonly radius: number;
+  remainingTicks: number;
+  readonly pierce: boolean;
+  readonly gravity: number;
+  readonly hitRegistered: Set<number>;
+}
+
+export interface AreaEffect {
+  readonly id: number;
+  readonly ownerId: number;
+  readonly skillId: string;
+  readonly hit: HitSpec;
+  readonly mods: SkillModifiers;
+  readonly chargeBonusPct: number;
+  pos: Vec3;
+  readonly z0: number;
+  readonly z1: number;
+  readonly radius: number;
+  remainingTicks: number;
+  readonly hitInterval: number;
+  counter: number;
+  hitIndex: number;
+  readonly followCaster: boolean;
+  readonly hitRegistered: Map<number, Set<number>>;
+}
+
+export interface CombatWorldOptions {
+  tuning: ResolvedTuning;
+  rng: Rng;
+  /** 技能注册表（id → 定义） */
+  skills: ReadonlyMap<string, SkillDef>;
+  events?: SimEventBus;
+  damage?: DamageFunction;
+  /** 装备（异界套等）注入的技能修改器 */
+  modifiers?: ModifierProvider;
+  buffs?: Iterable<BuffDef> | ReadonlyMap<string, BuffDef>;
+}
+
+export interface HitOutcome {
+  skipped: boolean;
+  missed: boolean;
+  damage: DamageResult;
+  killed: boolean;
+  hitstopTicks: number;
+  armorBroken: boolean;
+  targetState: CombatEntity['state'];
+}
+
+export type CastAttempt = ActiveCast | { rejected: CastRejectionReason; skillId: string | null };
+
+/** 起身无敌 tick */
+export const GETUP_INVULN_TICKS = 60;
+/** 浮空落地后的默认倒地 tick */
+export const DEFAULT_KNOCKDOWN_TICKS = 45;
+
+export class CombatWorld {
+  readonly entities: CombatEntity[] = [];
+  /** 进行中的施放（按施放者 id） */
+  readonly casts = new Map<number, ActiveCast>();
+  readonly projectiles: Projectile[] = [];
+  readonly areas: AreaEffect[] = [];
+  readonly buffs: ReadonlyMap<string, BuffDef>;
+  readonly skills: ReadonlyMap<string, SkillDef>;
+  /** 世界帧计数 */
+  tick = 0;
+  /** 剩余顿帧 tick */
+  hitStopTicks = 0;
+  /** 顿帧触发次数（测试 / 调试） */
+  hitStopCount = 0;
+  /** 上一次命中的快照（调试 / 试玩桥） */
+  lastHit: { attackerId: number; targetId: number; damage: number; crit: boolean; tick: number } | null = null;
+  private hitStopTotal = 0;
+
+  private readonly tuning: ResolvedTuning;
+  private readonly rng: Rng;
+  private readonly events: SimEventBus | undefined;
+  private readonly damageFn: DamageFunction;
+  private readonly modifierProvider: ModifierProvider;
+  private nextId = 1;
+
+  constructor(options: CombatWorldOptions) {
+    this.tuning = options.tuning;
+    this.rng = options.rng;
+    this.events = options.events;
+    this.damageFn = options.damage ?? defaultDamage;
+    this.modifierProvider = options.modifiers ?? (() => NO_MODIFIERS);
+    const buffs = options.buffs;
+    this.buffs = buffs instanceof Map ? buffs : createBuffRegistry(buffs ? [...(buffs as Iterable<BuffDef>)] : []);    this.skills = options.skills;
+  }
+
+  get stepMs(): number {
+    return 1000 / 60;
+  }
+
+  // ---------- 实体 ----------
+
+  spawn(spawn: EntitySpawn): CombatEntity {
+    const entity = createEntity(this.nextId++, spawn);
+    this.entities.push(entity);
+    return entity;
+  }
+
+  remove(id: number): CombatEntity | undefined {
+    const index = this.entities.findIndex((entity) => entity.id === id);
+    if (index < 0) return undefined;
+    const [entity] = this.entities.splice(index, 1);
+    this.casts.delete(id);
+    return entity;
+  }
+
+  get(id: number): CombatEntity | undefined {
+    return this.entities.find((entity) => entity.id === id);
+  }
+
+  alive(): CombatEntity[] {
+    return this.entities.filter(isAlive);
+  }
+
+  /** 攻击框（世界坐标）：从施放者身体前缘向朝向侧伸出 reach */
+  attackBoxOf(caster: CombatEntity, def: SkillDef, mods: SkillModifiers = NO_MODIFIERS): Box3 | undefined {
+    const range = def.range;
+    if (!range) return undefined;
+    const scale = 1 + mods.rangePct / 100;
+    const reach = range.reach * scale;
+    const cx = caster.pos.x + caster.facing * (caster.body.hw + (range.offset ?? 0) + reach / 2);
+    return box3(cx, caster.pos.y, Math.max(0, reach / 2), Math.max(0, (range.depth * scale) / 2), caster.pos.z + range.z0, caster.pos.z + range.z1);
+  }
+
+  // ---------- 施放 ----------
+
+  /**
+   * 请求施放。slot 0 = 普攻（连段由 comboNext 决定），1..6 = 技能格。
+   * 返回进行中的施放，或被拒绝的原因。
+   */
+  tryCast(casterId: number, slot: number): CastAttempt {
+    const caster = this.get(casterId);
+    const reject = (reason: CastRejectionReason, skillId: string | null = null): CastAttempt => {
+      this.events?.emit('skill:rejected', { id: casterId, skillId: skillId ?? '', reason });
+      return { rejected: reason, skillId };
+    };
+    if (!caster?.skills) return reject('noSkill');
+    if (isStunned(caster.state) || caster.grabbedById !== undefined) return reject('state');
+
+    const current = this.casts.get(casterId);
+    let skillId: string | null;
+    let resolvedSlot = slot;
+    if (current) {
+      const target = slot === 0 ? 'attack' : 'skill';
+      if (!canCancelAt(current.def.frame, current.frame, target)) return reject('busy', current.skillId);
+      skillId = slot === 0 && current.def.comboNext ? current.def.comboNext : caster.skills.slots[slot] ?? null;
+      if (slot === 0 && current.def.comboNext) resolvedSlot = 0;
+    } else {
+      if (!canAct(caster)) return reject('state');
+      skillId = caster.skills.slots[slot] ?? null;
+    }
+    if (!skillId) return reject('noSkill');
+    const def = this.skills.get(skillId);
+    if (!def) return reject('unknown', skillId);
+    if (!def.airOk && !caster.onGround) return reject('state', skillId);
+
+    const mods = this.modifierProvider(skillId);
+    if (def.cooldownTicks > 0 && caster.skills.remaining(skillId) > 0) return reject('cooldown', skillId);
+    const cost = Math.ceil(def.mpCost * (1 + mods.mpPct / 100));
+    if (caster.mp < cost) return reject('mp', skillId);
+
+    // —— 扣 MP、进冷却、建施放 ——
+    caster.mp -= cost;
+    const cooldownTicks = Math.max(0, def.cooldownTicks * (1 + mods.cooldownPct / 100));
+    caster.skills.startCooldown(skillId, cooldownTicks);
+    this.transition(caster, resolvedSlot === 0 ? 'attack' : 'skill');
+    if (def.superArmorTicks) caster.superArmor = true;
+    if (def.invulnerableTicks) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
+    if (def.selfBuffId) this.applyBuff(caster, caster, def.selfBuffId);
+    const hits = Math.max(1, Math.round(hitCountOf(def.frame) * (1 + mods.hitsPct / 100)));
+    const cast: ActiveCast = {
+      skillId,
+      def,
+      slot: resolvedSlot,
+      startTick: this.tick,
+      frame: 0,
+      hits,
+      chargedTicks: 0,
+      hitRegistered: new Map(),
+      spawned: false,
+    };
+    this.casts.set(casterId, cast);
+    this.events?.emit('skill:cast', { id: casterId, skillId, slot: resolvedSlot });
+    return cast;
+  }
+
+  /** 当前施放的蓄力伤害加成（%） */
+  chargeBonusOf(cast: ActiveCast): number {
+    return cast.def.charge ? cast.chargedTicks * cast.def.charge.damageBonusPctPerTick : 0;
+  }
+
+  // ---------- 推进 ----------
+
+  /** 推进一个固定步。held = 当前按住的动作（蓄力判定用）。 */
+  step(dt: number, held?: ReadonlySet<Action>): void {
+    this.tick++;
+    if (this.hitStopTicks > 0) {
+      this.hitStopTicks--;
+      if (this.hitStopTicks === 0) this.events?.emit('hitstop:end', { ticks: this.hitStopTotal });
+      return;
+    }
+
+    this.tickTimers();
+    this.tickCasts(dt, held);
+    this.tickProjectiles(dt);
+    this.tickAreas();
+    for (const entity of this.entities) {
+      if (entity.motion === 'world') this.stepBody(entity, dt, KNOCKBACK_FRICTION);
+      this.followGrab(entity);
+    }
+  }
+
+  /** 实体运动（external 实体由场景在它不能行动时调用）：重力 / 地面 / 边界 / 摩擦，并处理浮空落地 → 倒地 */
+  stepBody(entity: CombatEntity, dt: number, frictionPerTick?: number): void {
+    const result = integrateBody(entity, dt, { gravity: this.tuning.gravity, frictionPerTick, bounds: DEFAULT_BOUNDS });
+    if (result.landed && entity.state === 'airborne') {
+      entity.vel.x = 0;
+      entity.vel.y = 0;
+      this.transition(entity, 'down');
+    }
+  }
+
+  private tickTimers(): void {
+    for (const entity of this.entities) {
+      entity.stateTicks++;
+      entity.skills?.tickCooldowns();
+      if (entity.invulnerableTicks > 0) entity.invulnerableTicks--;
+      const buffResult = entity.buffs.tick(this.buffs);
+      for (const def of buffResult.expired) this.events?.emit('buff:ended', { id: entity.id, buffId: def.id });
+      for (const dot of buffResult.dots) {
+        entity.hp = Math.max(0, entity.hp - dot.damage);
+        this.events?.emit('buff:tick', { id: entity.id, buffId: dot.def.id, damage: dot.damage, x: entity.pos.x, y: entity.pos.y, z: entity.pos.z + entity.body.z1 });
+        if (entity.hp <= 0 && entity.state !== 'dead') this.kill(entity);
+      }
+      const effects = entity.buffs.aggregate(this.buffs);
+      entity.superArmor = entity.superArmorBase || effects.superArmor;
+      if (entity.state === 'dead') continue;
+
+      if (entity.hitstunTicks > 0) {
+        entity.hitstunTicks--;
+        if (entity.hitstunTicks === 0 && entity.state === 'hit') {
+          entity.grabbedById = undefined;
+          this.transition(entity, 'idle');
+        }
+      }
+      if (entity.knockdownTicks > 0 && entity.state === 'down') {
+        entity.knockdownTicks--;
+        if (entity.knockdownTicks === 0) {
+          entity.invulnerableTicks = Math.max(entity.invulnerableTicks, GETUP_INVULN_TICKS);
+          this.transition(entity, 'idle');
+        }
+      }
+      if (effects.stun && canAct(entity)) {
+        entity.hitstunTicks = Math.max(entity.hitstunTicks, 2);
+        this.transition(entity, 'hit');
+      }
+    }
+  }
+
+  private tickCasts(dt: number, held?: ReadonlySet<Action>): void {
+    for (const [casterId, cast] of [...this.casts]) {
+      const caster = this.get(casterId);
+      if (!caster) {
+        this.casts.delete(casterId);
+        continue;
+      }
+      if (isStunned(caster.state)) {
+        this.casts.delete(casterId);
+        continue;
+      }
+      const def = cast.def;
+      // 蓄力：按住技能键停留在施放帧，直到松手或蓄满
+      if (def.charge && cast.frame === 0 && held?.has(SLOT_ACTIONS[cast.slot] ?? 'attack') && cast.chargedTicks < def.charge.maxTicks) {
+        cast.chargedTicks++;
+        continue;
+      }
+      cast.frame++;
+      if (def.superArmorTicks && cast.frame <= def.superArmorTicks) caster.superArmor = true;
+      if (def.invulnerableTicks && cast.frame === 1) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
+      if (def.dash && cast.frame <= def.dash.frames) {
+        caster.vel.x = (caster.facing * def.dash.distance) / (def.dash.frames * dt);
+      }
+      const info = phaseAt(def.frame, cast.frame, cast.hits);
+      if (!cast.spawned && info.phase === 'active') {
+        cast.spawned = true;
+        if (def.projectile) this.spawnProjectiles(caster, cast);
+        if (def.area) this.spawnArea(caster, cast);
+      }
+      if (info.phase === 'active' && def.hit && def.range) this.resolveMeleeWindow(caster, cast, info.hitIndex);
+      if (cast.frame >= totalFrames(def.frame, cast.hits)) {
+        this.casts.delete(casterId);
+        if (caster.state === 'attack' || caster.state === 'skill') this.transition(caster, caster.onGround ? 'idle' : 'jump');
+        caster.superArmor = caster.superArmorBase || caster.buffs.aggregate(this.buffs).superArmor;
+      }
+    }
+  }
+
+  private resolveMeleeWindow(caster: CombatEntity, cast: ActiveCast, hitIndex: number): void {
+    const def = cast.def;
+    const mods = this.modifierProvider(cast.skillId);
+    const box = this.attackBoxOf(caster, def, mods);
+    if (!box || !def.hit) return;
+    for (const target of this.entities) {
+      if (target.team === caster.team || !isAlive(target)) continue;
+      const registered = cast.hitRegistered.get(target.id);
+      if (registered?.has(hitIndex)) continue;
+      if (!boxesOverlap(hurtboxOf(target), box)) continue;
+      const outcome = this.applyHit(caster, target, def.hit, def, mods, this.chargeBonusOf(cast), hitIndex, caster.facing);
+      if (!outcome.missed && !outcome.skipped) {
+        if (!registered) cast.hitRegistered.set(target.id, new Set([hitIndex]));
+        else registered.add(hitIndex);
+      }
+    }
+  }
+
+  private tickProjectiles(dt: number): void {
+    for (const projectile of [...this.projectiles]) {
+      projectile.remainingTicks--;
+      if (projectile.gravity) projectile.vel.z -= projectile.gravity * dt;
+      projectile.pos.x += projectile.vel.x * dt;
+      projectile.pos.y += projectile.vel.y * dt;
+      projectile.pos.z += projectile.vel.z * dt;
+      const owner = this.get(projectile.ownerId);
+      if (owner) {
+        const box = box3(projectile.pos.x, projectile.pos.y, projectile.radius, projectile.radius, projectile.pos.z - projectile.radius, projectile.pos.z + projectile.radius);
+        for (const target of this.entities) {
+          if (!owner || target.team === owner.team || !isAlive(target) || projectile.hitRegistered.has(target.id)) continue;
+          if (!boxesOverlap(hurtboxOf(target), box)) continue;
+          const dir = projectile.vel.x >= 0 ? 1 : -1;
+          const outcome = this.applyHit(owner, target, projectile.hit, this.skills.get(projectile.skillId) ?? null, projectile.mods, projectile.chargeBonusPct, 0, dir);
+          if (outcome.missed || outcome.skipped) continue;
+          projectile.hitRegistered.add(target.id);
+          if (!projectile.pierce) {
+            this.removeProjectile(projectile, true);
+            break;
+          }
+        }
+      }
+      if (projectile.remainingTicks <= 0 || projectile.pos.z < 0 || !this.projectiles.includes(projectile)) {
+        this.removeProjectile(projectile, false);
+      }
+    }
+  }
+
+  private removeProjectile(projectile: Projectile, hit: boolean): void {
+    const index = this.projectiles.indexOf(projectile);
+    if (index >= 0) this.projectiles.splice(index, 1);
+    this.events?.emit('projectile:end', { id: projectile.id, x: projectile.pos.x, y: projectile.pos.y, z: projectile.pos.z, hit });
+  }
+
+  private tickAreas(): void {
+    for (const area of [...this.areas]) {
+      const owner = this.get(area.ownerId);
+      if (!owner) {
+        this.removeArea(area);
+        continue;
+      }
+      if (area.followCaster) {
+        area.pos.x = owner.pos.x;
+        area.pos.y = owner.pos.y;
+      }
+      area.remainingTicks--;
+      area.counter++;
+      if (area.counter >= area.hitInterval) {
+        area.counter = 0;
+        const skill = this.skills.get(area.skillId) ?? null;
+        for (const target of this.entities) {
+          if (target.team === owner.team || !isAlive(target)) continue;
+          if (Math.abs(target.pos.x - area.pos.x) > area.radius + target.body.hw) continue;
+          if (Math.abs(target.pos.y - area.pos.y) > area.radius + target.body.hd) continue;
+          const registered = area.hitRegistered.get(target.id);
+          if (registered?.has(area.hitIndex)) continue;
+          const outcome = this.applyHit(owner, target, area.hit, skill, area.mods, area.chargeBonusPct, area.hitIndex, owner.facing);
+          if (outcome.missed || outcome.skipped) continue;
+          if (!registered) area.hitRegistered.set(target.id, new Set([area.hitIndex]));
+          else registered.add(area.hitIndex);
+        }
+        area.hitIndex++;
+      }
+      if (area.remainingTicks <= 0) this.removeArea(area);
+    }
+  }
+
+  private removeArea(area: AreaEffect): void {
+    const index = this.areas.indexOf(area);
+    if (index >= 0) this.areas.splice(index, 1);
+    this.events?.emit('area:end', { id: area.id, x: area.pos.x, y: area.pos.y });
+  }
+
+  private followGrab(entity: CombatEntity): void {
+    if (entity.grabbedById === undefined) return;
+    const grabber = this.get(entity.grabbedById);
+    if (!grabber || !isAlive(grabber)) {
+      entity.grabbedById = undefined;
+      return;
+    }
+    entity.pos.x = grabber.pos.x + grabber.facing * (grabber.body.hw + entity.body.hw + 4);
+    entity.pos.y = grabber.pos.y;
+    entity.pos.z = grabber.pos.z;
+    entity.vel.x = 0;
+    entity.vel.y = 0;
+    entity.vel.z = 0;
+  }
+
+  // ---------- 生成 ----------
+
+  private spawnProjectiles(caster: CombatEntity, cast: ActiveCast): void {
+    const spec = cast.def.projectile;
+    if (!spec || !cast.def.hit) return;
+    const mods = this.modifierProvider(cast.skillId);
+    const count = Math.max(1, spec.count ?? 1);
+    for (let i = 0; i < count; i++) {
+      const offset = (i - (count - 1) / 2) * (spec.spreadDepth ?? 0);
+      const projectile: Projectile = {
+        id: this.nextId++,
+        ownerId: caster.id,
+        skillId: cast.skillId,
+        hit: cast.def.hit,
+        mods,
+        chargeBonusPct: this.chargeBonusOf(cast),
+        pos: {
+          x: caster.pos.x + caster.facing * (caster.body.hw + spec.radius + 4),
+          y: caster.pos.y + offset,
+          z: caster.pos.z + (cast.def.range?.z0 ?? 20) + spec.radius,
+        },
+        vel: { x: caster.facing * spec.speed, y: 0, z: 0 },
+        radius: spec.radius,
+        remainingTicks: spec.lifetimeTicks,
+        pierce: spec.pierce ?? false,
+        gravity: spec.gravity ?? 0,
+        hitRegistered: new Set(),
+      };
+      this.projectiles.push(projectile);
+      this.events?.emit('projectile:spawn', { id: projectile.id, ownerId: caster.id, skillId: cast.skillId, x: projectile.pos.x, y: projectile.pos.y, z: projectile.pos.z, vx: projectile.vel.x, vy: projectile.vel.y, vz: projectile.vel.z, radius: projectile.radius });
+    }
+  }
+
+  private spawnArea(caster: CombatEntity, cast: ActiveCast): void {
+    const spec = cast.def.area;
+    if (!spec || !cast.def.hit) return;
+    const reach = (cast.def.range?.reach ?? 0) * (1 + this.modifierProvider(cast.skillId).rangePct / 100);
+    const area: AreaEffect = {
+      id: this.nextId++,
+      ownerId: caster.id,
+      skillId: cast.skillId,
+      hit: cast.def.hit,
+      mods: this.modifierProvider(cast.skillId),
+      chargeBonusPct: this.chargeBonusOf(cast),
+      pos: { x: caster.pos.x + (spec.followCaster ? 0 : caster.facing * reach * 0.5), y: caster.pos.y, z: 0 },
+      z0: spec.z0 ?? 0,
+      z1: spec.z1 ?? 120,
+      radius: spec.radius * (1 + this.modifierProvider(cast.skillId).rangePct / 100),
+      remainingTicks: spec.ticks,
+      hitInterval: Math.max(1, spec.hitInterval),
+      counter: 0,
+      hitIndex: 0,
+      followCaster: spec.followCaster ?? false,
+      hitRegistered: new Map(),
+    };
+    this.areas.push(area);
+    this.events?.emit('area:spawn', { id: area.id, ownerId: caster.id, skillId: cast.skillId, x: area.pos.x, y: area.pos.y, z0: area.z0, z1: area.z1, radius: area.radius, ticks: area.remainingTicks });
+  }
+
+  // ---------- 命中结算 ----------
+
+  applyBuff(target: CombatEntity, source: CombatEntity, buffId: string): number {
+    const def = this.buffs.get(buffId);
+    if (!def) return 0;
+    const stacks = target.buffs.add(def, source.id);
+    this.events?.emit('buff:added', { id: target.id, buffId, stacks });
+    return stacks;
+  }
+
+  /**
+   * 命中结算。knockDir：击退方向（近战 = 攻击者朝向；投射物 = 飞行方向）。
+   * 顺序：无敌判定 → 伤害 → 顿帧 → 霸体破除 → 打击反馈状态（浮空 / 倒地 / 硬直 / 抓取）→ debuff → 死亡。
+   */
+  applyHit(
+    attacker: CombatEntity,
+    target: CombatEntity,
+    spec: HitSpec,
+    skill: SkillDef | null,
+    mods: SkillModifiers,
+    chargeBonusPct: number,
+    hitIndex: number,
+    knockDir: 1 | -1 = attacker.facing,
+  ): HitOutcome {
+    const anchor = { x: target.pos.x, y: target.pos.y, z: target.pos.z + target.body.z1 };
+    const skillId = skill?.id ?? null;
+    if (!isAlive(target)) {
+      return { skipped: true, missed: false, damage: { amount: 0, crit: false }, killed: false, hitstopTicks: 0, armorBroken: false, targetState: target.state };
+    }
+    if (target.invulnerableTicks > 0) {
+      this.events?.emit('combat:miss', { attackerId: attacker.id, targetId: target.id, skillId, ...anchor });
+      return { skipped: false, missed: true, damage: { amount: 0, crit: false }, killed: false, hitstopTicks: 0, armorBroken: false, targetState: target.state };
+    }
+
+    const targetEffects = target.buffs.aggregate(this.buffs);
+    const damage = this.damageFn({
+      attacker,
+      target,
+      skill,
+      hit: spec,
+      modifiers: mods,
+      chargeBonusPct,
+      targetDefensePct: targetEffects.defensePct,
+      rng: this.rng,
+    });
+    target.hp = Math.max(0, target.hp - damage.amount);
+    target.lastHitSkillId = skillId ?? undefined;
+
+    const hitstopTicks = Math.max(0, Math.round((spec.hitstopTicks ?? this.defaultHitstopTicks()) * (1 + mods.hitstopPct / 100)));
+    if (hitstopTicks > 0 && this.hitStopTicks < hitstopTicks) {
+      this.hitStopTicks = hitstopTicks;
+      this.hitStopTotal = hitstopTicks;
+      this.hitStopCount++;
+      this.events?.emit('hitstop:start', { ticks: hitstopTicks });
+    }
+
+    // —— 霸体：不打断；可破除的霸体扣霸体值 ——
+    let armorBroken = false;
+    if (target.superArmor && spec.superArmorBreak && target.superArmorHits !== undefined) {
+      target.superArmorHits = Math.max(0, target.superArmorHits - spec.superArmorBreak);
+      if (target.superArmorHits === 0) {
+        target.buffs.removeByFlag('superArmor', this.buffs);
+        target.superArmorBase = false;
+        target.superArmor = false;
+        armorBroken = true;
+      }
+    }
+
+    if (!target.superArmor || armorBroken) {
+      const dt = this.stepMs / 1000;
+      const distance = spec.knockbackDistance ?? this.tuning.knockbackDistance;
+      target.vel.x = knockbackVelocityFor(Math.max(0, distance), dt) * knockDir;
+      const depth = spec.knockbackDepth ?? 0;
+      const depthSign = target.pos.y === attacker.pos.y ? 1 : Math.sign(target.pos.y - attacker.pos.y);
+      target.vel.y = knockbackVelocityFor(Math.max(0, depth), dt) * depthSign;
+
+      if (spec.launchHeight !== undefined && spec.launchHeight > 0) {
+        target.vel.z = jumpVelocityFor(spec.launchHeight, this.tuning.gravity);
+        target.onGround = false;
+        target.knockdownTicks = spec.knockdownTicks ?? DEFAULT_KNOCKDOWN_TICKS;
+        this.transition(target, 'airborne');
+      } else if (target.state === 'airborne') {
+        // 追打：保持浮空并给一点上抛
+        target.vel.z = Math.max(target.vel.z, jumpVelocityFor(24, this.tuning.gravity));
+        target.knockdownTicks = spec.knockdownTicks ?? DEFAULT_KNOCKDOWN_TICKS;
+      } else if (spec.knockdownTicks !== undefined && spec.knockdownTicks > 0) {
+        target.knockdownTicks = spec.knockdownTicks;
+        this.transition(target, 'down');
+      } else {
+        target.hitstunTicks = Math.max(target.hitstunTicks, spec.hitstunTicks);
+        this.transition(target, 'hit');
+      }
+      if (spec.grabTicks && spec.grabTicks > 0) {
+        target.grabbedById = attacker.id;
+        target.hitstunTicks = Math.max(target.hitstunTicks, spec.grabTicks);
+        this.transition(target, 'hit');
+      }
+      if (spec.debuffId) this.applyBuff(target, attacker, spec.debuffId);
+    }
+
+    let killed = false;
+    if (target.hp <= 0) {
+      this.kill(target);
+      killed = true;
+    }
+
+    this.lastHit = { attackerId: attacker.id, targetId: target.id, damage: damage.amount, crit: damage.crit, tick: this.tick };
+    this.events?.emit('combat:hit', {
+      attackerId: attacker.id,
+      targetId: target.id,
+      skillId,
+      hitIndex,
+      tick: this.tick,
+      ...anchor,
+      damage: damage.amount,
+      crit: damage.crit,
+      killed,
+      hitstopTicks,
+      targetState: target.state,
+    });
+    return { skipped: false, missed: false, damage, killed, hitstopTicks, armorBroken, targetState: target.state };
+  }
+
+  private kill(entity: CombatEntity): void {
+    entity.grabbedById = undefined;
+    this.transition(entity, 'dead');
+    this.events?.emit('entity:died', { id: entity.id, kind: entity.kind, x: entity.pos.x, y: entity.pos.y, z: entity.pos.z });
+  }
+
+  private defaultHitstopTicks(): number {
+    return Math.round(this.tuning.hitStopMs / this.stepMs);
+  }
+
+  private transition(entity: CombatEntity, to: CombatEntity['state']): void {
+    const change = setState(entity, to);
+    if (change) this.events?.emit('entity:state', change);
+  }
+}
+
+export function createWorld(options: CombatWorldOptions): CombatWorld {
+  return new CombatWorld(options);
+}

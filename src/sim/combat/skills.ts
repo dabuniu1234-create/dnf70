@@ -1,0 +1,193 @@
+/**
+ * 技能定义与运行时（纯规则层）。
+ *
+ * 技能 = 帧数据 + 命中效果 + 形态（近战 / 多段 / 投射物 / 区域 / 持续 / 位移 / 抓取 / Buff）+ 冷却 / MP。
+ * 数值表（src/data/skills/*）只填这里的数据结构；施放、判定、结算在 combat/combat.ts。
+ */
+
+import type { FrameData } from '../core/frame-data';
+import type { Action } from '../input';
+
+export type SkillType = 'melee' | 'multi' | 'projectile' | 'area' | 'sustained' | 'dash' | 'grab' | 'buff';
+export type DamageType = 'physical' | 'magical' | 'fixed' | 'true';
+
+/** 命中效果：伤害接口的输入 + 打击反馈参数 */
+export interface HitSpec {
+  /** 百分比伤害（技能%），伤害函数按攻击者面板换算 */
+  damagePercent?: number;
+  /** 固定伤害（独立攻击 / 固伤），与百分比相加 */
+  damageFlat?: number;
+  damageType: DamageType;
+  /** 顿帧 tick（攻击者与受击者同时冻结）；缺省用调参 combat.hitStopMs */
+  hitstopTicks?: number;
+  /** 受击硬直 tick */
+  hitstunTicks: number;
+  /** 击退距离（像素，沿攻击者朝向）；缺省用调参 combat.knockbackDistance，0 = 不退 */
+  knockbackDistance?: number;
+  /** 击退纵向偏移（像素，朝远离攻击者的一侧） */
+  knockbackDepth?: number;
+  /** 浮空高度（像素）→ 起跳速度；> 0 即浮空 */
+  launchHeight?: number;
+  /** 落地后倒地 tick（浮空 / 倒地都用它） */
+  knockdownTicks?: number;
+  /** 霸体破除值：扣减目标 superArmorHits */
+  superArmorBreak?: number;
+  /** 命中附加的 debuff（buff id） */
+  debuffId?: string;
+  /** 抓取：目标被控制 tick 数（期间跟随抓取者） */
+  grabTicks?: number;
+}
+
+/** 攻击框尺寸（相对施放者脚底）：从身体前缘向前伸 reach，纵深半深 depth/2，高度 [z0, z1] */
+export interface AttackRange {
+  reach: number;
+  depth: number;
+  z0: number;
+  z1: number;
+  offset?: number;
+}
+
+export interface ProjectileSpec {
+  speed: number;
+  lifetimeTicks: number;
+  radius: number;
+  count?: number;
+  /** 多发时相邻两发的纵向间距（像素） */
+  spreadDepth?: number;
+  pierce?: boolean;
+  gravity?: number;
+}
+
+export interface AreaSpec {
+  radius: number;
+  ticks: number;
+  hitInterval: number;
+  z0?: number;
+  z1?: number;
+  /** 区域跟随施放者 */
+  followCaster?: boolean;
+}
+
+export interface DashSpec {
+  distance: number;
+  frames: number;
+}
+
+export interface ChargeSpec {
+  /** 按住最多蓄多少 tick */
+  maxTicks: number;
+  /** 每蓄 1 tick 伤害 +% */
+  damageBonusPctPerTick: number;
+}
+
+export interface SkillDef {
+  id: string;
+  name: string;
+  type: SkillType;
+  frame: FrameData;
+  /** 冷却 tick（0 = 无冷却） */
+  cooldownTicks: number;
+  mpCost: number;
+  hit?: HitSpec;
+  range?: AttackRange;
+  dash?: DashSpec;
+  projectile?: ProjectileSpec;
+  area?: AreaSpec;
+  /** 施放时给自己上的 buff */
+  selfBuffId?: string;
+  charge?: ChargeSpec;
+  /** 施放期间霸体 / 无敌 tick */
+  superArmorTicks?: number;
+  invulnerableTicks?: number;
+  /** 空中可用 */
+  airOk?: boolean;
+  /** 普攻连段：取消窗口内再按攻击时接的下一招 */
+  comboNext?: string;
+  /** 数据来源与占位标记 */
+  source?: string;
+  stub?: boolean;
+}
+
+/** 技能修改器（异界套等装备效果通过它注入；全部为百分比加算，0 = 无影响） */
+export interface SkillModifiers {
+  damagePct: number;
+  cooldownPct: number;
+  mpPct: number;
+  hitsPct: number;
+  rangePct: number;
+  hitstopPct: number;
+}
+
+export const NO_MODIFIERS: SkillModifiers = Object.freeze({ damagePct: 0, cooldownPct: 0, mpPct: 0, hitsPct: 0, rangePct: 0, hitstopPct: 0 });
+
+export type ModifierProvider = (skillId: string) => SkillModifiers;
+
+/** 一次进行中的施放 */
+export interface ActiveCast {
+  skillId: string;
+  def: SkillDef;
+  slot: number;
+  /** 0 = 施放帧（frame 计 0）起 */
+  startTick: number;
+  /** 已进行的 tick（0 起） */
+  frame: number;
+  /** 实际段数（受 hitsPct 影响） */
+  hits: number;
+  /** 已蓄力 tick */
+  chargedTicks: number;
+  /** 每个目标已命中的段集合 */
+  hitRegistered: Map<number, Set<number>>;
+  /** 投射物 / 区域是否已生成 */
+  spawned: boolean;
+}
+
+/** 技能槽：下标 0 = 普攻，1..6 = Z A S D F G */
+export type SkillSlots = readonly (string | null)[];
+
+export const SLOT_ACTIONS: readonly Action[] = ['attack', 'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6'];
+export const SLOT_COUNT = SLOT_ACTIONS.length;
+
+export function slotOfAction(action: Action): number | undefined {
+  const index = SLOT_ACTIONS.indexOf(action);
+  return index >= 0 ? index : undefined;
+}
+
+/** 每个实体的技能状态：槽位 + 冷却 */
+export class SkillRuntime {
+  readonly slots: (string | null)[];
+  private readonly cooldowns = new Map<string, number>();
+
+  constructor(slots: SkillSlots = new Array<string | null>(SLOT_COUNT).fill(null)) {
+    if (slots.length !== SLOT_COUNT) throw new Error(`SkillRuntime: 需要 ${SLOT_COUNT} 个槽，实际 ${slots.length}`);
+    this.slots = [...slots];
+  }
+
+  setSlot(slot: number, skillId: string | null): void {
+    this.slots[slot] = skillId;
+  }
+
+  remaining(skillId: string): number {
+    return this.cooldowns.get(skillId) ?? 0;
+  }
+
+  isReady(skillId: string): boolean {
+    return this.remaining(skillId) <= 0;
+  }
+
+  startCooldown(skillId: string, ticks: number): void {
+    if (ticks > 0) this.cooldowns.set(skillId, Math.max(this.remaining(skillId), Math.ceil(ticks)));
+  }
+
+  tickCooldowns(): void {
+    for (const [skillId, ticks] of this.cooldowns) {
+      if (ticks <= 1) this.cooldowns.delete(skillId);
+      else this.cooldowns.set(skillId, ticks - 1);
+    }
+  }
+
+  cooldownSnapshot(): Record<string, number> {
+    const out: Record<string, number> = {};
+    for (const [skillId, ticks] of this.cooldowns) out[skillId] = ticks;
+    return out;
+  }
+}

@@ -9,34 +9,38 @@ export type Listener<T> = (payload: T) => void;
 
 export interface EventBus<E extends Record<string, unknown>> {
   /** 订阅，返回取消函数 */
-  on<K extends keyof E & string>(type: K, listener: Listener<E[K]>): () => void;
-  once<K extends keyof E & string>(type: K, listener: Listener<E[K]>): () => void;
-  off<K extends keyof E & string>(type: K, listener: Listener<E[K]>): void;
+  on<K extends keyof E & string>(type: K, listener: (payload: E[K]) => void): () => void;
+  once<K extends keyof E & string>(type: K, listener: (payload: E[K]) => void): () => void;
+  off<K extends keyof E & string>(type: K, listener: (payload: E[K]) => void): void;
   emit<K extends keyof E & string>(type: K, payload: E[K]): void;
   /** 清空全部订阅（场景销毁时调用） */
   clear(): void;
 }
 
-export function createEventBus<E extends Record<string, unknown>>(): EventBus<E> {
-  const listeners = new Map<keyof E & string, Set<Listener<never>>>();
+type AnyListener = (payload: never) => void;
 
-  const add = <K extends keyof E & string>(type: K, listener: Listener<E[K]>, once: boolean): (() => void) => {
+export function createEventBus<E extends Record<string, unknown>>(): EventBus<E> {
+  const listeners = new Map<keyof E & string, Set<AnyListener>>();
+
+  const add = <K extends keyof E & string>(type: K, listener: (payload: E[K]) => void, once: boolean): (() => void) => {
     let set = listeners.get(type);
     if (!set) {
       set = new Set();
       listeners.set(type, set);
     }
-    const wrapped = once
-      ? ((payload: E[K]) => {
-          remove();
-          listener(payload);
-        }) as Listener<never>
-      : (listener as Listener<never>);
+    let wrapped: AnyListener;
+    if (once) {
+      wrapped = ((payload: E[K]) => {
+        set?.delete(wrapped);
+        listener(payload);
+      }) as AnyListener;
+    } else {
+      wrapped = listener as AnyListener;
+    }
     set.add(wrapped);
-    const remove = (): void => {
+    return () => {
       set?.delete(wrapped);
     };
-    return remove;
   };
 
   return {
@@ -47,13 +51,13 @@ export function createEventBus<E extends Record<string, unknown>>(): EventBus<E>
       return add(type, listener, true);
     },
     off(type, listener) {
-      listeners.get(type)?.delete(listener as Listener<never>);
+      listeners.get(type)?.delete(listener as AnyListener);
     },
     emit(type, payload) {
       const set = listeners.get(type);
       if (!set) return;
       for (const listener of [...set]) {
-        (listener as Listener<E[typeof type]>)(payload);
+        (listener as (payload: E[typeof type]) => void)(payload);
       }
     },
     clear() {
@@ -62,12 +66,17 @@ export function createEventBus<E extends Record<string, unknown>>(): EventBus<E>
   };
 }
 
-/** 玩家空间事件载荷：x 横向、y 纵深（0 后 → 前）、z 高度。 */
+/** 空间事件载荷：x 横向、y 纵深（0 后 → 前）、z 高度。 */
 export interface PositionPayload {
   x: number;
   y: number;
   z: number;
 }
+
+export type EntityKind = 'player' | 'enemy' | 'dummy';
+export type EntityState = 'idle' | 'move' | 'jump' | 'attack' | 'skill' | 'hit' | 'airborne' | 'down' | 'dead';
+
+export type CastRejectionReason = 'unknown' | 'noSkill' | 'cooldown' | 'mp' | 'state' | 'busy';
 
 /** 规则层事件目录。新增事件在这里登记，表现层按名字订阅。 */
 export interface SimEvents extends Record<string, unknown> {
@@ -75,10 +84,53 @@ export interface SimEvents extends Record<string, unknown> {
   'player:jump': PositionPayload;
   /** 玩家落地，impact = 落地时的竖直速度绝对值（像素/秒） */
   'player:land': PositionPayload & { impact: number };
-  /** 玩家按下攻击（帧数据与命中由战斗模块扩展） */
+  /** 玩家按下攻击但未进入施放（保留给旧场景；战斗核心用 skill:cast） */
   'player:attack': PositionPayload & { facing: 1 | -1 };
   /** 每个规则步结束时发出 */
   'sim:tick': { tick: number };
+
+  // —— 战斗核心（src/sim/combat） ——
+  /** 实体状态切换 */
+  'entity:state': { id: number; from: EntityState; to: EntityState };
+  /** 实体死亡 */
+  'entity:died': { id: number; kind: EntityKind; x: number; y: number; z: number };
+  /** 技能 / 普攻开始施放 */
+  'skill:cast': { id: number; skillId: string; slot: number };
+  /** 施放被拒绝（冷却 / MP / 状态） */
+  'skill:rejected': { id: number; skillId: string; reason: CastRejectionReason };
+  /** 命中结算完成（飘字 / 打击停顿表现用） */
+  'combat:hit': {
+    attackerId: number;
+    targetId: number;
+    skillId: string | null;
+    hitIndex: number;
+    /** 世界帧计数 */
+    tick: number;
+    x: number;
+    y: number;
+    z: number;
+    damage: number;
+    crit: boolean;
+    killed: boolean;
+    hitstopTicks: number;
+    targetState: EntityState;
+  };
+  /** 命中被无敌帧挡下（无伤害） */
+  'combat:miss': { attackerId: number; targetId: number; skillId: string | null; x: number; y: number; z: number };
+  /** 顿帧开始 / 结束 */
+  'hitstop:start': { ticks: number };
+  'hitstop:end': { ticks: number };
+  /** 投射物生成 / 消失 */
+  'projectile:spawn': { id: number; ownerId: number; skillId: string; x: number; y: number; z: number; vx: number; vy: number; vz: number; radius: number };
+  'projectile:end': { id: number; x: number; y: number; z: number; hit: boolean };
+  /** 区域效果生成 / 消失 */
+  'area:spawn': { id: number; ownerId: number; skillId: string; x: number; y: number; z0: number; z1: number; radius: number; ticks: number };
+  'area:end': { id: number; x: number; y: number };
+  /** buff 开始 / 结束 / 叠加 */
+  'buff:added': { id: number; buffId: string; stacks: number };
+  'buff:ended': { id: number; buffId: string };
+  /** 持续伤害跳一次 */
+  'buff:tick': { id: number; buffId: string; damage: number; x: number; y: number; z: number };
 }
 
 export type SimEventBus = EventBus<SimEvents>;
