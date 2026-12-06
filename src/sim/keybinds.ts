@@ -105,9 +105,9 @@ export function normalizeKeybinds(raw: unknown): Keybinds {
 
   /** 给空动作补默认键；默认键全被占时与第一个占用者交换（对方让出该键后只补空闲键，不再抢，必然终止） */
   function fillDefault(action: Action): void {
-    const free = DEFAULT_KEYMAP[action].find((code) => !ownerOf.has(code));
-    if (free !== undefined) {
-      take(action, free);
+    const free = DEFAULT_KEYMAP[action].filter((code) => !ownerOf.has(code));
+    if (free.length > 0) {
+      for (const code of free) take(action, code);
       return;
     }
     const stolen = DEFAULT_KEYMAP[action][0]!;

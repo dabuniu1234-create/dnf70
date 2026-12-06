@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_KEYMAP, ACTIONS, ACTION_LABELS, actionForCode, createInputState, endStep, isDown, pressAction, pressCode, readFrame, releaseAction, releaseAll, releaseCode, wasPressed, type KeyMap } from './input';
 import { SLOT_ACTIONS, SLOT_COUNT, SLOT_KEYS } from './combat/skills';
+import { keyLabel } from './keybinds';
 
 describe('输入映射', () => {
   it('默认键位与 main-design §3.1 一致（原版 DNF 默认）：方向键移动、X 攻击、C 跳跃、Space 受身、ASDFGH + QWERTY 快捷栏、Z 指令', () => {
@@ -31,7 +32,7 @@ describe('输入映射', () => {
 
   it('每个动作都有中文标签；技能槽动作与 combat/skills 的 SLOT_ACTIONS 对齐', () => {
     for (const action of ACTIONS) expect(ACTION_LABELS[action], action).toBeTruthy();
-    expect(SLOT_ACTIONS.map((action) => DEFAULT_KEYMAP[action][0])).toEqual(SLOT_KEYS);
+    expect(SLOT_ACTIONS.map((action) => keyLabel(DEFAULT_KEYMAP[action][0]!))).toEqual(SLOT_KEYS);
     expect(SLOT_COUNT).toBe(14);
     expect(SLOT_ACTIONS[13]).toBe('command');
   });

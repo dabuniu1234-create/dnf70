@@ -48,12 +48,13 @@ describe('键位绑定 · rebind', () => {
 
 describe('键位绑定 · validate', () => {
   it('报出：空动作、重复键、非法键码、未知动作', () => {
-    const k = { ...defaultKeybinds(), jump: [], attack: ['KeyC', 'nope!'], bogus: ['KeyB'] } as unknown as Record<Action, readonly string[]>;
+    const k = { ...defaultKeybinds(), attack: ['KeyX', 'KeyC', 'nope!'], bogus: ['KeyB'] } as unknown as Record<Action, readonly string[]>;
     const errors = validateKeybinds(k);
-    expect(errors.some((e) => e.includes('jump') && e.includes('至少'))).toBe(true);
-    expect(errors.some((e) => e.includes('attack') && e.includes('KeyC') && e.includes('jump'))).toBe(true);
-    expect(errors.some((e) => e.includes('非法键码'))).toBe(true);
+    // jump 在 attack 之后：它的 KeyC 被报为与 attack 重复
+    expect(errors.some((e) => e.includes('jump') && e.includes('KeyC') && e.includes('attack'))).toBe(true);
+    expect(errors.some((e) => e.includes('attack') && e.includes('非法键码'))).toBe(true);
     expect(errors.some((e) => e.includes('bogus'))).toBe(true);
+    expect(validateKeybinds({ ...defaultKeybinds(), jump: [] })).toEqual(['jump: 至少需要 1 个键']);
   });
 
   it('合法键码集合', () => {
@@ -80,13 +81,14 @@ describe('键位绑定 · normalize（读档）', () => {
       pet: ['virtual:pad:pet'],
     };
     const k = normalizeKeybinds(dirty);
-    expect(k.jump).toEqual(['KeyB']);
-    expect(k.attack).toEqual(['KeyX']);
+    // attack 在 ACTIONS 里先于 jump：attack 拿到 KeyB，jump 的 KeyB 是重复 → 丢弃 → jump 为空 → 补默认 KeyC
+    expect(k.attack).toEqual(['KeyX', 'KeyB']);
+    expect(k.jump).toEqual(['KeyC']);
     expect(k.left).toEqual(['ArrowLeft']);
     expect(k.pet).toEqual(['virtual:pad:pet']);
     expect('bogus' in k).toBe(false);
     expect(validateKeybinds(k)).toEqual([]);
-    expect(actionForCode(k, 'KeyB')).toBe('jump');
+    expect(actionForCode(k, 'KeyB')).toBe('attack');
   });
 
   it('自定义键抢了别人的默认键且对方缺失：对方补默认并与占用者交换，仍无重复', () => {

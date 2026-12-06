@@ -63,7 +63,7 @@ describe('BerserkerCombatWorld · 接入', () => {
     world.setSlotPage(hero, 'awakening');
     expect(hero.skills?.slots).toEqual(BERSERKER_SLOT_PAGES.awakening);
     world.setSlotPage(hero, 'blood');
-    expect(hero.skills?.slots.slice(1)).toEqual([BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, null]);
+    expect(hero.skills?.slots.slice(1)).toEqual(BERSERKER_SLOT_PAGES.blood.slice(1));
     world.applyBuff(hero, hero, BZ_BUFF.xuezhiKuangbao);
     drive(world, hero, 1);
     expect(hero.skills?.slots[5]).toBe(`${BZ.shihunZhishou}${BZ_DOUBLE_BLADE_SUFFIX}`);

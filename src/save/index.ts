@@ -30,9 +30,9 @@ export interface CharacterKeybindsSnapshot {
   slots: readonly (string | null)[];
 }
 
-/** 新建角色的键位快照：原版默认键位 + 空技能槽（第 0 格普攻由角色数据填） */
-export function defaultCharacterKeybinds(characterId: string, slots: readonly (string | null)[] = new Array<string | null>(SLOT_COUNT).fill(null)): CharacterKeybindsSnapshot {
-  return { characterId, keybinds: defaultKeybinds(), slots: [...slots] };
+/** 新建角色的键位快照：原版默认键位 + 空技能槽（第 0 格普攻由角色数据填）；不足 SLOT_COUNT 的槽补空 */
+export function defaultCharacterKeybinds(characterId: string, slots: readonly (string | null)[] = []): CharacterKeybindsSnapshot {
+  return { characterId, keybinds: defaultKeybinds(), slots: [...slots].slice(0, SLOT_COUNT).concat(new Array<string | null>(Math.max(0, SLOT_COUNT - slots.length)).fill(null)) };
 }
 
 /** 从存档读入角色键位：永远返回合法对象 */
