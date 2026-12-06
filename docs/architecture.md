@@ -2,7 +2,7 @@
 
 > DNF 70 版本风格横版动作游戏 · Web 期（Phaser 3 + TypeScript + Vite）。
 > 本文件是工程结构的唯一依据；数值与机制的依据是 `docs/design/70/*.md`。
-> 最后更新：脚手架阶段（t2）。改动结构时同步更新本文件。
+> 最后更新：流程 UI（t12）。改动结构时同步更新本文件。
 
 ---
 
@@ -24,13 +24,16 @@ D:\DNF
 ├─ docs/
 │  ├─ architecture.md      # 本文件
 │  ├─ api/combat.md        # 战斗接口文档（战斗任务产出）
+│  ├─ api/stats.md         # 属性 / 伤害公式接口
+│  ├─ api/keybinds.md      # 键位 / 技能槽规则层接口 + UI 接线清单
+│  ├─ api/ui.md            # UI 流程 / HUD / 键位存取接口
 │  └─ design/70/*.md       # 研究员整理的数值 / 机制（唯一数值依据）
 └─ src/
-   ├─ sim/                 # ★ 纯规则层（loop / rng / input / player / hitbox / tuning；core/ combat/ stats/ 属性·面板·伤害公式）
+   ├─ sim/                 # ★ 纯规则层（loop / rng / input / keybinds / player / hitbox / tuning；core/ combat/ stats/ 属性·面板·伤害公式）
    ├─ data/                # ★ 纯数据表（characters / dungeons / skills / buffs / training / panels；后续 equipment / monsters / items）
    ├─ save/                # ★ 纯存档规则（版本化、迁移链）
    ├─ phaser/              # 表现层（唯一允许 import phaser 的地方）
-   ├─ ui/                  # DOM 覆盖层（唯一允许直接碰 DOM 的地方）
+   ├─ ui/                  # DOM 覆盖层（唯一允许直接碰 DOM 的地方）：flow 流程控制器 / screens 页面 / overlay HUD / keys + keybind-store 键位 / storage 适配器
    ├─ tuning.ts            # 浏览器侧：fetch tuning.json + window.__OHMYGAME_TUNING__
    ├─ playtest.ts          # 浏览器侧：window.__OHMYGAME_PLAYTEST__
    └─ main.ts              # 入口
@@ -129,16 +132,18 @@ facingBox(attacker, facing, reach, z0, z1)        // 从身体前缘向朝向侧
 ## 6. 输入（src/sim/input.ts）
 
 ```ts
-type Action = 'left'|'right'|'up'|'down'|'attack'|'jump'|'recover'|'skill1'..'skill6'|'inventory'|'skillPanel'|'map'|'pause'|'confirm'
-type KeyMap = Record<Action, readonly string[]>   // 动作 → 多个 KeyboardEvent.code
-pressCode(state, 'KeyC') / releaseCode(state, 'KeyC')   // 键盘
-pressAction(state, 'jump') / releaseAction(state, 'jump') // 触屏 / 手柄虚拟键
-readFrame(state) → { moveX, moveY, held, pressed }     // 规则步用
-endStep(state)                                           // 清空 pressed（边沿）
+type Action = 'left'|'right'|'up'|'down'|'attack'|'jump'|'recover'|'skill1'..'skill12'|'command'|'pet'|'inventory'|'skillPanel'|'map'|'pause'|'confirm'
+type KeyMap = Record<Action, readonly string[]>   // 动作 → 多个 KeyboardEvent.code（或触屏 virtual:<来源>:<动作>）
+pressCode(state, 'KeyC', keymap) / releaseCode(state, 'KeyC')       // 键盘：第三个参数 = 当前角色键位表（缺省默认）
+pressAction(state, 'jump') / releaseAction(state, 'jump')           // 触屏 / 手柄虚拟键
+readFrame(state) → { moveX, moveY, held, pressed }                 // 规则步用
+endStep(state)                                                       // 清空 pressed（边沿）
 ```
 
-默认键位 = `docs/design/70/main-design.md §3`：方向键移动、X 攻击、C 跳跃、Z A S D F G 六格技能、Space 受身、I 背包、K 技能面板、M 选图、Esc 菜单。
-改键 = 替换 `KeyMap`；存档 `settings.keybinds` 存的就是它（JSON 可序列化）。
+默认键位 = `docs/design/70/main-design.md §3`（原版 DNF 默认）：方向键移动、X 攻击、C 跳跃、A S D F G H 快捷栏 1、
+Q W E R T Y 快捷栏 2、Z 指令技能、V 宠物（预留）、Space 受身、I 背包、K 技能窗口、M 状态窗口 / 选图、Esc 菜单。
+改键走 `src/sim/keybinds.ts`（`rebind` 冲突即交换、`normalize` 读档修正），键位表**按角色**存档（`characters[].keybinds`，不是全局 settings）；
+UI 侧读写入口 `src/ui/keybind-store.ts`，改键面板在暂停菜单（接口见 `docs/api/keybinds.md` / `docs/api/ui.md`）。
 
 ---
 
@@ -182,6 +187,24 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 
 ---
 
+## 7.7 流程与 DOM 覆盖层（src/ui）
+
+接口见 **docs/api/ui.md**（键位接线见 docs/api/keybinds.md）。要点：
+
+- `src/ui` 是唯一碰 DOM 的层，**不 import phaser**（`src/ui/layering.test.ts` 守护）；表现层 → UI 单向依赖。
+- 流程控制器 `flow`（`src/ui/flow.ts`，单例）：`title → select → town → game ⇄ pause ⇄ keybinds → result → town`，只管页面与会话状态
+  （当前角色 / 疲劳 / 上局结果），不含游戏规则。切场景通过 `SceneDriver`（场景 `create()` 里 `flow.attach({ start })`），
+  战斗场景通过 `flow.bindGame({ events, heroId, launch, controls })` 拿到 `GameSession`（`setTick / requestPause / setRoom / dispose`）。
+- 页面 = `mountScreen()` 挂出的深色玻璃面板（`.plate.screen-panel`，限宽 `calc(100vw - 24px)`，内部滚动，不横向溢出）；
+  场景暂停期间 Phaser 收不到键盘事件，页面在 `window` 捕获阶段用 `event.code` 接管 Enter / Esc / 菜单键。
+- HUD（`overlay.ts`）只读 `HudSnapshot`（表现层 ~10Hz 刷新），不持有游戏状态；技能槽按 `SLOT_COUNT` 画满（普攻 + 两排快捷栏 + 指令，两行各 7 格），
+  角标 / 提示 / 暂停键从 `snapshot.keybinds`（`flow.keybindsFor(characterId)`，稳定引用）算。
+- 通关 / 死亡判定在 `run-stats.ts`（只订阅 `combat:hit` / `entity:died`），结算数字来自 `RunStats` + `scoreRun()`；评分 / 掉落 / 通关击倒数为 ※ 占位（`flow-data.ts`）。
+- 键位按角色存取：`keybind-store.ts`（`StorageLike` 注入，localStorage 不可用退回内存）+ 暂停菜单「键盘设置」面板；存档任务落地后把 backing 换成 `SaveData.characters[].keybinds`。
+- 视觉：深色玻璃 + 香槟金 `#d8bf8c` 唯一强调色，只用于菜单 / HUD；战斗画面以清晰可读为先。
+
+---
+
 ## 8. 调参（OhMyGame Tune 面板）
 
 | 文件 | 职责 |
@@ -207,6 +230,8 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 - 常量已定：`SAVE_SCHEMA_VERSION = 1`、`SAVE_STORAGE_KEY = 'dnf70.save.v1'`、`SAVE_BACKUP_KEY = 'dnf70.save.backup'`。
 - 数据清单（角色 / 技能等级 / 装备实例 / 背包 / 金币 / 材料 / 通关记录 / 设置）、写入时机、迁移原则（只升不降、迁移前备份、失败不覆盖）见 `docs/design/70/main-design.md §7`。
 - 存档结构 `SaveData` 与迁移链 `migrate_vN_to_vN+1()` 由存档任务实现；Godot 版沿用同一 JSON 结构。
+- 已落地的一角：**键位按角色存档**（`characters[].keybinds / slots`，`src/save` 的 `defaultCharacterKeybinds / normalizeCharacterKeybinds`），
+  Web 期先由 `src/ui/keybind-store.ts` 用独立 key `dnf70.keybinds.v1` 持久化；SaveData 落地后并入主档。
 
 ---
 

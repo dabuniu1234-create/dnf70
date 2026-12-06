@@ -10,7 +10,6 @@ import {
   ROOM,
   SLOT_ACTIONS,
   SLOT_COUNT,
-  SLOT_KEYS,
   SkillRuntime,
   CombatWorld,
   canAct,
@@ -33,11 +32,12 @@ import {
   type SimEvents,
   type Vec3,
 } from '../../sim';
+import type { Keybinds } from '../../sim/keybinds';
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
 import { flow, type GameSession } from '../../ui/flow';
-import { MAX_FATIGUE, readGameLaunch } from '../../ui/flow-data';
+import { DEFAULT_CHARACTER_ID, MAX_FATIGUE, readGameLaunch } from '../../ui/flow-data';
 import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overlay';
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls } from '../../ui/touch';
@@ -90,9 +90,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly cleanups: (() => void)[] = [];
   private look: ActorLook = FALLBACK_LOOK;
   private hudElapsedMs = 0;
+  private characterId = DEFAULT_CHARACTER_ID;
 
   constructor() {
     super(SCENE_KEYS.game);
+  }
+
+  /** 当前角色键位表（按角色存档）：键盘分发与 HUD 角标都用它；暂停菜单里改键后 flow 换新引用，立即生效 */
+  private get keybinds(): Keybinds {
+    return flow.keybindsFor(this.characterId);
   }
 
   create(): void {
@@ -108,6 +114,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
     // 启动参数：城镇给出 GameLaunch（角色 / 条目 / 通关条件）；缺省回退训练场 + 剑魂
     const launch = readGameLaunch(this.scene.settings.data);
+    this.characterId = launch.characterId;
     const heroDef = getCharacter(launch.characterId) ?? getCharacter('swordmaster');
     this.look = heroDef ? actorLookFrom(heroDef.greybox) : FALLBACK_LOOK;
     const heroName = launch.characterName || TRAINING_HERO.name;
@@ -256,7 +263,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (keyboard) {
       keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');
       const onKeyDown = (event: KeyboardEvent): void => {
-        pressCode(this.keys, event.code);
+        // 按当前角色的键位表分发（改键后立即生效；规则层只认动作名）
+        pressCode(this.keys, event.code, this.keybinds);
       };
       const onKeyUp = (event: KeyboardEvent): void => {
         releaseCode(this.keys, event.code);
@@ -325,8 +333,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       const def = id ? SKILL_REGISTRY.get(id) : undefined;
       const cooldownTicks = id ? (this.hero.skills?.remaining(id) ?? 0) : 0;
       skills.push({
-        key: SLOT_KEYS[i] ?? '',
         name: def?.name ?? '—',
+        assigned: !!def,
         cooldownTicks,
         cooldownMaxTicks: def?.cooldownTicks ?? 0,
         affordable: !def || this.hero.mp >= def.mpCost,
@@ -360,6 +368,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       buffs,
       combo: stats ? { count: stats.combo, idleTicks: stats.comboIdleTicks, windowTicks: COMBO_WINDOW_TICKS } : undefined,
       map: session ? { rooms: session.rooms, index: session.roomIndex } : undefined,
+      keybinds: this.keybinds,
     });
   }
 

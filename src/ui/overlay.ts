@@ -4,15 +4,21 @@
  * 只占边角与底边：左上角色 / HP / MP / 疲劳 / buff 图标，顶部中央关卡名 / 目标 / Boss 血条，
  * 右上暂停按钮 / 小地图 / 调试读数（可关），右侧中部连击数，底部中间技能槽（冷却遮罩），左下按键提示。
  * 表现层节流到 ~10Hz 调用 update()，HUD 不持有游戏状态：所有名称 / 数值都来自快照。
+ *
+ * 技能槽按 sim 的 SLOT_COUNT 画满（普攻 X + 快捷栏 1 + 快捷栏 2 + 指令 Z，两行各 7 格），
+ * 槽位角标 / 按键提示 / 暂停键都从 snapshot.keybinds（当前角色键位表）算，改键后下一次刷新即生效。
  */
 
+import { DEFAULT_KEYMAP } from '../sim/input';
+import type { Keybinds } from '../sim/keybinds';
+import { SLOT_COUNT } from '../sim/combat/skills';
 import { button, el } from './dom';
-import { actionHint, actionKeys, mergedHint } from './keys';
+import { actionKey, battleHints, slotKeyLabel } from './keys';
 
 export interface HudSkill {
-  /** 按键名，如 X / Z */
-  key: string;
   name: string;
+  /** 这个槽里是否放了技能（false = 空槽：角标照常显示键位，格子变淡） */
+  assigned?: boolean;
   cooldownTicks: number;
   cooldownMaxTicks: number;
   /** MP 够不够 */
@@ -53,11 +59,15 @@ export interface HudSnapshot {
   boss?: { name: string; hp: number; maxHp: number };
   /** 小地图：每个房间的状态与当前房间下标 */
   map?: { rooms: readonly ('done' | 'current' | 'next')[]; index: number };
+  /**
+   * 当前角色键位表（技能槽角标 / 按键提示 / 暂停键都从这里算）；缺省 DEFAULT_KEYMAP。
+   * HUD 只在对象引用变化时重画这些文字，所以调用方请传稳定引用（flow.keybindsFor 已缓存）。
+   */
+  keybinds?: Keybinds;
 }
 
 export interface HudOptions {
   showReadout: boolean;
-  hints?: readonly { keys: readonly string[]; label: string }[];
   /** 暂停按钮（触屏没有 Esc，必须有可点的入口） */
   onPause?: () => void;
 }
@@ -66,14 +76,6 @@ export interface Hud {
   update(snapshot: HudSnapshot): void;
   destroy(): void;
 }
-
-export const DEFAULT_HINTS: readonly { keys: readonly string[]; label: string }[] = [
-  mergedHint(['left', 'right'], '横移'),
-  mergedHint(['up', 'down'], '纵深'),
-  actionHint('jump', '跳跃'),
-  actionHint('attack', '普攻'),
-  actionHint('pause', '暂停'),
-];
 
 interface SlotElements {
   root: HTMLElement;
@@ -90,8 +92,14 @@ interface BuffElements {
   boundId: string | null;
 }
 
-const PAUSE_KEYS = actionKeys('pause');
-const PAUSE_LABEL = PAUSE_KEYS[0] ?? 'Esc';
+/** 槽位分组：角标颜色 / 分隔用（0 普攻 · 1–6 快捷栏 1 · 7–12 快捷栏 2 · 13 指令） */
+function slotGroupClass(index: number): string {
+  if (index === 0) return 'slot-attack';
+  if (index === SLOT_COUNT - 1) return 'slot-command';
+  if (index === 1) return 'slot-bar1 is-bar-start';
+  if (index === 7) return 'slot-bar2 is-bar-start';
+  return index < 7 ? 'slot-bar1' : 'slot-bar2';
+}
 
 export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const wrap = el('div', 'hud');
@@ -136,7 +144,6 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   // —— 右侧：暂停按钮 / 小地图 / 调试读数 ——
   const right = el('div', 'hud-right');
   const pauseBtn = button('II', 'hud-pause');
-  pauseBtn.title = `暂停（${PAUSE_LABEL}）`;
   pauseBtn.setAttribute('aria-label', '暂停');
   const map = el('div', 'plate hud-map is-hidden');
   const mapTitle = el('div', 'hud-map-title', '');
@@ -153,20 +160,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const comboLabel = el('div', 'hud-combo-label', 'COMBO');
   combo.append(comboCount, comboLabel);
 
-  // —— 左下：按键提示 ——
+  // —— 左下：按键提示（文字在 applyKeybinds 里按当前键位表填） ——
   const hint = el('div', 'plate hud-hint');
-  for (const item of options.hints ?? DEFAULT_HINTS) {
-    const span = el('span');
-    for (const key of item.keys) span.appendChild(el('kbd', undefined, key));
-    span.appendChild(el('span', undefined, item.label));
-    hint.appendChild(span);
-  }
 
-  // —— 底部中间：技能槽 ——
+  // —— 底部中间：技能槽（普攻 + 快捷栏 1 + 快捷栏 2 + 指令 = SLOT_COUNT 格；CSS 排成两行各 7 格） ——
   const skillbar = el('div', 'skillbar');
   const slots: SlotElements[] = [];
-  for (let i = 0; i < 7; i++) {
-    const slot = el('div', 'slot');
+  for (let i = 0; i < SLOT_COUNT; i++) {
+    const slot = el('div', `slot ${slotGroupClass(i)}`);
+    slot.setAttribute('data-slot', String(i));
     const key = el('span', 'key', '');
     const skillName = el('span', 'name', '');
     const cd = el('span', 'cd', '');
@@ -187,9 +189,29 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   let mapRoomNodes: HTMLElement[] = [];
   const buffNodes: BuffElements[] = [];
   let lastCombo = 0;
+  let shownKeybinds: Keybinds | null = null;
+
+  /** 键位相关的文字（槽位角标 / 提示 / 暂停键）：只在键位表引用变化时重画 */
+  const applyKeybinds = (keybinds: Keybinds): void => {
+    shownKeybinds = keybinds;
+    pauseBtn.title = `暂停（${actionKey('pause', keybinds)}）`;
+    hint.replaceChildren();
+    for (const item of battleHints(keybinds)) {
+      const span = el('span');
+      for (const key of item.keys) span.appendChild(el('kbd', undefined, key));
+      span.appendChild(el('span', undefined, item.label));
+      hint.appendChild(span);
+    }
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i];
+      if (slot) slot.key.textContent = slotKeyLabel(keybinds, i);
+    }
+  };
 
   return {
     update(snapshot: HudSnapshot): void {
+      const keybinds = snapshot.keybinds ?? DEFAULT_KEYMAP;
+      if (keybinds !== shownKeybinds) applyKeybinds(keybinds);
       name.textContent = snapshot.name;
       const hpRatio = snapshot.maxHp > 0 ? Math.max(0, Math.min(1, snapshot.hp / snapshot.maxHp)) : 0;
       hpFill.style.width = `${(hpRatio * 100).toFixed(1)}%`;
@@ -297,14 +319,15 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       }
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
+        if (!slot) continue;
         const skill = snapshot.skills[i];
-        if (!slot || !skill) continue;
-        slot.key.textContent = skill.key;
-        slot.name.textContent = skill.name;
-        const cooling = skill.cooldownTicks > 0;
+        const cooldownTicks = skill?.cooldownTicks ?? 0;
+        const cooling = cooldownTicks > 0;
+        slot.name.textContent = skill?.name ?? '—';
         slot.root.classList.toggle('cooling', cooling);
-        slot.root.classList.toggle('no-mp', !skill.affordable && !cooling);
-        if (cooling) slot.cd.textContent = (skill.cooldownTicks / 60).toFixed(skill.cooldownTicks > 600 ? 0 : 1);
+        slot.root.classList.toggle('no-mp', !!skill && skill.assigned && !skill.affordable && !cooling);
+        slot.root.classList.toggle('is-empty', !skill?.assigned);
+        slot.cd.textContent = cooling ? (cooldownTicks / 60).toFixed(cooldownTicks > 600 ? 0 : 1) : '';
       }
     },
     destroy(): void {

@@ -5,12 +5,12 @@ import { describe, expect, it } from 'vitest';
 /**
  * 分层守卫（UI 侧）：
  * - src/ui 不得 import phaser（表现层 → UI 单向依赖，UI 只通过 SceneDriver / GameSession 回调切场景）；
- * - 纯逻辑模块（flow-data / run-stats / keys）不得访问 DOM，保证可在 node 里单测。
+ * - 纯逻辑模块（flow-data / run-stats / keys / keybind-store）不得访问 DOM，保证可在 node 里单测。
  */
 
 const ROOT = join(__dirname);
 
-const PURE_MODULES = ['flow-data.ts', 'run-stats.ts', 'keys.ts'];
+const PURE_MODULES = ['flow-data.ts', 'run-stats.ts', 'keys.ts', 'keybind-store.ts'];
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

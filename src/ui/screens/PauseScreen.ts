@@ -1,15 +1,20 @@
 /**
- * 暂停菜单：继续 / 重新开始 / 结束并结算 / 回城 / 返回标题。
- * 场景在打开前已 scene.pause()，Phaser 收不到键盘事件；这里自己监听 Esc（继续）与 Enter。
+ * 暂停菜单：继续 / 键盘设置 / 重新开始 / 结束并结算 / 回城 / 返回标题。
+ * 场景在打开前已 scene.pause()，Phaser 收不到键盘事件；这里自己监听「菜单键 / Enter」（继续）。
+ * 「菜单键」= 当前角色键位表里 pause 动作的键（默认 Esc，改键后跟着变；Esc 永远也能继续）。
  */
 
+import { keyLabel } from '../../sim/keybinds';
 import { button, el, isConfirmKey, isEscapeKey } from '../dom';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
 export interface PauseScreenOptions extends ScreenOptions {
   stageName: string;
   stageSubtitle: string;
+  /** 当前角色 pause 动作的键码（KeyboardEvent.code，如 ['Escape']）：显示与「继续」匹配都用它；缺省 Esc */
+  pauseKeys?: readonly string[];
   onResume: () => void;
+  onKeybinds: () => void;
   onRestart: () => void;
   /** 结束本次进本并进入结算（训练场 / 想提前退出时用） */
   onFinish: () => void;
@@ -17,9 +22,12 @@ export interface PauseScreenOptions extends ScreenOptions {
   onTitle: () => void;
 }
 
+const DEFAULT_PAUSE_KEYS: readonly string[] = ['Escape'];
+
 export function showPauseScreen(options: PauseScreenOptions): ScreenHandle {
   const mount = mountScreen({ parent: options.parent, className: 'is-modal', panelClassName: 'pause-panel' });
   const { panel } = mount;
+  const pauseKeys = options.pauseKeys && options.pauseKeys.length > 0 ? options.pauseKeys : DEFAULT_PAUSE_KEYS;
 
   const head = el('div', 'screen-head');
   head.appendChild(el('p', 'menu-kicker', '已暂停'));
@@ -38,6 +46,9 @@ export function showPauseScreen(options: PauseScreenOptions): ScreenHandle {
   const resume = button('继续', 'btn btn-primary');
   resume.setAttribute('data-action', 'resume');
   resume.addEventListener('click', act(options.onResume));
+  const keybinds = button('键盘设置', 'btn btn-ghost');
+  keybinds.setAttribute('data-action', 'keybinds');
+  keybinds.addEventListener('click', act(options.onKeybinds));
   const restart = button('重新开始', 'btn btn-ghost');
   restart.setAttribute('data-action', 'restart');
   restart.addEventListener('click', act(options.onRestart));
@@ -52,14 +63,14 @@ export function showPauseScreen(options: PauseScreenOptions): ScreenHandle {
   title.addEventListener('click', act(options.onTitle));
 
   const menu = el('div', 'menu-list');
-  menu.append(resume, restart, finish, town, title);
+  menu.append(resume, keybinds, restart, finish, town, title);
   panel.appendChild(menu);
   const hints = el('div', 'screen-hints');
-  hints.append(keyHintRow(['Esc'], '继续'), keyHintRow(['Enter'], '继续'));
+  hints.append(keyHintRow(pauseKeys.map(keyLabel), '继续'), keyHintRow(['Enter'], '继续'));
   panel.appendChild(hints);
 
   mount.addKeyHandler((event) => {
-    if (isEscapeKey(event) || isConfirmKey(event)) {
+    if (isEscapeKey(event) || isConfirmKey(event) || pauseKeys.includes(event.code)) {
       event.preventDefault();
       act(options.onResume)();
     }

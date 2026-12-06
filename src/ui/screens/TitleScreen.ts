@@ -1,10 +1,11 @@
 /**
- * 标题 / 主菜单：游戏名 + 开始 + 键位说明。
- * Enter / Space / 点击「开始游戏」→ 选角。
+ * 标题 / 主菜单：游戏名 + 开始 + 键位说明（titleHints：移动 / 跳 / 普攻 / 暂停 + 两排快捷栏 + 指令 / 受身 / 选图）。
+ * Enter / Space / 点击「开始游戏」→ 选角。键位说明读当前角色键位表（改键后跟着变），缺省原版默认。
  */
 
+import type { Keybinds } from '../../sim/keybinds';
 import { button, el, isConfirmKey } from '../dom';
-import { battleHints } from '../keys';
+import { titleHints } from '../keys';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
 export interface TitleScreenOptions extends ScreenOptions {
@@ -12,6 +13,8 @@ export interface TitleScreenOptions extends ScreenOptions {
   kicker: string;
   subtitle: string;
   version: string;
+  /** 键位说明用的键位表（流程层按当前角色给出；缺省原版默认） */
+  keybinds?: Keybinds;
   onStart: () => void;
 }
 
@@ -33,7 +36,7 @@ export function showTitleScreen(options: TitleScreenOptions): ScreenHandle {
   panel.appendChild(startRow);
 
   const controls = el('div', 'controls title-controls');
-  for (const hint of battleHints()) controls.appendChild(keyHintRow(hint.keys, hint.label));
+  for (const hint of titleHints(options.keybinds)) controls.appendChild(keyHintRow(hint.keys, hint.label));
   panel.appendChild(controls);
 
   panel.appendChild(el('p', 'title-foot', options.version));

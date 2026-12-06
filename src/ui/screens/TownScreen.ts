@@ -1,17 +1,22 @@
 /**
- * 城镇覆盖层：左上角色 / 疲劳，右上返回标题，底部 dock（三个 NPC 入口 + 选择地下城 M）。
+ * 城镇覆盖层：左上角色 / 疲劳，右上返回标题，底部 dock（三个 NPC 入口 + 选择地下城）。
  * NPC 对话与地下城列表都是本页内部的模态卡片（不用 alert / confirm）。
  * 一期：NPC 服务（商店 / 强化 / 增幅）随 t13 面板开放，这里先给入口与说明。
+ * 「选图」键 = 当前角色键位表里 map 动作的键（默认 M，改键后跟着变）；Esc 固定 = 关闭弹层 / 返回标题。
  */
 
 import { getCharacter, type CharacterId } from '../../data/characters';
+import type { Keybinds } from '../../sim/keybinds';
 import { button, el, isConfirmKey, isEscapeKey } from '../dom';
 import { listDungeonEntries, TOWN_NPCS, TRAINING_ENTRY, type DungeonEntry, type TownNpc } from '../flow-data';
+import { actionKeys, keybindsHave } from '../keys';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
 
 export interface TownScreenOptions extends ScreenOptions {
   player: { name: string; characterId: CharacterId };
   fatigue: { value: number; max: number };
+  /** 当前角色键位表（选图键的响应与提示；缺省原版默认） */
+  keybinds?: Keybinds;
   onEnterDungeon: (entry: DungeonEntry) => void;
   onBackTitle: () => void;
 }
@@ -71,7 +76,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   selectDungeon.setAttribute('data-action', 'open-dungeon-list');
   selectDungeon.addEventListener('click', () => openDungeonList());
   const dockRight = el('div', 'dock-right');
-  dockRight.append(selectDungeon, keyHintRow(['M'], '选图'));
+  dockRight.append(selectDungeon, keyHintRow(actionKeys('map', options.keybinds), '选图'));
   dock.appendChild(dockRight);
 
   panel.append(player, topActions, dock);
@@ -175,7 +180,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   mount.addKeyHandler((event) => {
     const inInput = event.target instanceof HTMLInputElement;
     if (inInput) return;
-    if (event.code === 'KeyM') {
+    if (keybindsHave(options.keybinds, 'map', event.code)) {
       event.preventDefault();
       if (modal && modal.panel.classList.contains('dungeon-panel')) closeModal();
       else openDungeonList();

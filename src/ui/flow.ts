@@ -1,26 +1,32 @@
 /**
- * 流程控制器：标题 → 选角 → 城镇 → 战斗（HUD / 暂停 / 结算）→ 回城。
+ * 流程控制器：标题 → 选角 → 城镇 → 战斗（HUD / 暂停 / 键盘设置 / 结算）→ 回城。
  *
  * 职责边界：
  * - 只管 DOM 覆盖层里的「页面」与流程会话状态（当前角色 / 疲劳 / 上局结果），不含游戏规则；
  * - 不 import phaser：切场景通过 SceneDriver（表现层场景在 create() 里 attach）；
  * - 战斗场景通过 bindGame() 挂钩：Esc → requestPause()（场景自行 pause），HUD 刷新 → setTick()，
- *   通关 / 死亡由 run-stats 订阅规则事件判定，结算面板的数据全部来自统计与评分函数。
+ *   通关 / 死亡由 run-stats 订阅规则事件判定，结算面板的数据全部来自统计与评分函数；
+ * - 键位表按角色存在 keybindStore（localStorage，重启不丢）；keybindsFor() 给页面提示与战斗场景（输入映射 / HUD 角标）
+ *   同一份引用，改键后缓存失效、下一次调用拿到新表。
  */
 
 import type { CharacterId } from '../data/characters';
 import type { SimEventBus } from '../sim/events';
+import type { Keybinds } from '../sim/keybinds';
 import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, launchFor, MAX_FATIGUE, rollDrops, scoreRun, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
+import { createKeybindStore, type KeybindStore } from './keybind-store';
 import { createRunTracker, type RunStats } from './run-stats';
 import { showCharacterScreen, type CharacterChoice } from './screens/CharacterScreen';
+import { showKeybindScreen } from './screens/KeybindScreen';
 import { showPauseScreen } from './screens/PauseScreen';
 import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
 import type { ScreenHandle } from './screens/screen';
 import { showTitleScreen } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
+import { browserStorage } from './storage';
 
-export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'result';
+export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'keybinds' | 'result';
 
 export type RoomState = 'done' | 'current' | 'next';
 
@@ -91,6 +97,14 @@ class FlowController {
   private session: GameSession | null = null;
   private host: GameHost | null = null;
   private townHandle: TownScreenHandle | null = null;
+  /** 键位表按角色持久化（localStorage 不可用时退回内存：本局有效） */
+  private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage() });
+  /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
+  private readonly keybindCache = new Map<string, Keybinds>();
+
+  constructor() {
+    this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
+  }
 
   /** 场景 create() 调用：告诉流程怎么切场景 */
   attach(driver: SceneDriver): void {
@@ -101,11 +115,27 @@ class FlowController {
     return this.state.screen;
   }
 
+  /** 某角色当前键位表（永远合法；同一份引用直到该角色改键）。战斗场景的输入映射与 HUD、各页面的键位提示都用它 */
+  keybindsFor(characterId: string): Keybinds {
+    let keybinds = this.keybindCache.get(characterId);
+    if (!keybinds) {
+      keybinds = this.keybindStore.get(characterId).keybinds;
+      this.keybindCache.set(characterId, keybinds);
+    }
+    return keybinds;
+  }
+
+  /** 当前角色键位表（页面提示用；选角前 = 默认角色） */
+  private get currentKeybinds(): Keybinds {
+    return this.keybindsFor(this.state.characterId);
+  }
+
   // ---------------------------------------------------------------- 页面
 
   showTitle(): void {
     this.detachGame();
     this.setScreen('title');
+    const keybinds = this.currentKeybinds;
     this.show(
       () =>
         showTitleScreen({
@@ -114,6 +144,7 @@ class FlowController {
           kicker: GAME_KICKER,
           subtitle: GAME_SUBTITLE,
           version: GAME_VERSION,
+          keybinds,
           onStart: () => this.showSelect(),
         }),
     );
@@ -137,12 +168,14 @@ class FlowController {
   showTown(): void {
     this.detachGame();
     this.setScreen('town');
+    const keybinds = this.currentKeybinds;
     this.show(
       () =>
         showTownScreen({
           parent: this.container(),
           player: { name: this.state.characterName, characterId: this.state.characterId },
           fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
+          keybinds,
           onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
           onBackTitle: () => this.toTitle(),
         }),
@@ -218,8 +251,17 @@ class FlowController {
 
   private openPause(session: GameSession): void {
     if (this.session !== session || this.state.screen !== 'game' || !this.host) return;
+    this.host.controls.pause();
+    this.showPauseMenu(session);
+  }
+
+  /** 暂停菜单（场景已暂停；从键盘设置返回时也走这里，不会再次 pause） */
+  private showPauseMenu(session: GameSession): void {
+    if (this.session !== session) return;
     const host = this.host;
-    host.controls.pause();
+    if (!host) return;
+    // 菜单键的键码（默认 Esc；改键后暂停菜单的「继续」也认新键）
+    const pauseKeys = this.keybindsFor(session.launch.characterId).pause;
     this.setScreen('pause');
     this.show(
       () =>
@@ -227,11 +269,13 @@ class FlowController {
           parent: this.container(),
           stageName: session.launch.dungeonName,
           stageSubtitle: session.launch.subtitle,
+          pauseKeys,
           onResume: () => {
             this.closeScreen();
             this.setScreen('game');
             host.controls.resume();
           },
+          onKeybinds: () => this.openKeybinds(session),
           onRestart: () => {
             this.closeScreen();
             host.controls.restart();
@@ -249,9 +293,26 @@ class FlowController {
     );
   }
 
+  /** 键盘设置（暂停中）：改键立即持久化；返回时回到暂停菜单（场景保持暂停） */
+  private openKeybinds(session: GameSession): void {
+    if (this.session !== session) return;
+    const { characterId, characterName } = session.launch;
+    this.setScreen('keybinds');
+    this.show(
+      () =>
+        showKeybindScreen({
+          parent: this.container(),
+          characterId,
+          characterName,
+          store: this.keybindStore,
+          onBack: () => this.showPauseMenu(session),
+        }),
+    );
+  }
+
   private finishRun(session: GameSession, outcome: RunOutcome): void {
     if (this.session !== session || !this.host) return;
-    if (this.state.screen !== 'game' && this.state.screen !== 'pause') return;
+    if (this.state.screen !== 'game' && this.state.screen !== 'pause' && this.state.screen !== 'keybinds') return;
     const host = this.host;
     const launch = session.launch;
     const stats = session.stats;
