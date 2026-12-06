@@ -29,7 +29,7 @@ describe('里·鬼剑术 · 普攻连段', () => {
     expect(rig.hero.state).toBe('idle');
   });
 
-  it('连段手感：每式向前迈一步；站位 36 / 50 / 56（保证上限）/ 80 四段全中；100 由二式接上；130 够不到', () => {
+  it('连段手感：每式向前迈一步；站位 36 / 50 / 56（保证上限）/ 76 四段全中；82 只中一式；88 由二式接上；130 够不到', () => {
     const run = (standoff: number): { hits: string[]; moved: number } => {
       const rig = makeRig();
       const dummy = spawnDummy(rig.world, rig.hero.pos.x + standoff);
@@ -49,8 +49,9 @@ describe('里·鬼剑术 · 普攻连段', () => {
     const chain = ['sm_basic_1', 'sm_basic_2', 'sm_basic_3', 'sm_basic_4'];
     expect(BASIC_1_KNOCKBACK).toBe(40); // 战斗核心 combat.test.ts 的击退 40px 口径
     expect(BASIC_COMBO_MAX_STANDOFF).toBe(56);
-    for (const standoff of [36, 50, BASIC_COMBO_MAX_STANDOFF, 80]) expect(run(standoff).hits, `站位 ${standoff}`).toEqual(chain);
-    expect(run(100).hits).toEqual(chain.slice(1)); // 一式 reach 48 够不到，迈一步后二式（reach 60）接上
+    for (const standoff of [36, 50, BASIC_COMBO_MAX_STANDOFF, 76]) expect(run(standoff).hits, `站位 ${standoff}`).toEqual(chain);
+    expect(run(82).hits).toEqual(['sm_basic_1']); // 一式把木桩推出二式判定框
+    expect(run(88).hits).toEqual(chain.slice(1)); // 一式 reach 48 够不到，迈一步后二式（reach 60）接上
     expect(run(130).hits).toEqual([]);
     expect(run(50).moved).toBeGreaterThanOrEqual(24); // 四式各迈 16px（前三式在取消窗被接走）
   });

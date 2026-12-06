@@ -13,7 +13,7 @@ import { DEFAULT_KEYMAP } from '../sim/input';
 import type { Keybinds } from '../sim/keybinds';
 import { SLOT_COUNT } from '../sim/combat/skills';
 import { button, el } from './dom';
-import { actionKey, battleHints, slotKeyLabel } from './keys';
+import { actionKey, battleHints, slotKeyLabel, type KeyHint } from './keys';
 
 export interface HudSkill {
   name: string;
@@ -51,6 +51,10 @@ export interface HudSnapshot {
   extraLine?: string;
   /** 顶部中央：关卡名 / 副标题 / 当前目标 */
   stage?: { name: string; subtitle: string; objective: string };
+  /** 顶部中央目标下方的一行角色说明（剑魂训练场：技能页 / 武器）；缺省隐藏 */
+  loadoutLine?: string;
+  /** 追加在左下按键提示之后的角色专属提示（切页 / 换武器 / 受身）；HUD 只在引用变化时重画 */
+  extraHints?: readonly KeyHint[];
   /** 疲劳（一期只显示不拦截） */
   fatigue?: { value: number; max: number };
   buffs?: readonly HudBuff[];
@@ -133,13 +137,14 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const stageName = el('div', 'hud-stage-name', '');
   const stageSub = el('div', 'hud-stage-sub', '');
   const stageObjective = el('div', 'hud-stage-objective', '');
+  const loadoutLine = el('div', 'hud-loadout is-hidden', '');
   const boss = el('div', 'hud-boss is-hidden');
   const bossName = el('div', 'hud-boss-name', '');
   const bossBar = el('div', 'boss-bar');
   const bossFill = el('div', 'boss-fill');
   bossBar.appendChild(bossFill);
   boss.append(bossName, bossBar);
-  stage.append(stageName, stageSub, stageObjective, boss);
+  stage.append(stageName, stageSub, stageObjective, loadoutLine, boss);
 
   // —— 右侧：暂停按钮 / 小地图 / 调试读数 ——
   const right = el('div', 'hud-right');
@@ -190,18 +195,24 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const buffNodes: BuffElements[] = [];
   let lastCombo = 0;
   let shownKeybinds: Keybinds | null = null;
+  let shownExtraHints: readonly KeyHint[] | undefined;
 
-  /** 键位相关的文字（槽位角标 / 提示 / 暂停键）：只在键位表引用变化时重画 */
-  const applyKeybinds = (keybinds: Keybinds): void => {
-    shownKeybinds = keybinds;
-    pauseBtn.title = `暂停（${actionKey('pause', keybinds)}）`;
+  /** 左下按键提示 = 战斗默认提示 + 角色专属提示（引用稳定时不重画） */
+  const renderHints = (keybinds: Keybinds, extra: readonly KeyHint[] | undefined): void => {
     hint.replaceChildren();
-    for (const item of battleHints(keybinds)) {
+    for (const item of [...battleHints(keybinds), ...(extra ?? [])]) {
       const span = el('span');
       for (const key of item.keys) span.appendChild(el('kbd', undefined, key));
       span.appendChild(el('span', undefined, item.label));
       hint.appendChild(span);
     }
+  };
+
+  /** 键位相关的文字（槽位角标 / 提示 / 暂停键）：只在键位表引用变化时重画 */
+  const applyKeybinds = (keybinds: Keybinds): void => {
+    shownKeybinds = keybinds;
+    pauseBtn.title = `暂停（${actionKey('pause', keybinds)}）`;
+    renderHints(keybinds, shownExtraHints);
     for (let i = 0; i < slots.length; i++) {
       const slot = slots[i];
       if (slot) slot.key.textContent = slotKeyLabel(keybinds, i);
@@ -212,6 +223,10 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     update(snapshot: HudSnapshot): void {
       const keybinds = snapshot.keybinds ?? DEFAULT_KEYMAP;
       if (keybinds !== shownKeybinds) applyKeybinds(keybinds);
+      if (snapshot.extraHints !== shownExtraHints) {
+        shownExtraHints = snapshot.extraHints;
+        renderHints(keybinds, shownExtraHints);
+      }
       name.textContent = snapshot.name;
       const hpRatio = snapshot.maxHp > 0 ? Math.max(0, Math.min(1, snapshot.hp / snapshot.maxHp)) : 0;
       hpFill.style.width = `${(hpRatio * 100).toFixed(1)}%`;
@@ -265,6 +280,13 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         stageObjective.textContent = snapshot.stage.objective;
       } else {
         stage.classList.add('is-hidden');
+      }
+      // 技能页 / 武器说明（剑魂训练场）
+      if (snapshot.loadoutLine) {
+        loadoutLine.classList.remove('is-hidden');
+        loadoutLine.textContent = snapshot.loadoutLine;
+      } else {
+        loadoutLine.classList.add('is-hidden');
       }
       if (snapshot.boss) {
         boss.classList.remove('is-hidden');

@@ -32,12 +32,14 @@ import {
   type Vec3,
 } from '../../sim';
 import type { Keybinds } from '../../sim/keybinds';
+import { createSwordmasterWorld, SWORDMASTER_LOADOUTS, WEAPON_NAMES, WEAPON_TYPES, type SwordmasterCombatWorld, type WeaponType } from '../../sim/skills/swordmaster';
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
 import { flow, type GameSession } from '../../ui/flow';
 import { DEFAULT_CHARACTER_ID, MAX_FATIGUE, readGameLaunch } from '../../ui/flow-data';
 import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overlay';
+import { actionHint, type KeyHint } from '../../ui/keys';
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
@@ -52,6 +54,9 @@ import { DummyView, HeroView } from '../combat-view/actors';
 import { CombatEffects } from '../combat-view/effects';
 
 const DEFAULT_SEED = 70;
+/** 剑魂训练场：换武器键 F1–F5 对应 WEAPON_TYPES 的顺序 */
+const WEAPON_KEY_RE = /^F([1-5])$/;
+const PAGE_KEY_RE = /^Digit([1-4])$/;
 /** t13：战斗中开 DOM 面板的动作（I / K / M，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
 const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map'];
 
@@ -70,6 +75,8 @@ interface Respawn {
  * - 顿帧期间玩家移动与输入边沿都冻结（边沿保留到解冻，相当于输入缓冲）；
  * - 流程（Esc 暂停 / 结算 / 回城）交给 src/ui/flow.ts 的 GameSession，场景只提供 pause / resume / restart / 切场景。
  *   启动参数 scene.start('Game', GameLaunch) 由城镇给出；直接 start('Game') 也能跑（回退训练场 + 剑魂）。
+ * - 剑魂走 SwordmasterCombatWorld（分段表 / 被动 / 武器变体 / 技能页）：Tab 或 1–4 切技能页、F1–F5 换武器、
+ *   Space 受身；按键只登记「待办」，统一在 simStep 里落到规则世界，HUD 顶部显示当前页与武器。
  */
 export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private tuning!: TuningStore;
@@ -78,6 +85,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly stepper = createFixedStepper();
   private readonly keys = createInputState();
   private world!: CombatWorld;
+  /** 剑魂专用世界（其它角色为 undefined） */
+  private swordmaster?: SwordmasterCombatWorld;
+  /** 待落到规则世界的切页 / 换武器请求（keydown 只登记，simStep 执行） */
+  private pendingLoadoutIndex?: number;
+  private pendingWeapon?: WeaponType;
+  private hintsKeybinds: Keybinds | null = null;
+  private hintsCache: readonly KeyHint[] = [];
   private hero!: CombatEntity;
   private seed = DEFAULT_SEED;
   private session?: GameSession;
@@ -121,8 +135,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.skin = skinForCharacter(launch.characterId);
     const heroName = launch.characterName || TRAINING_HERO.name;
 
-    // —— 规则世界 ——
-    this.world = new CombatWorld({ tuning: this.resolved, rng: createRng(this.seed), events: this.simEvents, skills: SKILL_REGISTRY, buffs: BUFF_REGISTRY });
+    // —— 规则世界（剑魂：带分段表 / 被动 / 武器变体 / 技能页的 SwordmasterCombatWorld；其它角色：通用世界） ——
+    const worldOptions = { tuning: this.resolved, rng: createRng(this.seed), events: this.simEvents, skills: SKILL_REGISTRY, buffs: BUFF_REGISTRY };
+    this.swordmaster = launch.characterId === 'swordmaster' ? createSwordmasterWorld(worldOptions) : undefined;
+    this.world = this.swordmaster ?? new CombatWorld(worldOptions);
+    this.pendingLoadoutIndex = undefined;
+    this.pendingWeapon = undefined;
+    this.hintsKeybinds = null;
     this.hero = this.world.spawn({
       kind: 'player',
       name: heroName,
@@ -214,6 +233,20 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.session?.requestPause();
       return;
     }
+    const swordmaster = this.swordmaster;
+    if (swordmaster) {
+      // 切页 / 换武器（keydown 登记的待办）在这里落到规则世界；受身蹲伏：倒地时立即起身
+      if (this.pendingLoadoutIndex !== undefined) {
+        const loadout = SWORDMASTER_LOADOUTS[this.pendingLoadoutIndex];
+        if (loadout) swordmaster.setLoadout(this.hero, loadout.id);
+        this.pendingLoadoutIndex = undefined;
+      }
+      if (this.pendingWeapon) {
+        swordmaster.setWeapon(this.hero, this.pendingWeapon);
+        this.pendingWeapon = undefined;
+      }
+      if (frame.pressed.has('recover')) swordmaster.recover(this.hero);
+    }
     // t13：背包 / 技能窗口 / 状态窗口（I / K / M）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
     const panelAction = PANEL_ACTIONS.find((action) => frame.pressed.has(action));
     if (panelAction) {
@@ -252,6 +285,58 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     return view;
   }
 
+  // ---------- 剑魂：技能页 / 武器 ----------
+
+  /** Tab / 1–4 切技能页、F1–F5 换武器（只在战斗画面且角色是剑魂时接管这些键；返回是否已处理） */
+  private handleSwordmasterKey(event: KeyboardEvent): boolean {
+    if (!this.swordmaster || flow.currentScreen !== 'game' || !this.hero) return false;
+    const count = SWORDMASTER_LOADOUTS.length;
+    if (event.code === 'Tab') {
+      event.preventDefault();
+      // Tab 下一页，Shift+Tab 上一页
+      this.pendingLoadoutIndex = ((this.loadoutState()?.index ?? 0) + (event.shiftKey ? count - 1 : 1)) % count;
+      return true;
+    }
+    const page = PAGE_KEY_RE.exec(event.code);
+    if (page) {
+      this.pendingLoadoutIndex = Number(page[1]) - 1;
+      return true;
+    }
+    const weapon = WEAPON_KEY_RE.exec(event.code);
+    if (weapon) {
+      event.preventDefault();
+      const next = WEAPON_TYPES[Number(weapon[1]) - 1];
+      if (!next) return false;
+      this.pendingWeapon = next;
+      return true;
+    }
+    return false;
+  }
+
+  /** 当前技能页 / 武器（HUD 说明行与试玩桥快照共用） */
+  private loadoutState(): { id: string; index: number; count: number; name: string; weapon: string; weaponName: string } | null {
+    const swordmaster = this.swordmaster;
+    if (!swordmaster || !this.hero) return null;
+    const count = SWORDMASTER_LOADOUTS.length;
+    const current = SWORDMASTER_LOADOUTS.findIndex((loadout) => loadout.id === swordmaster.loadoutIdOf(this.hero));
+    const index = current >= 0 ? current : 0;
+    const weapon = swordmaster.rules.weaponOf(this.hero);
+    return { id: SWORDMASTER_LOADOUTS[index]?.id ?? '', index, count, name: SWORDMASTER_LOADOUTS[index]?.name ?? '', weapon, weaponName: WEAPON_NAMES[weapon] };
+  }
+
+  /** 剑魂专属按键提示（切页 / 选页 / 换武器 / 受身）；键位表引用不变时不重建 */
+  private swordmasterHints(): readonly KeyHint[] {
+    if (this.hintsKeybinds !== this.keybinds) {
+      this.hintsKeybinds = this.keybinds;
+      this.hintsCache = [
+        { keys: ['Tab', '1', '2', '3', '4'], label: '切页 / 选页' },
+        { keys: ['F1', 'F2', 'F3', 'F4', 'F5'], label: '换武器' },
+        actionHint('recover', '受身', this.keybinds),
+      ];
+    }
+    return this.hintsCache;
+  }
+
   private tickRespawns(): void {
     for (let i = this.respawnQueue.length - 1; i >= 0; i--) {
       const entry = this.respawnQueue[i];
@@ -274,8 +359,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private bindKeyboard(): void {
     const keyboard = this.input.keyboard;
     if (keyboard) {
-      keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');
+      // Tab（焦点切换）与 F1–F5（浏览器帮助等）只给切页 / 换武器用，不让浏览器处理
+      keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT,TAB,F1,F2,F3,F4,F5');
       const onKeyDown = (event: KeyboardEvent): void => {
+        if (this.handleSwordmasterKey(event)) return;
         // 按当前角色的键位表分发（改键后立即生效；规则层只认动作名）
         pressCode(this.keys, event.code, this.keybinds);
       };
@@ -369,6 +456,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const last = this.world.lastHit;
     const stats = session?.stats;
     const launch = session?.launch;
+    const loadout = this.loadoutState();
     this.hud?.update({
       name: this.hero.name,
       hp: this.hero.hp,
@@ -383,6 +471,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       tick: this.world.tick,
       skills,
       extraLine: `顿帧 ${this.world.hitStopCount} 次 · 上次伤害 ${last ? last.damage.toLocaleString('en-US') : '—'}${last?.crit ? '（暴击）' : ''}`,
+      // 剑魂：顶部说明行 + 左下专属提示（切页 / 选页 / 换武器 / 受身）
+      loadoutLine: loadout ? `技能页 ${loadout.index + 1}/${loadout.count} · ${loadout.name} · ${loadout.weaponName}` : undefined,
+      extraHints: this.swordmaster ? this.swordmasterHints() : undefined,
       stage: launch ? { name: launch.dungeonName, subtitle: launch.subtitle, objective: session?.objective ?? launch.objective } : undefined,
       fatigue: { value: flow.state.fatigue, max: MAX_FATIGUE },
       buffs,
@@ -466,6 +557,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         mp: this.hero.mp,
       },
       input: { moveX: frame.moveX, moveY: frame.moveY },
+      // 剑魂：当前技能页 / 武器（null = 其它角色）
+      loadout: this.loadoutState(),
       combat: {
         hitStopTicks: this.world.hitStopTicks,
         hitStopCount: this.world.hitStopCount,

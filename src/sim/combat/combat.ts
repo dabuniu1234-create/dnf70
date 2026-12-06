@@ -220,6 +220,8 @@ export class CombatWorld {
     const cooldownTicks = Math.max(0, def.cooldownTicks * (1 + mods.cooldownPct / 100));
     caster.skills.startCooldown(skillId, cooldownTicks);
     this.transition(caster, resolvedSlot === 0 ? 'attack' : 'skill');
+    // 起手清掉水平残余速度：跑步、上一个冲刺（含冲刺中取消）留下的 vel.x 不带进这次施放；空中施放保留跳跃动量
+    if (caster.onGround) caster.vel.x = 0;
     if (def.superArmorTicks) caster.superArmor = true;
     if (def.invulnerableTicks) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
     if (def.selfBuffId) this.applyBuff(caster, caster, def.selfBuffId);
@@ -333,9 +335,8 @@ export class CombatWorld {
       cast.frame++;
       if (def.superArmorTicks && cast.frame <= def.superArmorTicks) caster.superArmor = true;
       if (def.invulnerableTicks && cast.frame === 1) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
-      if (def.dash && cast.frame <= def.dash.frames) {
-        caster.vel.x = (caster.facing * def.dash.distance) / (def.dash.frames * dt);
-      }
+      // 位移：冲刺帧内匀速赋速度；冲刺帧结束后清零 —— 否则取消到下一个技能时会以冲刺速度滑完整个后续施放
+      if (def.dash) caster.vel.x = cast.frame <= def.dash.frames ? (caster.facing * def.dash.distance) / (def.dash.frames * dt) : 0;
       const info = phaseAt(def.frame, cast.frame, cast.hits);
       if (!cast.spawned && info.phase === 'active') {
         cast.spawned = true;

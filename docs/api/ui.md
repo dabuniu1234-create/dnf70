@@ -112,6 +112,8 @@ session.dispose()               // 场景 SHUTDOWN 时调用
 | `map?` `{ rooms: ('done'|'current'|'next')[], index }` | 右上小地图 | `session.rooms` / `session.roomIndex` |
 | `combo?` `{ count, idleTicks, windowTicks }` | 右侧中部连击数（≥2 且在窗口内才显示） | `session.stats` |
 | `skills` `HudSkill[]` | 底部技能槽（按下标 0..SLOT_COUNT-1 对齐） | `hero.skills.slots` + SKILL_REGISTRY |
+| `loadoutLine?` | 顶部中央目标下方一行（剑魂训练场：技能页 N/4 · 页名 · 武器） | `GameScene.loadoutState()` |
+| `extraHints?` `KeyHint[]` | 追加在左下按键提示之后（剑魂：切页 / 选页、换武器、受身）；引用变化才重画 | `GameScene.swordmasterHints()` |
 | `keybinds?` | 技能槽角标 / 左下按键提示 / 暂停键名 | `flow.keybindsFor(characterId)` |
 | `x y z onGround fps tick extraLine?` | 右上调试读数（`showReadout` 调参开关） | 实体 / 循环 |
 
