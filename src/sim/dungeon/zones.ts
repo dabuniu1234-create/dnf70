@@ -83,6 +83,8 @@ export function tickZone(zone: ActiveZone, world: CombatWorld, hooks: ZoneHooks 
     if (owner) {
       for (const target of world.entities) {
         if (target.team === zone.team || !isAlive(target)) continue;
+        // 倒地保护（※）：玩家倒地时不吃区域伤害，避免被连在墙角起身即死
+        if (target.kind === 'player' && target.state === 'down') continue;
         if (zone.hitRegistered.has(target.id) && zone.ticks <= zone.hitInterval) continue;
         if (!overlap(zone, target)) continue;
         const dir: 1 | -1 = target.pos.x >= zone.x ? 1 : -1;

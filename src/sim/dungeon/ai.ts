@@ -92,6 +92,16 @@ export class MonsterBrain {
     return this.armorRearm > 0;
   }
 
+  /** 距下一次可出手的剩余 tick（0 = 随时能出手；表现层预警 / 自动试玩的读条风险评估用） */
+  get attackCooldownTicks(): number {
+    return this.attackCooldown;
+  }
+
+  /** 能否出手（活着、受控、没在施放） */
+  get canAttackNow(): boolean {
+    return isAlive(this.entity) && canAct(this.entity);
+  }
+
   /** 霸体值被打空（DungeonRun 调用）：霸体失效 rearmTicks 后重装 hits 点 */
   breakArmor(rearmTicks: number, hits: number): void {
     this.armorRearm = Math.max(1, Math.round(rearmTicks));

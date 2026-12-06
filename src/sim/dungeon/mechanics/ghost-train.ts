@@ -21,7 +21,7 @@ const REPORT_TICKS = 15;
 const PILLAR_COUNT = 3;
 const PILLAR_ID = 'gt_seal_pillar';
 /** 封印柱被清掉后多久再召唤 ※ */
-const PILLAR_RESUMMON_TICKS = 900;
+const PILLAR_RESUMMON_TICKS = 1200;
 /** 封印柱首次召唤延迟 ※ */
 const PILLAR_FIRST_TICKS = 90;
 const BURROW_TICKS = 90;
