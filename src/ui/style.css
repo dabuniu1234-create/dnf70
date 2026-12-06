@@ -226,6 +226,11 @@ kbd {
   -webkit-backdrop-filter: blur(8px);
 }
 
+/* 动作按钮在 flex 容器里按流式排布，不用绝对定位 */
+.touch-actions .touch-btn {
+  position: relative;
+}
+
 .touch-btn.is-down {
   background: rgba(212, 180, 106, 0.3);
   border-color: var(--gold);
@@ -253,6 +258,18 @@ kbd {
   }
   .hud-hint {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .hud-plate {
+    min-width: 0;
+    max-width: calc(100vw - 200px);
+    padding: 8px 10px;
+  }
+  .hud-readout {
+    font-size: 11px;
+    padding: 6px 8px;
   }
 }
 

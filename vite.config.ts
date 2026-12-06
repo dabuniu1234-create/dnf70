@@ -15,7 +15,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     sourcemap: false,
-    chunkSizeWarningLimit: 1200,
+    // Phaser 本体约 1.2 MB 单独成块，属预期；其余块超过 500 kB 才值得看
+    chunkSizeWarningLimit: 1500,
     rollupOptions: {
       output: {
         manualChunks: { phaser: ['phaser'] },

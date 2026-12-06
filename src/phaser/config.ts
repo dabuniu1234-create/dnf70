@@ -51,7 +51,8 @@ export function createGameConfig(options: GameConfigOptions): Phaser.Types.Core.
     },
     scene: [BootScene, PreloadScene, MenuScene, GameScene],
     callbacks: {
-      postBoot: (game) => {
+      // preBoot 在任何场景 create 之前执行（postBoot 晚于首个场景启动，不能用）
+      preBoot: (game) => {
         game.registry.set(REG_TUNING, options.tuning);
       },
     },
