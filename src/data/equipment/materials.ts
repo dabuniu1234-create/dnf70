@@ -1,0 +1,22 @@
+/**
+ * 材料与杂项物品 · 数据表（main-design §7.1.9：无色小晶块 / 炉岩碳 / 矛盾的结晶体）。
+ * 炉岩碳用于强化（formulas §3.4），矛盾的结晶体用于增幅（§4.1）；材料 id 被存档引用，永不改。
+ * 本目录是纯数据：不得 import Phaser，也不得访问浏览器 API（有测试守护）。
+ */
+
+import type { ItemDef } from '../../sim/equipment/types';
+
+export const MATERIAL = Object.freeze({
+  /** 无色小晶块（技能消耗 ※ 一期未建模） */
+  wuse: 'mat_wuse',
+  /** 炉岩碳（凯丽强化） */
+  luyan: 'mat_luyan',
+  /** 矛盾的结晶体（克伦特增幅；分解红字装备获得） */
+  maodun: 'mat_maodun',
+});
+
+export const MATERIALS: readonly ItemDef[] = [
+  { id: MATERIAL.wuse, name: '无色小晶块', category: 'material', slot: undefined, rarity: 'white', level: 0, layer: {}, maxStack: 999, source: 'main-design §7.1', confidence: 'high' },
+  { id: MATERIAL.luyan, name: '炉岩碳', category: 'material', slot: undefined, rarity: 'white', level: 0, layer: {}, maxStack: 999, source: 'formulas §3.4（S22 中）', confidence: 'mid' },
+  { id: MATERIAL.maodun, name: '矛盾的结晶体', category: 'material', slot: undefined, rarity: 'blue', level: 0, layer: {}, maxStack: 999, source: 'formulas §4.1（S22 中）', confidence: 'mid' },
+];

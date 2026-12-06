@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { DUNGEON_LIST, getDungeon } from '../data/dungeons';
+import {
+  FLOW_SCENE,
+  launchFor,
+  listDungeonEntries,
+  MAX_FATIGUE,
+  objectiveFor,
+  readGameLaunch,
+  rollDrops,
+  scoreRun,
+  TRAINING_ENTRY,
+  TRAINING_LAUNCH,
+  type DungeonEntry,
+} from './flow-data';
+
+describe('flow-data（UI 流程占位数据）', () => {
+  it('进本条目 = 训练场 + 数据表里的全部地下城；名称 / 等级 / 疲劳 / Boss 都来自数据表', () => {
+    const entries = listDungeonEntries();
+    expect(entries.length).toBe(1 + DUNGEON_LIST.length);
+    expect(entries[0]).toBe(TRAINING_ENTRY);
+    for (const dungeon of DUNGEON_LIST) {
+      const entry = entries.find((e) => e.id === dungeon.id);
+      expect(entry?.name).toBe(dungeon.name);
+      expect(entry?.fatigue).toBe(dungeon.fatigue);
+      expect(entry?.recommendedLevel).toBe(dungeon.recommendedLevel);
+      expect(entry?.bossName).toBe(dungeon.bossName);
+      expect(entry?.roomCount).toBeGreaterThanOrEqual(1);
+    }
+  });
+
+  it('readGameLaunch：缺省回退训练场；非法字段逐项回退；合法字段保留', () => {
+    expect(readGameLaunch(undefined)).toBe(TRAINING_LAUNCH);
+    const ghost = getDungeon('ghost-train');
+    const launch = readGameLaunch({ characterId: 'berserker', characterName: '红眼', dungeonId: 'ghost-train', roomCount: -3, clearKills: 'x' });
+    expect(launch.characterId).toBe('berserker');
+    expect(launch.characterName).toBe('红眼');
+    expect(launch.mode).toBe('dungeon');
+    expect(launch.dungeonName).toBe(ghost?.name);
+    expect(launch.fatigueCost).toBe(ghost?.fatigue);
+    expect(launch.roomCount).toBe(1);
+    expect(launch.clearKills).toBe(10);
+    const bad = readGameLaunch({ characterId: 'nope', dungeonId: 'nope', category: 'weird' });
+    expect(bad.characterId).toBe('swordmaster');
+    expect(bad.dungeonId).toBe(TRAINING_ENTRY.id);
+    expect(bad.category).toBe('training');
+  });
+
+  it('launchFor：副本扣疲劳、训练场不扣；目标文案带击倒数', () => {
+    const entry: DungeonEntry = listDungeonEntries()[1]!;
+    const launch = launchFor(entry, 'asura', '天帝');
+    expect(launch.mode).toBe('dungeon');
+    expect(launch.fatigueCost).toBe(entry.fatigue);
+    expect(launch.objective).toBe(objectiveFor(entry));
+    const training = launchFor(TRAINING_ENTRY, 'asura', '天帝');
+    expect(training.fatigueCost).toBe(0);
+    expect(training.objective).toContain(String(TRAINING_ENTRY.clearKills));
+  });
+
+  it('评分：未通关 F；通关按用时 / 连击加分定级', () => {
+    expect(scoreRun({ cleared: false, elapsedTicks: 600, maxCombo: 99 }).grade).toBe('F');
+    expect(scoreRun({ cleared: true, elapsedTicks: 60 * 30, maxCombo: 40 })).toMatchObject({ grade: 'S', total: 100 });
+    expect(scoreRun({ cleared: true, elapsedTicks: 60 * 100, maxCombo: 20 })).toMatchObject({ grade: 'A', total: 82 });
+    expect(scoreRun({ cleared: true, elapsedTicks: 60 * 200, maxCombo: 8 })).toMatchObject({ grade: 'B', total: 66 });
+    expect(scoreRun({ cleared: true, elapsedTicks: 60 * 500, maxCombo: 1 })).toMatchObject({ grade: 'C', total: 50 });
+  });
+
+  it('掉落：失败无掉落，S 三倍、A 两倍', () => {
+    expect(rollDrops('normal', 'F')).toEqual([]);
+    expect(rollDrops('otherworld', 'S')[0]?.count).toBe(3);
+    expect(rollDrops('otherworld', 'A')[0]?.count).toBe(2);
+    expect(rollDrops('otherworld', 'B')[0]?.count).toBe(1);
+  });
+
+  it('场景键与疲劳上限是稳定常量', () => {
+    expect(FLOW_SCENE).toEqual({ menu: 'Menu', town: 'Town', game: 'Game' });
+    expect(MAX_FATIGUE).toBeGreaterThan(0);
+  });
+});

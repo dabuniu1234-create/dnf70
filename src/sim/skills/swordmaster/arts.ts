@@ -1,0 +1,122 @@
+/**
+ * 剑魂核心剑术 · P0（S01，高）。
+ *
+ * | 技能 | CD | MP | 满级 | 段数 |
+ * | 破极兵刃 | 30s | 60 | LV20 物攻 +252，暴击 +15%，持续 120s | Buff |
+ * | 破军升龙击 | 10s | 40 | LV28 肩撞 1092% / 上挑 1639% | 肩撞 2 HIT + 上挑 1 HIT，突进，全程霸体 |
+ * | 拔刀斩 | 15s | 50 | LV26 3874% | 1 段范围近战，可蓄力 |
+ * | 猛龙断空斩 | 20s | 60 | LV23 每段 811%，最后一击 1622% | ※4 段突进 + 终结，有霸体空隙 |
+ * | 幻影剑舞 | 45s | 100 | LV21 斩击 662%，剑气 1326%~1591%，钝器冲击波 7160% | 光剑 24 斩 / 太刀 20 斩 / 短剑剑气 10 次 / 钝器 1 次冲击波 |
+ *
+ * 多阶段技能按段数各给一份 HitSpec（SM_*_PHASES，由 world.ts 的 applyHit 按命中序号取用）；
+ * 技能本体的 hit 是「总百分比均摊」的回退口径（直接用 CombatWorld 时仍保持总伤害不变）。
+ */
+
+import type { HitSpec, SkillDef } from '../../combat/skills';
+import { SM, perHit, sec } from './common';
+
+/** 破极兵刃（buff 本体在 src/data/buffs.ts：atkAdd 252 / critAdd 15 / 120s） */
+export const SM_POJI: SkillDef = {
+  id: SM.poji,
+  name: '破极兵刃',
+  type: 'buff',
+  frame: { startup: 8, active: 1, recovery: 12 },
+  cooldownTicks: sec(30),
+  mpCost: 60,
+  selfBuffId: SM.poji,
+  source: 'S01 破极兵刃 LV20 物攻 +252 / 暴击 +15% / 武器耐久消耗 +200% / 持续 120s / CD 30s / MP 60（※ 帧数据）',
+};
+
+/** 破军升龙击：肩撞 1092% ×2 + 上挑 1639% */
+export const POJUN_TOTAL_PERCENT = 1092 * 2 + 1639;
+export const SM_POJUN: SkillDef = {
+  id: SM.pojun,
+  name: '破军升龙击',
+  type: 'dash',
+  frame: { startup: 6, active: 3, recovery: 14, hits: 3, hitInterval: 5, cancelFrom: 18, cancelInto: ['skill', 'jump'] },
+  cooldownTicks: sec(10),
+  mpCost: 40,
+  dash: { distance: 36, frames: 38 },
+  superArmorTicks: 40,
+  hit: {
+    damagePercent: perHit(POJUN_TOTAL_PERCENT, 3),
+    damageType: 'physical',
+    hitstopTicks: 5,
+    hitstunTicks: 18,
+    knockbackDistance: 36,
+    launchHeight: 110,
+    knockdownTicks: 40,
+  },
+  range: { reach: 72, depth: 48, z0: 0, z1: 110 },
+  source: 'S01 破军升龙击 LV28 肩撞 1092% / 上挑 1639%（肩撞 2 HIT + 上挑 1 HIT；全程霸体；※ 帧数据 / 突进）',
+};
+
+/** 破军升龙击分段：肩撞 2 HIT（硬直）→ 上挑 1 HIT（浮空） */
+export const SM_POJUN_PHASES: readonly Partial<HitSpec>[] = [
+  { damagePercent: 1092, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 16, knockbackDistance: 24 },
+  { damagePercent: 1092, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 16, knockbackDistance: 24 },
+  { damagePercent: 1639, launchHeight: 110, knockdownTicks: 40, hitstunTicks: 20, knockbackDistance: 60 },
+];
+
+/** 拔刀斩：范围近战，可蓄力（蓄力 40 tick × 1.5% = +60% ※） */
+export const SM_BADAO: SkillDef = {
+  id: SM.badao,
+  name: '拔刀斩',
+  type: 'melee',
+  frame: { startup: 10, active: 4, recovery: 18, cancelFrom: 16, cancelInto: ['jump'] },
+  cooldownTicks: sec(15),
+  mpCost: 50,
+  charge: { maxTicks: 40, damageBonusPctPerTick: 1.5 },
+  hit: { damagePercent: 3874, damageType: 'physical', hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 160 },
+  range: { reach: 150, depth: 120, z0: 0, z1: 90 },
+  source: 'S01 拔刀斩 LV26 3874%（※ 蓄力 +1.5%/tick；斩击敌人越少攻击越高 / 太刀光剑追击 / 短剑剑气固伤待确认）',
+};
+
+/** 猛龙断空斩：※4 段 × 811% + 终结 1622% */
+export const MENGLONG_DASH_HITS = 4;
+export const MENGLONG_TOTAL_PERCENT = 811 * MENGLONG_DASH_HITS + 1622;
+export const SM_MENGLONG: SkillDef = {
+  id: SM.menglong,
+  name: '猛龙断空斩',
+  type: 'dash',
+  frame: { startup: 6, active: 2, recovery: 12, hits: MENGLONG_DASH_HITS + 1, hitInterval: 5, cancelFrom: 20, cancelInto: ['skill', 'jump'] },
+  cooldownTicks: sec(20),
+  mpCost: 60,
+  dash: { distance: 60, frames: 47 },
+  superArmorTicks: 20,
+  hit: {
+    damagePercent: perHit(MENGLONG_TOTAL_PERCENT, MENGLONG_DASH_HITS + 1),
+    damageType: 'physical',
+    hitstopTicks: 4,
+    hitstunTicks: 14,
+    knockbackDistance: 60,
+    launchHeight: 70,
+    knockdownTicks: 40,
+  },
+  range: { reach: 80, depth: 50, z0: 0, z1: 80 },
+  source: 'S01 猛龙断空斩 LV23 每段 811% / 最后一击 1622%（※4 段突进 + 终结；霸体仅前 20 tick ≈ 霸体空隙；光剑感电 / 短剑冲刺 +2 见 weapons.ts）',
+};
+
+/** 猛龙断空斩分段：4 段突进各 811%（硬直）→ 终结 1622%（浮空） */
+export const SM_MENGLONG_PHASES: readonly Partial<HitSpec>[] = [
+  ...Array.from({ length: MENGLONG_DASH_HITS }, () => ({ damagePercent: 811, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 14, knockbackDistance: 50 })),
+  { damagePercent: 1622, launchHeight: 70, knockdownTicks: 40, hitstunTicks: 20, knockbackDistance: 60 },
+];
+
+/** 幻影剑舞（太刀口径：20 斩 × 662%） */
+export const JIANWU_SLASH_PERCENT = 662;
+export const JIANWU_HITS_KATANA = 20;
+export const SM_JIANWU: SkillDef = {
+  id: SM.jianwu,
+  name: '幻影剑舞',
+  type: 'sustained',
+  frame: { startup: 10, active: 2, recovery: 24, hits: JIANWU_HITS_KATANA, hitInterval: 1 },
+  cooldownTicks: sec(45),
+  mpCost: 100,
+  superArmorTicks: 90,
+  hit: { damagePercent: JIANWU_SLASH_PERCENT, damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 0 },
+  range: { reach: 72, depth: 50, z0: 0, z1: 80 },
+  source: 'S01/S46 幻影剑舞 LV21 斩击 662%（太刀 20 斩；光剑 24 斩 / 短剑剑气 10 次 1326%~1591% / 钝器冲击波 7160% 见 weapons.ts；※ 帧数据）',
+};
+
+export const SWORDMASTER_ART_SKILLS: readonly SkillDef[] = [SM_POJI, SM_POJUN, SM_BADAO, SM_MENGLONG, SM_JIANWU];

@@ -1,0 +1,80 @@
+/**
+ * 狂战士伤害函数（纯规则层，通过 CombatWorldOptions.damage 注入）。
+ *
+ * 非狂战士攻击者 → 回退默认公式（剑魂等不受影响）。
+ * 狂战士攻击者：公式仍是 src/sim/stats 的 computeDamage（formulas §2 全公式，固伤 = 独立×k × 独立/1000 × (1+力量/250)），
+ * 只在它之上补三样核心表达不了的东西：
+ *   1. 面板：buff 的力量 / 命中 / 物攻（BERSERKER_BUFF_EXTRAS）与被动实时数值（血气唤醒 / 鲜血之忆）叠进 buff 层；
+ *   2. 固伤追加：汲血之力 对崩山击 / 普攻追加「独立 × k」；
+ *   3. 技能增幅 %：双刀形态 +26%；嗜血对出血目标（怒气 / 大蹦 / 血剑）；浴血之怒（出血 +15%、HP 每降 1% +1.5%）。
+ */
+
+import type { CombatEntity } from '../../core/entity';
+import { EMPTY_EFFECTS } from '../../core/buffs';import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
+import type { HitSpec, SkillDef } from '../../combat/skills';
+import { computeDamage } from '../../stats/damage';
+import type { DamageHit } from '../../stats/types';
+import { FORMULA } from '../../stats/types';
+import { BERSERKER_NUMBERS, BZ, BZ_BUFF, berserkerPassiveValue } from '../../../data/characters/berserker';
+import { baseSkillId, berserkerDynamicParts, berserkerPanelOf, hpPctOf, isBleeding, type BerserkerProfile } from './profile';
+
+/** 条件增幅 %（按技能 / 目标状态 / 自身 HP） */
+export function conditionalDamagePct(attacker: CombatEntity, target: CombatEntity, skill: SkillDef): number {
+  const base = baseSkillId(skill.id);
+  let pct = 0;
+  if (base !== skill.id) pct += BERSERKER_NUMBERS.doubleBlade.damagePct;
+  const bleeding = isBleeding(target);
+  if (bleeding && attacker.buffs.has(BZ_BUFF.shixue)) pct += BERSERKER_NUMBERS.shixue.vsBleed[base] ?? 0;
+  if (base === BZ.yuxueZhinu) {
+    if (bleeding) pct += BERSERKER_NUMBERS.yuxue.vsBleedPct;
+    pct += Math.max(0, 100 - hpPctOf(attacker)) * BERSERKER_NUMBERS.yuxue.pctPerHpLost;
+  }
+  return pct;
+}
+
+/** 汲血之力追加的固伤（独立 × k）：崩山击 ×2.52；地面普攻（前冲 X）×2.52、空中普攻（跳 X / 空中连斩）×5.76 */
+export function jixueBonusK(attacker: CombatEntity, skill: SkillDef, profile: BerserkerProfile): number {
+  if (!profile.learned.has(BZ.jixueZhili)) return 0;
+  const base = baseSkillId(skill.id);
+  const value = (key: string): number => berserkerPassiveValue(BZ.jixueZhili, key);
+  if (base === BZ.bengshan) return value('bonusBengshan');
+  if (base.startsWith('bz_basic')) return attacker.onGround ? value('bonusBasicGround') : value('bonusBasicAir');
+  return 0;
+}
+
+function hitOf(attacker: CombatEntity, skill: SkillDef, spec: HitSpec, profile: BerserkerProfile): DamageHit {
+  const bonus = jixueBonusK(attacker, skill, profile);
+  return {
+    damageType: spec.damageType,
+    percent: spec.damagePercent,
+    flat: (spec.damageFlat ?? 0) + bonus * FORMULA.INDEPENDENT_BASE,
+    fixedScale: spec.fixedScale,
+    element: spec.element,
+    elements: spec.elements,
+  };
+}
+
+/** 狂战士伤害函数工厂；profiles 由 BerserkerCombatWorld 持有（WeakMap 即可） */
+export function createBerserkerDamage(profiles: { get(entity: CombatEntity): BerserkerProfile | undefined }, fallback: DamageFunction = defaultDamage): DamageFunction {
+  return (ctx: DamageContext): DamageResult => {
+    const profile = profiles.get(ctx.attacker);
+    if (!profile || !ctx.skill) return fallback(ctx);
+    const parts = berserkerDynamicParts(ctx.attacker, profile);
+    const attackerPanel = berserkerPanelOf(ctx.attacker, ctx.attackerEffects, parts, ctx.antiMagicThreshold);
+    const targetPanel = panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold);
+    const result = computeDamage(
+      { panel: attackerPanel },
+      hitOf(ctx.attacker, ctx.skill, ctx.hit, profile),
+      { panel: targetPanel },
+      ctx.rng,
+      {
+        skillDamagePct: ctx.modifiers.damagePct + conditionalDamagePct(ctx.attacker, ctx.target, ctx.skill),
+        chargePct: ctx.chargeBonusPct,
+        counter: ctx.counter,
+        targetDefensePct: ctx.targetDefensePct,
+        alwaysHit: true,
+      },
+    );
+    return { amount: result.amount, crit: result.crit, breakdown: result };
+  };
+}

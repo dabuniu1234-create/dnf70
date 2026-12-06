@@ -5,8 +5,10 @@
  */
 
 import type { BuffDef } from '../sim/core/buffs';
+import { SWORDMASTER_BUFFS } from '../sim/skills/swordmaster/buffs';
 
 export const BUFFS: readonly BuffDef[] = [
+  ...SWORDMASTER_BUFFS, // 剑魂专属 buff（流心姿态 / 流心：狂 / 斩铁式 / 眩晕 / 感电 / 卡赞 / 格挡 / 疾影手），t6
   {
     id: 'sm_poji',
     name: '破极兵刃',

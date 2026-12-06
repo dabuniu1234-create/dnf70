@@ -36,7 +36,10 @@ import {
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
-import { createHud, type Hud, type HudSkill } from '../../ui/overlay';
+import { flow, type GameSession } from '../../ui/flow';
+import { MAX_FATIGUE, readGameLaunch } from '../../ui/flow-data';
+import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overlay';
+import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
 import { GREY, actorLookFrom, type ActorLook } from '../greybox';
@@ -56,12 +59,14 @@ interface Respawn {
 }
 
 /**
- * 训练场（一期最小战斗闭环）：剑魂 stub 在灰盒房间里打木桩，能看到顿帧 / 击退 / 飘字 / 冷却。
+ * 战斗场景（一期：训练场 + stub 副本入口）：灰盒房间里打木桩，能看到顿帧 / 击退 / 飘字 / 冷却。
  *
  * 职责边界：
  * - 规则推进只发生在 simStep()（固定 60Hz）：受控移动用 stepPlayer，其余交给 CombatWorld；
  * - syncView() 只读实体状态做投影 / 镜子 / HUD；特效只订阅 SimEvents；
- * - 顿帧期间玩家移动与输入边沿都冻结（边沿保留到解冻，相当于输入缓冲）。
+ * - 顿帧期间玩家移动与输入边沿都冻结（边沿保留到解冻，相当于输入缓冲）；
+ * - 流程（Esc 暂停 / 结算 / 回城）交给 src/ui/flow.ts 的 GameSession，场景只提供 pause / resume / restart / 切场景。
+ *   启动参数 scene.start('Game', GameLaunch) 由城镇给出；直接 start('Game') 也能跑（回退训练场 + 剑魂）。
  */
 export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private tuning!: TuningStore;
@@ -72,6 +77,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private world!: CombatWorld;
   private hero!: CombatEntity;
   private seed = DEFAULT_SEED;
+  private session?: GameSession;
 
   private room?: RoomView;
   private projection?: StageProjection;
@@ -93,17 +99,24 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.tuning = requireTuning(this);
     this.resolved = this.tuning.resolved();
     this.stepper.reset();
+    // 场景实例会跨 restart 复用：InputState 是成员变量，上一局按着没松开的键（例如暂停用的 Esc）必须清掉，
+    // 否则下一次按下会被当成系统重复 keydown 而不产生边沿
+    releaseAll(this.keys);
+    endStep(this.keys);
     this.seed = DEFAULT_SEED;
     this.cameras.main.setBackgroundColor(GREY.bg);
 
-    const heroDef = getCharacter('swordmaster');
+    // 启动参数：城镇给出 GameLaunch（角色 / 条目 / 通关条件）；缺省回退训练场 + 剑魂
+    const launch = readGameLaunch(this.scene.settings.data);
+    const heroDef = getCharacter(launch.characterId) ?? getCharacter('swordmaster');
     this.look = heroDef ? actorLookFrom(heroDef.greybox) : FALLBACK_LOOK;
+    const heroName = launch.characterName || TRAINING_HERO.name;
 
     // —— 规则世界 ——
     this.world = new CombatWorld({ tuning: this.resolved, rng: createRng(this.seed), events: this.simEvents, skills: SKILL_REGISTRY, buffs: BUFF_REGISTRY });
     this.hero = this.world.spawn({
       kind: 'player',
-      name: TRAINING_HERO.name,
+      name: heroName,
       pos: { x: 200, y: 70 },
       stats: TRAINING_HERO.stats,
       skills: new SkillRuntime(TRAINING_HERO.slots),
@@ -135,7 +148,26 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
     this.bindKeyboard();
     this.mountTouch();
-    this.hud = createHud(getUiRoot(), { showReadout: this.resolved.showReadout });
+    this.hud = createHud(getUiRoot(), { showReadout: this.resolved.showReadout, onPause: () => this.session?.requestPause() });
+    // 流程挂钩：Esc 暂停 / 结算 / 回城 由 src/ui/flow.ts 的 GameSession 负责，场景只提供控制
+    flow.attach({ start: (key, data) => this.scene.start(key, data) });
+    this.session = flow.bindGame({
+      events: this.simEvents,
+      heroId: this.hero.id,
+      launch,
+      controls: {
+        pause: () => this.scene.pause(),
+        resume: () => {
+          // 暂停期间 Phaser 收不到 keyup，先清空按键状态再恢复，避免「粘键」
+          releaseAll(this.keys);
+          endStep(this.keys);
+          this.scene.resume();
+        },
+        restart: () => this.scene.restart(),
+        toTown: () => this.scene.start(SCENE_KEYS.town, { characterId: launch.characterId, characterName: launch.characterName }),
+        toTitle: () => this.scene.start(SCENE_KEYS.menu),
+      },
+    });
     this.cleanups.push(
       this.tuning.onChange(() => {
         this.resolved = this.tuning.resolved();
@@ -166,7 +198,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const frame = readFrame(this.keys);
     if (frame.pressed.has('pause')) {
       endStep(this.keys);
-      this.scene.start(SCENE_KEYS.menu);
+      this.session?.requestPause();
       return;
     }
     const acting = canAct(this.hero) && !this.world.casts.has(this.hero.id);
@@ -300,9 +332,17 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         affordable: !def || this.hero.mp >= def.mpCost,
       });
     }
+    const session = this.session;
+    session?.setTick(this.world.tick);
+    const buffs: HudBuff[] = this.hero.buffs.all().map((buff) => {
+      const def = BUFF_REGISTRY.get(buff.defId);
+      return { id: buff.defId, name: def?.name ?? buff.defId, remainingTicks: buff.remainingTicks, durationTicks: def?.durationTicks ?? 0, stacks: buff.stacks };
+    });
     const last = this.world.lastHit;
+    const stats = session?.stats;
+    const launch = session?.launch;
     this.hud?.update({
-      name: TRAINING_HERO.name,
+      name: this.hero.name,
       hp: this.hero.hp,
       maxHp: this.hero.maxHp,
       mp: this.hero.mp,
@@ -315,6 +355,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       tick: this.world.tick,
       skills,
       extraLine: `顿帧 ${this.world.hitStopCount} 次 · 上次伤害 ${last ? last.damage.toLocaleString('en-US') : '—'}${last?.crit ? '（暴击）' : ''}`,
+      stage: launch ? { name: launch.dungeonName, subtitle: launch.subtitle, objective: session?.objective ?? launch.objective } : undefined,
+      fatigue: { value: flow.state.fatigue, max: MAX_FATIGUE },
+      buffs,
+      combo: stats ? { count: stats.combo, idleTicks: stats.comboIdleTicks, windowTicks: COMBO_WINDOW_TICKS } : undefined,
+      map: session ? { rooms: session.rooms, index: session.roomIndex } : undefined,
     });
   }
 
@@ -325,6 +370,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   private teardown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+    this.session?.dispose();
+    this.session = undefined;
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     this.effects?.destroy();
     this.effects = undefined;
@@ -348,8 +395,23 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const frame = readFrame(this.keys);
     return {
       scene: 'game',
+      screen: flow.currentScreen,
       tick: this.world.tick,
       seed: this.seed,
+      launch: this.session?.launch,
+      run: this.session
+        ? {
+            kills: this.session.stats.kills,
+            combo: this.session.stats.combo,
+            maxCombo: this.session.stats.maxCombo,
+            elapsedTicks: this.session.stats.elapsedTicks,
+            cleared: this.session.stats.cleared,
+            dead: this.session.stats.dead,
+            rooms: [...this.session.rooms],
+            roomIndex: this.session.roomIndex,
+            buffs: this.hero.buffs.all().map((buff) => ({ id: buff.defId, stacks: buff.stacks, remainingTicks: buff.remainingTicks })),
+          }
+        : null,
       player: {
         id: this.hero.id,
         x: this.hero.pos.x,

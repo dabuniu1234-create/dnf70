@@ -7,10 +7,12 @@
 
 import type { SkillDef } from '../../sim/combat/skills';
 import { SWORDMASTER_SKILLS } from './swordmaster';
+import { BERSERKER_ALL_SKILL_DEFS } from '../characters/berserker';
 
 export { SWORDMASTER_SLOTS, SWORDMASTER_BASIC } from './swordmaster';
+export { BERSERKER_SLOTS, BERSERKER_BASIC } from '../characters/berserker';
 
-export const ALL_SKILLS: readonly SkillDef[] = [...SWORDMASTER_SKILLS];
+export const ALL_SKILLS: readonly SkillDef[] = [...SWORDMASTER_SKILLS, ...BERSERKER_ALL_SKILL_DEFS];
 
 export const SKILL_REGISTRY: ReadonlyMap<string, SkillDef> = new Map(ALL_SKILLS.map((skill) => [skill.id, skill] as const));
 

@@ -1,0 +1,220 @@
+/**
+ * SwordmasterCombatWorld · 剑魂战斗世界（纯规则层）。
+ *
+ * 以 CombatWorld 子类的方式接入，只用基类的公开扩展点（spawn / tryCast / applyHit 覆写 +
+ * 注入 DamageFunction + ModifierProvider + 合并 buff 注册表），不改核心：
+ *   - spawn：带 sm_ 技能槽的玩家自动登记为剑魂（太刀）
+ *   - tryCast：流心：刺 / 跃 / 升施放成功后消耗流心姿态
+ *   - applyHit：按命中序号取分段 HitSpec（破军升龙击 / 猛龙断空斩 / 暴风式 / 斩龙击 / 流星落 / 万剑归宗）、
+ *               蓄力末段追加固伤（破空斩爆炸）、极限境界追加固伤（后跳斩 / 猛龙旋风 / 破军暴风式 / 剑舞影子）、
+ *               暴击时给目标叠斩铁式减防
+ *   - recover：受身蹲伏（倒地立即起身）
+ *   - setWeapon / setLoadout：换武器（技能槽换成武器变体 + 疾影手）/ 换技能页
+ *
+ * 场景接入：把 `new CombatWorld({...})` 换成 `createSwordmasterWorld({...})`（非剑魂攻击者走默认伤害公式，可通用）。
+ */
+
+import type { BuffDef } from '../../core/buffs';
+import { canCancelAt, hitCountOf } from '../../core/frame-data';
+import { isAlive, type CombatEntity, type EntitySpawn } from '../../core/entity';
+import { CombatWorld, type CastAttempt, type CombatWorldOptions, type HitOutcome } from '../../combat/combat';
+import { NO_MODIFIERS, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from '../../combat/skills';
+import { LIUXIN_STANCE_CONSUMERS, SM, baseSkillIdOf, isLiuxinFamily, type WeaponType } from './common';
+import { SWORDMASTER_BUFFS } from './buffs';
+import { SM_MENGLONG_PHASES, SM_POJUN_PHASES } from './arts';
+import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES } from './awakening';
+import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES } from './second';
+import { jixianExtraFlatBase, quickhandProcOnSwitch, tryQuickGetup } from './passives';
+import { buffDefList, createSwordmasterRules, type SwordmasterRules } from './rules';
+import { SWORDMASTER_DEFAULT_LOADOUT_ID, buildSwordmasterSlots, getSwordmasterLoadout, type SkillLoadout } from './loadouts';
+
+export interface SwordmasterWorldOptions extends CombatWorldOptions {
+  /** 剑魂规则（缺省按传入 buff 注册表 + 一期预设被动创建） */
+  rules?: SwordmasterRules;
+}
+
+/** 多阶段技能的分段 HitSpec（按命中序号取；缺段 = 沿用最后一段） */
+export const SWORDMASTER_HIT_PHASES: Readonly<Record<string, readonly Partial<HitSpec>[]>> = {
+  [SM.pojun]: SM_POJUN_PHASES,
+  [SM.menglong]: SM_MENGLONG_PHASES,
+  [SM.baofeng]: SM_BAOFENG_PHASES,
+  [SM.zhanlong]: SM_ZHANLONG_PHASES,
+  [SM.liuxing]: SM_LIUXING_PHASES,
+  [SM.wanjian]: SM_WANJIAN_PHASES,
+};
+
+/** 蓄力后末段追加的固伤基准（k × 1000） */
+export const CHARGED_LAST_HIT_FLAT: Readonly<Record<string, number>> = {
+  [SM.shenkong]: SHENKONG_EXPLOSION_FLAT,
+};
+
+/** 施放成功时额外给自己上的 buff（SkillDef.selfBuffId 只能放一个） */
+export const EXTRA_SELF_BUFFS: Readonly<Record<string, readonly string[]>> = {
+  [SM.liuxin]: [SM.liuxinArmor], // 极限境界：流心霸体 1s
+};
+
+function mergeBuffRegistry(buffs: CombatWorldOptions['buffs']): Map<string, BuffDef> {
+  const merged = new Map<string, BuffDef>();
+  for (const def of buffDefList(buffs)) merged.set(def.id, def);
+  for (const def of SWORDMASTER_BUFFS) merged.set(def.id, def);
+  return merged;
+}
+
+/** 按命中序号解析 HitSpec：分段表 + 固伤追加（极限境界均摊、蓄力末段） */
+export function resolveSwordmasterHitSpec(
+  skill: SkillDef,
+  spec: HitSpec,
+  hitIndex: number,
+  chargeBonusPct: number,
+  rules: SwordmasterRules,
+): HitSpec {
+  const base = baseSkillIdOf(skill.id);
+  let out: HitSpec = spec;
+  const phases = SWORDMASTER_HIT_PHASES[base];
+  if (phases && phases.length > 0) {
+    const phase = phases[Math.min(Math.max(0, hitIndex), phases.length - 1)];
+    if (phase) out = { ...out, ...phase };
+  }
+  const hits = hitCountOf(skill.frame);
+  const jixianFlat = jixianExtraFlatBase(base, rules.levels);
+  if (jixianFlat > 0) out = { ...out, damageFlat: (out.damageFlat ?? 0) + jixianFlat / hits };
+  const chargedFlat = chargeBonusPct > 0 ? (CHARGED_LAST_HIT_FLAT[base] ?? 0) : 0;
+  if (chargedFlat > 0 && hitIndex >= hits - 1) out = { ...out, damageFlat: (out.damageFlat ?? 0) + chargedFlat };
+  return out;
+}
+
+export class SwordmasterCombatWorld extends CombatWorld {
+  readonly rules: SwordmasterRules;
+  private readonly loadouts = new Map<number, string>();
+  /** 流心系施放瞬间的姿态快照（施放会消耗姿态，但本次施放仍按姿态内结算） */
+  private readonly stanceAtCast = new Map<number, boolean>();
+  private primarySwordmaster: CombatEntity | undefined;
+
+  constructor(options: SwordmasterWorldOptions) {
+    const buffs = mergeBuffRegistry(options.buffs);
+    const rules = options.rules ?? createSwordmasterRules({ buffs });
+    const external = options.modifiers ?? (() => NO_MODIFIERS);
+    let modifiers: ModifierProvider = external;
+    super({
+      ...options,
+      buffs,
+      damage: options.damage ?? rules.damage,
+      modifiers: (skillId) => modifiers(skillId),
+    });
+    this.rules = rules;
+    modifiers = (skillId) => {
+      const ext = external(skillId);
+      const caster = this.primarySwordmaster;
+      if (!caster) return ext;
+      const stance = rules.modifiersFor(skillId, caster, this.stanceAtCast.get(caster.id) ?? caster.buffs.has(SM.liuxinStance));
+      return stance.damagePct === 0 ? ext : { ...ext, damagePct: ext.damagePct + stance.damagePct };
+    };
+  }
+
+  // ---------- 登记 ----------
+
+  override spawn(spawn: EntitySpawn): CombatEntity {
+    const entity = super.spawn(spawn);
+    if (spawn.kind === 'player' && spawn.skills?.slots.some((id) => id !== null && baseSkillIdOf(id).startsWith('sm_'))) this.register(entity);
+    return entity;
+  }
+
+  /** 登记为剑魂（第一个登记的作为修改器 provider 的施放者） */
+  register(entity: CombatEntity, weapon?: WeaponType): void {
+    this.rules.registerSwordmaster(entity.id, weapon ?? this.rules.weaponOf(entity));
+    this.primarySwordmaster ??= entity;
+    if (!this.loadouts.has(entity.id)) this.loadouts.set(entity.id, SWORDMASTER_DEFAULT_LOADOUT_ID);
+  }
+
+  isSwordmaster(entity: CombatEntity): boolean {
+    return this.rules.isSwordmaster(entity);
+  }
+
+  // ---------- 武器 / 技能页 ----------
+
+  loadoutIdOf(entity: CombatEntity): string {
+    return this.loadouts.get(entity.id) ?? SWORDMASTER_DEFAULT_LOADOUT_ID;
+  }
+
+  /** 换技能页：槽位整体替换（按当前武器取变体） */
+  setLoadout(entity: CombatEntity, loadoutId: string): SkillLoadout {
+    this.loadouts.set(entity.id, loadoutId);
+    this.applySlots(entity, buildSwordmasterSlots(loadoutId, this.rules.weaponOf(entity)));
+    return getSwordmasterLoadout(loadoutId);
+  }
+
+  /** 换武器：技能槽换成该武器的变体；切换不同种类武器触发疾影手（返回是否触发） */
+  setWeapon(entity: CombatEntity, weapon: WeaponType): boolean {
+    const previous = this.rules.weaponOf(entity);
+    this.rules.setWeapon(entity.id, weapon);
+    this.applySlots(entity, buildSwordmasterSlots(this.loadoutIdOf(entity), weapon));
+    if (!quickhandProcOnSwitch(previous, weapon, this.rules.levels)) return false;
+    this.applyBuff(entity, entity, SM.quickhand);
+    return true;
+  }
+
+  private applySlots(entity: CombatEntity, slots: readonly (string | null)[]): void {
+    const runtime = entity.skills;
+    if (!runtime) return;
+    for (let i = 0; i < runtime.slots.length; i++) runtime.setSlot(i, slots[i] ?? null);
+  }
+
+  // ---------- 施放 ----------
+
+  override tryCast(casterId: number, slot: number): CastAttempt {
+    const caster = this.get(casterId);
+    const skillId = caster?.skills?.slots[slot] ?? null;
+    // 流心系：在施放瞬间快照姿态（SkillDef 只有一个 selfBuffId，流心本体的 1s 霸体在这里补）
+    if (caster && skillId && isLiuxinFamily(skillId)) this.stanceAtCast.set(casterId, caster.buffs.has(SM.liuxinStance));
+    const result = super.tryCast(casterId, slot);
+    if ('rejected' in result) return result;
+    const base = baseSkillIdOf(result.skillId);
+    if (LIUXIN_STANCE_CONSUMERS.has(base)) caster?.buffs.remove(SM.liuxinStance);
+    for (const buffId of EXTRA_SELF_BUFFS[base] ?? []) if (caster) this.applyBuff(caster, caster, buffId);
+    return result;
+  }
+
+  // ---------- 命中 ----------
+
+  override applyHit(
+    attacker: CombatEntity,
+    target: CombatEntity,
+    spec: HitSpec,
+    skill: SkillDef | null,
+    mods: SkillModifiers,
+    chargeBonusPct: number,
+    hitIndex: number,
+    knockDir: 1 | -1 = attacker.facing,
+  ): HitOutcome {
+    const swordmaster = skill !== null && this.rules.isSwordmaster(attacker);
+    const resolved = skill && swordmaster ? resolveSwordmasterHitSpec(skill, spec, hitIndex, chargeBonusPct, this.rules) : spec;
+    const outcome = super.applyHit(attacker, target, resolved, skill, mods, chargeBonusPct, hitIndex, knockDir);
+    if (swordmaster && !outcome.missed && !outcome.skipped) {
+      // 终结段（浮空且不再抓取）释放抓取，避免目标被浮空后仍跟随抓取者
+      if ((resolved.launchHeight ?? 0) > 0 && !(resolved.grabTicks && resolved.grabTicks > 0)) target.grabbedById = undefined;
+      // 极·鬼剑术（斩铁式）：暴击时给目标叠 1 层减防（10s，最多 10 层）
+      if (outcome.damage.crit && this.rules.hasPassive('sm_zhantie') && attacker.team !== target.team && isAlive(target)) {
+        this.applyBuff(target, attacker, SM.zhantie);
+      }
+    }
+    return outcome;
+  }
+
+  // ---------- 受身 ----------
+
+  /** 受身蹲伏：倒地时立即起身（下一 tick 由引擎起身并给起身无敌）。返回是否生效。 */
+  recover(entity: CombatEntity): boolean {
+    return tryQuickGetup(entity, this.rules.levels);
+  }
+
+  /** 当前施放是否已进入取消窗（场景用来决定能否接技能 / 普攻） */
+  canCancelNow(entity: CombatEntity, target: 'attack' | 'skill' | 'jump' | 'move' = 'skill'): boolean {
+    const cast = this.casts.get(entity.id);
+    return cast ? canCancelAt(cast.def.frame, cast.frame, target) : true;
+  }
+}
+
+/** 建世界：与 CombatWorld 同参；buff 注册表自动并入剑魂 buff，伤害 / 修改器自动换成剑魂规则（非剑魂回退默认） */
+export function createSwordmasterWorld(options: SwordmasterWorldOptions): SwordmasterCombatWorld {
+  return new SwordmasterCombatWorld(options);
+}

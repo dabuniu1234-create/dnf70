@@ -1,0 +1,136 @@
+/**
+ * 剑魂技能测试台架：建 SwordmasterCombatWorld、放英雄与木桩、像场景一样推进、收集事件。
+ * 只给测试用（纯规则层，无浏览器 API）。
+ */
+
+import { BUFF_REGISTRY } from '../../../../data/buffs';
+import { createEventBus, type SimEventBus, type SimEvents } from '../../../events';
+import type { Action } from '../../../input';
+import { KNOCKBACK_FRICTION } from '../../../core/body';
+import { canAct, type CombatEntity, type EntitySpawn, type EntityStats } from '../../../core/entity';
+import { isStunned } from '../../../core/state-machine';
+import { createRng } from '../../../rng';
+import { defaultTuningValues, resolveTuning } from '../../../tuning';
+import type { StatBlock } from '../../../stats/types';
+import { entityStatsFromBlock } from '../../../stats/panel';
+import { SkillRuntime, type SkillDef, type SkillSlots } from '../../../combat/skills';
+import type { CastAttempt } from '../../../combat/combat';
+import {
+  SWORDMASTER_BASIC,
+  SWORDMASTER_SKILLS,
+  SWORDMASTER_SLOTS,
+  SwordmasterRules,
+  createSwordmasterWorld,
+  masteryAtkPctFor,
+  presetPassiveLevels,
+  type SwordmasterCombatWorld,
+} from '../index';
+
+export type HitEvent = SimEvents['combat:hit'];
+
+export const DT = 1 / 60;
+
+/** 扁平英雄：物攻 1000 → 伤害 = 技能% × 10，便于按百分比断言；暴击 0；MP 充足 */
+export const FLAT_HERO: EntityStats = { hp: 18000, maxHp: 18000, mp: 9000, maxMp: 9000, level: 70, physicalAtk: 1000, critChance: 0, defense: 0 };
+
+/** formulas §7 剑神预设的 StatBlock（力量 1800 / 武器物攻 720 / 独立 1200；无视 0、暴击 0，便于手算） */
+export const PRESET_BLOCK: StatBlock = {
+  level: 70,
+  base: { str: 1800, int: 700, vit: 450, spr: 350, hp: 18000 - 450 * 25, mp: 9000 - 350 * 20, weaponPhys: 720, weaponMag: 540, independent: 1200, pcrit: 0, mcrit: 0 },
+  equipment: {},
+  buff: {},
+  weaponElement: undefined,
+};
+
+export interface Rig {
+  world: SwordmasterCombatWorld;
+  events: SimEventBus;
+  hero: CombatEntity;
+  rules: SwordmasterRules;
+}
+
+export interface RigOptions {
+  stats?: EntityStats;
+  /** 7 格；缺省默认页 */
+  slots?: SkillSlots;
+  rules?: ConstructorParameters<typeof SwordmasterRules>[0];
+  seed?: number;
+}
+
+/** 全部剑魂技能（含武器变体）的注册表 */
+export function swordmasterSkillRegistry(): Map<string, SkillDef> {
+  return new Map(SWORDMASTER_SKILLS.map((skill) => [skill.id, skill] as const));
+}
+
+export function makeRig(options: RigOptions = {}): Rig {
+  const events = createEventBus<SimEvents>();
+  const world = createSwordmasterWorld({
+    tuning: resolveTuning(defaultTuningValues()),
+    rng: createRng(options.seed ?? 7),
+    events,
+    skills: swordmasterSkillRegistry(),
+    buffs: BUFF_REGISTRY,
+    rules: options.rules ? new SwordmasterRules({ buffs: BUFF_REGISTRY, ...options.rules }) : undefined,
+  });
+  const hero = world.spawn({
+    kind: 'player',
+    name: '剑魂',
+    pos: { x: 200, y: 70 },
+    stats: options.stats ?? FLAT_HERO,
+    skills: new SkillRuntime(options.slots ?? SWORDMASTER_SLOTS),
+    body: { hw: 16, hd: 8, z0: 0, z1: 60 },
+  });
+  return { world, events, hero, rules: world.rules };
+}
+
+/** 把任意技能放到 G 格（下标 6）的技能槽；extra 可覆盖其它格 */
+export function slotsWith(skillId: string, extra: Record<number, string | null> = {}): SkillSlots {
+  const slots: (string | null)[] = [SWORDMASTER_BASIC, null, null, null, null, null, skillId];
+  for (const [index, id] of Object.entries(extra)) slots[Number(index)] = id;
+  return slots;
+}
+
+export function spawnDummy(world: SwordmasterCombatWorld, x: number, y = 70, extra: Partial<EntitySpawn> = {}): CombatEntity {
+  return world.spawn({ kind: 'dummy', name: '木桩', pos: { x, y }, stats: { hp: 1_000_000, maxHp: 1_000_000, defense: 0, level: 70 }, body: { hw: 18, hd: 8, z0: 0, z1: 56 }, ...extra });
+}
+
+/** 像场景一样推进：英雄不能行动时由世界积分其运动，再推进世界 */
+export function drive(world: SwordmasterCombatWorld, hero: CombatEntity, ticks: number, held?: ReadonlySet<Action>): void {
+  for (let i = 0; i < ticks; i++) {
+    const acting = canAct(hero) && !world.casts.has(hero.id);
+    if (!acting) world.stepBody(hero, DT, isStunned(hero.state) ? KNOCKBACK_FRICTION : undefined);
+    world.step(DT, held);
+  }
+}
+
+export function collect<T>(events: SimEventBus, type: keyof SimEvents & string): T[] {
+  const out: T[] = [];
+  events.on(type, (payload) => {
+    out.push(payload as T);
+  });
+  return out;
+}
+
+/** 施放某格技能并推进到动作结束（含顿帧），返回命中事件；被拒绝则抛错 */
+export function castAndDrive(rig: Rig, ticks = 400, held?: ReadonlySet<Action>, slot = 6): HitEvent[] {
+  const hits = collect<HitEvent>(rig.events, 'combat:hit');
+  const cast = rig.world.tryCast(rig.hero.id, slot);
+  if ('rejected' in cast) throw new Error(`施放被拒绝：${cast.rejected}`);
+  drive(rig.world, rig.hero, ticks, held);
+  return hits;
+}
+
+export function presetStats(): EntityStats {
+  return entityStatsFromBlock(PRESET_BLOCK);
+}
+
+/** 扁平英雄的面板物攻倍率：武器精通（预设 10 级 + 武器奥义 2 级，※ 每级 1%） */
+export const MASTERY = 1 + masteryAtkPctFor(presetPassiveLevels(), 'katana') / 100;
+
+/** 扁平英雄（物攻 1000）下 技能% → 伤害（含精通，不含暴击 / 其它乘区） */
+export const pct = (value: number): number => Math.round(value * 10 * MASTERY);
+
+/** 施放是否成功（未被拒绝） */
+export function accepted(cast: CastAttempt): boolean {
+  return !('rejected' in cast);
+}

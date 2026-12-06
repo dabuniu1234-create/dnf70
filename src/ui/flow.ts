@@ -1,0 +1,333 @@
+/**
+ * 流程控制器：标题 → 选角 → 城镇 → 战斗（HUD / 暂停 / 结算）→ 回城。
+ *
+ * 职责边界：
+ * - 只管 DOM 覆盖层里的「页面」与流程会话状态（当前角色 / 疲劳 / 上局结果），不含游戏规则；
+ * - 不 import phaser：切场景通过 SceneDriver（表现层场景在 create() 里 attach）；
+ * - 战斗场景通过 bindGame() 挂钩：Esc → requestPause()（场景自行 pause），HUD 刷新 → setTick()，
+ *   通关 / 死亡由 run-stats 订阅规则事件判定，结算面板的数据全部来自统计与评分函数。
+ */
+
+import type { CharacterId } from '../data/characters';
+import type { SimEventBus } from '../sim/events';
+import { el, getUiRoot } from './dom';
+import { DEFAULT_CHARACTER_ID, FLOW_SCENE, launchFor, MAX_FATIGUE, rollDrops, scoreRun, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
+import { createRunTracker, type RunStats } from './run-stats';
+import { showCharacterScreen, type CharacterChoice } from './screens/CharacterScreen';
+import { showPauseScreen } from './screens/PauseScreen';
+import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
+import type { ScreenHandle } from './screens/screen';
+import { showTitleScreen } from './screens/TitleScreen';
+import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
+
+export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'result';
+
+export type RoomState = 'done' | 'current' | 'next';
+
+/** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
+export interface SceneDriver {
+  start(key: FlowSceneKey, data?: object): void;
+}
+
+/** 战斗场景提供给流程的控制（暂停 / 恢复 / 重开 / 回城 / 回标题） */
+export interface GameControls {
+  pause(): void;
+  resume(): void;
+  restart(): void;
+  toTown(): void;
+  toTitle(): void;
+}
+
+export interface GameHost {
+  events: SimEventBus;
+  heroId: number;
+  launch: GameLaunch;
+  controls: GameControls;
+}
+
+export interface GameSession {
+  readonly launch: GameLaunch;
+  readonly stats: RunStats;
+  /** 小地图（副本框架 setRoom 更新；stub 只有一间） */
+  readonly rooms: readonly RoomState[];
+  /** 当前房间下标 / 目标文案（HUD 读；setRoom 更新） */
+  roomIndex: number;
+  objective: string;
+  /** HUD 每次刷新调用：告知世界当前 tick（用时 / 连击间隔） */
+  setTick(tick: number): void;
+  /** Esc：暂停场景并弹出菜单 */
+  requestPause(): void;
+  /** 关卡推进（副本框架用）：更新小地图与目标文案 */
+  setRoom(index: number, rooms: readonly RoomState[], objective?: string): void;
+  dispose(): void;
+}
+
+export interface FlowState {
+  screen: FlowScreen;
+  characterId: CharacterId;
+  characterName: string;
+  /** 剩余疲劳（进本扣，一期只显示不拦截） */
+  fatigue: number;
+  lastResult: RunResult | null;
+}
+
+export const GAME_TITLE = 'DNF70 风格横版动作';
+export const GAME_KICKER = '灰盒原型 · 第一期「三大支柱最小可玩版」';
+export const GAME_SUBTITLE = 'Phaser 3 + TypeScript · 原创灰盒占位 · 不含任何官方素材';
+export const GAME_VERSION = 'v0.1 · 存档 / 装备 / 副本随后续任务接入';
+
+class FlowController {
+  readonly state: FlowState = {
+    screen: 'boot',
+    characterId: DEFAULT_CHARACTER_ID,
+    characterName: '',
+    fatigue: MAX_FATIGUE,
+    lastResult: null,
+  };
+
+  private root: HTMLElement | null = null;
+  private driver: SceneDriver | null = null;
+  private screenHandle: ScreenHandle | null = null;
+  private session: GameSession | null = null;
+  private host: GameHost | null = null;
+  private townHandle: TownScreenHandle | null = null;
+
+  /** 场景 create() 调用：告诉流程怎么切场景 */
+  attach(driver: SceneDriver): void {
+    this.driver = driver;
+  }
+
+  get currentScreen(): FlowScreen {
+    return this.state.screen;
+  }
+
+  // ---------------------------------------------------------------- 页面
+
+  showTitle(): void {
+    this.detachGame();
+    this.setScreen('title');
+    this.show(
+      () =>
+        showTitleScreen({
+          parent: this.container(),
+          title: GAME_TITLE,
+          kicker: GAME_KICKER,
+          subtitle: GAME_SUBTITLE,
+          version: GAME_VERSION,
+          onStart: () => this.showSelect(),
+        }),
+    );
+  }
+
+  showSelect(): void {
+    this.detachGame();
+    this.setScreen('select');
+    this.show(
+      () =>
+        showCharacterScreen({
+          parent: this.container(),
+          initialId: this.state.characterId,
+          initialName: this.state.characterName,
+          onConfirm: (choice: CharacterChoice) => this.enterTown(choice),
+          onBack: () => this.showTitle(),
+        }),
+    );
+  }
+
+  showTown(): void {
+    this.detachGame();
+    this.setScreen('town');
+    this.show(
+      () =>
+        showTownScreen({
+          parent: this.container(),
+          player: { name: this.state.characterName, characterId: this.state.characterId },
+          fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
+          onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
+          onBackTitle: () => this.toTitle(),
+        }),
+    );
+    this.townHandle = this.screenHandle as TownScreenHandle | null;
+  }
+
+  /** 表现层点中 NPC 方块：打开该 NPC 的对话 */
+  openNpc(id: string): void {
+    this.townHandle?.openNpc(id);
+  }
+
+  // ---------------------------------------------------------------- 进本 / 回城
+
+  private enterTown(choice: CharacterChoice): void {
+    this.state.characterId = choice.characterId;
+    this.state.characterName = choice.name;
+    this.driver?.start(FLOW_SCENE.town, { characterId: choice.characterId, characterName: choice.name });
+  }
+
+  private enterDungeon(entry: DungeonEntry): void {
+    this.state.fatigue = Math.max(0, this.state.fatigue - entry.fatigue);
+    const launch = launchFor(entry, this.state.characterId, this.state.characterName);
+    this.driver?.start(FLOW_SCENE.game, launch);
+  }
+
+  private toTitle(): void {
+    this.driver?.start(FLOW_SCENE.menu);
+  }
+
+  // ---------------------------------------------------------------- 战斗挂钩
+
+  /** 战斗场景 create() 调用；返回的 session 在 teardown 时 dispose() */
+  bindGame(host: GameHost): GameSession {
+    this.detachGame();
+    this.closeScreen();
+    this.host = host;
+    const launch = host.launch;
+    const rooms: RoomState[] = roomsFor(launch);
+    const tracker = createRunTracker(host.events, host.heroId, {
+      clearKills: launch.clearKills,
+      onClear: () => this.finishRun(session, 'clear'),
+      onDeath: () => this.finishRun(session, 'failed'),
+    });
+    const session: GameSession = {
+      launch,
+      stats: tracker.stats,
+      rooms,
+      roomIndex: launch.roomIndex,
+      objective: launch.objective,
+      setTick: (tick) => tracker.setTick(tick),
+      requestPause: () => this.openPause(session),
+      setRoom: (index, next, objective) => {
+        rooms.length = 0;
+        rooms.push(...next);
+        session.roomIndex = index;
+        if (objective) session.objective = objective;
+      },
+      dispose: () => {
+        tracker.dispose();
+        if (this.session === session) {
+          this.session = null;
+          this.host = null;
+          this.closeScreen();
+          this.setScreen('boot');
+        }
+      },
+    };
+    this.session = session;
+    this.setScreen('game');
+    return session;
+  }
+
+  private openPause(session: GameSession): void {
+    if (this.session !== session || this.state.screen !== 'game' || !this.host) return;
+    const host = this.host;
+    host.controls.pause();
+    this.setScreen('pause');
+    this.show(
+      () =>
+        showPauseScreen({
+          parent: this.container(),
+          stageName: session.launch.dungeonName,
+          stageSubtitle: session.launch.subtitle,
+          onResume: () => {
+            this.closeScreen();
+            this.setScreen('game');
+            host.controls.resume();
+          },
+          onRestart: () => {
+            this.closeScreen();
+            host.controls.restart();
+          },
+          onFinish: () => this.finishRun(session, 'quit'),
+          onTown: () => {
+            this.closeScreen();
+            host.controls.toTown();
+          },
+          onTitle: () => {
+            this.closeScreen();
+            host.controls.toTitle();
+          },
+        }),
+    );
+  }
+
+  private finishRun(session: GameSession, outcome: RunOutcome): void {
+    if (this.session !== session || !this.host) return;
+    if (this.state.screen !== 'game' && this.state.screen !== 'pause') return;
+    const host = this.host;
+    const launch = session.launch;
+    const stats = session.stats;
+    const cleared = outcome === 'clear';
+    host.controls.pause();
+    const score = scoreRun({ cleared, elapsedTicks: stats.elapsedTicks, maxCombo: stats.maxCombo });
+    const result: RunResult = {
+      outcome,
+      launch,
+      stats: { ...stats },
+      score,
+      drops: cleared ? rollDrops(launch.category, score.grade) : [],
+    };
+    this.state.lastResult = result;
+    this.setScreen('result');
+    this.show(
+      () =>
+        showResultScreen({
+          parent: this.container(),
+          result,
+          onTown: () => {
+            this.closeScreen();
+            host.controls.toTown();
+          },
+          onRetry: () => {
+            this.closeScreen();
+            host.controls.restart();
+          },
+          onTitle: () => {
+            this.closeScreen();
+            host.controls.toTitle();
+          },
+        }),
+    );
+  }
+
+  // ---------------------------------------------------------------- 内部
+
+  private detachGame(): void {
+    this.session?.dispose();
+    this.session = null;
+    this.host = null;
+    this.townHandle = null;
+  }
+
+  private container(): HTMLElement {
+    if (!this.root || !this.root.isConnected) {
+      const root = el('div', 'flow-root');
+      getUiRoot().appendChild(root);
+      this.root = root;
+    }
+    return this.root;
+  }
+
+  private setScreen(screen: FlowScreen): void {
+    this.state.screen = screen;
+    this.container().dataset.screen = screen;
+  }
+
+  /** 先撤掉当前页面，再挂新页面（新页面的 DOM 不会被 replaceChildren 误删） */
+  private show(build: () => ScreenHandle): void {
+    this.closeScreen();
+    this.screenHandle = build();
+  }
+
+  private closeScreen(): void {
+    this.screenHandle?.dispose();
+    this.screenHandle = null;
+    this.root?.replaceChildren();
+  }
+}
+
+function roomsFor(launch: GameLaunch): RoomState[] {
+  const rooms: RoomState[] = [];
+  for (let i = 0; i < launch.roomCount; i++) rooms.push(i < launch.roomIndex ? 'done' : i === launch.roomIndex ? 'current' : 'next');
+  return rooms;
+}
+
+export const flow = new FlowController();

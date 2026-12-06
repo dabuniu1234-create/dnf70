@@ -1,0 +1,147 @@
+/**
+ * 代表性武器 · 数据表（docs/design/70/equipment.md §6 蓝 / 紫 / 粉、§7 史诗）。
+ *
+ * 标「※」的物攻 / 魔攻 / 属性为设计值（原文待确认）；史诗数值取文档给出的版本（无影剑取第三版 590/714/381，雷鸣剑取上沿）。
+ * 特效（附加伤害 / 追踪 / 感电 / 光环）分两类：能用 StatLayer 表达的进 layer（无影剑 30% 白字 → additionalPct），
+ * 其余记在 specials（实现进度见 docs/api/equipment.md §8）。
+ * 本目录是纯数据：不得 import Phaser，也不得访问浏览器 API（有测试守护）。
+ */
+
+import type { ItemDef, SpecialEffect } from '../../sim/equipment/types';
+
+const S = (id: string, text: string): SpecialEffect => ({ id, text });
+
+export const WEAPONS: readonly ItemDef[] = [
+  // —— 紫 ——
+  {
+    id: 'wp_wanren',
+    name: '万仞圣光剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 55,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 480, weaponMag: 430, independent: 300, str: 20, vit: 10 },
+    source: 'equipment.md §6 wp_wanren（光属性攻击 常识 中；物攻 ※）',
+    confidence: 'low',
+    stub: true,
+  },
+  {
+    id: 'wp_kelaier',
+    name: '克莱尔之颤光剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 60,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 520, weaponMag: 465, independent: 320, str: 22, vit: 12 },
+    source: 'equipment.md §6 wp_kelaier（待确认，全部 ※）',
+    confidence: 'tbc',
+    stub: true,
+  },
+  // —— 粉 ——
+  {
+    id: 'wp_tulu',
+    name: '屠戮之刃',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 55,
+    weaponType: '太刀',
+    layer: { weaponPhys: 520, weaponMag: 580, independent: 350, str: 30, int: 30, aspd: 3 },
+    specials: [S('tulu_bleed', '攻击出血状态目标时附加 30% 伤害（S37 中）')],
+    source: 'equipment.md §6 wp_tulu（特效 S37 中；物攻 ※）',
+    confidence: 'low',
+    stub: true,
+  },
+  {
+    id: 'wp_liefeng',
+    name: '卡露亚的教导 - 裂风',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 40,
+    weaponType: '短剑',
+    layer: { weaponPhys: 380, weaponMag: 420, independent: 260, aspd: 5, mspd: 1.5 },
+    specials: [S('liefeng_proc', '攻击时几率进入攻速移动 +16% 加速状态（S37 中）')],
+    source: 'equipment.md §6 wp_liefeng（攻速 / 移动 S37 中；物攻 ※）',
+    confidence: 'low',
+    stub: true,
+  },
+  // —— 史诗 ——
+  {
+    id: 'ss_wuying',
+    name: '无影剑 - 艾雷诺',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 50,
+    weaponType: '短剑',
+    layer: { weaponPhys: 590, weaponMag: 714, independent: 381, int: 46, cast: 2, pcrit: 2, mcrit: 2, additionalPct: 30 },
+    specials: [S('wuying_add', '攻击时附加 30% 伤害（所有伤害含固伤）→ 已实装为白字 additionalPct')],
+    source: 'equipment.md §7 ss_wuying（S24 中；物攻 590 / 魔攻 714 / 独立 381 取第三版）',
+    confidence: 'mid',
+  },
+  {
+    id: 'ss_yueguang',
+    name: '月之光芒',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 55,
+    weaponType: '太刀',
+    layer: { weaponPhys: 500, weaponMag: 550, independent: 360, cast: 4, pcrit: 2, hit: -1 },
+    specials: [S('yueguang_skill', '月光斩 +5、月光斩 CD −1s（鬼泣向，本期不适用）')],
+    source: 'equipment.md §7 ss_yueguang（S25 中；物攻 ※）',
+    confidence: 'low',
+    stub: true,
+  },
+  {
+    id: 'ss_qiannian',
+    name: '千年之光',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 55,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 520, weaponMag: 470, independent: 340, hit: -1, lightStrong: 20 },
+    specials: [S('qiannian_aura', '300px 内队员物理防御 +10%（光环，未实装）')],
+    source: 'equipment.md §7 ss_qiannian（S25 中；光强「+20 左右」；物攻 ※）',
+    confidence: 'low',
+    stub: true,
+  },
+  {
+    id: 'ss_guangyan',
+    name: '光炎剑 - 烈日裁决',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 50,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 606, weaponMag: 480, independent: 399, str: 48, aspd: 10 },
+    specials: [S('guangyan_orb', '普通攻击时发射光炎追踪敌人（未实装）')],
+    source: 'equipment.md §7 ss_guangyan（S26 中；物攻 606 / 独立 399 / 力量 48 / 攻速 +10%）',
+    confidence: 'mid',
+  },
+  {
+    id: 'ss_leiming',
+    name: '雷鸣剑 - 坎亚',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 55,
+    weaponType: '短剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 523, weaponMag: 636, independent: 360, int: 46, mcrit: 2, cast: 2 },
+    specials: [
+      S('leiming_shock', '攻击 3% 几率感电 10s，攻击感电敌每次附加 400 伤害（未实装）'),
+      S('leiming_lightning', '3% 几率出现闪电（未实装）'),
+    ],
+    source: 'equipment.md §7 ss_leiming（S27 中；物攻 504~523 / 魔攻 621~636 取上沿）',
+    confidence: 'mid',
+  },
+];

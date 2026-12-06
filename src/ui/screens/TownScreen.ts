@@ -1,0 +1,203 @@
+/**
+ * 城镇覆盖层：左上角色 / 疲劳，右上返回标题，底部 dock（三个 NPC 入口 + 选择地下城 M）。
+ * NPC 对话与地下城列表都是本页内部的模态卡片（不用 alert / confirm）。
+ * 一期：NPC 服务（商店 / 强化 / 增幅）随 t13 面板开放，这里先给入口与说明。
+ */
+
+import { getCharacter, type CharacterId } from '../../data/characters';
+import { button, el, isConfirmKey, isEscapeKey } from '../dom';
+import { listDungeonEntries, TOWN_NPCS, TRAINING_ENTRY, type DungeonEntry, type TownNpc } from '../flow-data';
+import { keyHintRow, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
+
+export interface TownScreenOptions extends ScreenOptions {
+  player: { name: string; characterId: CharacterId };
+  fatigue: { value: number; max: number };
+  onEnterDungeon: (entry: DungeonEntry) => void;
+  onBackTitle: () => void;
+}
+
+export interface TownScreenHandle extends ScreenHandle {
+  /** 表现层点中 NPC 方块时调用：打开该 NPC 的对话 */
+  openNpc(id: string): void;
+}
+
+export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
+  const mount = mountScreen({ parent: options.parent, className: 'town-ui' });
+  const { wrap } = mount;
+  // 城镇不是居中卡片：元素各自贴边摆放，挂到容器上（去掉自动生成的空面板）
+  mount.panel.remove();
+  const panel = wrap;
+
+  // —— 左上：角色 / 疲劳 ——
+  const player = el('div', 'plate town-player');
+  const nameRow = el('div', 'hud-name-row');
+  nameRow.appendChild(el('div', 'hud-name', options.player.name));
+  nameRow.appendChild(el('div', 'town-player-class', getCharacter(options.player.characterId)?.title ?? ''));
+  player.appendChild(nameRow);
+  const fatigueRow = el('div', 'fatigue-row');
+  fatigueRow.appendChild(el('span', 'fatigue-label', '疲劳'));
+  const fatigueBar = el('div', 'fatigue-bar');
+  const fatigueFill = el('div', 'fatigue-fill');
+  fatigueBar.appendChild(fatigueFill);
+  const fatigueText = el('span', 'fatigue-text', '');
+  fatigueRow.append(fatigueBar, fatigueText);
+  const fatigueRatio = options.fatigue.max > 0 ? Math.max(0, Math.min(1, options.fatigue.value / options.fatigue.max)) : 0;
+  fatigueFill.style.width = `${(fatigueRatio * 100).toFixed(1)}%`;
+  fatigueFill.classList.toggle('is-low', fatigueRatio <= 0.2);
+  fatigueText.textContent = `${Math.round(options.fatigue.value)} / ${Math.round(options.fatigue.max)}`;
+  player.appendChild(fatigueRow);
+  player.appendChild(el('p', 'town-player-note', '进本消耗疲劳；一期单机不做疲劳惩罚。'));
+
+  // —— 右上：返回标题 ——
+  const topActions = el('div', 'town-top');
+  const back = button('返回标题', 'btn btn-ghost btn-sm');
+  back.setAttribute('data-action', 'back-title');
+  topActions.append(back, keyHintRow(['Esc'], '返回'));
+  back.addEventListener('click', () => finish(options.onBackTitle));
+
+  // —— 底部 dock：NPC + 选图 ——
+  const dock = el('div', 'plate town-dock');
+  dock.appendChild(el('span', 'dock-label', 'NPC'));
+  for (const npc of TOWN_NPCS) {
+    const npcButton = button('', 'dock-npc');
+    npcButton.setAttribute('data-npc', npc.id);
+    npcButton.appendChild(el('span', 'dock-npc-name', npc.name));
+    npcButton.appendChild(el('span', 'dock-npc-role', npc.role));
+    npcButton.addEventListener('click', () => openNpc(npc.id));
+    dock.appendChild(npcButton);
+  }
+  dock.appendChild(el('span', 'dock-divider'));
+  const selectDungeon = button('选择地下城', 'btn btn-primary');
+  selectDungeon.setAttribute('data-action', 'open-dungeon-list');
+  selectDungeon.addEventListener('click', () => openDungeonList());
+  const dockRight = el('div', 'dock-right');
+  dockRight.append(selectDungeon, keyHintRow(['M'], '选图'));
+  dock.appendChild(dockRight);
+
+  panel.append(player, topActions, dock);
+  [player, topActions, dock].forEach((node, index) => node.style.setProperty('--i', String(index)));
+
+  // —— 模态层（NPC 对话 / 地下城列表） ——
+  let modal: ScreenMount | null = null;
+  let disposed = false;
+  const closeModal = (): void => {
+    modal?.dispose();
+    modal = null;
+  };
+
+  function openNpc(id: string): void {
+    if (disposed) return;
+    const npc: TownNpc | undefined = TOWN_NPCS.find((n) => n.id === id);
+    if (!npc) return;
+    closeModal();
+    modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dialog-panel' });
+    const { panel: dialog } = modal;
+    dialog.appendChild(el('p', 'menu-kicker', npc.role));
+    dialog.appendChild(el('h2', 'screen-title', npc.name));
+    dialog.appendChild(el('p', 'dialog-text', npc.blurb));
+    const close = button('知道了', 'btn btn-primary');
+    close.addEventListener('click', closeModal);
+    const row = el('div', 'btn-row');
+    row.append(close, keyHintRow(['Esc'], '关闭'));
+    dialog.appendChild(row);
+    modal.stagger();
+    close.focus({ preventScroll: true });
+  }
+
+  const entries = listDungeonEntries();
+  let selectedEntry: DungeonEntry = entries[0] ?? TRAINING_ENTRY;
+
+  function openDungeonList(): void {
+    if (disposed) return;
+    closeModal();
+    modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dungeon-panel' });
+    const { panel: list } = modal;
+    const head = el('div', 'screen-head');
+    head.appendChild(el('h2', 'screen-title', '选择地下城'));
+    head.appendChild(el('p', 'screen-sub', '名称 / 等级 / 疲劳 / Boss 来自数据表；房间流程与通关条件为占位（副本任务接入）'));
+    list.appendChild(head);
+
+    const rows = new Map<string, HTMLButtonElement>();
+    const listEl = el('div', 'dungeon-list');
+    const sync = (): void => {
+      for (const [id, row] of rows) row.classList.toggle('is-selected', id === selectedEntry.id);
+    };
+    for (const entry of entries) {
+      const row = button('', 'dungeon-row');
+      row.setAttribute('data-dungeon', entry.id);
+      const left = el('span', 'dungeon-main');
+      left.appendChild(el('span', 'dungeon-name', entry.name));
+      left.appendChild(el('span', 'dungeon-sub', entry.subtitle));
+      const right = el('span', 'dungeon-meta');
+      right.appendChild(el('span', '', `Lv ${entry.recommendedLevel}`));
+      right.appendChild(el('span', '', entry.fatigue > 0 ? `疲劳 ${entry.fatigue}` : '不消耗疲劳'));
+      right.appendChild(el('span', '', `房间 ${entry.roomCount}`));
+      right.appendChild(el('span', 'dungeon-boss', entry.bossName ? `Boss ${entry.bossName}` : ''));
+      row.append(left, right);
+      row.addEventListener('click', () => {
+        selectedEntry = entry;
+        sync();
+      });
+      row.addEventListener('dblclick', () => enter(entry));
+      rows.set(entry.id, row);
+      listEl.appendChild(row);
+    }
+    list.appendChild(listEl);
+
+    const enterButton = button('进入', 'btn btn-primary');
+    enterButton.setAttribute('data-action', 'enter-dungeon');
+    enterButton.addEventListener('click', () => enter(selectedEntry));
+    const cancelButton = button('关闭', 'btn btn-ghost');
+    cancelButton.addEventListener('click', closeModal);
+    const actions = el('div', 'btn-row');
+    actions.append(enterButton, cancelButton, keyHintRow(['Enter'], '进入'), keyHintRow(['Esc'], '关闭'));
+    list.appendChild(actions);
+    modal.stagger();
+    sync();
+    enterButton.focus({ preventScroll: true });
+  }
+
+  function enter(entry: DungeonEntry): void {
+    if (disposed) return;
+    finish(() => options.onEnterDungeon(entry));
+  }
+
+  let done = false;
+  function finish(action: () => void): void {
+    if (done) return;
+    done = true;
+    disposed = true;
+    closeModal();
+    mount.dispose();
+    action();
+  }
+
+  mount.addKeyHandler((event) => {
+    const inInput = event.target instanceof HTMLInputElement;
+    if (inInput) return;
+    if (event.code === 'KeyM') {
+      event.preventDefault();
+      if (modal && modal.panel.classList.contains('dungeon-panel')) closeModal();
+      else openDungeonList();
+    } else if (isEscapeKey(event)) {
+      event.preventDefault();
+      if (modal) closeModal();
+      else finish(options.onBackTitle);
+    } else if (isConfirmKey(event)) {
+      if (!modal) return;
+      event.preventDefault();
+      if (modal.panel.classList.contains('dungeon-panel')) enter(selectedEntry);
+      else closeModal();
+    }
+  });
+
+  mount.stagger();
+  return {
+    openNpc,
+    dispose(): void {
+      disposed = true;
+      closeModal();
+      mount.dispose();
+    },
+  };
+}
