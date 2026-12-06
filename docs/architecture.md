@@ -32,7 +32,7 @@ D:\DNF
    ├─ sim/                 # ★ 纯规则层（loop / rng / input / keybinds / player / hitbox / tuning；core/ combat/ stats/ 属性·面板·伤害公式）
    ├─ data/                # ★ 纯数据表（characters / dungeons / skills / buffs / training / panels；后续 equipment / monsters / items）
    ├─ save/                # ★ 纯存档规则（版本化、迁移链）
-   ├─ phaser/              # 表现层（唯一允许 import phaser 的地方）
+   ├─ phaser/              # 表现层（唯一允许 import phaser 的地方）：scenes / combat-view / pixel（程序化像素舞台，§7.8）
    ├─ ui/                  # DOM 覆盖层（唯一允许直接碰 DOM 的地方）：flow 流程控制器 / screens 页面 / overlay HUD / keys + keybind-store 键位 / storage 适配器
    ├─ tuning.ts            # 浏览器侧：fetch tuning.json + window.__OHMYGAME_TUNING__
    ├─ playtest.ts          # 浏览器侧：window.__OHMYGAME_PLAYTEST__
@@ -202,6 +202,26 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 - 通关 / 死亡判定在 `run-stats.ts`（只订阅 `combat:hit` / `entity:died`），结算数字来自 `RunStats` + `scoreRun()`；评分 / 掉落 / 通关击倒数为 ※ 占位（`flow-data.ts`）。
 - 键位按角色存取：`keybind-store.ts`（`StorageLike` 注入，localStorage 不可用退回内存）+ 暂停菜单「键盘设置」面板；存档任务落地后把 backing 换成 `SaveData.characters[].keybinds`。
 - 视觉：深色玻璃 + 香槟金 `#d8bf8c` 唯一强调色，只用于菜单 / HUD；战斗画面以清晰可读为先。
+
+---
+
+## 7.8 像素舞台与程序化美术（src/phaser/pixel）
+
+> 美术升级（t18）。**不引入任何图片文件**：所有场景 / 角色 / 特效都由代码在启动时画进帧缓冲，再上传为 Phaser 纹理缓存。报告见 `docs/reports/art-upgrade.md`。
+
+| 文件 | 职责 |
+|---|---|
+| `pixel/px.ts` | 像素画笔 `Px`：整数帧缓冲（Uint32 ABGR）上的 rect / line（Bresenham 方形笔刷，不用 canvas rotate 以免抗锯齿）/ circle / Bayer 抖动 / 竖向渐变 / 光晕 / 撒点 / 横向无缝 `wrapX`；带 alpha 的落笔在缓冲内做非预乘源 over |
+| `pixel/themes.ts` | 每副本一套 `StageTheme`（天空 / 远景 / 中景 / 地面 / 前景雾 / 种子）：训练场 · 幽灵列车 · 海上列车 · 真野猪 · 蠕动之城 · 哥布林王国 · 城镇 · 标题；`themeForDungeon(dungeonId)` |
+| `pixel/sky.ts` | 天空（抖动渐变 + 星 / 月 / 云）与远景剪影（山脊 / 城市 / 森林 / 桅杆 / 丘陵废墟 / 尖塔），周期函数按纹理宽度取整保证无缝 |
+| `pixel/mid.ts` | 中景建筑（站台 / 车厢 / 道场 / 残屋 / 异界石壁 / 森林 / 店面 / 城门），底边贴地面后缘 |
+| `pixel/floor.ts` | 地面：7 行伪透视砖石 / 木板 / 钢板 / 泥地 + 后缘遮蔽暗带 + 前沿高光 + 裙边 |
+| `pixel/fog.ts` | 前景雾带（角色之上漂移）与暗角遮罩 |
+| `pixel/stage.ts` | `PixelStage`：屏幕固定的 TileSprite 层 + `tilePositionX` 视差（天空 0.03 · 远景 0.12 · 中景 0.4 · 地面 1.0 · 雾 1.25）；`groundY` 与原 RoomView 同公式；`sync(scrollX, deltaMs)` 每帧由场景调用；纹理由 TextureManager 按 `pxsky/far/mid/floor/fog/vig:<主题>[:尺寸]` 键缓存，场景重启不重画 |
+
+- 渲染配置 `render.pixelArt: true`（最近邻采样 + 整数像素），生成的纹理 1 texel = 1 屏幕像素。
+- 场景只做两件事：`new PixelStage(scene, themeId)` 与每帧 `stage.sync(camera.scrollX, delta)`；视口 resize 时 `stage.layout()`。
+- 旧的灰盒工具 `greybox.ts` / `room.ts` 保留给尚未迁移的调用方（怪物视图等），新代码不要再引用。
 
 ---
 

@@ -3,16 +3,16 @@ import { CHARACTER_LIST } from '../../../data/characters';
 import { setPlaytestTarget } from '../../../playtest';
 import { flow } from '../../../ui/flow';
 import { SCENE_KEYS } from '../../config';
-import { GREY, actorLookFrom, drawActor, drawDummy, drawShadow } from '../../greybox';
-import { RoomView } from '../../room';
+import { actorLookFrom, drawActor, drawDummy, drawShadow } from '../../greybox';
+import { PixelStage } from '../../pixel/stage';
 import { StageProjection, type Placed } from '../../ysort';
 
 /**
- * 标题 / 主菜单场景：Phaser 只画灰盒背景（角色与木桩站在房间里），标题 / 选角面板走 DOM 覆盖层
+ * 标题 / 主菜单场景：Phaser 画像素舞台（黄昏城门 + 三职业并排站在房间里），标题 / 选角面板走 DOM 覆盖层
  * （src/ui/flow.ts：标题 → 选角 → 切到 Town）。
  */
 export class MenuScene extends Phaser.Scene {
-  private room?: RoomView;
+  private room?: PixelStage;
   private projection?: StageProjection;
 
   constructor() {
@@ -20,9 +20,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.cameras.main.setBackgroundColor(GREY.bg);
-
-    this.room = new RoomView(this);
+    this.room = new PixelStage(this, 'menu');
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.placeActors();
 

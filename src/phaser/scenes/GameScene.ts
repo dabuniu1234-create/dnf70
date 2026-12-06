@@ -40,10 +40,11 @@ import { flow, type GameSession } from '../../ui/flow';
 import { DEFAULT_CHARACTER_ID, MAX_FATIGUE, readGameLaunch } from '../../ui/flow-data';
 import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overlay';
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
-import { mountTouchControls } from '../../ui/touch';
+import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
-import { GREY, actorLookFrom, type ActorLook } from '../greybox';
-import { RoomView } from '../room';
+import { actorLookFrom, type ActorLook } from '../greybox';
+import { PixelStage } from '../pixel/stage';
+import { themeForDungeon } from '../pixel/themes';
 import { requireTuning } from '../runtime';
 import { StageProjection } from '../ysort';
 import { DummyView, HeroView } from '../combat-view/actors';
@@ -51,6 +52,8 @@ import { CombatEffects } from '../combat-view/effects';
 
 const DEFAULT_SEED = 70;
 const FALLBACK_LOOK: ActorLook = { width: 32, height: 64, body: 0x9ad7ff, dark: 0x3d6f94, accent: 0xd4b46a };
+/** t13：战斗中开 DOM 面板的动作（I / K / M，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
+const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map'];
 
 interface Respawn {
   ticks: number;
@@ -79,7 +82,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private seed = DEFAULT_SEED;
   private session?: GameSession;
 
-  private room?: RoomView;
+  private room?: PixelStage;
   private projection?: StageProjection;
   private heroView?: HeroView;
   private readonly dummies = new Map<number, DummyView>();
@@ -110,7 +113,6 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     releaseAll(this.keys);
     endStep(this.keys);
     this.seed = DEFAULT_SEED;
-    this.cameras.main.setBackgroundColor(GREY.bg);
 
     // 启动参数：城镇给出 GameLaunch（角色 / 条目 / 通关条件）；缺省回退训练场 + 剑魂
     const launch = readGameLaunch(this.scene.settings.data);
@@ -130,8 +132,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
 
-    // —— 表现 ——
-    this.room = new RoomView(this);
+    // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）——
+    this.room = new PixelStage(this, themeForDungeon(launch.dungeonId).id);
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.debugBoxes = this.add.graphics().setDepth(-500);
     this.heroView = new HeroView(this, this.look, this.projection, this.hero);
@@ -162,6 +164,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       events: this.simEvents,
       heroId: this.hero.id,
       launch,
+      // 技能窗口（K）预览用：场景当前技能栏
+      slots: this.hero.skills?.slots ?? [],
       controls: {
         pause: () => this.scene.pause(),
         resume: () => {
@@ -206,6 +210,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (frame.pressed.has('pause')) {
       endStep(this.keys);
       this.session?.requestPause();
+      return;
+    }
+    // t13：背包 / 技能窗口 / 状态窗口（I / K / M）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
+    const panelAction = PANEL_ACTIONS.find((action) => frame.pressed.has(action));
+    if (panelAction) {
+      endStep(this.keys);
+      this.session?.requestPanel(panelAction);
       return;
     }
     const acting = canAct(this.hero) && !this.world.casts.has(this.hero.id);
@@ -284,11 +295,17 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   }
 
   private mountTouch(): void {
+    // t13：技能虚拟键（快捷栏 2 + 指令槽）键面 = 技能名短名，空槽变淡；与 HUD 上行同一批技能
+    const skillKeys = touchSkillLabels(this.hero.skills?.slots ?? [], (id) => SKILL_REGISTRY.get(id)?.name);
     this.cleanups.push(
-      mountTouchControls(getUiRoot(), {
-        press: (action) => pressAction(this.keys, action),
-        release: (action) => releaseAction(this.keys, action),
-      }),
+      mountTouchControls(
+        getUiRoot(),
+        {
+          press: (action) => pressAction(this.keys, action),
+          release: (action) => releaseAction(this.keys, action),
+        },
+        skillKeys,
+      ),
     );
   }
 
@@ -314,6 +331,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const target = Phaser.Math.Clamp(this.hero.pos.x - camera.width / 2, 0, Math.max(0, ROOM.width - camera.width));
     const blend = snap ? 1 : 1 - Math.pow(1 - this.resolved.cameraLerp, Math.max(1, delta / (1000 / 60)));
     camera.scrollX += (target - camera.scrollX) * blend;
+    this.room?.sync(camera.scrollX, delta);
 
     if (this.heroView && this.projection) this.heroView.sync(this.hero, this.world.casts.has(this.hero.id), this.projection);
     for (const view of this.dummies.values()) view.sync(false);
