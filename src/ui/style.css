@@ -87,6 +87,89 @@ kbd {
   font-variant-numeric: tabular-nums;
 }
 
+.mp-bar {
+  margin-top: 4px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--hp-bg);
+  overflow: hidden;
+}
+
+.mp-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6cc3ff, #3b82f6);
+  transition: width 0.15s ease-out;
+}
+
+/* ---------- 技能槽 ---------- */
+.skillbar {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.slot {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex: 0 0 auto;
+}
+
+.slot .key {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 10px;
+  color: var(--gold);
+  line-height: 1;
+}
+
+.slot .name {
+  margin-top: 8px;
+  font-size: 10px;
+  line-height: 1.1;
+  text-align: center;
+  padding: 0 2px;
+  color: var(--text);
+}
+
+.slot .cd {
+  position: absolute;
+  inset: 0;
+  display: none;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.68);
+  font-size: 13px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.slot.cooling .cd {
+  display: grid;
+}
+
+.slot.no-mp .name {
+  color: var(--muted);
+}
+
+.slot.no-mp {
+  opacity: 0.6;
+}
+
 .hud-readout {
   position: absolute;
   right: 12px;
@@ -259,6 +342,17 @@ kbd {
   .hud-hint {
     display: none;
   }
+  .skillbar {
+    bottom: 196px;
+  }
+}
+
+/* 手机竖屏：底部被虚拟键占满，技能栏挪到顶部 HUD 下方，不遮地面带 */
+@media (pointer: coarse) and (max-width: 600px) {
+  .skillbar {
+    top: 108px;
+    bottom: auto;
+  }
 }
 
 @media (max-width: 480px) {
@@ -270,6 +364,10 @@ kbd {
   .hud-readout {
     font-size: 11px;
     padding: 6px 8px;
+  }
+  .skillbar {
+    transform: translateX(-50%) scale(0.82);
+    transform-origin: bottom center;
   }
 }
 

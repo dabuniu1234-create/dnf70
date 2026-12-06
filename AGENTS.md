@@ -9,7 +9,7 @@
 pnpm install                 # 依赖（registry 已指向 npmmirror）
 pnpm dev                     # 本地开发（只给人手动用；代理不要留着 dev server）
 pnpm typecheck               # tsc --noEmit（strict）
-pnpm test                    # vitest run（54 个用例）
+pnpm test                    # vitest run（93 个用例）
 pnpm sim                     # 只跑规则层测试
 pnpm build                   # typecheck + vite build → dist/（相对路径，可直接静态托管）
 pnpm preview                 # 预览 dist/
@@ -22,8 +22,8 @@ OhMyGame 预览 / 发布由 OhMyGame 自己执行 `dev`（注入 HOST / PORT）�
 
 | 路径 | 放什么 | 硬规则 |
 |---|---|---|
-| `src/sim/` | 规则层：循环、RNG、事件、输入映射、玩家、判定、调参解析 | **禁止** import phaser；**禁止** 访问 window / document / localStorage / fetch（`purity.test.ts` 守护） |
-| `src/data/` | 数据表：角色、地下城（后续：技能、装备、怪物、物品） | 同上；id 永不改 |
+| `src/sim/` | 规则层：循环、RNG、事件、输入映射、玩家、判定、调参解析；`core/`（实体 / 状态机 / 帧数据 / buff / 刚体）与 `combat/`（技能运行时 / 命中结算 / 顿帧 / 投射物 / 区域） | **禁止** import phaser；**禁止** 访问 window / document / localStorage / fetch（`purity.test.ts` 守护）；接口见 `docs/api/combat.md` |
+| `src/data/` | 数据表：角色、地下城、技能（`skills/`）、buff、训练场配置（后续：装备、怪物、物品） | 同上；id 永不改 |
 | `src/save/` | 版本化存档规则（结构、校验、迁移链） | 同上；localStorage 读写放 `src/ui/storage.ts` |
 | `src/phaser/` | 表现层：场景、灰盒绘制、2.5D 投影、特效 | 只读规则状态、只订阅事件；不写 DOM |
 | `src/ui/` | DOM 覆盖层：HUD、菜单、触屏、样式、存储适配器 | 唯一能直接碰 DOM 的地方；不 import phaser |
@@ -33,6 +33,7 @@ OhMyGame 预览 / 发布由 OhMyGame 自己执行 `dev`（注入 HOST / PORT）�
 | `canvas/` | OhMyGame 画布（主设计文档 `canvas/documents/index.md`） | 看板用 OhMyGame `canvas_edit` 改，不手写 boards |
 
 规则层时间一律用 **tick**（60Hz 步数），不用真实时间。坐标：x 横向、y 纵深（0 后 → 前）、z 高度；命中 = 三轴同时重叠；渲染 `screenY = groundY + y - z`，按 y 排序。
+战斗：技能只填 `SkillDef` 数据（`src/data/skills/*`），施放 / 判定 / 结算全在 `CombatWorld`；新技能先看 `docs/api/combat.md` §9。
 
 ## 3. OhMyGame 契约
 

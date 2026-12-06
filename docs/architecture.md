@@ -80,8 +80,8 @@ stepper.alpha       // accumulatorMs / stepMs，渲染插值用（预留）
 
 - 一律用 `tick`（步数）表示游戏内时间：帧数据「起手 6 帧」= 6 步 = 100ms。
 - 卡顿后只补 ≤5 步，多余时间丢弃 → 不会死亡螺旋；切后台再回来最多走 5 步。
-- **顿帧（hit stop）接入点**：在 `simStep()` 之前判断 `hitStopTicks > 0`，是则 `hitStopTicks--` 并跳过本步规则推进
-  （HUD / 粒子照常渲染）。`combat.hitStopMs` 调参项 → `hitStopTicks = round(ms / stepMs)`。
+- **顿帧（hit stop）**：由战斗核心实现（`CombatWorld.hitStopTicks`）。命中后全世界冻结 N tick（施放帧、冷却、buff、硬直都停），
+  表现层照常渲染；场景在顿帧期间不要推进 `stepPlayer`，输入边沿保留到解冻（相当于输入缓冲）。
 - 规则层的所有计时（冷却、 buff、无敌帧）都用 tick，不用 `Date.now()`。
 
 ---
@@ -146,13 +146,26 @@ endStep(state)                                           // 清空 pressed（边
 
 ```ts
 const events = createEventBus<SimEvents>();
-events.on('player:land', (p) => dust(p.x, p.y));   // 表现层订阅，返回取消函数
-events.emit('player:attack', { x, y, z, facing });  // 规则层只发事实
+events.on('combat:hit', (hit) => damageText(hit));   // 表现层订阅，返回取消函数
+events.emit('combat:hit', { ... });                   // 规则层只发事实
 ```
 
-已有事件：`player:jump`、`player:land{impact}`、`player:attack{facing}`、`sim:tick`。
-战斗任务新增：`hit{attacker, target, damage, crit, pos}`、`enemy:died`、`skill:cast{id}` 等，**先在 `SimEvents` 登记类型**再 emit。
-表现层不得通过事件总线往规则层传指令。
+事件目录 `SimEvents`（src/sim/events.ts）：移动类 `player:jump / player:land`；战斗类 `skill:cast / skill:rejected / combat:hit / combat:miss /
+hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end / area:spawn|end / buff:added|ended|tick / sim:tick`。
+新增事件先在 `SimEvents` 登记类型再 emit。表现层不得通过事件总线往规则层传指令。
+
+---
+
+## 7.5 战斗核心（src/sim/core、src/sim/combat）
+
+接口文档见 **docs/api/combat.md**。要点：
+
+- `CombatEntity` = 位置 / 速度 / 状态机（idle·move·jump·attack·skill·hit·airborne·down·dead）/ 霸体 / 无敌 / 受击框 / buff / 技能槽。
+- `FrameData`（startup / active / recovery / 段数 / 间隔 / 取消窗口）驱动施放；有效帧内三轴判定，同段同目标只结算一次。
+- `CombatWorld.step(dt)`：顿帧冻结 → 计时 → 施放推进 → 投射物 / 区域 → 实体运动；`applyHit()`：无敌 → 伤害接口 → 顿帧 → 霸体 → 击退 / 浮空 / 倒地 / 硬直 / 抓取 → debuff → 死亡。
+- 伤害公式可注入（`DamageFunction`），异界套通过 `SkillModifiers` 注入（伤害% / CD% / MP% / 段数% / 范围%）。
+- 技能数据在 `src/data/skills/*`，buff 在 `src/data/buffs.ts`；训练场配置在 `src/data/training.ts`。
+- 玩家实体 `motion = 'external'`：能行动时用 `stepPlayer`，否则 `world.stepBody()`。
 
 ---
 
@@ -216,13 +229,12 @@ pnpm sim                                      # 只跑规则层测试（src/sim�
 
 - 规则层新逻辑必须带 vitest（纯函数好测）；表现层靠 `game_use` 试玩 + 截图。
 - `purity.test.ts` 守护分层；`registries.test.ts` 守护 id 稳定。
-- 当前 54 个用例：循环步进、输入映射、玩家物理、三轴判定、RNG、调参解析、注册表、分层守卫。
+- 当前 93 个用例：循环步进、输入映射、玩家物理、三轴判定、RNG、调参解析、注册表、分层守卫、帧时序、状态机、buff 叠加、顿帧、多段、击退 / 浮空 / 倒地、霸体、冷却 / MP、连段取消、蓄力、投射物、区域、抓取、修改器。
 
 ---
 
 ## 14. 已知简化（后续任务处理）
 
 - 渲染不做插值（`alpha` 已预留）；镜头只横向跟随，纵向固定地面带。
-- 没有音频、没有伤害数值（攻击只发事件）、木桩不会动。
-- 没有房间切换 / 波次；单一测试房间（1600×140）。
-- `docs/api/combat.md` 由战斗任务产出；本文件只定接口位置。
+- 没有音频；训练场只有木桩（不会动的怪由怪物任务加）；没有房间切换 / 波次。
+- 战斗：矩形攻击框、无空中受击保护、无格挡 / 受身规则（见 docs/api/combat.md §10）。

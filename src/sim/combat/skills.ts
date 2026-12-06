@@ -145,6 +145,8 @@ export interface ActiveCast {
 export type SkillSlots = readonly (string | null)[];
 
 export const SLOT_ACTIONS: readonly Action[] = ['attack', 'skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6'];
+/** 与 SLOT_ACTIONS 对应的默认按键名（HUD 显示用） */
+export const SLOT_KEYS: readonly string[] = ['X', 'Z', 'A', 'S', 'D', 'F', 'G'];
 export const SLOT_COUNT = SLOT_ACTIONS.length;
 
 export function slotOfAction(action: Action): number | undefined {

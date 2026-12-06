@@ -1,54 +1,67 @@
 import Phaser from 'phaser';
+import { BUFF_REGISTRY } from '../../data/buffs';
 import { getCharacter } from '../../data/characters';
+import { SKILL_REGISTRY } from '../../data/skills';
+import { DUMMY_RESPAWN_TICKS, TRAINING_DUMMY_SPAWNS, TRAINING_DUMMY_STATS, TRAINING_HERO } from '../../data/training';
 import { setPlaytestTarget, type PlaytestTarget } from '../../playtest';
 import {
+  DEFAULT_BOUNDS,
+  KNOCKBACK_FRICTION,
+  ROOM,
+  SLOT_ACTIONS,
+  SLOT_COUNT,
+  SLOT_KEYS,
+  SkillRuntime,
+  CombatWorld,
+  canAct,
   createEventBus,
   createFixedStepper,
   createInputState,
-  createPlayer,
   createRng,
   endStep,
+  isStunned,
+  phaseAt,
   pressAction,
   pressCode,
   readFrame,
   releaseAction,
   releaseAll,
   releaseCode,
+  setState,
   stepPlayer,
+  type CombatEntity,
   type SimEvents,
   type Vec3,
 } from '../../sim';
-import { DEFAULT_BOUNDS, ROOM } from '../../sim/player';
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
-import { createHud, type Hud } from '../../ui/overlay';
+import { createHud, type Hud, type HudSkill } from '../../ui/overlay';
 import { mountTouchControls } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
-import { GREY, actorLookFrom, drawActor, drawDummy, drawShadow, type ActorLook } from '../greybox';
+import { GREY, actorLookFrom, type ActorLook } from '../greybox';
 import { RoomView } from '../room';
 import { requireTuning } from '../runtime';
-import { StageProjection, type Placed } from '../ysort';
+import { StageProjection } from '../ysort';
+import { DummyView, HeroView } from '../combat-view/actors';
+import { CombatEffects } from '../combat-view/effects';
 
 const DEFAULT_SEED = 70;
-const DUMMY_COUNT = 4;
 const FALLBACK_LOOK: ActorLook = { width: 32, height: 64, body: 0x9ad7ff, dark: 0x3d6f94, accent: 0xd4b46a };
 
-interface Dummy {
+interface Respawn {
+  ticks: number;
   pos: Vec3;
-  body: Phaser.GameObjects.Container;
-  shadowGfx: Phaser.GameObjects.Graphics;
-  placed: Placed;
-  shadowPlaced: Placed;
+  deadId: number;
 }
 
 /**
- * 战斗场景（一期最小可玩：角色方块在地面带里横移 / 纵深移动 / 跳跃）。
+ * 训练场（一期最小战斗闭环）：剑魂 stub 在灰盒房间里打木桩，能看到顿帧 / 击退 / 飘字 / 冷却。
  *
  * 职责边界：
- * - 规则推进只发生在 simStep()（固定 60Hz），输入来自 InputState；
- * - syncView() 只读 player 状态做投影、镜头与 HUD，不写规则状态；
- * - 特效（落地尘土、攻击弧光）只订阅 simEvents。
+ * - 规则推进只发生在 simStep()（固定 60Hz）：受控移动用 stepPlayer，其余交给 CombatWorld；
+ * - syncView() 只读实体状态做投影 / 镜子 / HUD；特效只订阅 SimEvents；
+ * - 顿帧期间玩家移动与输入边沿都冻结（边沿保留到解冻，相当于输入缓冲）。
  */
 export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private tuning!: TuningStore;
@@ -56,23 +69,20 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly simEvents = createEventBus<SimEvents>();
   private readonly stepper = createFixedStepper();
   private readonly keys = createInputState();
-  private player = createPlayer();
+  private world!: CombatWorld;
+  private hero!: CombatEntity;
   private seed = DEFAULT_SEED;
-  private rng = createRng(DEFAULT_SEED);
 
   private room?: RoomView;
   private projection?: StageProjection;
-  private body?: Phaser.GameObjects.Container;
-  private bodyGraphics?: Phaser.GameObjects.Graphics;
-  private bodyPlaced?: Placed;
-  private shadow?: Phaser.GameObjects.Graphics;
-  private shadowPlaced?: Placed;
-  private dummies: Dummy[] = [];
+  private heroView?: HeroView;
+  private readonly dummies = new Map<number, DummyView>();
+  private respawnQueue: Respawn[] = [];
+  private effects?: CombatEffects;
+  private debugBoxes?: Phaser.GameObjects.Graphics;
   private hud?: Hud;
   private readonly cleanups: (() => void)[] = [];
-  private drawnFacing: 1 | -1 = 1;
   private look: ActorLook = FALLBACK_LOOK;
-  private characterName = '剑魂（灰盒）';
   private hudElapsedMs = 0;
 
   constructor() {
@@ -82,23 +92,49 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   create(): void {
     this.tuning = requireTuning(this);
     this.resolved = this.tuning.resolved();
-    this.player = createPlayer();
     this.stepper.reset();
     this.seed = DEFAULT_SEED;
-    this.rng = createRng(this.seed);
     this.cameras.main.setBackgroundColor(GREY.bg);
 
-    const hero = getCharacter('swordmaster');
-    this.characterName = hero ? `${hero.name}（灰盒）` : this.characterName;
-    this.look = hero ? actorLookFrom(hero.greybox) : FALLBACK_LOOK;
+    const heroDef = getCharacter('swordmaster');
+    this.look = heroDef ? actorLookFrom(heroDef.greybox) : FALLBACK_LOOK;
 
+    // —— 规则世界 ——
+    this.world = new CombatWorld({ tuning: this.resolved, rng: createRng(this.seed), events: this.simEvents, skills: SKILL_REGISTRY, buffs: BUFF_REGISTRY });
+    this.hero = this.world.spawn({
+      kind: 'player',
+      name: TRAINING_HERO.name,
+      pos: { x: 200, y: 70 },
+      stats: TRAINING_HERO.stats,
+      skills: new SkillRuntime(TRAINING_HERO.slots),
+      body: { hw: 16, hd: 8, z0: 0, z1: 60 },
+    });
+
+    // —— 表现 ——
     this.room = new RoomView(this);
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
-    this.buildPlayer();
-    this.buildDummies();
+    this.debugBoxes = this.add.graphics().setDepth(-500);
+    this.heroView = new HeroView(this, this.look, this.projection, this.hero);
+    for (const spawn of TRAINING_DUMMY_SPAWNS) this.spawnDummy(spawn.pos.x, spawn.pos.y);
+    this.effects = new CombatEffects(this, () => this.room?.groundY ?? 0, this.simEvents, {
+      onHit: (targetId) => this.dummies.get(targetId)?.hitFlash(),
+      onDied: (id, kind) => {
+        if (kind !== 'dummy') return;
+        const view = this.dummies.get(id);
+        if (!view) return;
+        this.respawnQueue.push({ ticks: DUMMY_RESPAWN_TICKS, pos: { x: view.entity.pos.x, y: view.entity.pos.y, z: 0 }, deadId: id });
+      },
+    });
+    this.cleanups.push(
+      this.simEvents.on('skill:cast', (cast) => {
+        if (cast.id !== this.hero.id) return;
+        const def = SKILL_REGISTRY.get(cast.skillId);
+        this.effects?.slash(this.hero.pos.x + this.hero.facing * 20, this.hero.pos.y, this.hero.pos.z, this.hero.facing, def?.range?.reach ?? 48, def && def.type !== 'melee' ? 0x9ad7ff : 0xffffff);
+      }),
+    );
+
     this.bindKeyboard();
     this.mountTouch();
-    this.bindEffects();
     this.hud = createHud(getUiRoot(), { showReadout: this.resolved.showReadout });
     this.cleanups.push(
       this.tuning.onChange(() => {
@@ -120,65 +156,74 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   // ---------- 规则 ----------
 
-  /** 一个固定步：读输入帧 → 推进规则 → 清空边沿 */
+  /** 一个固定步。顿帧中只推进顿帧计数，玩家与输入边沿冻结。 */
   private simStep(): void {
+    const dt = this.stepper.stepMs / 1000;
+    if (this.world.hitStopTicks > 0) {
+      this.world.step(dt);
+      return;
+    }
     const frame = readFrame(this.keys);
     if (frame.pressed.has('pause')) {
       endStep(this.keys);
       this.scene.start(SCENE_KEYS.menu);
       return;
     }
-    stepPlayer(this.player, frame, this.resolved, this.stepper.stepMs / 1000, DEFAULT_BOUNDS, this.simEvents);
+    const acting = canAct(this.hero) && !this.world.casts.has(this.hero.id);
+    if (acting) {
+      stepPlayer(this.hero, frame, this.resolved, dt, DEFAULT_BOUNDS, this.simEvents);
+      this.reflectLocomotion(frame.moveX, frame.moveY);
+    } else {
+      this.world.stepBody(this.hero, dt, isStunned(this.hero.state) ? KNOCKBACK_FRICTION : undefined);
+    }
+    if (frame.pressed.has('attack')) this.world.tryCast(this.hero.id, 0);
+    for (let slot = 1; slot < SLOT_COUNT; slot++) {
+      if (frame.pressed.has(SLOT_ACTIONS[slot]!)) this.world.tryCast(this.hero.id, slot);
+    }
     endStep(this.keys);
+    this.tickRespawns();
+    this.world.step(dt, frame.held);
+  }
+
+  /** 把受控移动映射到 idle / move / jump 状态（HUD 与试玩桥可读） */
+  private reflectLocomotion(moveX: -1 | 0 | 1, moveY: -1 | 0 | 1): void {
+    if (!canAct(this.hero)) return;
+    const wanted = !this.hero.onGround ? 'jump' : moveX !== 0 || moveY !== 0 ? 'move' : 'idle';
+    if (this.hero.state !== wanted) setState(this.hero, wanted);
+  }
+
+  private spawnDummy(x: number, y: number): DummyView {
+    if (!this.projection) throw new Error('projection 未就绪');
+    const entity = this.world.spawn({ kind: 'dummy', name: '木桩', pos: { x, y }, stats: TRAINING_DUMMY_STATS, body: { hw: 18, hd: 8, z0: 0, z1: 56 } });
+    const view = new DummyView(this, entity, this.projection);
+    this.dummies.set(entity.id, view);
+    return view;
+  }
+
+  private tickRespawns(): void {
+    for (let i = this.respawnQueue.length - 1; i >= 0; i--) {
+      const entry = this.respawnQueue[i];
+      if (!entry) continue;
+      entry.ticks--;
+      if (entry.ticks > 0) continue;
+      this.respawnQueue.splice(i, 1);
+      const view = this.dummies.get(entry.deadId);
+      if (view) {
+        view.destroy();
+        this.dummies.delete(entry.deadId);
+      }
+      this.world.remove(entry.deadId);
+      this.spawnDummy(entry.pos.x, entry.pos.y);
+    }
   }
 
   // ---------- 表现 ----------
 
-  private buildPlayer(): void {
-    if (!this.projection) return;
-    this.shadow = this.add.graphics();
-    drawShadow(this.shadow, 22, 7);
-    this.shadowPlaced = { object: this.shadow, y: 0, z: 0, depthOffset: -0.5 };
-
-    this.bodyGraphics = this.add.graphics();
-    drawActor(this.bodyGraphics, this.look, this.player.facing);
-    this.drawnFacing = this.player.facing;
-    this.body = this.add.container(0, 0, [this.bodyGraphics]);
-    this.bodyPlaced = { object: this.body, y: 0, z: 0 };
-
-    this.projection.add(this.shadowPlaced);
-    this.projection.add(this.bodyPlaced);
-  }
-
-  /** 木桩占位怪：位置来自种子 RNG，同一种子摆放相同 */
-  private buildDummies(): void {
-    for (const dummy of this.dummies) {
-      this.projection?.remove(dummy.placed);
-      this.projection?.remove(dummy.shadowPlaced);
-      dummy.body.destroy();
-      dummy.shadowGfx.destroy();
-    }
-    this.dummies = [];
-    if (!this.projection) return;
-    for (let i = 0; i < DUMMY_COUNT; i++) {
-      const pos = { x: this.rng.range(520, ROOM.width - 120), y: this.rng.range(12, ROOM.depth - 12), z: 0 };
-      const shadowGfx = this.add.graphics();
-      drawShadow(shadowGfx, 20, 6);
-      const graphics = this.add.graphics();
-      drawDummy(graphics);
-      const body = this.add.container(pos.x, 0, [graphics]);
-      const shadowPlaced: Placed = { object: shadowGfx, y: pos.y, z: 0, depthOffset: -0.5 };
-      const placed: Placed = { object: body, y: pos.y, z: 0 };
-      this.projection.add(shadowPlaced);
-      this.projection.add(placed);
-      this.dummies.push({ pos, body, shadowGfx, placed, shadowPlaced });
-    }
-  }
-
   private bindKeyboard(): void {
     const keyboard = this.input.keyboard;
     if (keyboard) {
-      keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');      const onKeyDown = (event: KeyboardEvent): void => {
+      keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT');
+      const onKeyDown = (event: KeyboardEvent): void => {
         pressCode(this.keys, event.code);
       };
       const onKeyUp = (event: KeyboardEvent): void => {
@@ -207,91 +252,69 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     );
   }
 
-  private bindEffects(): void {
-    this.cleanups.push(
-      this.simEvents.on('player:land', (payload) => {
-        this.dust(payload.x, payload.y, Math.min(14, 6 + Math.round(payload.impact / 120)));
-      }),
-    );
-    this.cleanups.push(
-      this.simEvents.on('player:attack', (payload) => {
-        this.slash(payload.x, payload.y, payload.z, payload.facing);
-      }),
-    );
+  /** 调试：施放有效帧时画出攻击框（白色半透明） */
+  private drawDebugBoxes(): void {
+    const g = this.debugBoxes;
+    if (!g || !this.room) return;
+    g.clear();
+    const gy = this.room.groundY;
+    for (const cast of this.world.casts.values()) {
+      const info = phaseAt(cast.def.frame, cast.frame, cast.hits);
+      if (info.phase !== 'active' || !cast.def.range) continue;
+      const box = this.world.attackBoxOf(this.hero, cast.def);
+      if (!box) continue;
+      const top = gy + box.cy - box.hd - box.z1;
+      const bottom = gy + box.cy + box.hd - box.z0;
+      g.lineStyle(1, 0xffffff, 0.45).strokeRect(box.cx - box.hw, top, box.hw * 2, bottom - top);
+    }
   }
 
-  /** 落地尘土：一小撮灰白粒子 */
-  private dust(x: number, y: number, count: number): void {
-    if (!this.room) return;
-    const emitter = this.add
-      .particles(x, this.room.groundY + y - 4, 'px', {
-        speed: { min: 30, max: 90 },
-        angle: { min: 200, max: 340 },
-        gravityY: 300,
-        lifespan: { min: 200, max: 400 },
-        scale: { start: 1.5, end: 0 },
-        alpha: { start: 0.5, end: 0 },
-        tint: 0xaeb6c4,
-        emitting: false,
-      })
-      .setDepth(Math.round(y) + 0.25);
-    emitter.explode(count);
-    this.time.delayedCall(500, () => emitter.destroy());
-  }
-
-  /** 攻击弧光：朝向侧的白色弧线，快速淡出 */
-  private slash(x: number, y: number, z: number, facing: 1 | -1): void {
-    if (!this.room) return;
-    const graphics = this.add.graphics().setPosition(x, this.room.groundY + y - z - 34).setDepth(Math.round(y) + 0.75);
-    const base = facing === 1 ? -Math.PI / 3 : (2 * Math.PI) / 3;
-    graphics.lineStyle(3, 0xffffff, 0.9).beginPath().arc(0, 0, 34, base, base + Math.PI / 3).strokePath();
-    this.tweens.add({ targets: graphics, alpha: 0, duration: 140, onComplete: () => graphics.destroy() });
-  }
-
-  /** 把规则状态投影到画面：镜头、位置、遮挡 */
   private syncView(delta: number, snap: boolean): void {
     const camera = this.cameras.main;
-    const target = Phaser.Math.Clamp(this.player.pos.x - camera.width / 2, 0, Math.max(0, ROOM.width - camera.width));
+    const target = Phaser.Math.Clamp(this.hero.pos.x - camera.width / 2, 0, Math.max(0, ROOM.width - camera.width));
     const blend = snap ? 1 : 1 - Math.pow(1 - this.resolved.cameraLerp, Math.max(1, delta / (1000 / 60)));
     camera.scrollX += (target - camera.scrollX) * blend;
 
-    if (this.player.facing !== this.drawnFacing && this.bodyGraphics) {
-      drawActor(this.bodyGraphics, this.look, this.player.facing);
-      this.drawnFacing = this.player.facing;
-    }
-    if (this.bodyPlaced && this.body) {
-      this.bodyPlaced.y = this.player.pos.y;
-      this.bodyPlaced.z = this.player.pos.z;
-      this.body.x = this.player.pos.x;
-    }
-    if (this.shadowPlaced && this.shadow) {
-      this.shadowPlaced.y = this.player.pos.y;
-      this.shadow.x = this.player.pos.x;
-      // 跳得越高影子越小越淡
-      const lift = Math.min(1, this.player.pos.z / 240);
-      this.shadow.setScale(1 - lift * 0.35).setAlpha(1 - lift * 0.5);
-    }
-    for (const dummy of this.dummies) {
-      dummy.body.x = dummy.pos.x;
-      dummy.shadowGfx.x = dummy.pos.x;
-    }
+    if (this.heroView && this.projection) this.heroView.sync(this.hero, this.world.casts.has(this.hero.id), this.projection);
+    for (const view of this.dummies.values()) view.sync(false);
     this.projection?.apply();
+    this.effects?.sync(this.world);
+    this.drawDebugBoxes();
   }
 
   private updateHud(delta: number): void {
     this.hudElapsedMs += delta;
     if (this.hudElapsedMs < 100) return;
     this.hudElapsedMs = 0;
+    const skills: HudSkill[] = [];
+    const slots = this.hero.skills?.slots ?? [];
+    for (let i = 0; i < SLOT_COUNT; i++) {
+      const id = slots[i];
+      const def = id ? SKILL_REGISTRY.get(id) : undefined;
+      const cooldownTicks = id ? (this.hero.skills?.remaining(id) ?? 0) : 0;
+      skills.push({
+        key: SLOT_KEYS[i] ?? '',
+        name: def?.name ?? '—',
+        cooldownTicks,
+        cooldownMaxTicks: def?.cooldownTicks ?? 0,
+        affordable: !def || this.hero.mp >= def.mpCost,
+      });
+    }
+    const last = this.world.lastHit;
     this.hud?.update({
-      name: this.characterName,
-      hp: this.player.hp,
-      maxHp: this.player.maxHp,
-      x: this.player.pos.x,
-      y: this.player.pos.y,
-      z: this.player.pos.z,
-      onGround: this.player.onGround,
+      name: TRAINING_HERO.name,
+      hp: this.hero.hp,
+      maxHp: this.hero.maxHp,
+      mp: this.hero.mp,
+      maxMp: this.hero.maxMp,
+      x: this.hero.pos.x,
+      y: this.hero.pos.y,
+      z: this.hero.pos.z,
+      onGround: this.hero.onGround,
       fps: this.game.loop.actualFps,
-      tick: this.stepper.tick,
+      tick: this.world.tick,
+      skills,
+      extraLine: `顿帧 ${this.world.hitStopCount} 次 · 上次伤害 ${last ? last.damage.toLocaleString('en-US') : '—'}${last?.crit ? '（暴击）' : ''}`,
     });
   }
 
@@ -303,16 +326,19 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private teardown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
     for (const cleanup of this.cleanups.splice(0)) cleanup();
+    this.effects?.destroy();
+    this.effects = undefined;
     this.hud?.destroy();
     this.hud = undefined;
+    this.heroView?.destroy();
+    this.heroView = undefined;
+    for (const view of this.dummies.values()) view.destroy();
+    this.dummies.clear();
+    this.respawnQueue = [];
     this.simEvents.clear();
     this.room?.destroy();
     this.room = undefined;
     this.projection = undefined;
-    this.dummies = [];
-    this.body = undefined;
-    this.bodyGraphics = undefined;
-    this.shadow = undefined;
     setPlaytestTarget(null);
   }
 
@@ -322,26 +348,46 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const frame = readFrame(this.keys);
     return {
       scene: 'game',
-      tick: this.stepper.tick,
+      tick: this.world.tick,
       seed: this.seed,
       player: {
-        x: this.player.pos.x,
-        y: this.player.pos.y,
-        z: this.player.pos.z,
-        vx: this.player.vel.x,
-        vy: this.player.vel.y,
-        vz: this.player.vel.z,
-        facing: this.player.facing,
-        onGround: this.player.onGround,
-        hp: this.player.hp,
-        maxHp: this.player.maxHp,
+        id: this.hero.id,
+        x: this.hero.pos.x,
+        y: this.hero.pos.y,
+        z: this.hero.pos.z,
+        vx: this.hero.vel.x,
+        vy: this.hero.vel.y,
+        vz: this.hero.vel.z,
+        facing: this.hero.facing,
+        onGround: this.hero.onGround,
+        state: this.hero.state,
+        hp: this.hero.hp,
+        maxHp: this.hero.maxHp,
+        mp: this.hero.mp,
       },
       input: { moveX: frame.moveX, moveY: frame.moveY },
-      dummies: this.dummies.map((dummy) => ({ x: dummy.pos.x, y: dummy.pos.y })),
+      combat: {
+        hitStopTicks: this.world.hitStopTicks,
+        hitStopCount: this.world.hitStopCount,
+        lastHit: this.world.lastHit,
+        casting: [...this.world.casts.values()].map((cast) => ({ skillId: cast.skillId, frame: cast.frame, chargedTicks: cast.chargedTicks })),
+        cooldowns: this.hero.skills?.cooldownSnapshot() ?? {},
+        projectiles: this.world.projectiles.length,
+        areas: this.world.areas.length,
+      },
+      dummies: [...this.dummies.values()].map((view) => ({ id: view.entity.id, x: view.entity.pos.x, y: view.entity.pos.y, z: view.entity.pos.z, hp: view.entity.hp, maxHp: view.entity.maxHp, state: view.entity.state, hitstunTicks: view.entity.hitstunTicks })),
       room: { width: ROOM.width, depth: ROOM.depth, bounds: DEFAULT_BOUNDS },
-      view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0, scrollX: this.cameras.main.scrollX },
+      view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0, scrollX: this.cameras.main.scrollX, damageTexts: this.countDamageTexts() },
       tuning: this.resolved,
     };
+  }
+
+  private countDamageTexts(): number {
+    let count = 0;
+    this.children.list.forEach((child) => {
+      if (child instanceof Phaser.GameObjects.Text) count++;
+    });
+    return count;
   }
 
   reset(): void {
@@ -350,17 +396,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   setSeed(seed: number): void {
     this.seed = seed >>> 0;
-    this.rng = createRng(this.seed);
-    this.buildDummies();
-    this.syncView(0, true);
+    this.world.reseed(this.seed);
   }
 
   /** 按真实时间推进规则（自动试玩用），不受单帧补帧上限影响 */
   step(milliseconds: number): void {
     let remaining = Math.max(0, Number.isFinite(milliseconds) ? milliseconds : 0);
-    const chunk = this.stepper.stepMs * this.stepper.maxCatchUp;
+    const stepMs = this.stepper.stepMs;
     while (remaining > 0) {
-      const slice = Math.min(remaining, chunk);
+      const slice = Math.min(remaining, stepMs * this.stepper.maxCatchUp);
       remaining -= slice;
       let steps = this.stepper.advance(slice);
       while (steps-- > 0) this.simStep();

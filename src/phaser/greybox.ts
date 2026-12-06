@@ -116,13 +116,15 @@ export function drawActor(g: Phaser.GameObjects.Graphics, look: ActorLook, facin
   g.lineStyle(3, look.accent, 1).lineBetween(facing * w * 0.35, -h * 0.72, facing * (w * 0.35 + 16), -h * 0.5);
 }
 
-/** 木桩：脚底在 (0,0) */
-export function drawDummy(g: Phaser.GameObjects.Graphics, width = 36, height = 56): void {
+/** 木桩：脚底在 (0,0)。flash = 受击白闪 */
+export function drawDummy(g: Phaser.GameObjects.Graphics, width = 36, height = 56, flash = false): void {
   g.clear();
-  g.fillStyle(GREY.dummyDark).fillRect(-width * 0.5, -8, width, 8);
-  g.fillStyle(GREY.dummy).fillRect(-width * 0.3, -height, width * 0.6, height - 8);
-  g.fillStyle(GREY.dummyDark).fillRect(-width * 0.55, -height * 0.72, width * 1.1, 6);
-  g.fillStyle(0xe8d9b8).fillCircle(0, -height * 0.98, width * 0.26);
+  const body = flash ? 0xffffff : GREY.dummy;
+  const dark = flash ? 0xf2f2f2 : GREY.dummyDark;
+  g.fillStyle(dark).fillRect(-width * 0.5, -8, width, 8);
+  g.fillStyle(body).fillRect(-width * 0.3, -height, width * 0.6, height - 8);
+  g.fillStyle(dark).fillRect(-width * 0.55, -height * 0.72, width * 1.1, 6);
+  g.fillStyle(flash ? 0xffffff : 0xe8d9b8).fillCircle(0, -height * 0.98, width * 0.26);
 }
 
 function strokeDashedRect(g: Phaser.GameObjects.Graphics, x: number, y: number, w: number, h: number, color: number, alpha: number, dash: number, gap: number): void {
