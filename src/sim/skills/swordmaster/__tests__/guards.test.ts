@@ -32,10 +32,12 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 60);
-    expect(hits.length).toBe(3);
+    expect(hits.length).toBe(3); // 顿帧期间英雄也冻结（与场景一致）：击退 60 才能三段全中，150 会从第 2 段起空刀
     expect(hits.every((hit) => hit.damage === pct(200))).toBe(true);
     expect(rig.hero.pos.x).toBeGreaterThan(200 + 100);
     expect(dummy.pos.x).toBeGreaterThan(240 + 100);
+    expect(dummy.pos.x).toBeGreaterThan(rig.hero.pos.x); // 始终在英雄身前被推着走
+    expect(dummy.pos.x - rig.hero.pos.x).toBeLessThan(16 + 60 + 18); // 最后一段仍在判定框内
   });
 
   it('后跳：向后位移 60、无敌 0.3s；取消窗内按攻击接后跳斩', () => {

@@ -113,9 +113,13 @@ export function presetPanelAtk(weaponAtk = 720, str = 1800): number {
   return Math.round(Math.round(weaponAtk * MASTERY) * (1 + str / 250));
 }
 
-/** 像场景一样推进：英雄不能行动时由世界积分其运动，再推进世界 */
+/** 像场景一样推进（GameScene.simStep）：顿帧期间世界与英雄一起冻结；英雄不能行动时由世界积分其运动，再推进世界 */
 export function drive(world: SwordmasterCombatWorld, hero: CombatEntity, ticks: number, held?: ReadonlySet<Action>): void {
   for (let i = 0; i < ticks; i++) {
+    if (world.hitStopTicks > 0) {
+      world.step(DT, held);
+      continue;
+    }
     const acting = canAct(hero) && !world.casts.has(hero.id);
     if (!acting) world.stepBody(hero, DT, isStunned(hero.state) ? KNOCKBACK_FRICTION : undefined);
     world.step(DT, held);

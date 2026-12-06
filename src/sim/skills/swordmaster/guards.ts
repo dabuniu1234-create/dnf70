@@ -13,6 +13,8 @@
  * 共通技能在代码里统一 sm_ 前缀，避免与其它角色注册表撞 id（文档 id 写在 source）。
  */
 
+import type { FrameData } from '../../core/frame-data';
+import { totalFrames } from '../../core/frame-data';
 import type { SkillDef } from '../../combat/skills';
 import { S, SM, perHit, sec } from './common';
 import { KAZAN_STRENGTH } from './buffs';
@@ -30,18 +32,24 @@ export const SM_UPPERCUT: SkillDef = {
   source: 'S01 提及 上挑（文档 cb_uppercut）※ 满级 300% + 浮空 / CD 2s / MP 15',
 };
 
+/** 三段斩每段击退（※）：英雄每 7 帧前进约 33px，击退 60 时目标在这 7 帧内被推开约 36px —— 被推着走而不脱身；150 会让第 2 段起空刀 */
+export const TRIPLE_KNOCKBACK = 60;
+/** 三段斩位移（※ 150）铺满整个动作（32 帧）：核心只在 dash.frames 内赋速度且之后不清零，位移帧数少于动作帧数会在收招里继续滑行 */
+export const TRIPLE_FRAME = { startup: 5, active: 3, recovery: 10, hits: 3, hitInterval: 4, cancelFrom: 5, cancelInto: ['attack', 'skill', 'jump'] } as const satisfies FrameData;
+export const TRIPLE_DASH = { distance: 150, frames: totalFrames(TRIPLE_FRAME) } as const;
+
 /** 三段斩：3×200%，近战位移，可强制取消 */
 export const SM_TRIPLE: SkillDef = {
   id: SM.triple,
   name: '三段斩',
   type: 'dash',
-  frame: { startup: 5, active: 3, recovery: 10, hits: 3, hitInterval: 4, cancelFrom: 5, cancelInto: ['attack', 'skill', 'jump'] },
+  frame: TRIPLE_FRAME,
   cooldownTicks: sec(4),
   mpCost: 20,
-  dash: { distance: 150, frames: 24 },
-  hit: { damagePercent: 200, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 150 },
+  dash: TRIPLE_DASH,
+  hit: { damagePercent: 200, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: TRIPLE_KNOCKBACK },
   range: { reach: 60, depth: 44, z0: 0, z1: 60 },
-  source: '常识 三段斩（文档 cb_triple）※ 满级 3×200% / CD 4s / MP 20（※ 位移 150 / 击退 150 随位移推进 / 帧数据）',
+  source: '常识 三段斩（文档 cb_triple）※ 满级 3×200% / CD 4s / MP 20（※ 位移 150 铺满 32 帧 / 每段击退 60 / 帧数据）',
 };
 
 /** 后跳：向后位移（dash.distance 取负），无敌 0.3s ※；取消窗内按攻击接后跳斩 */

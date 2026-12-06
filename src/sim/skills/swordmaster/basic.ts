@@ -7,13 +7,25 @@
  *   短剑 剑气三连 + 固伤剑气；钝器 第 4 下硬直大减。
  * 武器变体在 weapons.ts 以 `sm_basic_N@<weapon>` 派生。
  * 每式百分比 180 / 180 / 240 / 280（※）= 基础 100% × (1 + 80%) 的设计拆分；帧数据 ※。
- * 击退：一式 40（t3 既有口径），二 / 三式不退，保证四式连段能把目标留在攻击框内。
+ * 连段手感（※）：每式像原版「里鬼」一样向前迈 BASIC_STEP_DISTANCE，dash 帧数 = 该式全部动作帧
+ * （收招结束即停，不留残余速度）；一式击退 40 是战斗核心测试（combat.test.ts 击退 40px）的口径，
+ * 二 / 三式不击退、二式 reach 60，保证贴身到 BASIC_COMBO_MAX_STANDOFF 的站位四段都连得上。
  */
 
 import type { SkillDef } from '../../combat/skills';
 import { SM } from './common';
 
 const SRC = 'S01 里·鬼剑术 LV5 +80%（※ 每式 180% / 180% / 240% / 280%，帧数据 ※）';
+
+/** 一式击退（t3 既有口径，combat.test.ts 以它验证核心击退 40px） */
+export const BASIC_1_KNOCKBACK = 40;
+/** 每式前进距离（※）：原版里鬼每一刀都向前迈一小步，四式合计约一个身位 */
+export const BASIC_STEP_DISTANCE = 16;
+/** 四式连段保证全中的最大站位（英雄中心到木桩中心，木桩 hw 18；单测逐档验证） */
+export const BASIC_COMBO_MAX_STANDOFF = 56;
+
+/** 全动作帧数（起手 + 有效 + 收招）内匀速前进，动作结束速度自然归零 */
+const step = (startup: number, active: number, recovery: number) => ({ distance: BASIC_STEP_DISTANCE, frames: startup + active + recovery });
 
 export const SM_BASIC_1: SkillDef = {
   id: SM.basic1,
@@ -22,11 +34,12 @@ export const SM_BASIC_1: SkillDef = {
   frame: { startup: 4, active: 3, recovery: 8, cancelFrom: 6, cancelInto: ['attack', 'skill', 'jump'] },
   cooldownTicks: 0,
   mpCost: 0,
-  hit: { damagePercent: 180, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 40 },
+  dash: step(4, 3, 8),
+  hit: { damagePercent: 180, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: BASIC_1_KNOCKBACK },
   range: { reach: 48, depth: 40, z0: 0, z1: 60 },
   comboNext: SM.basic2,
   airOk: true,
-  source: SRC,
+  source: `${SRC}（※ 每式前进 ${BASIC_STEP_DISTANCE}px）`,
 };
 
 export const SM_BASIC_2: SkillDef = {
@@ -36,11 +49,12 @@ export const SM_BASIC_2: SkillDef = {
   frame: { startup: 5, active: 3, recovery: 9, cancelFrom: 7, cancelInto: ['attack', 'skill', 'jump'] },
   cooldownTicks: 0,
   mpCost: 0,
+  dash: step(5, 3, 9),
   hit: { damagePercent: 180, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 0 },
-  range: { reach: 50, depth: 40, z0: 0, z1: 60 },
+  range: { reach: 60, depth: 40, z0: 0, z1: 60 },
   comboNext: SM.basic3,
   airOk: true,
-  source: SRC,
+  source: `${SRC}（※ 每式前进 ${BASIC_STEP_DISTANCE}px）`,
 };
 
 export const SM_BASIC_3: SkillDef = {
@@ -50,11 +64,12 @@ export const SM_BASIC_3: SkillDef = {
   frame: { startup: 7, active: 4, recovery: 14, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
   cooldownTicks: 0,
   mpCost: 0,
+  dash: step(7, 4, 14),
   hit: { damagePercent: 240, damageType: 'physical', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 0 },
-  range: { reach: 56, depth: 44, z0: 0, z1: 64 },
+  range: { reach: 60, depth: 44, z0: 0, z1: 64 },
   comboNext: SM.basic4,
   airOk: true,
-  source: SRC,
+  source: `${SRC}（※ 每式前进 ${BASIC_STEP_DISTANCE}px）`,
 };
 
 /** 第 4 式（太刀：浮空；光剑不浮空、钝器硬直大减、巨剑 / 短剑无第 4 式，见 weapons.ts） */
@@ -65,6 +80,7 @@ export const SM_BASIC_4: SkillDef = {
   frame: { startup: 8, active: 4, recovery: 18, cancelFrom: 16, cancelInto: ['skill', 'jump'] },
   cooldownTicks: 0,
   mpCost: 0,
+  dash: step(8, 4, 18),
   hit: { damagePercent: 280, damageType: 'physical', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 40, launchHeight: 70, knockdownTicks: 36 },
   range: { reach: 60, depth: 44, z0: 0, z1: 72 },
   airOk: true,
