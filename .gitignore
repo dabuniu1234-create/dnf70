@@ -9,6 +9,7 @@ dist/
 
 # 日志与系统文件
 *.log
+logs/
 npm-debug.log*
 pnpm-debug.log*
 .DS_Store
@@ -16,3 +17,13 @@ Thumbs.db
 
 # 测试覆盖率
 coverage/
+
+# 冒烟截图 / 临时输出
+out/
+out-*.txt
+scratch-*/
+*.tmp
+
+# 队长本地运维工具（依赖本机 CC Switch 数据库与路径，不属于项目）
+tools/quota_monitor.py
+tools/dsh-ohmygame-studio-mcp/

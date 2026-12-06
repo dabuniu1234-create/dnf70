@@ -13,3 +13,4 @@ export * from './tuning';
 export * from './stats';
 export * from './core';
 export * from './combat';
+export * from './equipment';

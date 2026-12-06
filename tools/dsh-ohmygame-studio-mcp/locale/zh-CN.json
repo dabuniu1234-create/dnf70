@@ -1,7 +1,0 @@
-{
-  "meta": {
-    "title": "OhMyGame Studio",
-    "description": "把本机 OhMyGame 接入 DSH：生图/抠图/音频/3D 生成、设计与素材画布、game_use 真机试玩。需在 OhMyGame 设置里打开 MCP Server。",
-    "detail": "docs/DETAIL.md"
-  }
-}

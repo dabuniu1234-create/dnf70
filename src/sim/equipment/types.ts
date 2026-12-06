@@ -103,6 +103,14 @@ export type WeaponType = '光剑' | '短剑' | '太刀' | '巨剑' | '钝器';
 /** 武器自带属性（光剑 = 光；其余无） */
 export const WEAPON_ELEMENT: Readonly<Partial<Record<WeaponType, Element>>> = Object.freeze({ 光剑: 'light' });
 
+/** 防具材质（鬼剑士通用三甲；只影响数据表分组与 UI 显示，规则层不按材质加限制 ※） */
+export type ArmorType = '轻甲' | '重甲' | '板甲';
+
+export const ARMOR_TYPES: readonly ArmorType[] = ['轻甲', '重甲', '板甲'];
+
+/** 材质的 ASCII 短名（物品 id 只用 ASCII：存档引用，永不改） */
+export const ARMOR_TYPE_KEY: Readonly<Record<ArmorType, 'light' | 'heavy' | 'plate'>> = Object.freeze({ 轻甲: 'light', 重甲: 'heavy', 板甲: 'plate' });
+
 export type ItemCategory = 'equipment' | 'material';
 
 export type Confidence = 'high' | 'mid' | 'low' | 'tbc' | 'design';
@@ -143,6 +151,8 @@ export interface ItemDef {
   /** 物品等级（强化 / 增幅费用用；缺省 = level） */
   readonly itemLevel?: number;
   readonly weaponType?: WeaponType;
+  /** 防具材质（防具 5 件才有） */
+  readonly armorType?: ArmorType;
   /** 自带属性攻击（光剑 / 史诗光属性等） */
   readonly weaponElement?: Element;
   /** 基础属性（StatLayer key） */

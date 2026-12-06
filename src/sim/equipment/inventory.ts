@@ -26,6 +26,8 @@ export interface BagState {
 
 export interface BagDeps {
   skillInfoOf?: LoadoutDeps['skillInfoOf'];
+  /** 角色等级（穿戴需求校验；缺省 70） */
+  characterLevel?: number;
 }
 
 export const DEFAULT_BAG_CAPACITY = 48;
@@ -143,7 +145,7 @@ export class EquipmentBag {
     const def = getItem(this.registry, instance.itemId);
     const target = slot ?? this.freeSlotFor(def.slot ?? 'title');
     if (!target) throw new Error(`${def.slot ? def.slot : '该部位'}没有空槽位`);
-    const { loadout, replaced } = equipTo(this.state.loadout, instance, def, target);
+    const { loadout, replaced } = equipTo(this.state.loadout, instance, def, target, this.deps.characterLevel ?? 70);
     this.state.items.splice(index, 1);
     if (replaced) this.state.items.push(replaced);
     this.state.loadout = loadout;

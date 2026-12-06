@@ -1,52 +1,81 @@
 # DNF70 风格横版动作游戏 · Web 原型
 
-DNF 70 版本风格的 2.5D 横版动作游戏，第一期目标「三大支柱最小可玩版」：剑魂 / 狂战士 / 阿修罗二觉全技能、异界套 / 传承 / 强化 / 增幅 / 附魔、异界副本 / 海上列车 / 真野猪、版本化存档。
+DNF 70 版本风格的 2.5D 横版动作游戏，单机离线可玩。目标「完美还原 70 版本末期」：剑魂 / 狂战士 / 阿修罗二觉全技能、异界套 / 65 传承 / 蓝白紫粉 / SS 装备与强化 / 增幅 / 附魔、异界 / 海上列车 / 真野猪副本、等级与装备等进度可存档。
 
-- 技术：Phaser 3 + TypeScript + Vite + vitest（pnpm）
-- 美术：一期全部代码绘制的**原创灰盒**，不使用任何 DNF 官方素材，只借鉴玩法与数值
-- 工程：按 OhMyGame 规范（iframe 自适应、调参面板、试玩桥），结构见 [docs/architecture.md](docs/architecture.md)
+- **技术**：Phaser 3 + TypeScript + Vite + vitest（pnpm）
+- **美术**：全部**程序化像素绘制**（代码生成，不含任何外部图片），不使用 DNF 官方素材，只借鉴玩法、数值与技能视觉特征
+- **口径**：世界观 / 装备 / 副本 / 等级上限 = 70 版本；技能 = 二觉完全体（数值取 85 版本公开数据），详见 [docs/design/70/main-design.md §0](docs/design/70/main-design.md)
+- **工程**：按 OhMyGame 规范搭建（iframe 自适应、Tune 调参面板、试玩桥），结构见 [docs/architecture.md](docs/architecture.md)，约定见 [AGENTS.md](AGENTS.md)
 
-## 当前状态（脚手架 + 战斗核心）
-
-- 规则层 `src/sim`：60Hz 固定步长、种子 RNG、事件总线、可改键输入映射、2.5D 移动 / 跳跃、三轴命中判定、调参解析
-- 战斗核心 `src/sim/core` + `src/sim/combat`：实体状态机、帧数据（起手 / 有效 / 收招 / 多段 / 取消窗）、技能运行时（冷却 / MP / 蓄力 / 位移 / 投射物 / 区域 / 抓取 / Buff）、命中结算（伤害接口 / 顿帧 / 击退 / 浮空 / 倒地 / 起身无敌 / 霸体破除）、buff 运行时、异界套修改器接口——接口见 [docs/api/combat.md](docs/api/combat.md)
-- 表现层 `src/phaser`：Boot / Preload / Menu / Game，Game 现在是**训练场**：剑魂 stub（普攻三段 + Z 上挑 / A 三段斩 / S 流心刺 / D 拔刀斩 / F 幻影剑舞 / G 破空拔刀斩）打木桩，有飘字、顿帧、击退、镜头震动、冷却遮罩
-- DOM 覆盖层 `src/ui`：主菜单、HUD（HP / MP / 7 格技能槽 / 调试读数）、触屏虚拟键
-- 数据 `src/data`：角色 3、地下城 5、剑魂技能 9、buff 3（占位，`stub` 标记）
-- 93 个 vitest 用例；`pnpm typecheck && pnpm test && pnpm build` 全过
-
-## 运行
+## 快速开始
 
 ```bash
-pnpm install
-pnpm dev          # 开发服务器（手动调试用）
-pnpm test         # 规则层测试
-pnpm build        # 产 dist/，任意静态托管可预览
-pnpm preview      # 本地预览 dist/
+pnpm install          # 依赖（.npmrc 已指向 npmmirror；Node ≥ 22，pnpm ≥ 10）
+pnpm dev              # 开发服务器 → 浏览器打开提示的地址
+pnpm typecheck && pnpm test && pnpm build   # 提交前必过
+pnpm preview          # 本地预览 dist/
+node tools/ui-smoke.mjs   # 可选：Chrome 无头全流程冒烟（零依赖）
 ```
 
-## 操作（默认键位，可在设置中改键）
+## 操作（原版 DNF 默认键位，Esc → 键盘设置 可改键，按角色保存）
 
 | 键 | 功能 |
 |---|---|
-| ← → | 横向移动 |
-| ↑ ↓ | 纵深移动（DNF 式地面带） |
+| ← → ↑ ↓ | 移动（↑↓ 为纵深，DNF 式 2.5D 地面带） |
+| X | 普通攻击（连按） |
 | C | 跳跃 |
-| X | 普攻（连按三段） |
-| Z A S D F G | 技能栏：上挑 / 三段斩 / 流心：刺 / 拔刀斩（按住蓄力）/ 幻影剑舞 / 破空拔刀斩 |
-| Esc | 返回菜单 |
-| Enter / Space（菜单） | 开始 |
+| **A S D F G H** | 技能快捷栏 1（6 格） |
+| **Q W E R T Y** | 技能快捷栏 2（6 格） |
+| Z | 指令技能槽 |
+| Space | 受身 / 倒地起身 |
+| I / K / M | 背包装备栏 / 技能窗口 / 状态窗口·选图 |
+| Esc | 暂停菜单（含键盘设置） |
 
-触屏设备会显示虚拟方向键与「跳 / 攻」按钮。
+## 当前状态（2026-12-06 晚，一期进行中）
 
-## 调参（OhMyGame Tune 面板）
+| 模块 | 状态 | 说明 |
+|---|---|---|
+| 资料研究 | ✅ | [docs/design/70/](docs/design/70/)：三角色 / 装备 / 副本 / 公式 / 存档清单 / 技能视觉规格表，每条带来源与置信度 |
+| 脚手架 + 战斗核心 | ✅ | 60Hz 固定步长、状态机、帧数据、三轴判定、顿帧 / 击退 / 浮空 / 霸体、技能运行时、buff、修改器（[docs/api/combat.md](docs/api/combat.md)） |
+| 属性与伤害公式 | ✅ | 70 版本面板 / 伤害公式逐乘区 breakdown（[docs/api/stats.md](docs/api/stats.md)、[formulas-impl.md](docs/design/70/formulas-impl.md)） |
+| 剑魂（剑神） | ✅ 规则层 | 24 主动 + 9 被动 + 5 武器变体 + 4 页技能栏；96 用例；训练场接线进行中 |
+| 狂战士（帝血弑天） | ✅ 规则层 | 22 项技能 + 血气机制；47 用例；训练场未接线（**暂停**） |
+| 阿修罗（天帝） | ⏸ 暂停 | 仅有资料与视觉规格表 |
+| 装备系统 | 🔧 80% | 品级 / 异界套 / 传承 / SS / 强化 / 增幅 / 附魔 / 背包规则层已写，缺防具数据与单测收口 |
+| 副本框架 + 幽灵列车 | 🔧 70% | 房间流转 / 门槛 / 评分 / 怪物 AI / Boss 控制器 / 无头机器人已有；Boss 房平衡与 DungeonScene 待收口 |
+| 其余 4 本副本 | ⏳ | 海贼 / 真野猪 / 蠕动之城 / 哥布林王国（数据表 stub） |
+| UI 流程 | ✅ | 标题 → 选角 → 城镇 → 进本 → HUD 14 格 → 暂停 / 键盘设置 → 结算；61/61 冒烟 |
+| 背包 / 技能窗 / 选图 | ✅ 骨架 | 可穿脱 / 查看 / 选图；强化增幅附魔面板待接 |
+| 存档 + 掉落 | 🔧 | 键位已按角色存 localStorage；SaveData 全量结构进行中 |
+| 像素美术 | 🔧 | 程序化舞台（8 套主题视差）+ 像素小人绘制器已上线；技能特效按规格表实现中 |
+| 集成 / 还原度审查 | ⏳ | 等 t8–t14 |
 
-`public/tuning.json` 里的 9 个参数（移速、跳跃高度、重力、顿帧、击退、镜头平滑……）可在运行时通过 `window.__OHMYGAME_TUNING__.set(id, value)` 修改并立即生效。
+**已知差距（一期有意留白）**：升级 / 经验（固定 70 级）、TP / EX 技能、PVP、交易、其余异界本。
 
-## 文档
+## 目录
 
-- [docs/architecture.md](docs/architecture.md) — 分层、2.5D 坐标与判定、循环、事件、调参、存档、OhMyGame 契约
-- [docs/api/combat.md](docs/api/combat.md) — 战斗核心接口：实体 / 状态机 / 帧数据 / 技能 / 命中结算 / 事件 / 场景接入
-- [docs/design/70/](docs/design/70/) — 研究员整理的数值 / 机制（唯一数值依据）
-- [canvas/documents/index.md](canvas/documents/index.md) — 主设计文档
-- [AGENTS.md](AGENTS.md) — 工程约定
+```
+src/sim/      规则层（纯 TS，禁止 import phaser / DOM）：core 战斗核心 · combat 技能运行时 · stats 属性公式 · skills/<角色> 角色行为 · equipment 装备 · dungeon 副本 · keybinds 键位
+src/data/     数据表：characters 角色 · skills 技能 · equipment 装备 · dungeons 副本 · monsters 怪物 · buffs
+src/phaser/   表现层：场景 · pixel/ 像素舞台与小人 · fx/ 特效
+src/ui/       DOM 覆盖层：HUD · 菜单 · 面板 · 键盘设置 · 触屏
+src/save/     版本化存档规则
+docs/         architecture 架构 · api/* 接口 · design/70 数值与机制（唯一依据）· reports 诊断与报告
+tools/        冒烟脚本、截图工具
+```
+
+## 协作约定
+
+- 数值 / 机制唯一依据是 `docs/design/70/*.md`；文档没有的标 ※ 设计值，不要凭空编
+- 规则层与表现层严格分离（有纯度测试守护）；时间一律用 tick（60Hz）
+- 中文文件只用编辑器写（UTF-8 无 BOM）；提交信息中文、动词开头
+- 不使用 DNF 官方素材（贴图 / 音乐 / 动画 / 图标 / 字体 / 截图裁切）
+- 详见 [AGENTS.md](AGENTS.md)
+
+## 文档索引
+
+- [docs/architecture.md](docs/architecture.md) — 分层、坐标与判定、循环、事件、调参、存档、OhMyGame 契约
+- [docs/api/](docs/api/) — combat / stats / keybinds / ui / dungeon / equipment 接口
+- [docs/design/70/](docs/design/70/) — 总设计、公式、三角色 / 装备 / 副本数值表、技能视觉规格表、来源
+- [docs/reports/](docs/reports/) — 测试失败诊断、美术升级对比
+- [HANDOFF.md](HANDOFF.md) — 项目交接背景
