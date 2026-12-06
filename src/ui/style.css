@@ -743,8 +743,9 @@ kbd {
 }
 
 /* ---------- 键盘设置（暂停菜单内） ---------- */
+/* 5 个分组一行放下（5×200 + 4×20 = 1080 ≤ 内容宽 1124），1280×720 不需要内部滚动；更窄时按可用宽度自动分栏 */
 .keybind-panel {
-  width: min(760px, 100%);
+  width: min(1180px, 100%);
   text-align: left;
 }
 
@@ -1571,6 +1572,27 @@ kbd {
     padding: 6px 10px;
     gap: 8px;
     max-width: calc(100vw - 24px);
+  }
+  /* 键盘设置：列压到 150px 让 5 个分组仍排成一行（900 宽内容区 840px ≥ 5×150 + 4×12），
+     长标签（如「技能快捷栏 10」）允许折行，行内放不下时键帽换行，绝不横向溢出 */
+  .keybind-list {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px 12px;
+  }
+  .keybind-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 3px 4px;
+  }
+  .keybind-label {
+    font-size: 12px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .keybind-key {
+    min-width: 56px;
+    min-height: 26px;
+    padding: 2px 6px;
   }
 }
 

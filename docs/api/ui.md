@@ -179,7 +179,7 @@ readJson(storage, key): unknown / writeJson(storage, key, value): boolean   // �
 ## 10. 测试
 
 `pnpm exec vitest run src/ui`：`flow-data.test.ts`（条目 / 读参 / 评分 / 掉落）、`run-stats.test.ts`、`keys.test.ts`（分组覆盖、角标跟随改键、提示读键位表）、`keybind-store.test.ts`（默认 / 交换 / 持久化 / 坏档 / 只读存储）、`layering.test.ts`（不 import phaser；纯模块不碰 DOM）。
-表现层验证：OhMyGame `game_use` 或本机 Chrome 无头 CDP 真实按键冒烟（标题 → 选角 → 城镇 → 进本 → 暂停 → 键盘设置改键 → 结算 → 回城；1280×720 与 iframe 900×600 无溢出）。
+表现层验证：OhMyGame `game_use` 或本机 Chrome 无头 CDP 真实按键冒烟 `node tools/ui-smoke.mjs <dist 地址> [截图目录]`（零依赖，Node ≥ 22 自带 fetch / WebSocket；Chrome 路径用 `CHROME_PATH` 覆盖；退出码 0 = 全过）：标题 → 选角 → 城镇（NPC 对话 / 选图）→ 战斗（HUD / 普攻命中 / 连击 / 技能冷却）→ 暂停 → 键盘设置改键 → 继续 → 结算 → 回城 → 地下城 → 返回标题；每一步量 `#ui-root` 内所有元素矩形，1280×720 与 900×600 各跑一遍并把截图存进截图目录；键盘设置面板额外断言「无需内部滚动即可看全」。前置：`pnpm build && pnpm exec vite preview --port 4173 --strictPort --host 127.0.0.1`，测完关掉服务。
 
 ---
 
