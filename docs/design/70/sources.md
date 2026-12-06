@@ -48,3 +48,6 @@
 | S40 | 红眼怎么单刷真野猪（2012 回答） | dvg.cn | https://www.dvg.cn/dnfwd/21560.html | 真野猪 1–4 图打法 | 中 |
 | S45 | 《DNF》异界地下城之虚无之境介绍 | 360 游戏大厅（源 gamersky 2015） | http://360game.360.cn/topic/?gid=102108&page=19&type=data | 虚无之境一图怪物 | 低 |
 | S46 | DNF剑神二觉刷图百科全书 85级加点与装备推荐 | 163 / 2013-08-02 | https://www.163.com/game/article/957UASST00314JA1_3.html | 剑舞/猛龙/大拔刀/斩铁式数值（与 S01 互证） | 高 |
+| S47 | 游戏设置-快捷键设置（官方资料站） | dnf.qq.com 资料站 book2011 | http://dnf.qq.com/book2011/gdc/10024/10041/31.shtml | 原版默认键位：X 攻击 / C 跳跃 / Z 技能 / 快捷栏 1 = A S D F G H / 技能窗口 K / 可改键、有「默认设置」 | 高 |
+| S48 | dnf 基本操作 | 百度百科 | https://baike.baidu.com/item/dnf%E5%9F%BA%E6%9C%AC%E6%93%8D%E4%BD%9C/15422173 | 6 个快捷施放栏 a s d f g h + 基本键 z/x/c；所有键位可随意修改（与 S47 互证） | 高 |
+| S49 | 扩展技能栏默认 Q W E R T Y | 玩家社区（韩服 DNF 板块 / biligame 攻略，2024–2026） | https://df.game.naver.com/community/dnfboard/article/2885689 、https://www.biligame.com.cn/movement/2026dnfrmajszqjxscgjzmtcbsw/ | 「ASDFGH QWERTY 的基本设定」、扩展栏可用 QWER 替换 F 系列 | 中 |
