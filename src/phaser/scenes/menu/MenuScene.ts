@@ -3,17 +3,21 @@ import { CHARACTER_LIST } from '../../../data/characters';
 import { setPlaytestTarget } from '../../../playtest';
 import { flow } from '../../../ui/flow';
 import { SCENE_KEYS } from '../../config';
-import { actorLookFrom, drawActor, drawDummy, drawShadow } from '../../greybox';
+import { skinForCharacter } from '../../pixel/actor';
+import { IdleActor } from '../../pixel/actor-view';
+import { ActorLibrary } from '../../pixel/actor-library';
+import { DUMMY_FEET_X, DUMMY_FEET_Y, DUMMY_HEIGHT, DUMMY_WIDTH, ensurePropTextures } from '../../pixel/props';
 import { PixelStage } from '../../pixel/stage';
-import { StageProjection, type Placed } from '../../ysort';
+import { StageProjection } from '../../ysort';
 
 /**
- * 标题 / 主菜单场景：Phaser 画像素舞台（黄昏城门 + 三职业并排站在房间里），标题 / 选角面板走 DOM 覆盖层
+ * 标题 / 主菜单场景：Phaser 画像素舞台（黄昏城门 + 三职业像素小人并排站在房间里），标题 / 选角面板走 DOM 覆盖层
  * （src/ui/flow.ts：标题 → 选角 → 切到 Town）。
  */
 export class MenuScene extends Phaser.Scene {
   private room?: PixelStage;
   private projection?: StageProjection;
+  private readonly placed: { destroy(): void }[] = [];
 
   constructor() {
     super(SCENE_KEYS.menu);
@@ -44,29 +48,26 @@ export class MenuScene extends Phaser.Scene {
   private placeActors(): void {
     if (!this.projection) return;
     const width = this.scale.width;
-    const spacing = Math.min(72, Math.max(56, width / 14));
+    const spacing = Math.min(84, Math.max(64, width / 14));
     const rightX = Math.max(width - spacing * 2.6, width * 0.72);
+    const library = new ActorLibrary(this);
     CHARACTER_LIST.forEach((character, index) => {
-      const look = actorLookFrom(character.greybox);
       const y = 50 + (index % 2) * 34;
-      this.addPlaced(rightX + index * spacing, y, (g) => drawActor(g, look, -1), 22, 7);
+      const actor = new IdleActor(this, library, skinForCharacter(character.id), this.projection!, rightX + index * spacing, y, -1);
+      this.placed.push(actor);
     });
-    this.addPlaced(spacing * 1.1, 60, (g) => drawDummy(g), 20, 6);
-    this.addPlaced(spacing * 2.1, 100, (g) => drawDummy(g), 20, 6);
+    this.addDummy(spacing * 1.1, 60);
+    this.addDummy(spacing * 2.1, 100);
   }
 
-  private addPlaced(x: number, y: number, draw: (g: Phaser.GameObjects.Graphics) => void, shadowRx: number, shadowRy: number): void {
+  private addDummy(x: number, y: number): void {
     if (!this.projection) return;
-    const shadow = this.add.graphics();
-    drawShadow(shadow, shadowRx, shadowRy);
-    const body = this.add.container(x, 0);
-    const bodyGraphics = this.add.graphics();
-    draw(bodyGraphics);
-    body.add(bodyGraphics);
-    const shadowPlaced: Placed = { object: shadow, y, z: 0, depthOffset: -0.5 };
-    const placed: Placed = { object: body, y, z: 0 };
-    this.projection.add(shadowPlaced);
-    this.projection.add(placed);
+    ensurePropTextures(this);
+    const shadow = this.add.image(x, 0, 'pxshadow');
+    const body = this.add.image(x, 0, 'pxdummy').setOrigin(DUMMY_FEET_X / DUMMY_WIDTH, DUMMY_FEET_Y / DUMMY_HEIGHT);
+    this.projection.add({ object: shadow, y, z: 0, depthOffset: -0.5 });
+    this.projection.add({ object: body, y, z: 0 });
+    this.placed.push(shadow, body);
   }
 
   private layout(): void {
@@ -76,6 +77,7 @@ export class MenuScene extends Phaser.Scene {
 
   private teardown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+    for (const item of this.placed.splice(0)) item.destroy();
     this.room?.destroy();
     this.room = undefined;
     this.projection = undefined;

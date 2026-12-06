@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
-import { getCharacter } from '../../data/characters';
 import { SKILL_REGISTRY } from '../../data/skills';
 import { DUMMY_RESPAWN_TICKS, TRAINING_DUMMY_SPAWNS, TRAINING_DUMMY_STATS, TRAINING_HERO } from '../../data/training';
 import { setPlaytestTarget, type PlaytestTarget } from '../../playtest';
@@ -42,16 +41,17 @@ import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overl
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
-import { actorLookFrom, type ActorLook } from '../greybox';
 import { PixelStage } from '../pixel/stage';
 import { themeForDungeon } from '../pixel/themes';
+import { ActorLibrary } from '../pixel/actor-library';
+import { skinForCharacter, type ActorSkin } from '../pixel/actor';
+import type { CastPose } from '../pixel/actor-view';
 import { requireTuning } from '../runtime';
 import { StageProjection } from '../ysort';
 import { DummyView, HeroView } from '../combat-view/actors';
 import { CombatEffects } from '../combat-view/effects';
 
 const DEFAULT_SEED = 70;
-const FALLBACK_LOOK: ActorLook = { width: 32, height: 64, body: 0x9ad7ff, dark: 0x3d6f94, accent: 0xd4b46a };
 /** t13：战斗中开 DOM 面板的动作（I / K / M，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
 const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map'];
 
@@ -91,7 +91,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private debugBoxes?: Phaser.GameObjects.Graphics;
   private hud?: Hud;
   private readonly cleanups: (() => void)[] = [];
-  private look: ActorLook = FALLBACK_LOOK;
+  private skin: ActorSkin = skinForCharacter('swordmaster');
+  private actors?: ActorLibrary;
   private hudElapsedMs = 0;
   private characterId = DEFAULT_CHARACTER_ID;
 
@@ -117,8 +118,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     // 启动参数：城镇给出 GameLaunch（角色 / 条目 / 通关条件）；缺省回退训练场 + 剑魂
     const launch = readGameLaunch(this.scene.settings.data);
     this.characterId = launch.characterId;
-    const heroDef = getCharacter(launch.characterId) ?? getCharacter('swordmaster');
-    this.look = heroDef ? actorLookFrom(heroDef.greybox) : FALLBACK_LOOK;
+    this.skin = skinForCharacter(launch.characterId);
     const heroName = launch.characterName || TRAINING_HERO.name;
 
     // —— 规则世界 ——
@@ -132,11 +132,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
 
-    // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）——
+    // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
     this.room = new PixelStage(this, themeForDungeon(launch.dungeonId).id);
+    this.actors = new ActorLibrary(this);
+    this.actors.preload(this.skin.id, this.skin.palette);
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.debugBoxes = this.add.graphics().setDepth(-500);
-    this.heroView = new HeroView(this, this.look, this.projection, this.hero);
+    this.heroView = new HeroView(this, this.actors, this.skin, this.projection, this.hero);
     for (const spawn of TRAINING_DUMMY_SPAWNS) this.spawnDummy(spawn.pos.x, spawn.pos.y);
     this.effects = new CombatEffects(this, () => this.room?.groundY ?? 0, this.simEvents, {
       onHit: (targetId) => this.dummies.get(targetId)?.hitFlash(),
@@ -333,7 +335,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     camera.scrollX += (target - camera.scrollX) * blend;
     this.room?.sync(camera.scrollX, delta);
 
-    if (this.heroView && this.projection) this.heroView.sync(this.hero, this.world.casts.has(this.hero.id), this.projection);
+    if (this.heroView && this.projection) this.heroView.sync(this.hero, this.heroCastPose(), this.projection);
     for (const view of this.dummies.values()) view.sync(false);
     this.projection?.apply();
     this.effects?.sync(this.world);
@@ -388,6 +390,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       map: session ? { rooms: session.rooms, index: session.roomIndex } : undefined,
       keybinds: this.keybinds,
     });
+  }
+
+  /** 当前施放的阶段（表现层用：起手 / 有效 / 收招 → 挥砍三帧；施法类 → 举刀蓄势） */
+  private heroCastPose(): CastPose | undefined {
+    const cast = this.world.casts.get(this.hero.id);
+    if (!cast) return undefined;
+    const phase = phaseAt(cast.def.frame, cast.frame, cast.hits).phase;
+    const style = cast.def.type === 'buff' || cast.def.type === 'sustained' || cast.def.type === 'area' || cast.def.type === 'grab' ? 'cast' : 'melee';
+    return { phase, style };
   }
 
   private layout(): void {

@@ -1,72 +1,48 @@
 /**
- * 训练场里的实体视图：英雄（带朝向 / 施放前倾 / 影子）与木桩（白闪 / 倒下 / 头顶血条）。
+ * 战斗里的实体视图：英雄（像素小人 + 影子 + 动画 / 白闪）与木桩（像素木桩 + 白闪 / 倒下 / 头顶血条）。
  * 视图只读 CombatEntity；摆放通过 StageProjection（screenY = groundY + y - z，按 y 排序）。
+ * 纹理来自 ActorLibrary / props（按需生成、全局缓存），每帧只换纹理键。
  */
 
 import Phaser from 'phaser';
 import type { CombatEntity } from '../../sim/core/entity';
-import { drawActor, drawDummy, drawShadow, type ActorLook } from '../greybox';
-import { StageProjection, type Placed } from '../ysort';
-
-const DUMMY_WIDTH = 36;
-const DUMMY_HEIGHT = 56;
+import { ActorSprite, type CastPose } from '../pixel/actor-view';
+import type { ActorLibrary } from '../pixel/actor-library';
+import type { ActorSkin } from '../pixel/actor';
+import { DUMMY_FEET_X, DUMMY_FEET_Y, DUMMY_HEIGHT, DUMMY_WIDTH, ensurePropTextures } from '../pixel/props';
+import { ensureShadowTextures } from '../pixel/actor-view';
+import type { StageProjection, Placed } from '../ysort';
 
 export class HeroView {
-  readonly body: Phaser.GameObjects.Container;
-  private readonly gfx: Phaser.GameObjects.Graphics;
-  private readonly shadow: Phaser.GameObjects.Graphics;
-  private readonly bodyPlaced: Placed;
-  private readonly shadowPlaced: Placed;
-  private drawnFacing: 1 | -1;
+  readonly body: Phaser.GameObjects.Image;
+  private readonly sprite: ActorSprite;
 
   constructor(
     scene: Phaser.Scene,
-    private readonly look: ActorLook,
+    library: ActorLibrary,
+    skin: ActorSkin,
     projection: StageProjection,
     entity: CombatEntity,
   ) {
-    this.shadow = scene.add.graphics();
-    drawShadow(this.shadow, 22, 7);
-    this.gfx = scene.add.graphics();
-    this.drawnFacing = entity.facing;
-    drawActor(this.gfx, look, entity.facing);
-    this.body = scene.add.container(0, 0, [this.gfx]);
-    this.shadowPlaced = { object: this.shadow, y: entity.pos.y, z: 0, depthOffset: -0.5 };
-    this.bodyPlaced = { object: this.body, y: entity.pos.y, z: entity.pos.z };
-    projection.add(this.shadowPlaced);
-    projection.add(this.bodyPlaced);
+    this.sprite = new ActorSprite(scene, library, skin, projection, entity);
+    this.body = this.sprite.body;
   }
 
-  /** 每帧同步：位置、朝向重绘、施放时轻微前倾 */
-  sync(entity: CombatEntity, casting: boolean, projection: StageProjection): void {
-    if (entity.facing !== this.drawnFacing) {
-      drawActor(this.gfx, this.look, entity.facing);
-      this.drawnFacing = entity.facing;
-    }
-    const lean = casting ? entity.facing * 3 : 0;
-    this.body.x = entity.pos.x + lean;
-    this.shadow.x = entity.pos.x;
-    this.bodyPlaced.y = entity.pos.y;
-    this.bodyPlaced.z = entity.pos.z;
-    this.shadowPlaced.y = entity.pos.y;
-    const lift = Math.min(1, entity.pos.z / 240);
-    this.shadow.setScale(1 - lift * 0.35).setAlpha(1 - lift * 0.5);
-    const squash = casting ? 1.04 : 1;
-    this.body.setScale(entity.facing === 1 ? squash : squash, squash);
+  /** 每帧同步：位置、朝向、动画、施放姿势、白闪 */
+  sync(entity: CombatEntity, cast: CastPose | undefined, projection: StageProjection): void {
+    this.sprite.sync(entity, cast);
     void projection;
   }
 
   destroy(): void {
-    this.body.destroy();
-    this.shadow.destroy();
+    this.sprite.destroy();
   }
 }
 
 export class DummyView {
   readonly entity: CombatEntity;
-  readonly body: Phaser.GameObjects.Container;
-  private readonly gfx: Phaser.GameObjects.Graphics;
-  private readonly shadow: Phaser.GameObjects.Graphics;
+  readonly body: Phaser.GameObjects.Image;
+  private readonly shadow: Phaser.GameObjects.Image;
   private readonly hpBar: Phaser.GameObjects.Graphics;
   private readonly bodyPlaced: Placed;
   private readonly shadowPlaced: Placed;
@@ -77,11 +53,10 @@ export class DummyView {
 
   constructor(scene: Phaser.Scene, entity: CombatEntity, projection: StageProjection) {
     this.entity = entity;
-    this.shadow = scene.add.graphics();
-    drawShadow(this.shadow, 20, 6);
-    this.gfx = scene.add.graphics();
-    drawDummy(this.gfx);
-    this.body = scene.add.container(entity.pos.x, 0, [this.gfx]);
+    ensurePropTextures(scene);
+    ensureShadowTextures(scene);
+    this.shadow = scene.add.image(0, 0, 'pxshadow');
+    this.body = scene.add.image(entity.pos.x, 0, 'pxdummy').setOrigin(DUMMY_FEET_X / DUMMY_WIDTH, DUMMY_FEET_Y / DUMMY_HEIGHT);
     this.hpBar = scene.add.graphics();
     this.shadowPlaced = { object: this.shadow, y: entity.pos.y, z: 0, depthOffset: -0.5 };
     this.bodyPlaced = { object: this.body, y: entity.pos.y, z: entity.pos.z };
@@ -108,10 +83,12 @@ export class DummyView {
     const lift = Math.min(1, entity.pos.z / 240);
     this.shadow.setScale(1 - lift * 0.35).setAlpha(1 - lift * 0.5);
     this.body.setAlpha(entity.invulnerableTicks > 0 && entity.state !== 'dead' ? 0.55 : 1);
+    this.body.setFlipX(entity.facing === -1);
 
     const flashing = this.flashTicks > 0;
     if (flashing !== this.flashing) {
-      drawDummy(this.gfx, DUMMY_WIDTH, DUMMY_HEIGHT, flashing);
+      if (flashing) this.body.setTintFill(0xffffff);
+      else this.body.clearTint();
       this.flashing = flashing;
     }
     if (this.flashTicks > 0) this.flashTicks--;

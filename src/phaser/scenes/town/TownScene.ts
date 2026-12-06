@@ -4,7 +4,9 @@ import { setPlaytestTarget } from '../../../playtest';
 import { flow } from '../../../ui/flow';
 import { TOWN_NPCS, type TownNpc } from '../../../ui/flow-data';
 import { SCENE_KEYS } from '../../config';
-import { actorLookFrom, drawActor, drawShadow, type ActorLook } from '../../greybox';
+import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
+import { IdleActor } from '../../pixel/actor-view';
+import { ActorLibrary } from '../../pixel/actor-library';
 import { PixelStage } from '../../pixel/stage';
 import { StageProjection } from '../../ysort';
 
@@ -39,6 +41,8 @@ export class TownScene extends Phaser.Scene {
   private room?: PixelStage;
   private projection?: StageProjection;
   private readonly npcs: NpcPlacement[] = [];
+  /** 场景里的像素角色（主角 + NPC），关闭时统一销毁 */
+  private readonly actors: { destroy(): void }[] = [];
   private heroLabel?: Phaser.GameObjects.Text;
   private characterId = 'swordmaster';
   private characterName = '';
@@ -86,15 +90,24 @@ export class TownScene extends Phaser.Scene {
   private placeHero(): void {
     if (!this.projection) return;
     const def = getCharacter(this.characterId);
-    const look: ActorLook = def ? actorLookFrom(def.greybox) : { width: 32, height: 64, body: 0x9ad7ff, dark: 0x3d6f94, accent: 0xd8bf8c };
-    this.addPlaced(180, 80, (g) => drawActor(g, look, 1), 22, 7);
+    this.actors.push(new IdleActor(this, new ActorLibrary(this), skinForCharacter(this.characterId), this.projection, 180, 80, 1));
     this.heroLabel = this.add.text(0, 0, this.characterName || def?.name || '', { ...LABEL_STYLE, color: '#d8bf8c' }).setOrigin(0.5, 1).setDepth(1000);
   }
 
   private placeNpc(npc: TownNpc, x: number, y: number): void {
     if (!this.projection) return;
-    const look: ActorLook = { width: 32, height: 64, body: npc.palette.body, dark: npc.palette.dark, accent: npc.palette.accent };
-    this.addPlaced(x, y, (g) => drawActor(g, look, -1), 22, 7);
+    // NPC 用各自的三色拼人形（无武器），面朝左看着主角
+    this.actors.push(
+      new IdleActor(
+        this,
+        new ActorLibrary(this),
+        { id: `npc:${npc.id}`, palette: paletteFromGreybox(npc.palette.body, npc.palette.dark, npc.palette.accent), scale: 1 },
+        this.projection,
+        x,
+        y,
+        -1,
+      ),
+    );
     const label = this.add.text(0, 0, `${npc.name} · ${npc.role}`, LABEL_STYLE).setOrigin(0.5, 1).setDepth(1000);
     const zone = this.add
       .zone(x, 0, 84, 96)
@@ -103,18 +116,6 @@ export class TownScene extends Phaser.Scene {
       .on('pointerover', () => label.setColor('#d8bf8c'))
       .on('pointerout', () => label.setColor('#e9edf3'));
     this.npcs.push({ npc, x, y, zone, label });
-  }
-
-  private addPlaced(x: number, y: number, draw: (g: Phaser.GameObjects.Graphics) => void, shadowRx: number, shadowRy: number): void {
-    if (!this.projection) return;
-    const shadow = this.add.graphics();
-    drawShadow(shadow, shadowRx, shadowRy);
-    const body = this.add.container(x, 0);
-    const bodyGraphics = this.add.graphics();
-    draw(bodyGraphics);
-    body.add(bodyGraphics);
-    this.projection.add({ object: shadow, y, z: 0, depthOffset: -0.5 });
-    this.projection.add({ object: body, y, z: 0 });
   }
 
   private layout(): void {
@@ -130,6 +131,7 @@ export class TownScene extends Phaser.Scene {
 
   private teardown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
+    for (const actor of this.actors.splice(0)) actor.destroy();
     this.room?.destroy();
     this.room = undefined;
     this.projection = undefined;
