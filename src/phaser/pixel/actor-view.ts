@@ -9,6 +9,19 @@
 
 import Phaser from 'phaser';
 import type { CombatEntity } from '../../sim/core/entity';
+import {
+  HERO_IDLE_FRAME,
+  NPC_FRAME,
+  SWORDMASTER_FRAME,
+  SWORDMASTER_SHEET_KEY,
+  baseSkillId,
+  hasHeroIdleArt,
+  hasNpcArt,
+  heroIdleSheetKey,
+  npcSheetKey,
+  swordmasterFrameFor,
+  swordmasterIndexFor,
+} from '../assets';
 import { ACTOR_FEET_X, ACTOR_FEET_Y, ACTOR_FRAME_HEIGHT, ACTOR_FRAME_WIDTH, POSES, type ActorAnim, type ActorSkin } from './actor';
 import type { ActorLibrary } from './actor-library';
 import { Px } from './px';
@@ -21,6 +34,11 @@ export type CastStyle = 'melee' | 'cast';
 export interface CastPose {
   phase: CastPhase;
   style: CastStyle;
+  skillId?: string;
+  frame?: number;
+  chargedTicks?: number;
+  hits?: number;
+  weapon?: string;
 }
 
 /** 影子纹理：'pxshadow'（44×14，角色）与 'pxshadow-lg'（96×26，大体型怪） */
@@ -87,9 +105,20 @@ export function poseFor(entity: CombatEntity, cast?: CastPose): { anim: ActorAni
 export class ActorSprite {
   readonly body: Phaser.GameObjects.Image;
   readonly shadow: Phaser.GameObjects.Image;
+  protected readonly shadowScale: number;
+  private readonly scene: Phaser.Scene;
+  private readonly projection: StageProjection;
   private readonly bodyPlaced: Placed;
   private readonly shadowPlaced: Placed;
+  private readonly aura: Phaser.GameObjects.Graphics;
+  private readonly auraPlaced: Placed;
+  private readonly baseScale: number;
   private currentKey = '';
+  private currentSheetFrame = 0;
+  private lastAfterimageTick = -999;
+  private readonly afterimages = new Set<Phaser.GameObjects.Image>();
+  private readonly sheetMode: boolean;
+  private readonly idleSheetKey?: string;
   private readonly library: ActorLibrary;
   private readonly skin: ActorSkin;
 
@@ -101,22 +130,75 @@ export class ActorSprite {
     entity: Pick<CombatEntity, 'pos' | 'facing'>,
     shadowKey = 'pxshadow',
   ) {
+    this.scene = scene;
+    this.projection = projection;
     this.library = library;
     this.skin = skin;
+    this.sheetMode = skin.id === 'swordmaster' && scene.textures.exists(SWORDMASTER_SHEET_KEY);
+    const npcId = skin.id.startsWith('npc:') ? skin.id.slice(4) : '';
+    const npcKey = hasNpcArt(npcId) ? npcSheetKey(npcId) : '';
+    const heroKey = hasHeroIdleArt(skin.id) ? heroIdleSheetKey(skin.id) : '';
+    const idleSpec =
+      npcKey && scene.textures.exists(npcKey)
+        ? { key: npcKey, frame: NPC_FRAME, shadowFactor: 1.18 }
+        : heroKey && scene.textures.exists(heroKey)
+          ? { key: heroKey, frame: HERO_IDLE_FRAME, shadowFactor: 1.28 }
+          : undefined;
+    this.idleSheetKey = idleSpec?.key;
     ensureShadowTextures(scene);
-    const idleKey = library.texture(skin.id, skin.palette, 'idle', 0);
     this.shadow = scene.add.image(0, 0, shadowKey);
-    this.body = scene.add.image(0, 0, idleKey).setOrigin(ACTOR_FEET_X / ACTOR_FRAME_WIDTH, ACTOR_FEET_Y / ACTOR_FRAME_HEIGHT);
-    this.body.setScale(skin.scale);
+    this.aura = scene.add.graphics();
+    if (this.sheetMode) {
+      this.shadowScale = skin.scale * 1.28;
+      this.baseScale = skin.scale * SWORDMASTER_FRAME.scale;
+      this.body = scene.add
+        .image(0, 0, SWORDMASTER_SHEET_KEY, 0)
+        .setOrigin(0.5, SWORDMASTER_FRAME.anchorY / SWORDMASTER_FRAME.height)
+        .setScale(this.baseScale);
+      this.currentKey = SWORDMASTER_SHEET_KEY;
+    } else if (idleSpec) {
+      this.shadowScale = skin.scale * idleSpec.shadowFactor;
+      this.baseScale = skin.scale * idleSpec.frame.scale;
+      this.body = scene.add
+        .image(0, 0, idleSpec.key, 0)
+        .setOrigin(0.5, idleSpec.frame.anchorY / idleSpec.frame.height)
+        .setScale(this.baseScale);
+      this.currentKey = idleSpec.key;
+    } else {
+      this.shadowScale = skin.scale;
+      this.baseScale = skin.scale;
+      const idleKey = library.texture(skin.id, skin.palette, 'idle', 0);
+      this.body = scene.add
+        .image(0, 0, idleKey)
+        .setOrigin(ACTOR_FEET_X / ACTOR_FRAME_WIDTH, ACTOR_FEET_Y / ACTOR_FRAME_HEIGHT)
+        .setScale(this.baseScale);
+      this.currentKey = idleKey;
+    }
+    this.shadow.setScale(this.shadowScale);
     this.body.setFlipX(entity.facing === -1);
-    this.currentKey = idleKey;
     this.shadowPlaced = { object: this.shadow, y: entity.pos.y, z: 0, depthOffset: -0.5 };
+    this.auraPlaced = { object: this.aura, y: entity.pos.y, z: entity.pos.z, depthOffset: -0.2 };
     this.bodyPlaced = { object: this.body, y: entity.pos.y, z: entity.pos.z };
     projection.add(this.shadowPlaced);
+    projection.add(this.auraPlaced);
     projection.add(this.bodyPlaced);
   }
 
   setFrame(anim: ActorAnim, frame: number): void {
+    if (this.sheetMode) {
+      const next = swordmasterIndexFor(anim, frame);
+      if (next === this.currentSheetFrame) return;
+      this.currentSheetFrame = next;
+      this.body.setFrame(next);
+      return;
+    }
+    if (this.idleSheetKey) {
+      const next = mod(frame, 4);
+      if (next === this.currentSheetFrame) return;
+      this.currentSheetFrame = next;
+      this.body.setFrame(next);
+      return;
+    }
     const key = this.library.texture(this.skin.id, this.skin.palette, anim, frame);
     if (key === this.currentKey) return;
     this.currentKey = key;
@@ -124,18 +206,136 @@ export class ActorSprite {
     this.body.setOrigin(ACTOR_FEET_X / ACTOR_FRAME_WIDTH, ACTOR_FEET_Y / ACTOR_FRAME_HEIGHT);
   }
 
-  /** 每帧：位置 / 朝向 / 动画 / 白闪 / 无敌闪烁 */
+  private setSheetFrame(index: number): void {
+    if (index === this.currentSheetFrame) return;
+    this.currentSheetFrame = index;
+    this.body.setFrame(index);
+  }
+
+  private spawnAfterimage(offsetX = 0, tint = 0x5ce1ff, alpha = 0.34, frame = this.currentSheetFrame): void {
+    if (!this.sheetMode || !this.scene.sys?.isActive()) return;
+    const ghost = this.scene.add
+      .image(this.body.x + offsetX, this.body.y, SWORDMASTER_SHEET_KEY, frame)
+      .setOrigin(this.body.originX, this.body.originY)
+      .setScale(this.body.scaleX, this.body.scaleY)
+      .setFlipX(this.body.flipX)
+      .setDepth(this.body.depth - 0.1)
+      .setTint(tint)
+      .setAlpha(alpha);
+    this.afterimages.add(ghost);
+    this.scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      duration: 140,
+      onComplete: () => {
+        this.afterimages.delete(ghost);
+        if (ghost.scene) ghost.destroy();
+      },
+    });
+  }
+
+  private drawStatusAura(entity: CombatEntity, cast: CastPose | undefined, visualZ: number): void {
+    const g = this.aura;
+    g.clear();
+    if (entity.state === 'dead') return;
+    const t = entity.stateTicks;
+    const hasPoji = entity.buffs.has('sm_poji');
+    const hasStance = entity.buffs.has('sm_liuxin_stance') || entity.buffs.has('sm_lx_kuang');
+    const charging = (cast?.chargedTicks ?? 0) > 0;
+
+    if (entity.superArmor) {
+      const pulse = 0.48 + 0.22 * Math.sin(t * 0.35);
+      g.lineStyle(2, 0xff8c2a, pulse).strokeEllipse(0, -4, 52, 16);
+      g.lineStyle(1, 0xffe066, pulse * 0.9).strokeEllipse(0, -34, 44, 72);
+    }
+    if (hasStance) {
+      const r = 24 + 3 * Math.sin(t * 0.25);
+      g.lineStyle(2, 0x70d8ff, 0.72).strokeEllipse(0, -3, r * 2, r * 0.55);
+      g.lineStyle(1, 0xd8f8ff, 0.5).strokeEllipse(0, -14 - ((t % 12) * 1.8), 28, 8);
+    }
+    if (hasPoji) {
+      for (let i = 0; i < 3; i++) {
+        const phase = ((t * 2 + i * 11) % 33) / 33;
+        const px = Math.sin(t * 0.14 + i * 2.1) * 18;
+        const py = -8 - phase * 62 - visualZ * 0.1;
+        g.fillStyle(i % 2 === 0 ? 0x9fe8ff : 0xffffff, (1 - phase) * 0.85).fillRect(px - 1, py - 2, 2, 4);
+      }
+    }
+    if (charging) {
+      const chargeR = 14 + ((cast?.chargedTicks ?? 0) % 10) * 1.4;
+      g.lineStyle(2, 0xffffff, 0.85).strokeCircle(entity.facing * 12, -32, chargeR * 0.55);
+      g.lineStyle(2, 0x5ce1ff, 0.65).strokeCircle(entity.facing * 12, -32, chargeR);
+    }
+  }
+
+  /** 每帧：位置 / 朝向 / 动画 / 动作微表现 / 残影 / 状态光效 / 白闪 / 无敌闪烁 */
   sync(entity: CombatEntity, cast?: CastPose): void {
-    this.body.x = entity.pos.x;
+    const baseId = cast?.skillId ? baseSkillId(cast.skillId) : '';
+    const f = cast?.frame ?? entity.stateTicks;
+    const isWindup = cast?.phase === 'startup' || (cast?.chargedTicks ?? 0) > 0;
+    const isActiveThrust =
+      cast?.phase === 'active' &&
+      (baseId === 'sm_lx_ci' ||
+        baseId === 'sm_triple' ||
+        baseId === 'sm_pojun' ||
+        baseId === 'sm_zhanlong' ||
+        baseId === 'sm_menglong' ||
+        baseId === 'sm_badao' ||
+        baseId === 'sm_dabadao' ||
+        baseId === 'sm_basic_3' ||
+        baseId === 'sm_basic_4');
+    const visualXOffset = isActiveThrust ? entity.facing * 4 : 0;
+    const visualZOffset = baseId === 'sm_liuxing' && f >= 8 && f < 80 ? Math.sin(Math.min(1, (f - 8) / 14) * (Math.PI / 2)) * 48 : 0;
+    const scaleYFactor = isWindup && (entity.state === 'attack' || entity.state === 'skill') ? 0.96 : 1;
+
+    this.body.x = entity.pos.x + visualXOffset;
     this.shadow.x = entity.pos.x;
+    this.aura.x = entity.pos.x + visualXOffset;
     this.bodyPlaced.y = entity.pos.y;
-    this.bodyPlaced.z = entity.pos.z;
+    this.bodyPlaced.z = entity.pos.z + visualZOffset;
+    this.auraPlaced.y = entity.pos.y;
+    this.auraPlaced.z = entity.pos.z + visualZOffset;
     this.shadowPlaced.y = entity.pos.y;
-    const lift = Math.min(1, entity.pos.z / 240);
-    this.shadow.setScale(this.skin.scale * (1 - lift * 0.35)).setAlpha(1 - lift * 0.5);
+    this.body.setScale(this.baseScale, this.baseScale * scaleYFactor);
+
+    const totalZ = entity.pos.z + visualZOffset;
+    const lift = Math.min(1, totalZ / 240);
+    this.shadow.setScale(this.shadowScale * (1 - lift * 0.35)).setAlpha(1 - lift * 0.5);
     this.body.setFlipX(entity.facing === -1);
-    const pose = poseFor(entity, cast);
-    this.setFrame(pose.anim, pose.frame);
+
+    if (this.sheetMode) {
+      this.setSheetFrame(swordmasterFrameFor(entity, cast));
+      const tickKey = cast ? f : entity.stateTicks;
+      if (baseId === 'sm_jianwu' && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(-14, 0x9fe8ff, 0.38);
+        this.spawnAfterimage(14, 0xffffff, 0.32, Math.max(8, (this.currentSheetFrame + 1) % 15));
+      } else {
+        const fastSkill =
+          baseId === 'sm_triple' ||
+          baseId === 'sm_pojun' ||
+          baseId === 'sm_zhanlong' ||
+          baseId === 'sm_menglong' ||
+          baseId === 'sm_baofeng' ||
+          baseId === 'sm_shenkong';
+        const dashOrSkill =
+          (entity.state === 'move' && entity.stateTicks % 7 === 0) ||
+          (fastSkill && tickKey % 3 === 0) ||
+          (cast?.phase === 'active' && !fastSkill && tickKey % 4 === 0);
+        if (dashOrSkill && tickKey !== this.lastAfterimageTick) {
+          this.lastAfterimageTick = tickKey;
+          const tint = fastSkill && tickKey % 6 === 0 ? 0xffffff : 0x5ce1ff;
+          this.spawnAfterimage(0, tint, fastSkill ? 0.38 : 0.3);
+        }
+      }
+    } else if (this.idleSheetKey) {
+      this.setSheetFrame(mod(Math.floor(entity.stateTicks / 10), 4));
+    } else {
+      const pose = poseFor(entity, cast);
+      this.setFrame(pose.anim, pose.frame);
+    }
+
+    this.drawStatusAura(entity, cast, visualZOffset);
     const flash = entity.state === 'hit' && entity.stateTicks <= 3;
     if (flash) this.body.setTintFill(0xffffff);
     else this.body.clearTint();
@@ -148,7 +348,34 @@ export class ActorSprite {
     this.setFrame(anim, frame);
   }
 
+  /** 静态 / 滚筒舞台移动与纵深重排（2.5D 投影按 y 排序，z 抬高离地） */
+  placeAt(x: number, y: number, z = 0): void {
+    this.body.x = x;
+    this.shadow.x = x;
+    this.aura.x = x;
+    this.bodyPlaced.y = y;
+    this.bodyPlaced.z = z;
+    this.shadowPlaced.y = y;
+    this.auraPlaced.y = y;
+    this.auraPlaced.z = z;
+    this.projection.apply();
+  }
+
+  /** 按倍率调整本体与脚底影子尺寸（供滚筒前大后小透视缩放） */
+  setPreviewScale(factor: number): void {
+    this.body.setScale(this.baseScale * factor);
+    this.shadow.setScale(this.shadowScale * factor);
+  }
+
   destroy(): void {
+    this.projection.remove(this.shadowPlaced);
+    this.projection.remove(this.auraPlaced);
+    this.projection.remove(this.bodyPlaced);
+    for (const ghost of this.afterimages) {
+      if (ghost.scene) ghost.destroy();
+    }
+    this.afterimages.clear();
+    this.aura.destroy();
     this.body.destroy();
     this.shadow.destroy();
   }
@@ -172,7 +399,7 @@ export class IdleActor extends ActorSprite {
     super(scene, library, skin, projection, { pos: { x, y, z: 0 }, facing }, shadowKey);
     this.body.x = x;
     this.shadow.x = x;
-    this.shadow.setScale(skin.scale);
+    this.shadow.setScale(this.shadowScale);
     this.timer = scene.time.addEvent({ delay: 180, loop: true, callback: () => this.tick() });
   }
 

@@ -20,6 +20,7 @@ export interface SkillLoadout {
 }
 
 export const SWORDMASTER_DEFAULT_LOADOUT_ID = 'sm_loadout_basic';
+export const SWORDMASTER_COMBO_LOADOUT_ID = 'sm_loadout_combo';
 
 /** 旧 7 格页（[普攻, …6 格]）补空到 SLOT_COUNT */
 function page(...rest: readonly (string | null)[]): SkillSlots {
@@ -46,6 +47,25 @@ export const SWORDMASTER_LOADOUTS: readonly SkillLoadout[] = [
     id: 'sm_loadout_common',
     name: '共通页',
     slots: page(SM.backstep, SM.silver, SM.ghostslash, SM.wave, SM.kazan, SM.block),
+  },
+  {
+    id: SWORDMASTER_COMBO_LOADOUT_ID,
+    name: '连招全览页',
+    slots: page(
+      SM.uppercut,
+      SM.triple,
+      SM.pojun,
+      SM.badao,
+      SM.jianwu,
+      SM.dabadao,
+      SM.poji,
+      SM.menglong,
+      SM.lxCi,
+      SM.baofeng,
+      SM.shenkong,
+      SM.liuxing,
+      SM.wanjian,
+    ),
   },
 ];
 

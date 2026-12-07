@@ -48,6 +48,8 @@ export type PanelKind = 'inventory' | 'skillPanel' | 'map';
 /** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
 export interface SceneDriver {
   start(key: FlowSceneKey, data?: object): void;
+  setMenuMode?(mode: 'title' | 'select', id?: CharacterId): void;
+  previewCharacter?(id: CharacterId): void;
 }
 
 /** 战斗场景提供给流程的控制（暂停 / 恢复 / 重开 / 回城 / 回标题） */
@@ -98,10 +100,7 @@ export interface FlowState {
   lastResult: RunResult | null;
 }
 
-export const GAME_TITLE = 'DNF70 风格横版动作';
-export const GAME_KICKER = '灰盒原型 · 第一期「三大支柱最小可玩版」';
-export const GAME_SUBTITLE = 'Phaser 3 + TypeScript · 原创灰盒占位 · 不含任何官方素材';
-export const GAME_VERSION = 'v0.1 · 存档 / 装备 / 副本随后续任务接入';
+export const GAME_TITLE = '地下城与勇士 70级版';
 
 class FlowController {
   readonly state: FlowState = {
@@ -221,16 +220,12 @@ class FlowController {
   showTitle(): void {
     this.detachGame();
     this.setScreen('title');
-    const keybinds = this.currentKeybinds;
+    this.driver?.setMenuMode?.('title', 'swordmaster');
     this.show(
       () =>
         showTitleScreen({
           parent: this.container(),
           title: GAME_TITLE,
-          kicker: GAME_KICKER,
-          subtitle: GAME_SUBTITLE,
-          version: GAME_VERSION,
-          keybinds,
           onStart: () => this.showSelect(),
         }),
     );
@@ -239,12 +234,14 @@ class FlowController {
   showSelect(): void {
     this.detachGame();
     this.setScreen('select');
+    this.driver?.setMenuMode?.('select', this.state.characterId);
     this.show(
       () =>
         showCharacterScreen({
           parent: this.container(),
           initialId: this.state.characterId,
           initialName: this.state.characterName,
+          onPreview: (id) => this.driver?.previewCharacter?.(id),
           onConfirm: (choice: CharacterChoice) => this.enterTown(choice),
           onBack: () => this.showTitle(),
         }),

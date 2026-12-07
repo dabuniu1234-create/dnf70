@@ -1,0 +1,303 @@
+/**
+ * 外部高精像素美术资源清单与动作帧映射表。
+ *
+ * - 全部路径使用相对路径 `./assets/...`（兼容 Vite `base: './'`）；
+ * - 由 PreloadScene 集中加载，ActorSprite / PixelStage 按纹理存在性平滑切换（未覆盖对象自动回退程序化绘制）。
+ */
+
+import type { CombatEntity } from '../sim/core/entity';
+import type { ActorAnim } from './pixel/actor';
+import type { CastPose } from './pixel/actor-view';
+
+export const SWORDMASTER_SHEET_KEY = 'actor:swordmaster-c';
+export const SWORDMASTER_SHEET_PATH = './assets/actors/swordmaster-c.png';
+
+/** 方案 C 剑魂图集单元格与锚点规格（4 列 × 5 行 = 768×720） */
+export const SWORDMASTER_FRAME = {
+  width: 192,
+  height: 144,
+  anchorX: 96,
+  anchorY: 134,
+  /** 192×144 中站立人物高 ~96px，略微缩放适配 2.5D 舞台与木桩比例 */
+  scale: 0.94,
+} as const;
+
+/** 剑魂图集 20 帧索引（row * 4 + col） */
+const FRAMES = {
+  idle: [0, 1, 2, 3],
+  move: [4, 5, 6, 7],
+  windup: 8,
+  slashFore: 9,
+  slashBack: 10,
+  recovery: 11,
+  uppercut: 12,
+  thrust: 13,
+  drawSlash: 14,
+  cast: 15,
+  jump: 16,
+  fall: 17,
+  hit: 18,
+  down: 19,
+} as const;
+
+/** 剥离武器变体后缀（如 `sm_jianwu@light` → `sm_jianwu`） */
+export function baseSkillId(skillId: string): string {
+  const index = skillId.indexOf('@');
+  return index >= 0 ? skillId.slice(0, index) : skillId;
+}
+
+const UPPERCUT_SKILLS = new Set(['sm_uppercut', 'sm_lx_sheng', 'sm_wave']);
+const THRUST_SKILLS = new Set(['sm_lx_ci', 'sm_liantu']);
+const DRAW_SLASH_SKILLS = new Set(['sm_badao', 'sm_dabadao', 'sm_lx_yue', 'sm_ghostslash', 'sm_backstep_slash']);
+const CAST_SKILLS = new Set(['sm_poji', 'sm_kazan', 'sm_lx_kuang', 'sm_block', 'sm_backstep']);
+
+/** 静态指定动画帧 → 精灵表索引（MenuScene / TownScene 待机使用） */
+export function swordmasterIndexFor(anim: ActorAnim, frame: number): number {
+  const mod = (n: number): number => ((frame % n) + n) % n;
+  switch (anim) {
+    case 'idle':
+      return FRAMES.idle[mod(FRAMES.idle.length)]!;
+    case 'move':
+      return FRAMES.move[mod(FRAMES.move.length)]!;
+    case 'jump':
+      return FRAMES.jump;
+    case 'fall':
+    case 'airborne':
+      return FRAMES.fall;
+    case 'hit':
+      return FRAMES.hit;
+    case 'down':
+      return FRAMES.down;
+    case 'cast':
+      return FRAMES.cast;
+    case 'attack':
+      return [FRAMES.windup, FRAMES.slashFore, FRAMES.slashBack, FRAMES.recovery][mod(4)]!;
+    case 'skill':
+      return [FRAMES.windup, FRAMES.drawSlash, FRAMES.recovery][mod(3)]!;
+  }
+}
+
+/** 规则层实体状态 + 施放阶段 + 技能 ID（自动剥离 @weapon）→ 方案 C 剑魂精确精灵帧索引 */
+export function swordmasterFrameFor(entity: CombatEntity, cast?: CastPose): number {
+  const t = entity.stateTicks;
+  switch (entity.state) {
+    case 'move':
+      return FRAMES.move[Math.floor(t / 5) % FRAMES.move.length]!;
+    case 'jump':
+      return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
+    case 'hit':
+      return FRAMES.hit;
+    case 'airborne':
+      return FRAMES.fall;
+    case 'down':
+    case 'dead':
+      return FRAMES.down;
+    case 'attack':
+    case 'skill':
+      return castFrameFor(cast, t);
+    default:
+      return FRAMES.idle[Math.floor(t / 10) % FRAMES.idle.length]!;
+  }
+}
+
+function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
+  if (!cast) {
+    return stateTicks < 6 ? FRAMES.windup : stateTicks < 16 ? FRAMES.slashFore : FRAMES.recovery;
+  }
+  const id = baseSkillId(cast.skillId ?? '');
+  const f = cast.frame ?? stateTicks;
+
+  // 普攻里·鬼剑术四段独立动作
+  if (id === 'sm_basic_1') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.slashFore;
+  }
+  if (id === 'sm_basic_2') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.slashBack;
+  }
+  if (id === 'sm_basic_3') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.thrust;
+  }
+  if (id === 'sm_basic_4') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.drawSlash;
+  }
+
+  // 三段斩：交替正斩 → 反斩 → 上挑收尾
+  if (id === 'sm_triple') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.uppercut];
+    return seq[Math.floor(f / 5) % seq.length]!;
+  }
+
+  // 破军升龙击 / 破军斩龙击：起手蓄力 → 前段肩撞突刺 → 后段升龙上挑
+  if (id === 'sm_pojun' || id === 'sm_zhanlong') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return f >= 14 ? FRAMES.uppercut : FRAMES.thrust;
+  }
+
+  // 猛龙断空斩：前段高速突进三式交替 → 末段上挑
+  if (id === 'sm_menglong') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    if (f >= 22) return FRAMES.uppercut;
+    const seq = [FRAMES.thrust, FRAMES.slashFore, FRAMES.drawSlash];
+    return seq[Math.floor(f / 4) % seq.length]!;
+  }
+
+  // 幻影剑舞：有效期间高频多向切换，收尾定格大横斩
+  if (id === 'sm_jianwu') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return f < 34 ? FRAMES.drawSlash : FRAMES.recovery;
+    const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.thrust, FRAMES.drawSlash];
+    return seq[Math.floor(f / 2) % seq.length]!;
+  }
+
+  // 拔刀斩 / 破空拔刀斩：起手与蓄力期间保持居合伏低，active 爆发大横斩
+  if (id === 'sm_badao' || id === 'sm_dabadao') {
+    if ((cast.chargedTicks ?? 0) > 0 && cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.drawSlash;
+  }
+
+  // 银光落刃：跃起 → 下刺 → 落地斩击
+  if (id === 'sm_silver') {
+    if (cast.phase === 'startup') return FRAMES.jump;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.drawSlash;
+    return FRAMES.thrust;
+  }
+
+  // 流心本体入势
+  if (id === 'sm_liuxin') return FRAMES.windup;
+  if (id === 'sm_lx_yue') {
+    if (cast.phase === 'startup') return FRAMES.jump;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.drawSlash;
+  }
+
+  // 一觉暴风式：起手举剑立剑阵 → 中段高速乱舞 → 末段巨型上挑终结
+  if (id === 'sm_baofeng') {
+    if (f < 14) return FRAMES.cast;
+    if (f >= 56) return FRAMES.uppercut;
+    const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.drawSlash];
+    return seq[Math.floor(f / 3) % seq.length]!;
+  }
+
+  // 二觉破空斩：6 连斩击 → 终结横斩爆炸
+  if (id === 'sm_shenkong') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    if (f >= 20) return FRAMES.drawSlash;
+    const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.drawSlash];
+    return seq[Math.floor(f / 3) % seq.length]!;
+  }
+
+  // 二觉流星落：起跳 → 空中掷剑 → 下坠重劈
+  if (id === 'sm_liuxing') {
+    if (f < 14) return FRAMES.jump;
+    if (f >= 78) return FRAMES.thrust;
+    return FRAMES.cast;
+  }
+
+  // 二觉万剑归宗：起手聚阵 → 御剑穿刺交替 → 末段上挑收剑
+  if (id === 'sm_wanjian') {
+    if (f < 14) return FRAMES.cast;
+    if (cast.phase === 'recovery' || cast.phase === 'done' || f >= 54) return FRAMES.uppercut;
+    return Math.floor(f / 4) % 2 === 0 ? FRAMES.thrust : FRAMES.slashFore;
+  }
+
+  if (cast.style === 'cast' || CAST_SKILLS.has(id)) return FRAMES.cast;
+  if (cast.phase === 'startup') return FRAMES.windup;
+  if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+
+  if (UPPERCUT_SKILLS.has(id)) return FRAMES.uppercut;
+  if (THRUST_SKILLS.has(id)) return FRAMES.thrust;
+  if (DRAW_SLASH_SKILLS.has(id)) return FRAMES.drawSlash;
+  return FRAMES.slashFore;
+}
+
+/** 已生成高精无缝视差图层的舞台主题 ID */
+export const ART_STAGE_THEMES = ['training', 'ghost-train', 'town'] as const;
+
+const ART_STAGE_SET = new Set<string>(ART_STAGE_THEMES);
+
+export function hasStageArt(themeId: string): boolean {
+  return ART_STAGE_SET.has(themeId);
+}
+
+export function stageBackdropKey(themeId: string): string {
+  return `artstage:backdrop:${themeId}`;
+}
+
+export function stageFloorKey(themeId: string): string {
+  return `artstage:floor:${themeId}`;
+}
+
+export function stageBackdropPath(themeId: string): string {
+  return `./assets/stages/${themeId}/backdrop.png`;
+}
+
+export function stageFloorPath(themeId: string): string {
+  return `./assets/stages/${themeId}/floor.png`;
+}
+
+/** 已接入高精 4 帧待机精灵表的城镇 NPC ID */
+export const TOWN_NPC_ART_IDS = ['selia', 'kiri', 'krent'] as const;
+
+const TOWN_NPC_SET = new Set<string>(TOWN_NPC_ART_IDS);
+
+/** 城镇 NPC 图集单元格与锚点规格（4 列 × 1 行 = 512×144） */
+export const NPC_FRAME = {
+  width: 128,
+  height: 144,
+  anchorX: 64,
+  anchorY: 134,
+  scale: 0.94,
+} as const;
+
+export function hasNpcArt(npcId: string): boolean {
+  return TOWN_NPC_SET.has(npcId);
+}
+
+export function npcSheetKey(npcId: string): string {
+  return `actor:npc-${npcId}`;
+}
+
+export function npcSheetPath(npcId: string): string {
+  return `./assets/actors/npc-${npcId}.png`;
+}
+
+/** 已接入高精 4 帧待机精灵表的鬼剑士职业 ID（狂战士 / 阿修罗；剑魂使用全动作图集 swordmaster-c） */
+export const HERO_IDLE_ART_IDS = ['berserker', 'asura'] as const;
+
+const HERO_IDLE_SET = new Set<string>(HERO_IDLE_ART_IDS);
+
+/** 狂战士 / 阿修罗 4 帧待机图集规格（4 列 × 1 行 = 768×144，与剑魂同比例） */
+export const HERO_IDLE_FRAME = {
+  width: 192,
+  height: 144,
+  anchorX: 96,
+  anchorY: 134,
+  scale: 0.94,
+} as const;
+
+export function hasHeroIdleArt(characterId: string): boolean {
+  return HERO_IDLE_SET.has(characterId);
+}
+
+export function heroIdleSheetKey(characterId: string): string {
+  return `actor:${characterId}-idle`;
+}
+
+export function heroIdleSheetPath(characterId: string): string {
+  return `./assets/actors/${characterId}-idle.png`;
+}

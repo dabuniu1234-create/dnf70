@@ -1,95 +1,193 @@
 /**
- * 战斗特效视图：订阅规则层事件播放飘字、攻击弧光、镜头震动、投射物与区域。
- * 只读事件与世界里的投射物 / 区域位置，不碰规则状态。
+ * 战斗特效视图：订阅规则层事件并在 sync(world) 中按 ActiveCast.frame 精确同步像素刀光、
+ * 命中火花、8 帧透视旋转法阵、飞行剑气精灵与暴击弹跳飘字。
+ * 只读事件与世界状态，不写规则状态。
  */
 
 import Phaser from 'phaser';
 import type { SimEventBus, SimEvents } from '../../sim/events';
 import type { CombatWorld } from '../../sim/combat/combat';
 import { SLOT_KEYS } from '../../sim/combat/skills';
+import { baseSkillId } from '../assets';
+import { FxTextureLibrary } from '../fx/library';
+import { FX_PALETTES, paletteForWeapon } from '../fx/palettes';
+import { SwordmasterFxController } from '../fx/swordmaster-fx';
+
+const FIELD_PHASE_STEPS = 8;
+
+interface AreaSpriteEntry {
+  img: Phaser.GameObjects.Image;
+  rx: number;
+  ry: number;
+  runes: number;
+  spokes: number;
+  palette: typeof FX_PALETTES.kazan | typeof FX_PALETTES.lightsabre | typeof FX_PALETTES.swordmaster;
+}
 
 export interface EffectHooks {
   onHit(targetId: number): void;
   onDied(id: number, kind: string): void;
+  weaponOf?(entityId: number): string | undefined;
 }
 
 export class CombatEffects {
   private readonly unsub: (() => void)[] = [];
-  private readonly projectiles = new Map<number, Phaser.GameObjects.Graphics>();
-  private readonly areas = new Map<number, Phaser.GameObjects.Graphics>();
-  private readonly slashes: Phaser.GameObjects.Graphics[] = [];
+  private readonly projectiles = new Map<number, Phaser.GameObjects.Image>();
+  private readonly areas = new Map<number, AreaSpriteEntry>();
+  /** 按 casterId 记录已派发过的最大 cast.frame，确保同一帧不重复出刀光且顿帧期间完全冻结 */
+  private readonly lastCastKey = new Map<number, string>();
+  private readonly lib: FxTextureLibrary;
+  private readonly swordFx: SwordmasterFxController;
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly groundY: () => number,
     events: SimEventBus,
-    hooks: EffectHooks,
+    private readonly hooks: EffectHooks,
   ) {
+    this.lib = new FxTextureLibrary(scene);
+    this.swordFx = new SwordmasterFxController(scene, groundY);
+
     this.unsub.push(
       events.on('combat:hit', (hit) => {
         hooks.onHit(hit.targetId);
         this.damageText(hit);
-        const camera = this.scene.cameras.main;
-        camera.shake(60, hit.crit ? 0.003 : 0.0015);
+        this.swordFx.playHitSpark(hit.x, hit.y, hit.z, hit.crit, hooks.weaponOf?.(hit.attackerId));
+        this.scene.cameras.main.shake(60, hit.crit ? 0.0032 : 0.0014);
       }),
     );
     this.unsub.push(events.on('entity:died', (died) => hooks.onDied(died.id, died.kind)));
+
     this.unsub.push(
       events.on('projectile:spawn', (spawn) => {
-        const g = this.scene.add.graphics().setDepth(Math.round(spawn.y) + 0.9);
-        g.lineStyle(3, 0xffffff, 0.9).beginPath().arc(0, 0, spawn.radius, -Math.PI / 2.2, Math.PI / 2.2, spawn.vx < 0).strokePath();
-        g.lineStyle(1, 0xd4b46a, 0.8).beginPath().arc(0, 0, spawn.radius + 4, -Math.PI / 3, Math.PI / 3, spawn.vx < 0).strokePath();
-        this.projectiles.set(spawn.id, g);
+        const base = baseSkillId(spawn.skillId);
+        const ownerWeapon = hooks.weaponOf?.(spawn.ownerId);
+        const isBigDabadao = base === 'sm_dabadao';
+        const c = base === 'sm_ghostslash' ? FX_PALETTES.ghost : paletteForWeapon(ownerWeapon);
+        const key = isBigDabadao ? this.lib.crescent(96, 112, true, c) : this.lib.crescent(52, 60, true, c);
+        const img = this.scene.add
+          .image(spawn.x, this.groundY() + spawn.y - spawn.z - 28, key)
+          .setOrigin(0.5, 0.5)
+          .setFlipX(spawn.vx < 0)
+          .setDepth(Math.round(spawn.y) + 0.9)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.projectiles.set(spawn.id, img);
       }),
     );
+
     this.unsub.push(
       events.on('projectile:end', (end) => {
-        const g = this.projectiles.get(end.id);
-        if (!g) return;
+        const img = this.projectiles.get(end.id);
+        if (!img) return;
         this.projectiles.delete(end.id);
-        this.scene.tweens.add({ targets: g, alpha: 0, scaleX: 1.6, scaleY: 1.6, duration: 120, onComplete: () => g.destroy() });
+        this.scene.tweens.add({
+          targets: img,
+          alpha: 0,
+          scaleX: 1.4,
+          scaleY: 1.4,
+          duration: 140,
+          onComplete: () => {
+            if (img.scene) img.destroy();
+          },
+        });
       }),
     );
+
     this.unsub.push(
       events.on('area:spawn', (spawn) => {
-        const g = this.scene.add.graphics().setDepth(spawn.y - 0.25);
-        g.lineStyle(2, 0x9ad7ff, 0.7).strokeCircle(0, 0, spawn.radius);
-        g.lineStyle(1, 0x9ad7ff, 0.35).strokeCircle(0, 0, spawn.radius * 0.7);
-        this.areas.set(spawn.id, g);
+        const base = baseSkillId(spawn.skillId);
+        const palette = base === 'sm_kazan' ? FX_PALETTES.kazan : base === 'sm_liuxing' ? FX_PALETTES.lightsabre : FX_PALETTES.swordmaster;
+        const rx = Math.max(48, Math.round(spawn.radius * 0.85));
+        const ry = Math.max(20, Math.round(rx * 0.4));
+        const runes = base === 'sm_kazan' ? 8 : 12;
+        const spokes = base === 'sm_baofeng' ? 6 : 4;
+        const key = this.lib.field(rx, ry, runes, spokes, palette, 0, FIELD_PHASE_STEPS);
+        const img = this.scene.add
+          .image(spawn.x, this.groundY() + spawn.y, key)
+          .setOrigin(0.5, 0.5)
+          .setDepth(Math.round(spawn.y) - 0.35)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(0.85);
+        this.areas.set(spawn.id, { img, rx, ry, runes, spokes, palette });
       }),
     );
+
     this.unsub.push(
       events.on('area:end', (end) => {
-        const g = this.areas.get(end.id);
-        if (!g) return;
+        const entry = this.areas.get(end.id);
+        if (!entry) return;
         this.areas.delete(end.id);
-        this.scene.tweens.add({ targets: g, alpha: 0, duration: 200, onComplete: () => g.destroy() });
+        this.scene.tweens.add({
+          targets: entry.img,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => {
+            if (entry.img.scene) entry.img.destroy();
+          },
+        });
       }),
     );
   }
 
-  /** 攻击弧光（每次施放起手时由场景调用） */
-  slash(x: number, y: number, z: number, facing: 1 | -1, reach: number, color = 0xffffff): void {
-    const g = this.scene.add.graphics().setPosition(x, this.groundY() + y - z - 34).setDepth(Math.round(y) + 0.75);
-    const base = facing === 1 ? -Math.PI / 3 : (2 * Math.PI) / 3;
-    g.lineStyle(3, color, 0.9).beginPath().arc(0, 0, Math.max(24, reach * 0.6), base, base + Math.PI / 3).strokePath();
-    this.scene.tweens.add({ targets: g, alpha: 0, duration: 160, onComplete: () => g.destroy() });
-    this.slashes.push(g);
+  /** 起手瞬间（skill:cast）通知剑魂特效层做预警/觉醒压暗 */
+  playSkillCast(skillId: string, x: number, y: number, z: number, facing: 1 | -1, weapon?: string, _reach = 64): void {
+    this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
   }
 
-  /** 每帧：把投射物 / 区域图形摆到规则层位置 */
+  /** 切武器瞬闪提示 */
+  playWeaponSwitch(x: number, y: number, z: number, weaponName: string, proc: boolean): void {
+    this.swordFx.playWeaponSwitch(x, y, z, weaponName, proc);
+  }
+
+  /** 起跳 / 落地尘土 */
+  playDust(x: number, y: number, facing: 1 | -1 = 1): void {
+    this.swordFx.playDust(x, y, facing);
+  }
+
+  /** 兼容旧调用方的弧光接口 */
+  slash(x: number, y: number, z: number, facing: 1 | -1, reach: number, _color = 0xffffff): void {
+    this.swordFx.playCastFrame('sm_basic_1', 4, x, y, z, facing, undefined, reach);
+  }
+
+  /** 每帧：同步投射物、8 帧符文旋转法阵，以及随 ActiveCast.frame 精准推进的技能刀光 */
   sync(world: CombatWorld): void {
     const gy = this.groundY();
-    for (const projectile of world.projectiles) {
-      const g = this.projectiles.get(projectile.id);
-      if (!g) continue;
-      g.setPosition(projectile.pos.x, gy + projectile.pos.y - projectile.pos.z);
+
+    for (const [casterId, cast] of world.casts) {
+      const caster = world.get(casterId);
+      if (!caster) continue;
+      const frameKey = `${cast.startTick}:${cast.skillId}:${cast.frame}`;
+      if (this.lastCastKey.get(casterId) === frameKey) continue;
+      this.lastCastKey.set(casterId, frameKey);
+      if (cast.frame > 0) {
+        this.swordFx.playCastFrame(
+          cast.skillId,
+          cast.frame,
+          caster.pos.x,
+          caster.pos.y,
+          caster.pos.z,
+          caster.facing,
+          this.hooks.weaponOf?.(casterId),
+          cast.def.range?.reach ?? 64,
+        );
+      }
     }
+
+    for (const projectile of world.projectiles) {
+      const img = this.projectiles.get(projectile.id);
+      if (!img) continue;
+      img.setPosition(projectile.pos.x, gy + projectile.pos.y - projectile.pos.z - 28);
+      img.setDepth(Math.round(projectile.pos.y) + 0.9);
+    }
+
+    const phaseIdx = Math.floor(world.tick / 3) % FIELD_PHASE_STEPS;
     for (const area of world.areas) {
-      const g = this.areas.get(area.id);
-      if (!g) continue;
-      g.setPosition(area.pos.x, gy + area.pos.y);
-      g.setAlpha(0.5 + 0.3 * Math.sin(world.tick * 0.3));
+      const entry = this.areas.get(area.id);
+      if (!entry) continue;
+      entry.img.setPosition(area.pos.x, gy + area.pos.y);
+      entry.img.setDepth(Math.round(area.pos.y) - 0.35);
+      entry.img.setTexture(this.lib.field(entry.rx, entry.ry, entry.runes, entry.spokes, entry.palette, phaseIdx, FIELD_PHASE_STEPS));
+      entry.img.setAlpha(0.72 + 0.22 * Math.sin(world.tick * 0.24));
     }
   }
 
@@ -97,36 +195,47 @@ export class CombatEffects {
     const crit = hit.crit;
     const style: Phaser.Types.GameObjects.Text.TextStyle = {
       fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-      fontSize: crit ? '22px' : '16px',
+      fontSize: crit ? '24px' : '16px',
       fontStyle: crit ? 'bold' : 'normal',
       color: crit ? '#ffd27a' : '#ffffff',
       stroke: '#000000',
-      strokeThickness: 3,
+      strokeThickness: crit ? 4 : 3,
     };
+    const label = crit ? `${hit.damage.toLocaleString('en-US')}!` : hit.damage.toLocaleString('en-US');
     const text = this.scene.add
-      .text(hit.x, this.groundY() + hit.y - hit.z - 6, crit ? `${hit.damage.toLocaleString('en-US')}!` : hit.damage.toLocaleString('en-US'), style)
+      .text(hit.x, this.groundY() + hit.y - hit.z - 8, label, style)
       .setOrigin(0.5, 1)
       .setDepth(10000);
+    if (crit) text.setScale(1.32);
     const drift = hit.attackerId < hit.targetId ? 1 : -1;
     this.scene.tweens.add({
       targets: text,
-      y: text.y - (crit ? 56 : 40),
+      y: text.y - (crit ? 58 : 42),
       x: text.x + drift * 12,
+      scaleX: 1,
+      scaleY: 1,
       alpha: 0,
-      duration: crit ? 800 : 600,
+      duration: crit ? 820 : 620,
       ease: 'Cubic.easeOut',
-      onComplete: () => text.destroy(),
+      onComplete: () => {
+        if (text.scene) text.destroy();
+      },
     });
   }
 
   destroy(): void {
     for (const unsubscribe of this.unsub) unsubscribe();
-    for (const g of this.projectiles.values()) g.destroy();
-    for (const g of this.areas.values()) g.destroy();
-    for (const g of this.slashes) g.destroy();
+    this.unsub.length = 0;
+    this.lastCastKey.clear();
+    this.swordFx.destroy();
+    for (const img of this.projectiles.values()) {
+      if (img.scene) img.destroy();
+    }
+    for (const entry of this.areas.values()) {
+      if (entry.img.scene) entry.img.destroy();
+    }
     this.projectiles.clear();
     this.areas.clear();
-    this.slashes.length = 0;
   }
 }
 

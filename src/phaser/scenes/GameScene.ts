@@ -32,7 +32,15 @@ import {
   type Vec3,
 } from '../../sim';
 import type { Keybinds } from '../../sim/keybinds';
-import { createSwordmasterWorld, SWORDMASTER_LOADOUTS, WEAPON_NAMES, WEAPON_TYPES, type SwordmasterCombatWorld, type WeaponType } from '../../sim/skills/swordmaster';
+import {
+  createSwordmasterWorld,
+  SWORDMASTER_COMBO_LOADOUT_ID,
+  SWORDMASTER_LOADOUTS,
+  WEAPON_NAMES,
+  WEAPON_TYPES,
+  type SwordmasterCombatWorld,
+  type WeaponType,
+} from '../../sim/skills/swordmaster';
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
@@ -56,7 +64,7 @@ import { CombatEffects } from '../combat-view/effects';
 const DEFAULT_SEED = 70;
 /** 剑魂训练场：换武器键 F1–F5 对应 WEAPON_TYPES 的顺序 */
 const WEAPON_KEY_RE = /^F([1-5])$/;
-const PAGE_KEY_RE = /^Digit([1-4])$/;
+const PAGE_KEY_RE = /^Digit([1-5])$/;
 /** t13：战斗中开 DOM 面板的动作（I / K / M，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
 const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map'];
 
@@ -150,6 +158,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       skills: new SkillRuntime(TRAINING_HERO.slots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
+    if (this.swordmaster) {
+      // 默认使用光剑 + 13 格连招全览页（直接设为光剑不触发开局疾影手 buff）
+      this.swordmaster.rules.setWeapon(this.hero.id, 'light');
+      this.swordmaster.setLoadout(this.hero, SWORDMASTER_COMBO_LOADOUT_ID);
+    }
 
     // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
     this.room = new PixelStage(this, themeForDungeon(launch.dungeonId).id);
@@ -167,13 +180,17 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         if (!view) return;
         this.respawnQueue.push({ ticks: DUMMY_RESPAWN_TICKS, pos: { x: view.entity.pos.x, y: view.entity.pos.y, z: 0 }, deadId: id });
       },
+      weaponOf: (entityId) => (entityId === this.hero.id ? this.swordmaster?.rules.weaponOf(this.hero) : undefined),
     });
     this.cleanups.push(
       this.simEvents.on('skill:cast', (cast) => {
         if (cast.id !== this.hero.id) return;
         const def = SKILL_REGISTRY.get(cast.skillId);
-        this.effects?.slash(this.hero.pos.x + this.hero.facing * 20, this.hero.pos.y, this.hero.pos.z, this.hero.facing, def?.range?.reach ?? 48, def && def.type !== 'melee' ? 0x9ad7ff : 0xffffff);
+        const weapon = this.swordmaster?.rules.weaponOf(this.hero);
+        this.effects?.playSkillCast(cast.skillId, this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, this.hero.facing, weapon, def?.range?.reach ?? 64);
       }),
+      this.simEvents.on('player:jump', (pos) => this.effects?.playDust(pos.x, pos.y, this.hero.facing)),
+      this.simEvents.on('player:land', (pos) => this.effects?.playDust(pos.x, pos.y, this.hero.facing)),
     );
 
     this.bindKeyboard();
@@ -242,7 +259,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         this.pendingLoadoutIndex = undefined;
       }
       if (this.pendingWeapon) {
-        swordmaster.setWeapon(this.hero, this.pendingWeapon);
+        const nextWeapon = this.pendingWeapon;
+        const proc = swordmaster.setWeapon(this.hero, nextWeapon);
+        this.effects?.playWeaponSwitch(this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, WEAPON_NAMES[nextWeapon], proc);
         this.pendingWeapon = undefined;
       }
       if (frame.pressed.has('recover')) swordmaster.recover(this.hero);
@@ -329,7 +348,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (this.hintsKeybinds !== this.keybinds) {
       this.hintsKeybinds = this.keybinds;
       this.hintsCache = [
-        { keys: ['Tab', '1', '2', '3', '4'], label: '切页 / 选页' },
+        { keys: ['Tab', '1', '2', '3', '4', '5'], label: '切页 / 选页' },
         { keys: ['F1', 'F2', 'F3', 'F4', 'F5'], label: '换武器' },
         actionHint('recover', '受身', this.keybinds),
       ];
@@ -483,13 +502,21 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     });
   }
 
-  /** 当前施放的阶段（表现层用：起手 / 有效 / 收招 → 挥砍三帧；施法类 → 举刀蓄势） */
+  /** 当前施放的阶段（表现层用：含帧号 / 蓄力 / 段数 / 武器类型，供暗夜孤影精细动画映射） */
   private heroCastPose(): CastPose | undefined {
     const cast = this.world.casts.get(this.hero.id);
     if (!cast) return undefined;
     const phase = phaseAt(cast.def.frame, cast.frame, cast.hits).phase;
     const style = cast.def.type === 'buff' || cast.def.type === 'sustained' || cast.def.type === 'area' || cast.def.type === 'grab' ? 'cast' : 'melee';
-    return { phase, style };
+    return {
+      phase,
+      style,
+      skillId: cast.skillId,
+      frame: cast.frame,
+      chargedTicks: cast.chargedTicks,
+      hits: cast.hits,
+      weapon: this.swordmaster?.rules.weaponOf(this.hero),
+    };
   }
 
   private layout(): void {

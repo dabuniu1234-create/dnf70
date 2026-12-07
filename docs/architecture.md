@@ -209,19 +209,23 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 
 ---
 
-## 7.8 像素舞台与程序化美术（src/phaser/pixel）
+## 7.8 像素舞台与程序化美术（src/phaser/pixel · src/phaser/assets.ts）
 
-> 美术升级（t18）。**不引入任何图片文件**：所有场景 / 角色 / 特效都由代码在启动时画进帧缓冲，再上传为 Phaser 纹理缓存。报告见 `docs/reports/art-upgrade.md`。
+> 美术升级（t18 + 阶段二高精像素资产接入）。**不使用 DNF 官方素材**：未接入外部资产的职业 / 怪物 / 副本继续由程序化像素帧缓冲生成；已定稿接入的高精原创像素图集与无人物分层视差图放于 `public/assets/`（经 `src/phaser/assets.ts` 清单与 `PreloadScene` 统一预加载，`./assets/...` 相对路径）。
 
 | 文件 | 职责 |
 |---|---|
+| `src/phaser/assets.ts` | 外部高精像素资源清单：剑魂方案 C 图集（`public/assets/actors/swordmaster-c.png`，192×144 × 20 帧，底中锚点 `(96, 134)`，按技能 ID 映射到上挑 / 突刺 / 拔刀大横斩 / 施法 / 4 段普攻）、狂战士/阿修罗 4 帧待机图集（`public/assets/actors/{berserker,asura}-idle.png`，192×144 × 4 帧，底中锚点 `(96, 134)`）、城镇 3 位定稿 NPC 4 帧待机图集（`public/assets/actors/npc-{selia,kiri,krent}.png`，128×144 × 4 帧，底中锚点 `(64, 134)`）及三大核心场景图层（`training` / `ghost-train` / `town`） |
 | `pixel/px.ts` | 像素画笔 `Px`：整数帧缓冲（Uint32 ABGR）上的 rect / line（Bresenham 方形笔刷，不用 canvas rotate 以免抗锯齿）/ circle / Bayer 抖动 / 竖向渐变 / 光晕 / 撒点 / 横向无缝 `wrapX`；带 alpha 的落笔在缓冲内做非预乘源 over |
 | `pixel/themes.ts` | 每副本一套 `StageTheme`（天空 / 远景 / 中景 / 地面 / 前景雾 / 种子）：训练场 · 幽灵列车 · 海上列车 · 真野猪 · 蠕动之城 · 哥布林王国 · 城镇 · 标题；`themeForDungeon(dungeonId)` |
 | `pixel/sky.ts` | 天空（抖动渐变 + 星 / 月 / 云）与远景剪影（山脊 / 城市 / 森林 / 桅杆 / 丘陵废墟 / 尖塔），周期函数按纹理宽度取整保证无缝 |
 | `pixel/mid.ts` | 中景建筑（站台 / 车厢 / 道场 / 残屋 / 异界石壁 / 森林 / 店面 / 城门），底边贴地面后缘 |
 | `pixel/floor.ts` | 地面：7 行伪透视砖石 / 木板 / 钢板 / 泥地 + 后缘遮蔽暗带 + 前沿高光 + 裙边 |
 | `pixel/fog.ts` | 前景雾带（角色之上漂移）与暗角遮罩 |
-| `pixel/stage.ts` | `PixelStage`：屏幕固定的 TileSprite 层 + `tilePositionX` 视差（天空 0.03 · 远景 0.12 · 中景 0.4 · 地面 1.0 · 雾 1.25）；`groundY` 与原 RoomView 同公式；`sync(scrollX, deltaMs)` 每帧由场景调用；纹理由 TextureManager 按 `pxsky/far/mid/floor/fog/vig:<主题>[:尺寸]` 键缓存，场景重启不重画 |
+| `pixel/stage.ts` | `PixelStage`：优先挂载 `public/assets/stages/<id>/{backdrop,floor}.png` 高精无缝视差层（backdrop 0.35 · floor 1.0，保留程序化天空顶衬与雾带 / 暗角），其余主题无缝回退程序化 5 层视差 |
+| `pixel/actor-view.ts` | `ActorSprite` / `IdleActor`：剑魂优先使用 `actor:swordmaster-c` 高精精灵表，狂战士 / 阿修罗使用 `actor:<id>-idle` 4 帧待机精灵表，赛丽亚 / 凯丽 / 克伦特使用 `actor:npc-<id>` 4 帧待机精灵表，其余怪物保持 `ActorLibrary` 回退 |
+| `fx/{palettes,library,swordmaster-fx}.ts` | 像素技能特效引擎：将 `painters.ts` 三层帧缓冲刀光、直线拖尾、新月剑气、旋转法阵、飞剑与爆炸盘按规格键缓存并驱动剑魂 24 招表现、暴击火花及觉醒背景压暗 |
+| `combat-view/effects.ts` | 战斗特效视图：订阅 `combat:hit` / `projectile:spawn` / `area:spawn` 等事件，统一调度 `SwordmasterFxController`、旋转像素法阵、飞行剑气精灵与暴击弹跳飘字 |
 
 - 渲染配置 `render.pixelArt: true`（最近邻采样 + 整数像素），生成的纹理 1 texel = 1 屏幕像素。
 - 场景只做两件事：`new PixelStage(scene, themeId)` 与每帧 `stage.sync(camera.scrollX, delta)`；视口 resize 时 `stage.layout()`。

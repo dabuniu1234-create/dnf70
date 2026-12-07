@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { baseSkillId, hasHeroIdleArt, hasNpcArt, heroIdleSheetKey, heroIdleSheetPath, npcSheetKey, npcSheetPath, swordmasterFrameFor } from './assets';
+import { createEntity, type CombatEntity } from '../sim/core/entity';
+
+function entity(partial: Partial<CombatEntity> = {}): CombatEntity {
+  return {
+    ...createEntity(1, { kind: 'player', name: '剑魂', pos: { x: 100, y: 70, z: 0 } }),
+    state: 'skill',
+    stateTicks: 10,
+    ...partial,
+  };
+}
+
+describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () => {
+  it('baseSkillId 正确剥离 @weapon 后缀', () => {
+    expect(baseSkillId('sm_jianwu@light')).toBe('sm_jianwu');
+    expect(baseSkillId('sm_badao@greatsword')).toBe('sm_badao');
+    expect(baseSkillId('sm_uppercut')).toBe('sm_uppercut');
+  });
+
+  it('普攻四段各自映射到不同有效帧', () => {
+    const e = entity({ state: 'attack' });
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_basic_1', frame: 6 })).toBe(9);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_basic_2', frame: 6 })).toBe(10);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_basic_3', frame: 6 })).toBe(13);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_basic_4', frame: 6 })).toBe(14);
+  });
+
+  it('带 @light 后缀的武器变体不再回退到默认平砍帧', () => {
+    const e = entity({ state: 'skill' });
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_badao@light', frame: 12 })).toBe(14);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_dabadao@light', frame: 14 })).toBe(14);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_lx_ci@light', frame: 8 })).toBe(13);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_triple@light', frame: 10 })).toBe(12);
+  });
+
+  it('多阶段技能按 cast.frame 正确切换动作段', () => {
+    const e = entity({ state: 'skill' });
+    // 破军升龙击：前段突刺 (13) → 后段上挑 (12)
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 8 })).toBe(13);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 16 })).toBe(12);
+    // 猛龙断空斩：前段突进交替 → 末段上挑 (12)
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 8 })).toBe(14);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 24 })).toBe(12);
+    // 幻影剑舞：有效期间高频切帧
+    const f1 = swordmasterFrameFor(e, { phase: 'active', style: 'cast', skillId: 'sm_jianwu@light', frame: 10 });
+    const f2 = swordmasterFrameFor(e, { phase: 'active', style: 'cast', skillId: 'sm_jianwu@light', frame: 12 });
+    expect(f1).not.toBe(f2);
+    // 暴风式：起手施法 (15) → 乱舞 → 末段上挑 (12)
+    expect(swordmasterFrameFor(e, { phase: 'startup', style: 'cast', skillId: 'sm_baofeng', frame: 4 })).toBe(15);
+    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_baofeng', frame: 60 })).toBe(12);
+    // 流星落：起跳 (16) → 空中掷剑 (15) → 下劈 (13)
+    expect(swordmasterFrameFor(e, { phase: 'startup', style: 'cast', skillId: 'sm_liuxing', frame: 6 })).toBe(16);
+    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_liuxing', frame: 30 })).toBe(15);
+    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_liuxing', frame: 84 })).toBe(13);
+  });
+
+  it('城镇 NPC 资源清单配置完整且路径合规', () => {
+    for (const id of ['selia', 'kiri', 'krent']) {
+      expect(hasNpcArt(id)).toBe(true);
+      expect(npcSheetKey(id)).toBe(`actor:npc-${id}`);
+      expect(npcSheetPath(id)).toBe(`./assets/actors/npc-${id}.png`);
+    }
+    expect(hasNpcArt('unknown')).toBe(false);
+  });
+
+  it('狂战士与阿修罗 4 帧待机资源清单配置完整且路径合规', () => {
+    for (const id of ['berserker', 'asura']) {
+      expect(hasHeroIdleArt(id)).toBe(true);
+      expect(heroIdleSheetKey(id)).toBe(`actor:${id}-idle`);
+      expect(heroIdleSheetPath(id)).toBe(`./assets/actors/${id}-idle.png`);
+    }
+    expect(hasHeroIdleArt('swordmaster')).toBe(false);
+  });
+});

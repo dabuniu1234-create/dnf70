@@ -10,6 +10,7 @@
 
 import Phaser from 'phaser';
 import { DEFAULT_BOUNDS, ROOM } from '../../sim/player';
+import { hasStageArt, stageBackdropKey, stageFloorKey } from '../assets';
 import { FLOOR_TEXTURE_HEIGHT, FLOOR_TILE_WIDTH, paintFloor } from './floor';
 import { FOG_TILE_HEIGHT, FOG_TILE_WIDTH, paintFog, paintVignette } from './fog';
 import { MID_TILE_WIDTH, paintMid } from './mid';
@@ -58,6 +59,8 @@ export class PixelStage {
   private readonly far: Phaser.GameObjects.TileSprite;
   private readonly mid: Phaser.GameObjects.TileSprite;
   private readonly floor: Phaser.GameObjects.TileSprite;
+  private readonly artBackdrop?: Phaser.GameObjects.TileSprite;
+  private readonly artFloor?: Phaser.GameObjects.TileSprite;
   private readonly floorFill: Phaser.GameObjects.Rectangle;
   private readonly fog?: Phaser.GameObjects.TileSprite;
   private readonly vignette: Phaser.GameObjects.Image;
@@ -85,6 +88,17 @@ export class PixelStage {
     this.far = fixed(this.farKey, STAGE_DEPTH.far);
     this.mid = fixed(this.midKey, STAGE_DEPTH.mid);
     this.floor = fixed(this.floorKey, STAGE_DEPTH.floor);
+
+    const bKey = stageBackdropKey(theme.id);
+    const fKey = stageFloorKey(theme.id);
+    if (hasStageArt(theme.id) && scene.textures.exists(bKey) && scene.textures.exists(fKey)) {
+      this.artBackdrop = fixed(bKey, STAGE_DEPTH.mid + 2);
+      this.artFloor = fixed(fKey, STAGE_DEPTH.floor + 2);
+      this.far.setVisible(false);
+      this.mid.setVisible(false);
+      this.floor.setVisible(false);
+    }
+
     this.floorFill = scene.add.rectangle(0, 0, 1, 1, this.theme.floor.apron, 1).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.floorFill);
     this.fog = theme.fog ? fixed(this.fogKey, STAGE_DEPTH.fog).setAlpha(theme.fog.alpha) : undefined;
     this.vignette = scene.add.image(0, 0, this.vignetteKey).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.vignette);
@@ -186,14 +200,24 @@ export class PixelStage {
       this.sky.setTexture(this.skyKey());
     }
     this.sky.setSize(width, groundY).setPosition(0, 0);
-    const farTextureHeight = this.scene.textures.get(this.farKey).getSourceImage().height;
-    this.far.setSize(width, farTextureHeight).setPosition(0, groundY - farTextureHeight);
-    const midHeight = this.theme.mid.height;
-    this.mid.setSize(width, midHeight).setPosition(0, groundY - midHeight);
-    const floorHeight = Math.min(height - groundY, FLOOR_TEXTURE_HEIGHT);
-    this.floor.setSize(width, floorHeight).setPosition(0, groundY);
-    const fillHeight = height - groundY - floorHeight;
-    this.floorFill.setSize(width, fillHeight).setPosition(0, groundY + floorHeight).setVisible(fillHeight > 0);
+    if (this.artBackdrop && this.artFloor) {
+      const backdropH = this.scene.textures.get(stageBackdropKey(this.theme.id)).getSourceImage().height;
+      const floorSrcH = this.scene.textures.get(stageFloorKey(this.theme.id)).getSourceImage().height;
+      this.artBackdrop.setSize(width, backdropH).setPosition(0, groundY - backdropH);
+      const floorHeight = Math.min(height - groundY, floorSrcH);
+      this.artFloor.setSize(width, floorHeight).setPosition(0, groundY);
+      const fillHeight = height - groundY - floorHeight;
+      this.floorFill.setSize(width, fillHeight).setPosition(0, groundY + floorHeight).setVisible(fillHeight > 0);
+    } else {
+      const farTextureHeight = this.scene.textures.get(this.farKey).getSourceImage().height;
+      this.far.setSize(width, farTextureHeight).setPosition(0, groundY - farTextureHeight);
+      const midHeight = this.theme.mid.height;
+      this.mid.setSize(width, midHeight).setPosition(0, groundY - midHeight);
+      const floorHeight = Math.min(height - groundY, FLOOR_TEXTURE_HEIGHT);
+      this.floor.setSize(width, floorHeight).setPosition(0, groundY);
+      const fillHeight = height - groundY - floorHeight;
+      this.floorFill.setSize(width, fillHeight).setPosition(0, groundY + floorHeight).setVisible(fillHeight > 0);
+    }
     this.fog?.setSize(width, 150).setPosition(0, groundY + 46);
     this.ensureVignette();
     this.vignette.setTexture(this.vignetteKey).setPosition(0, 0);
@@ -202,9 +226,14 @@ export class PixelStage {
   /** 每帧：按镜头横向滚动做视差；deltaMs 用于雾带自漂移 */
   sync(scrollX: number, deltaMs = 0): void {
     this.sky.setTilePosition(Math.round(scrollX * PARALLAX.sky), 0);
-    this.far.setTilePosition(Math.round(scrollX * PARALLAX.far), 0);
-    this.mid.setTilePosition(Math.round(scrollX * PARALLAX.mid), 0);
-    this.floor.setTilePosition(Math.round(scrollX * PARALLAX.floor), 0);
+    if (this.artBackdrop && this.artFloor) {
+      this.artBackdrop.setTilePosition(Math.round(scrollX * 0.35), 0);
+      this.artFloor.setTilePosition(Math.round(scrollX * PARALLAX.floor), 0);
+    } else {
+      this.far.setTilePosition(Math.round(scrollX * PARALLAX.far), 0);
+      this.mid.setTilePosition(Math.round(scrollX * PARALLAX.mid), 0);
+      this.floor.setTilePosition(Math.round(scrollX * PARALLAX.floor), 0);
+    }
     const fog = this.fog;
     if (fog && this.theme.fog) {
       this.fogDrift += this.theme.fog.speed * (deltaMs / 1000);
@@ -217,6 +246,8 @@ export class PixelStage {
     this.far.destroy();
     this.mid.destroy();
     this.floor.destroy();
+    this.artBackdrop?.destroy();
+    this.artFloor?.destroy();
     this.floorFill.destroy();
     this.fog?.destroy();
     this.vignette.destroy();

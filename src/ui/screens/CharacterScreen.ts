@@ -1,12 +1,15 @@
 /**
- * 角色选择与创建：三张职业卡（名称 / 称号 / 一觉二觉 / 武器 / 防具全部来自 src/data/characters）
- * + 角色名输入 → 「创建并进入城镇」。
- * ← / → 切换职业，Enter 确认，Esc 返回标题。一期存档落地前，角色只保存在本次流程会话里。
+ * 角色选择与创建（暮色道场舞台左右切换版）：
+ * - 中段全透明舞台由 MenuScene 实时展示当前职业像素形象与职业光环；
+ * - 顶部显示职业主名、一觉/二觉徽章、武器/防具条与切换圆点，左右悬浮雕纹切换箭头循环切职业；
+ * - 底部提供随机/自定义角色名输入框（自动生成对应职业暗黑奇幻风格名）与美化后的主次操作按钮（无快捷键说明栏）。
+ * - 键盘 ← / → 切换职业，Enter 确认创建，Esc 返回标题。
  */
 
 import { CHARACTER_LIST, type CharacterDef, type CharacterId } from '../../data/characters';
 import { button, el, isConfirmKey, isEscapeKey } from '../dom';
-import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
+import { pickRandomCharacterName } from '../random-name';
+import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
 export interface CharacterChoice {
   characterId: CharacterId;
@@ -16,72 +19,170 @@ export interface CharacterChoice {
 export interface CharacterScreenOptions extends ScreenOptions {
   initialId?: CharacterId;
   initialName?: string;
+  onPreview?: (id: CharacterId) => void;
   onConfirm: (choice: CharacterChoice) => void;
   onBack: () => void;
 }
 
 export function showCharacterScreen(options: CharacterScreenOptions): ScreenHandle {
-  const mount = mountScreen({ parent: options.parent, panelClassName: 'char-panel' });
-  const { panel } = mount;
+  const mount = mountScreen({ parent: options.parent, className: 'is-select' });
+  const { wrap } = mount;
+  // 移除居中大黑盒，让舞台中央留给 Phaser 实时角色立绘
+  mount.panel.remove();
 
-  const head = el('div', 'screen-head');
-  head.appendChild(el('h2', 'screen-title', '选择角色'));
-  head.appendChild(el('p', 'screen-sub', '三个鬼剑士职业 · 二觉完全体（技能数据随角色任务接入）'));
-  panel.appendChild(head);
+  const spotlight = el('div', 'title-spotlight select-spotlight');
+  const stage = el('div', 'select-stage');
 
-  let selected = options.initialId ?? CHARACTER_LIST[0]?.id ?? 'swordmaster';
-  const cards = new Map<CharacterId, HTMLButtonElement>();
+  let selected: CharacterId = CHARACTER_LIST.some((c) => c.id === options.initialId)
+    ? options.initialId!
+    : (CHARACTER_LIST[0]?.id ?? 'swordmaster');
 
-  const grid = el('div', 'char-grid');
+  // —— 顶部职业展示区 ——
+  const top = el('header', 'select-top');
+  const titleRow = el('div', 'select-title-row');
+  const heroName = el('h2', 'select-hero-name');
+  const awakenBadge = el('span', 'select-awaken-badge');
+  const stubTag = el('span', 'select-stub-tag', '数据占位');
+  titleRow.append(heroName, awakenBadge, stubTag);
+
+  const metaBar = el('div', 'select-meta-bar');
+  const metaTitle = el('span');
+  const metaWeapons = el('span');
+  const metaArmor = el('span');
+  metaBar.append(
+    metaTitle,
+    el('span', 'select-meta-sep', '·'),
+    metaWeapons,
+    el('span', 'select-meta-sep', '·'),
+    metaArmor,
+  );
+
+  const dotsRow = el('div', 'select-dots');
+  const dots = new Map<CharacterId, HTMLButtonElement>();
   for (const character of CHARACTER_LIST) {
-    const card = renderCard(character);
-    cards.set(character.id, card);
-    grid.appendChild(card);
+    const dot = button('', 'select-dot');
+    dot.setAttribute('data-character', character.id);
+    dot.setAttribute('aria-label', `选择${character.name}`);
+    dot.addEventListener('click', () => select(character.id));
+    dots.set(character.id, dot);
+    dotsRow.appendChild(dot);
   }
-  panel.appendChild(grid);
 
-  // 角色名（创建）
-  const nameRow = el('label', 'field-row');
-  nameRow.appendChild(el('span', 'field-label', '角色名'));
-  const input = el('input', 'text-input');
+  top.append(titleRow, metaBar, dotsRow);
+
+  // —— 中段左右职业切换箭头 + 后排角色快捷点选热区 ——
+  const hotLeft = button('', 'select-slot-hit is-left');
+  hotLeft.setAttribute('data-action', 'slot-left');
+  hotLeft.setAttribute('aria-label', '转到左侧职业');
+
+  const hotRight = button('', 'select-slot-hit is-right');
+  hotRight.setAttribute('data-action', 'slot-right');
+  hotRight.setAttribute('aria-label', '转到右侧职业');
+
+  const nav = el('div', 'select-nav');
+  const prevBtn = button('‹', 'select-arrow is-prev');
+  prevBtn.setAttribute('data-action', 'prev-character');
+  prevBtn.setAttribute('aria-label', '上一个职业');
+
+  const nextBtn = button('›', 'select-arrow is-next');
+  nextBtn.setAttribute('data-action', 'next-character');
+  nextBtn.setAttribute('aria-label', '下一个职业');
+  nav.append(prevBtn, nextBtn);
+
+  // —— 底部紧凑创建控制台 ——
+  const bottom = el('footer', 'select-bottom');
+  const consoleBox = el('div', 'select-console');
+
+  const nameRow = el('div', 'select-name-row');
+  const nameLabel = el('label', 'field-label', '角色名');
+  const input = el('input', 'text-input select-name-input');
+  input.id = 'select-character-name';
+  nameLabel.htmlFor = input.id;
   input.type = 'text';
   input.maxLength = 8;
+  input.placeholder = '输入或随机角色名';
   input.setAttribute('data-field', 'character-name');
   input.autocomplete = 'off';
   input.spellcheck = false;
-  // 聚焦即全选：默认名（职业名）一键替换成自己的角色名
   input.addEventListener('focus', () => input.select());
-  nameRow.appendChild(input);
-  panel.appendChild(nameRow);
 
-  const confirm = button('创建并进入城镇', 'btn btn-primary');
+  const randomBtn = button('', 'btn-select-random');
+  randomBtn.setAttribute('data-action', 'random-name');
+  randomBtn.setAttribute('aria-label', '随机生成角色名');
+  randomBtn.append(el('span', 'select-random-icon', '✦'), el('span', undefined, '随机'));
+
+  nameRow.append(nameLabel, input, randomBtn);
+
+  const actions = el('div', 'select-actions');
+  const confirm = button('创建并进入城镇', 'btn-select-primary');
   confirm.setAttribute('data-action', 'confirm-character');
-  const back = button('返回标题', 'btn btn-ghost');
+  const back = button('返回标题', 'btn-select-secondary');
   back.setAttribute('data-action', 'back');
-  const actions = el('div', 'btn-row');
   actions.append(confirm, back);
-  panel.appendChild(actions);
 
-  const hints = el('div', 'screen-hints');
-  hints.append(keyHintRow(['←', '→'], '切换职业'), keyHintRow(['Enter'], '确认'), keyHintRow(['Esc'], '返回'));
-  panel.appendChild(hints);
+  consoleBox.append(nameRow, actions);
+  bottom.appendChild(consoleBox);
+
+  stage.append(top, hotLeft, hotRight, nav, bottom);
+  wrap.append(spotlight, stage);
+
+  [top, bottom].forEach((node, index) => node.style.setProperty('--i', String(index)));
 
   const characterOf = (id: CharacterId): CharacterDef | undefined => CHARACTER_LIST.find((c) => c.id === id);
-  const sync = (): void => {
-    for (const [id, card] of cards) {
-      const on = id === selected;
-      card.classList.toggle('is-selected', on);
-      card.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-    const character = characterOf(selected);
-    if (character && input.value === defaultNameOf(previous)) input.value = character.name;
-    previous = selected;
-  };
-  let previous: CharacterId = selected;
-  const defaultNameOf = (id: CharacterId): string => characterOf(id)?.name ?? '';
 
-  const initial = characterOf(selected);
-  input.value = options.initialName || initial?.name || '';
+  let isAutoName = !(options.initialName && options.initialName.trim().length > 0);
+  input.value = options.initialName?.trim() || pickRandomCharacterName(selected);
+
+  input.addEventListener('input', () => {
+    isAutoName = false;
+  });
+
+  const sync = (notifyPreview: boolean): void => {
+    const character = characterOf(selected);
+    if (character) {
+      heroName.textContent = character.name;
+      awakenBadge.textContent = `一觉 ${character.awakening1Name} · 二觉 ${character.awakening2Name}`;
+      stubTag.hidden = !character.stub;
+      metaTitle.textContent = character.title;
+      metaWeapons.textContent = `武器 ${character.weapons.slice(0, 3).join(' / ')}`;
+      metaArmor.textContent = `防具 ${character.armorType}`;
+    }
+
+    for (const [id, dot] of dots) {
+      const on = id === selected;
+      dot.classList.toggle('is-active', on);
+      dot.setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    if (notifyPreview) options.onPreview?.(selected);
+  };
+
+  function select(id: CharacterId): void {
+    if (selected === id) return;
+    selected = id;
+    if (isAutoName) {
+      input.value = pickRandomCharacterName(selected, input.value);
+    }
+    sync(true);
+  }
+
+  function stepSelect(delta: number): void {
+    if (CHARACTER_LIST.length === 0) return;
+    const index = CHARACTER_LIST.findIndex((c) => c.id === selected);
+    const next = (index + delta + CHARACTER_LIST.length) % CHARACTER_LIST.length;
+    const nextId = CHARACTER_LIST[next]?.id;
+    if (nextId) select(nextId);
+  }
+
+  prevBtn.addEventListener('click', () => stepSelect(-1));
+  nextBtn.addEventListener('click', () => stepSelect(1));
+  hotLeft.addEventListener('click', () => stepSelect(-1));
+  hotRight.addEventListener('click', () => stepSelect(1));
+
+  randomBtn.addEventListener('click', () => {
+    input.value = pickRandomCharacterName(selected, input.value);
+    isAutoName = true;
+  });
 
   let done = false;
   const finish = (action: () => void): void => {
@@ -90,34 +191,23 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
     mount.dispose();
     action();
   };
+
   const confirmChoice = (): void => {
-    const name = input.value.trim() || defaultNameOf(selected);
+    const name = input.value.trim() || pickRandomCharacterName(selected);
     finish(() => options.onConfirm({ characterId: selected, name }));
   };
+
   confirm.addEventListener('click', confirmChoice);
   back.addEventListener('click', () => finish(options.onBack));
-  for (const [id, card] of cards) card.addEventListener('click', () => select(id, false));
-
-  function select(id: CharacterId, focusCard: boolean): void {
-    if (selected === id) {
-      sync();
-      return;
-    }
-    selected = id;
-    sync();
-    if (focusCard) cards.get(id)?.focus();
-  }
 
   mount.addKeyHandler((event) => {
     const inInput = event.target instanceof HTMLInputElement;
     if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
       if (inInput) return;
       event.preventDefault();
-      const index = CHARACTER_LIST.findIndex((c) => c.id === selected);
-      const next = (index + (event.code === 'ArrowRight' ? 1 : CHARACTER_LIST.length - 1)) % CHARACTER_LIST.length;
-      const nextId = CHARACTER_LIST[next]?.id;
-      if (nextId) select(nextId, true);
+      stepSelect(event.code === 'ArrowRight' ? 1 : -1);
     } else if (isConfirmKey(event)) {
+      if (event.code === 'Space' && inInput) return;
       event.preventDefault();
       confirmChoice();
     } else if (isEscapeKey(event)) {
@@ -126,33 +216,6 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
     }
   });
 
-  sync();
-  mount.stagger();
+  sync(true);
   return { dispose: mount.dispose };
-}
-
-function renderCard(character: CharacterDef): HTMLButtonElement {
-  const card = button('', 'char-card');
-  card.setAttribute('data-character', character.id);
-  card.setAttribute('aria-pressed', 'false');
-  card.style.setProperty('--body', cssColor(character.greybox.body));
-  card.style.setProperty('--dark', cssColor(character.greybox.dark));
-  card.style.setProperty('--accent', cssColor(character.greybox.accent));
-
-  const figure = el('span', 'figure');
-  figure.setAttribute('aria-hidden', 'true');
-  for (const part of ['head', 'torso', 'weapon', 'leg-l', 'leg-r', 'belt']) figure.appendChild(el('span', `figure-${part}`));
-  card.appendChild(figure);
-
-  card.appendChild(el('span', 'char-name', character.name));
-  card.appendChild(el('span', 'char-title', character.title));
-  card.appendChild(el('span', 'char-awaken', `一觉 ${character.awakening1Name} · 二觉 ${character.awakening2Name}`));
-  card.appendChild(el('span', 'char-meta', `武器 ${character.weapons.slice(0, 3).join(' / ')}`));
-  card.appendChild(el('span', 'char-meta', `防具 ${character.armorType}`));
-  if (character.stub) card.appendChild(el('span', 'tag', '数据占位'));
-  return card;
-}
-
-function cssColor(hex: number): string {
-  return `#${hex.toString(16).padStart(6, '0')}`;
 }

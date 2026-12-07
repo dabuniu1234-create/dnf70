@@ -4,6 +4,7 @@ import { setPlaytestTarget } from '../../../playtest';
 import { flow } from '../../../ui/flow';
 import { TOWN_NPCS, type TownNpc } from '../../../ui/flow-data';
 import { SCENE_KEYS } from '../../config';
+import { hasNpcArt } from '../../assets';
 import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
 import { IdleActor } from '../../pixel/actor-view';
 import { ActorLibrary } from '../../pixel/actor-library';
@@ -109,8 +110,9 @@ export class TownScene extends Phaser.Scene {
       ),
     );
     const label = this.add.text(0, 0, `${npc.name} · ${npc.role}`, LABEL_STYLE).setOrigin(0.5, 1).setDepth(1000);
+    const artNpc = hasNpcArt(npc.id);
     const zone = this.add
-      .zone(x, 0, 84, 96)
+      .zone(x, 0, artNpc ? 96 : 84, artNpc ? 116 : 96)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => flow.openNpc(npc.id))
       .on('pointerover', () => label.setColor('#d8bf8c'))
@@ -122,10 +124,12 @@ export class TownScene extends Phaser.Scene {
     this.room?.layout();
     const groundY = this.room?.groundY ?? 0;
     for (const entry of this.npcs) {
-      entry.zone.setPosition(entry.x, groundY + entry.y - 32);
-      entry.label.setPosition(entry.x, groundY + entry.y - 74);
+      const artNpc = hasNpcArt(entry.npc.id);
+      entry.zone.setPosition(entry.x, groundY + entry.y - (artNpc ? 52 : 32));
+      entry.label.setPosition(entry.x, groundY + entry.y - (artNpc ? 104 : 74));
     }
-    this.heroLabel?.setPosition(180, groundY + 80 - 74);
+    const heroLabelOffset = this.characterId === 'swordmaster' ? 104 : 74;
+    this.heroLabel?.setPosition(180, groundY + 80 - heroLabelOffset);
     this.projection?.apply();
   }
 

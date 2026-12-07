@@ -1,9 +1,26 @@
 import Phaser from 'phaser';
+import {
+  ART_STAGE_THEMES,
+  HERO_IDLE_ART_IDS,
+  HERO_IDLE_FRAME,
+  NPC_FRAME,
+  SWORDMASTER_FRAME,
+  SWORDMASTER_SHEET_KEY,
+  SWORDMASTER_SHEET_PATH,
+  TOWN_NPC_ART_IDS,
+  heroIdleSheetKey,
+  heroIdleSheetPath,
+  npcSheetKey,
+  npcSheetPath,
+  stageBackdropKey,
+  stageBackdropPath,
+  stageFloorKey,
+  stageFloorPath,
+} from '../assets';
 import { SCENE_KEYS } from '../config';
 
 /**
- * Preload：一期全部是代码绘制的灰盒，没有外部资源要加载。
- * 这里只生成一张 2x2 白点纹理（粒子 / 后续 HUD 条用），以后真正的资源清单也在这里集中加载。
+ * Preload：集中加载外部高精像素图集（三职业主角 + 城镇 NPC）与场景视差图层，并生成程序化粒子所需白点纹理。
  */
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -16,6 +33,44 @@ export class PreloadScene extends Phaser.Scene {
       g.fillStyle(0xffffff, 1).fillRect(0, 0, 2, 2);
       g.generateTexture('px', 2, 2);
       g.destroy();
+    }
+
+    if (!this.textures.exists(SWORDMASTER_SHEET_KEY)) {
+      this.load.spritesheet(SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH, {
+        frameWidth: SWORDMASTER_FRAME.width,
+        frameHeight: SWORDMASTER_FRAME.height,
+      });
+    }
+
+    for (const heroId of HERO_IDLE_ART_IDS) {
+      const key = heroIdleSheetKey(heroId);
+      if (!this.textures.exists(key)) {
+        this.load.spritesheet(key, heroIdleSheetPath(heroId), {
+          frameWidth: HERO_IDLE_FRAME.width,
+          frameHeight: HERO_IDLE_FRAME.height,
+        });
+      }
+    }
+
+    for (const npcId of TOWN_NPC_ART_IDS) {
+      const key = npcSheetKey(npcId);
+      if (!this.textures.exists(key)) {
+        this.load.spritesheet(key, npcSheetPath(npcId), {
+          frameWidth: NPC_FRAME.width,
+          frameHeight: NPC_FRAME.height,
+        });
+      }
+    }
+
+    for (const themeId of ART_STAGE_THEMES) {
+      const bKey = stageBackdropKey(themeId);
+      if (!this.textures.exists(bKey)) {
+        this.load.image(bKey, stageBackdropPath(themeId));
+      }
+      const fKey = stageFloorKey(themeId);
+      if (!this.textures.exists(fKey)) {
+        this.load.image(fKey, stageFloorPath(themeId));
+      }
     }
   }
 
