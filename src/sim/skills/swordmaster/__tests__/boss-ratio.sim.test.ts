@@ -41,24 +41,24 @@ const SKILL_TOLERANCE_PP = 0.05;
 /** 一套 = 规格 §1 表 16 行（普攻四式合并 1 行 + 15 主动） */
 const EXPECTED_ROWS = 16;
 
-/** 规格 §1 目标%（Boss 血量口径）；普攻一 ~ 四式合计 0.30（规格「同比例」） */
+/** 规格 §1 目标%（Boss 10 000 血口径，已 ×0.88 使总和 = 40%）；普攻一 ~ 四式合计 1.258 */
 const TARGET_PERCENT: Readonly<Record<string, number>> = {
-  sm_basic_1: 0.3,
-  sm_uppercut: 0.4,
-  sm_triple: 0.7,
-  sm_silver: 0.5,
-  sm_ghostslash: 0.45,
-  sm_wave: 1.2,
-  sm_pojun: 2.0,
-  sm_badao: 3.0,
-  sm_menglong: 3.5,
-  sm_jianwu: 4.5,
-  sm_baofeng: 6.0,
-  sm_zhanlong: 4.0,
-  sm_dabadao: 4.5,
-  sm_shenkong: 4.5,
-  sm_liuxing: 5.0,
-  sm_wanjian: 5.0,
+  sm_basic_1: 1.258,
+  sm_uppercut: 0.342,
+  sm_triple: 0.599,
+  sm_silver: 0.428,
+  sm_ghostslash: 0.385,
+  sm_wave: 1.027,
+  sm_pojun: 1.712,
+  sm_badao: 2.569,
+  sm_menglong: 2.997,
+  sm_jianwu: 3.853,
+  sm_baofeng: 5.137,
+  sm_zhanlong: 3.425,
+  sm_dabadao: 3.853,
+  sm_shenkong: 3.853,
+  sm_liuxing: 4.281,
+  sm_wanjian: 4.281,
 };
 
 const REPORT_PATH = fileURLToPath(new URL('../../../../../docs/reports/boss-ratio.md', import.meta.url));

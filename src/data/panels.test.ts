@@ -53,8 +53,8 @@ describe('一期预设面板（formulas §7）', () => {
     expect(TRAINING_HERO.slots[0]).toBe('sm_basic_1');
   });
 
-  it('木桩：0 防御 / 0 属抗 / 70 级 / HP 500000，走 StatBlock 路径', () => {
-    expect(TRAINING_DUMMY_STATS).toMatchObject({ hp: 500_000, maxHp: 500_000, level: 70, defense: 0, critChance: 0 });
+  it('木桩：Boss 口径（HP 10 000 / 物防 20 000 / 70 级），走 StatBlock 路径', () => {
+    expect(TRAINING_DUMMY_STATS).toMatchObject({ hp: 10_000, maxHp: 10_000, level: 70, defense: 20_000, critChance: 0 });
     expect(TRAINING_DUMMY_STATS.block?.level).toBe(70);
     expect(TRAINING_DUMMY_SPAWNS.length).toBe(3);
     expect(DUMMY_RESPAWN_TICKS).toBe(90);
@@ -63,9 +63,13 @@ describe('一期预设面板（formulas §7）', () => {
 
 describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）', () => {
   const DT = 1 / 60;
-  /** 手算：基础攻击 5904 × 一式%（文档值 154% × BOSS_HP_SCALE = 0.9419%）× 属强区 (1 + 60/220) + 无视 232 × 一式% = 73；暴击 ×1.5 = 109（2026-12-08 剑魂重构规格 §2 + Boss 10_000 血口径二次校准） */
-  const NON_CRIT = Math.round(5904 * (0.9419 / 100) * (1 + 60 / 220) + 232 * (0.9419 / 100));
-  const CRIT = Math.round((5904 * (0.9419 / 100) * (1 + 60 / 220) + 232 * (0.9419 / 100)) * 1.5);
+  /**
+   * 手算（formulas.md §2.1 + 防御区 §1）：木桩物防 20 000 → 防御区 = 1 − 20000 / (20000 + 70 × 200) = 1 − 20000/34000。
+   * 基础攻击 5904 走防御区；无视 232 不吃防御。一式% = 文档值 154% × BOSS_HP_SCALE = 0.9419%。
+   */
+  const DEF_FACTOR = 1 - 20_000 / 34_000;
+  const NON_CRIT = Math.round(5904 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR + 232 * (0.9419 / 100));
+  const CRIT = Math.round((5904 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR + 232 * (0.9419 / 100)) * 1.5);
 
   function trainingWorld(seed: number, heroStats = TRAINING_HERO.stats, extra: { counterHits?: boolean } = {}) {
     const events = createEventBus<SimEvents>();
@@ -84,8 +88,6 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
   }
 
   it('默认种子 70：普攻一式第 4 步命中，伤害 = 手算值', () => {
-    expect(NON_CRIT).toBe(73);
-    expect(CRIT).toBe(109);
     const { hero, dummy, hits, drive, world } = trainingWorld(70);
     expect(hero.block).toBe(GRADUATION_BLOCKS.swordmaster);
     expect('rejected' in world.tryCast(hero.id, 0)).toBe(false);
@@ -96,19 +98,18 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
     const hit = hits[0]!;
     expect(hit.skillId).toBe('sm_basic_1');
     expect(hit.damage).toBe(hit.crit ? CRIT : NON_CRIT);
-    // 默认种子 70 的第一次暴击掷骰为非暴击 → 73（formulas-impl.md §4 口径，一式 154% × BOSS_HP_SCALE）
+    // 默认种子 70 的第一次暴击掷骰为非暴击（formulas-impl.md §4 口径，一式 154% × BOSS_HP_SCALE，木桩 Boss 口径防御区）
     expect(hit.crit).toBe(false);
     expect(hit.damage).toBe(NON_CRIT);
-    expect(dummy.hp).toBe(500_000 - hit.damage);
+    expect(dummy.hp).toBe(10_000 - hit.damage);
     drive(60);
     // 三段连击之后木桩掉血总量也必须等于逐段手算之和
     const total = hits.reduce((sum, h) => sum + h.damage, 0);
-    expect(dummy.hp).toBe(500_000 - total);
+    expect(dummy.hp).toBe(10_000 - total);
   });
 
-  it('破招 ×1.25：目标出手中被击 → 91；counterHits: false 关闭 → 73', () => {
-    const expected = Math.round((5904 * (0.9419 / 100) * (1 + 60 / 220) + 232 * (0.9419 / 100)) * 1.25);
-    expect(expected).toBe(91);
+  it('破招 ×1.25：目标出手中被击 → NON_CRIT × 1.25；counterHits: false 关闭 → NON_CRIT', () => {
+    const expected = Math.round(NON_CRIT * 1.25);
     for (const [counterHits, expectedDamage] of [
       [undefined, expected],
       [false, NON_CRIT],
@@ -123,7 +124,7 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
     }
   });
 
-  it('物暴 0% → 必不暴击 73；物暴 100% → 必暴击 109（修改装备层暴击，其余走同一公式）', () => {
+  it('物暴 0% → 必不暴击 NON_CRIT；物暴 100% → 必暴击 CRIT（修改装备层暴击，其余走同一公式）', () => {
     for (const [pcrit, expected, isCrit] of [
       [0, NON_CRIT, false],
       [100, CRIT, true],

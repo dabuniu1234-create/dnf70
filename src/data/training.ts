@@ -34,8 +34,11 @@ export const TRAINING_DUMMY_SPAWNS: readonly { pos: { x: number; y: number } }[]
   { pos: { x: 1000, y: 105 } },
 ];
 
-/** 木桩属性源：0 防御 / 0 属抗 / 70 级，HP 500000；死亡后由场景重新放置 */
-export const TRAINING_DUMMY_BLOCK = createBlock({ level: 70, base: { hp: 500_000, pdef: 0, mdef: 0 } });
+/**
+ * 木桩属性源：Boss 口径（2026-12-08 平衡方案）——HP 10 000 / 物防 20 000 / 魔防 20 000 / 70 级，与幽灵列车布鲁一致，
+ * 训练场打一套 ≈ 40% 血，和真实 Boss 战感受相同；死亡后由场景重新放置
+ */
+export const TRAINING_DUMMY_BLOCK = createBlock({ level: 70, base: { hp: 10_000, pdef: 20_000, mdef: 20_000 } });
 export const TRAINING_DUMMY_STATS = entityStatsFromBlock(TRAINING_DUMMY_BLOCK);
 
 /** 木桩死亡后多少 tick 重生（1.5s） */
