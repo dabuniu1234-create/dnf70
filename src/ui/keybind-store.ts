@@ -14,7 +14,7 @@ import { rebind, type RebindResult } from '../sim/keybinds';
 import type { StorageLike } from './storage';
 import { readJson, writeJson } from './storage';
 
-export const KEYBIND_STORAGE_KEY = 'dnf70.keybinds.v1';
+export const KEYBIND_STORAGE_KEY = 'dnf70.keybinds.v2';
 
 export interface RebindOutcome extends RebindResult {
   snapshot: CharacterKeybindsSnapshot;

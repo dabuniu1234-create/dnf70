@@ -3,6 +3,7 @@ import {
   ART_STAGE_THEMES,
   HERO_IDLE_ART_IDS,
   HERO_IDLE_FRAME,
+  HERO_MOVE_ART_IDS,
   NPC_FRAME,
   SWORDMASTER_FRAME,
   SWORDMASTER_SHEET_KEY,
@@ -10,6 +11,8 @@ import {
   TOWN_NPC_ART_IDS,
   heroIdleSheetKey,
   heroIdleSheetPath,
+  heroMoveSheetKey,
+  heroMoveSheetPath,
   npcSheetKey,
   npcSheetPath,
   stageBackdropKey,
@@ -52,6 +55,16 @@ export class PreloadScene extends Phaser.Scene {
       }
     }
 
+    for (const heroId of HERO_MOVE_ART_IDS) {
+      const key = heroMoveSheetKey(heroId);
+      if (!this.textures.exists(key)) {
+        this.load.spritesheet(key, heroMoveSheetPath(heroId), {
+          frameWidth: HERO_IDLE_FRAME.width,
+          frameHeight: HERO_IDLE_FRAME.height,
+        });
+      }
+    }
+
     for (const npcId of TOWN_NPC_ART_IDS) {
       const key = npcSheetKey(npcId);
       if (!this.textures.exists(key)) {
@@ -75,6 +88,18 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   create(): void {
+    for (const heroId of HERO_IDLE_ART_IDS) {
+      const key = heroIdleSheetKey(heroId);
+      if (this.textures.exists(key)) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+    for (const heroId of HERO_MOVE_ART_IDS) {
+      const key = heroMoveSheetKey(heroId);
+      if (this.textures.exists(key)) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
     this.scene.start(SCENE_KEYS.menu);
   }
 }

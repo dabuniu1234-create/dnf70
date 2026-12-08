@@ -21,20 +21,24 @@ RAW_DIR = BRAIN_DIR / "scratch" / "codex-art"
 OUT_DIR = ROOT / "public" / "assets" / "actors"
 OUT_CONTACT = Path(os.environ.get("HERO_CONTACT_PATH", str(BRAIN_DIR / "screenshots" / "hero-idle-contact.png")))
 
-CELL_W = 192
-CELL_H = 144
-ANCHOR_X = 96
-ANCHOR_Y = 134
+CELL_W = 384
+CELL_H = 288
+ANCHOR_X = 192
+ANCHOR_Y = 268
 
-# 目标高度含最高武器/发梢：剑魂第 0 帧总高 112px（头部约 99px），狂战士高举大剑适当放高，阿修罗短剑略低
-TARGET_HEIGHT_BY_HERO = {
-    "berserker": 126,
-    "asura": 114,
+# 2× 高清规格（世界显示缩放到 0.47×，与 192×144 × 0.94 完全同身高）
+TARGET_HEIGHT_BY_SHEET = {
+    "berserker-idle": 222,
+    "berserker-move": 214,
+    "asura-idle": 210,
+    "asura-move": 202,
 }
 
 HEROES = [
-    ("berserker", RAW_DIR / "berserker-idle-raw.png"),
-    ("asura", RAW_DIR / "asura-idle-raw.png"),
+    ("berserker-idle", RAW_DIR / "berserker-idle-v2-raw.png"),
+    ("berserker-move", RAW_DIR / "berserker-move-raw.png"),
+    ("asura-idle", RAW_DIR / "asura-idle-v2-raw.png"),
+    ("asura-move", RAW_DIR / "asura-move-raw.png"),
 ]
 
 
@@ -175,28 +179,46 @@ def split_four_frames(rgba: Image.Image) -> list[Image.Image]:
     return frames
 
 
+def boots_center_x(frame: Image.Image) -> int:
+    """取单帧底部 14% 区域（靴子）非透明像素的水平中点，防止扛剑/长剑不对称姿势偏移脚底阴影。"""
+    w, h = frame.size
+    apx = frame.getchannel("A").load()
+    y_start = max(0, int(h * 0.86))
+    xs = [x for y in range(y_start, h) for x in range(w) if apx[x, y] >= 32]
+    if not xs:
+        return w // 2
+    return (min(xs) + max(xs)) // 2
+
+
 def normalize_hero(name: str, src_path: Path) -> Image.Image:
     src = Image.open(src_path)
     rgba = matte_transparent(src)
     frames = split_four_frames(rgba)
 
     max_h = max(f.height for f in frames)
-    scale = TARGET_HEIGHT_BY_HERO[name] / max(1, max_h)
+    scale = TARGET_HEIGHT_BY_SHEET[name] / max(1, max_h)
 
     sheet = Image.new("RGBA", (CELL_W * 4, CELL_H), (0, 0, 0, 0))
     for i, frame in enumerate(frames):
         nw = max(1, round(frame.width * scale))
         nh = max(1, round(frame.height * scale))
-        if nw > CELL_W - 12:
-            fit = (CELL_W - 12) / nw
+        if nw > CELL_W - 24:
+            fit = (CELL_W - 24) / nw
             nw = round(nw * fit)
             nh = round(nh * fit)
-        resized = frame.resize((nw, nh), Image.Resampling.NEAREST)
-        paste_x = i * CELL_W + ANCHOR_X - nw // 2
+        resized = frame.resize((nw, nh), Image.Resampling.LANCZOS)
+        # 清理 Lanczos 重采样产生的极淡边缘半透明噪点
+        rpx = resized.load()
+        for ry in range(nh):
+            for rx in range(nw):
+                if rpx[rx, ry][3] < 20:
+                    rpx[rx, ry] = (0, 0, 0, 0)
+        local_x = max(8, min(CELL_W - nw - 8, ANCHOR_X - boots_center_x(resized)))
+        paste_x = i * CELL_W + local_x
         paste_y = ANCHOR_Y - nh
         sheet.alpha_composite(resized, (paste_x, paste_y))
 
-    out_path = OUT_DIR / f"{name}-idle.png"
+    out_path = OUT_DIR / f"{name}.png"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path)
     print(f"Saved {out_path} ({sheet.size[0]}x{sheet.size[1]}), frames={[f.size for f in frames]}")
@@ -207,8 +229,11 @@ def build_contact_sheet(sheets: list[tuple[str, Image.Image]]) -> None:
     sm_path = OUT_DIR / "swordmaster-c.png"
     rows_data: list[tuple[str, Image.Image]] = []
     if sm_path.exists():
-        sm_row = Image.open(sm_path).convert("RGBA").crop((0, 0, CELL_W * 4, CELL_H))
-        rows_data.append(("swordmaster", sm_row))
+        sm_full = Image.open(sm_path).convert("RGBA")
+        sm_idle = sm_full.crop((0, 0, 192 * 4, 144)).resize((CELL_W * 4, CELL_H), Image.Resampling.NEAREST)
+        sm_move = sm_full.crop((0, 144, 192 * 4, 288)).resize((CELL_W * 4, CELL_H), Image.Resampling.NEAREST)
+        rows_data.append(("swordmaster-idle", sm_idle))
+        rows_data.append(("swordmaster-move", sm_move))
     rows_data.extend(sheets)
 
     cols = 4

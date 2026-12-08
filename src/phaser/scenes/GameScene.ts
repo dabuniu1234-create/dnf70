@@ -64,7 +64,6 @@ import { CombatEffects } from '../combat-view/effects';
 const DEFAULT_SEED = 70;
 /** 剑魂训练场：换武器键 F1–F5 对应 WEAPON_TYPES 的顺序 */
 const WEAPON_KEY_RE = /^F([1-5])$/;
-const PAGE_KEY_RE = /^Digit([1-5])$/;
 /** t13：战斗中开 DOM 面板的动作（I / K / M，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
 const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map'];
 
@@ -83,7 +82,7 @@ interface Respawn {
  * - 顿帧期间玩家移动与输入边沿都冻结（边沿保留到解冻，相当于输入缓冲）；
  * - 流程（Esc 暂停 / 结算 / 回城）交给 src/ui/flow.ts 的 GameSession，场景只提供 pause / resume / restart / 切场景。
  *   启动参数 scene.start('Game', GameLaunch) 由城镇给出；直接 start('Game') 也能跑（回退训练场 + 剑魂）。
- * - 剑魂走 SwordmasterCombatWorld（分段表 / 被动 / 武器变体 / 技能页）：Tab 或 1–4 切技能页、F1–F5 换武器、
+ * - 剑魂走 SwordmasterCombatWorld（分段表 / 被动 / 武器变体 / 技能页）：Tab / Shift+Tab 切技能页、F1–F5 换武器、
  *   Space 受身；按键只登记「待办」，统一在 simStep 里落到规则世界，HUD 顶部显示当前页与武器。
  */
 export class GameScene extends Phaser.Scene implements PlaytestTarget {
@@ -306,7 +305,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   // ---------- 剑魂：技能页 / 武器 ----------
 
-  /** Tab / 1–4 切技能页、F1–F5 换武器（只在战斗画面且角色是剑魂时接管这些键；返回是否已处理） */
+  /** Tab / Shift+Tab 切技能页、F1–F5 换武器（只在战斗画面且角色是剑魂时接管这些键；返回是否已处理） */
   private handleSwordmasterKey(event: KeyboardEvent): boolean {
     if (!this.swordmaster || flow.currentScreen !== 'game' || !this.hero) return false;
     const count = SWORDMASTER_LOADOUTS.length;
@@ -314,11 +313,6 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       event.preventDefault();
       // Tab 下一页，Shift+Tab 上一页
       this.pendingLoadoutIndex = ((this.loadoutState()?.index ?? 0) + (event.shiftKey ? count - 1 : 1)) % count;
-      return true;
-    }
-    const page = PAGE_KEY_RE.exec(event.code);
-    if (page) {
-      this.pendingLoadoutIndex = Number(page[1]) - 1;
       return true;
     }
     const weapon = WEAPON_KEY_RE.exec(event.code);
@@ -348,7 +342,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (this.hintsKeybinds !== this.keybinds) {
       this.hintsKeybinds = this.keybinds;
       this.hintsCache = [
-        { keys: ['Tab', '1', '2', '3', '4', '5'], label: '切页 / 选页' },
+        { keys: ['Tab'], label: '切技能页' },
         { keys: ['F1', 'F2', 'F3', 'F4', 'F5'], label: '换武器' },
         actionHint('recover', '受身', this.keybinds),
       ];

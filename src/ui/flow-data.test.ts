@@ -9,6 +9,7 @@ import {
   readGameLaunch,
   rollDrops,
   scoreRun,
+  TOWN_NPCS,
   TRAINING_ENTRY,
   TRAINING_LAUNCH,
   type DungeonEntry,
@@ -75,5 +76,10 @@ describe('flow-data（UI 流程占位数据）', () => {
   it('场景键与疲劳上限是稳定常量', () => {
     expect(FLOW_SCENE).toEqual({ menu: 'Menu', town: 'Town', game: 'Game' });
     expect(MAX_FATIGUE).toBeGreaterThan(0);
+  });
+
+  it('城镇 NPC 清单包含 8 位且 id 唯一', () => {
+    expect(TOWN_NPCS.length).toBe(8);
+    expect(new Set(TOWN_NPCS.map((n) => n.id)).size).toBe(8);
   });
 });

@@ -27,8 +27,12 @@ export interface TownScreenOptions extends ScreenOptions {
 }
 
 export interface TownScreenHandle extends ScreenHandle {
-  /** 表现层点中 NPC 方块时调用：打开该 NPC 的对话 */
+  /** 表现层点中 NPC 或按 Space 交互时调用：打开该 NPC 的对话 */
   openNpc(id: string): void;
+  /** 表现层点中传送阵或按 Space 交互时调用：打开地下城列表 */
+  openDungeonList(): void;
+  /** 当前是否正打开着 NPC 对话或地下城列表弹层 */
+  isModalOpen(): boolean;
 }
 
 export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
@@ -56,7 +60,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   fatigueFill.classList.toggle('is-low', fatigueRatio <= 0.2);
   fatigueText.textContent = `${Math.round(options.fatigue.value)} / ${Math.round(options.fatigue.max)}`;
   player.appendChild(fatigueRow);
-  player.appendChild(el('p', 'town-player-note', '进本消耗疲劳；一期单机不做疲劳惩罚。'));
+  player.appendChild(el('p', 'town-player-note', 'WASD 移动 · Space 与 NPC / 传送阵交互 · 右侧传送阵进本'));
 
   // —— 右上：返回标题 ——
   const topActions = el('div', 'town-top');
@@ -68,14 +72,16 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   // —— 底部 dock：NPC + 选图 ——
   const dock = el('div', 'plate town-dock');
   dock.appendChild(el('span', 'dock-label', 'NPC'));
+  const npcStrip = el('div', 'dock-npc-strip');
   for (const npc of TOWN_NPCS) {
     const npcButton = button('', 'dock-npc');
     npcButton.setAttribute('data-npc', npc.id);
+    npcButton.title = `${npc.name} · ${npc.role}`;
     npcButton.appendChild(el('span', 'dock-npc-name', npc.name));
-    npcButton.appendChild(el('span', 'dock-npc-role', npc.role));
     npcButton.addEventListener('click', () => openNpc(npc.id));
-    dock.appendChild(npcButton);
+    npcStrip.appendChild(npcButton);
   }
+  dock.appendChild(npcStrip);
   dock.appendChild(el('span', 'dock-divider'));
   const selectDungeon = button('选择地下城', 'btn btn-primary');
   selectDungeon.setAttribute('data-action', 'open-dungeon-list');
@@ -104,6 +110,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   // —— 模态层（NPC 对话 / 地下城列表） ——
   let modal: ScreenMount | null = null;
+  let modalOpenedAt = 0;
   let disposed = false;
   const closeModal = (): void => {
     modal?.dispose();
@@ -115,6 +122,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     const npc: TownNpc | undefined = TOWN_NPCS.find((n) => n.id === id);
     if (!npc) return;
     closeModal();
+    modalOpenedAt = performance.now();
     modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dialog-panel' });
     const { panel: dialog } = modal;
     dialog.appendChild(el('p', 'menu-kicker', npc.role));
@@ -135,6 +143,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   function openDungeonList(): void {
     if (disposed) return;
     closeModal();
+    modalOpenedAt = performance.now();
     modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dungeon-panel' });
     const { panel: list } = modal;
     const head = el('div', 'screen-head');
@@ -219,6 +228,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     } else if (isConfirmKey(event)) {
       if (!modal) return;
       event.preventDefault();
+      if (performance.now() - modalOpenedAt < 120) return;
       if (modal.panel.classList.contains('dungeon-panel')) enter(selectedEntry);
       else closeModal();
     }
@@ -227,6 +237,8 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   mount.stagger();
   return {
     openNpc,
+    openDungeonList,
+    isModalOpen: () => modal !== null,
     dispose(): void {
       disposed = true;
       closeModal();

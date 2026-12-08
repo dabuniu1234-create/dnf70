@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { baseSkillId, hasHeroIdleArt, hasNpcArt, heroIdleSheetKey, heroIdleSheetPath, npcSheetKey, npcSheetPath, swordmasterFrameFor } from './assets';
+import {
+  baseSkillId,
+  hasHeroIdleArt,
+  hasHeroMoveArt,
+  hasNpcArt,
+  heroIdleSheetKey,
+  heroIdleSheetPath,
+  heroMoveSheetKey,
+  heroMoveSheetPath,
+  npcSheetKey,
+  npcSheetPath,
+  swordmasterFrameFor,
+} from './assets';
 import { createEntity, type CombatEntity } from '../sim/core/entity';
 
 function entity(partial: Partial<CombatEntity> = {}): CombatEntity {
@@ -56,7 +68,7 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
   });
 
   it('城镇 NPC 资源清单配置完整且路径合规', () => {
-    for (const id of ['selia', 'kiri', 'krent']) {
+    for (const id of ['selia', 'kiri', 'krent', 'linus', 'gsd', 'lorien', 'daphne', 'grandis']) {
       expect(hasNpcArt(id)).toBe(true);
       expect(npcSheetKey(id)).toBe(`actor:npc-${id}`);
       expect(npcSheetPath(id)).toBe(`./assets/actors/npc-${id}.png`);
@@ -64,12 +76,16 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     expect(hasNpcArt('unknown')).toBe(false);
   });
 
-  it('狂战士与阿修罗 4 帧待机资源清单配置完整且路径合规', () => {
+  it('狂战士与阿修罗 4 帧待机及奔跑资源清单配置完整且路径合规', () => {
     for (const id of ['berserker', 'asura']) {
       expect(hasHeroIdleArt(id)).toBe(true);
       expect(heroIdleSheetKey(id)).toBe(`actor:${id}-idle`);
       expect(heroIdleSheetPath(id)).toBe(`./assets/actors/${id}-idle.png`);
+      expect(hasHeroMoveArt(id)).toBe(true);
+      expect(heroMoveSheetKey(id)).toBe(`actor:${id}-move`);
+      expect(heroMoveSheetPath(id)).toBe(`./assets/actors/${id}-move.png`);
     }
     expect(hasHeroIdleArt('swordmaster')).toBe(false);
+    expect(hasHeroMoveArt('swordmaster')).toBe(false);
   });
 });

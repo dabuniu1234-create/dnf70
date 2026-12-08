@@ -30,7 +30,7 @@ export type FlowSceneKey = (typeof FLOW_SCENE)[keyof typeof FLOW_SCENE];
 // 城镇 NPC（stub）
 // ---------------------------------------------------------------------------
 
-export type NpcService = 'shop' | 'enhance' | 'amplify';
+export type NpcService = 'shop' | 'enhance' | 'amplify' | 'forge' | 'mentor' | 'alchemy' | 'emblem' | 'epic';
 
 export interface TownNpc {
   id: string;
@@ -66,6 +66,46 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '红字装备增幅（材料：矛盾的结晶体 + 金币）。增幅面板随装备任务（t13）开放。',
     service: 'amplify',
     palette: { body: 0xb48cff, dark: 0x4a3a7a, accent: 0xd8bf8c },
+  },
+  {
+    id: 'linus',
+    name: '林纳斯',
+    role: '传奇铁匠',
+    blurb: '武器锻造、拆解与耐久修缮。铁匠铺锻造炉与分解台功能将在装备进阶阶段开放。',
+    service: 'forge',
+    palette: { body: 0xe2955a, dark: 0x6a3c20, accent: 0xffd28a },
+  },
+  {
+    id: 'gsd',
+    name: 'G.S.D',
+    role: '鬼剑导师',
+    blurb: '鬼剑士转职引导与觉醒试炼。波动与剑意修行试炼将在后续导师任务接入。',
+    service: 'mentor',
+    palette: { body: 0x7ea6c8, dark: 0x2e455c, accent: 0x9fe8ff },
+  },
+  {
+    id: 'lorien',
+    name: '罗莉安',
+    role: '魔法饰品商',
+    blurb: '魔力药剂、秘银饰品与附魔卷轴交易。饰品补给商店将在后续城镇扩展中开放。',
+    service: 'alchemy',
+    palette: { body: 0xf494b8, dark: 0x73324d, accent: 0xffe1a8 },
+  },
+  {
+    id: 'daphne',
+    name: '达芙妮',
+    role: '徽章时装商',
+    blurb: '绚丽徽章合成与装扮打孔镶嵌。装扮与徽章系统将在后续版本接入。',
+    service: 'emblem',
+    palette: { body: 0x68d4dc, dark: 0x245d66, accent: 0xfff0b4 },
+  },
+  {
+    id: 'grandis',
+    name: '歌兰蒂斯',
+    role: '圣职使者',
+    blurb: '深渊派对邀请函兑换与史诗灵魂保管。深渊商店与跨界服务将在后期开放。',
+    service: 'epic',
+    palette: { body: 0xf0d68a, dark: 0x7a5c28, accent: 0xfff8df },
   },
 ];
 

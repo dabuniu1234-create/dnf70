@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 BRAIN_DIR = Path(r"C:\Users\jtliqiuping\.gemini\antigravity\brain\be413530-d960-4b44-b683-798a7469afe3")
+RAW_DIR = BRAIN_DIR / "scratch" / "codex-art"
 OUT_DIR = ROOT / "public" / "assets" / "actors"
 OUT_CONTACT = Path(os.environ.get("NPC_CONTACT_PATH", str(BRAIN_DIR / "screenshots" / "town-npc-contact.png")))
 
@@ -29,12 +30,22 @@ TARGET_HEIGHT_BY_NPC = {
     "selia": 98,
     "kiri": 106,
     "krent": 102,
+    "linus": 108,
+    "gsd": 104,
+    "lorien": 96,
+    "daphne": 102,
+    "grandis": 104,
 }
 
 NPCS = [
-    ("selia", BRAIN_DIR / "selia_idle_strip_4frames_1796640814114.jpg"),
-    ("kiri", BRAIN_DIR / "kiri_idle_strip_1796640865109.jpg"),
-    ("krent", BRAIN_DIR / "krent_idle_strip_4f_1796640775587.jpg"),
+    ("selia", BRAIN_DIR / "selia_idle_strip_4frames_1796640814114.jpg", False),
+    ("kiri", BRAIN_DIR / "kiri_idle_strip_1796640865109.jpg", False),
+    ("krent", BRAIN_DIR / "krent_idle_strip_4f_1796640775587.jpg", False),
+    ("linus", RAW_DIR / "npc-linus-raw.png", True),
+    ("gsd", RAW_DIR / "npc-gsd-raw.png", True),
+    ("lorien", RAW_DIR / "npc-lorien-raw.png", True),
+    ("daphne", RAW_DIR / "npc-daphne-raw.png", True),
+    ("grandis", RAW_DIR / "npc-grandis-raw.png", True),
 ]
 
 
@@ -188,12 +199,30 @@ def split_four_frames(rgba: Image.Image) -> list[Image.Image]:
     return frames
 
 
-def normalize_npc(name: str, src_path: Path) -> Image.Image:
+def boots_center_x(frame: Image.Image) -> int:
+    """取单帧底部 14% 区域（靴子）非透明像素的水平中点，避免长柄武器/披风导致脚底偏移。"""
+    w, h = frame.size
+    apx = frame.getchannel("A").load()
+    y_start = max(0, int(h * 0.86))
+    xs = [x for y in range(y_start, h) for x in range(w) if apx[x, y] >= 32]
+    if not xs:
+        return w // 2
+    return (min(xs) + max(xs)) // 2
+
+
+def normalize_npc(name: str, src_path: Path, high_res: bool) -> Image.Image:
+    out_path = OUT_DIR / f"npc-{name}.png"
+    if not src_path.exists():
+        if out_path.exists():
+            print(f"Reuse existing {out_path} (raw missing: {src_path})")
+            return Image.open(out_path).convert("RGBA")
+        raise FileNotFoundError(f"Missing both raw ({src_path}) and normalized ({out_path})")
+
     src = Image.open(src_path)
     rgba = matte_transparent(src)
     frames = split_four_frames(rgba)
 
-    # 以四帧中最大高度按角色身材目标高度计算统一缩放（补偿凯丽高马尾额外占高），保持 4 帧呼吸节奏绝对同比例
+    # 以四帧中最大高度按角色身材目标高度计算统一缩放（保持 4 帧呼吸节奏绝对同比例）
     max_h = max(f.height for f in frames)
     scale = TARGET_HEIGHT_BY_NPC[name] / max(1, max_h)
 
@@ -201,17 +230,25 @@ def normalize_npc(name: str, src_path: Path) -> Image.Image:
     for i, frame in enumerate(frames):
         nw = max(1, round(frame.width * scale))
         nh = max(1, round(frame.height * scale))
-        # 若超过单元格宽度则轻微限幅
         if nw > CELL_W - 8:
             fit = (CELL_W - 8) / nw
             nw = round(nw * fit)
             nh = round(nh * fit)
-        resized = frame.resize((nw, nh), Image.Resampling.NEAREST)
-        paste_x = i * CELL_W + ANCHOR_X - nw // 2
+        resample = Image.Resampling.LANCZOS if high_res else Image.Resampling.NEAREST
+        resized = frame.resize((nw, nh), resample)
+        if high_res:
+            rpx = resized.load()
+            for ry in range(nh):
+                for rx in range(nw):
+                    if rpx[rx, ry][3] < 20:
+                        rpx[rx, ry] = (0, 0, 0, 0)
+            local_x = max(4, min(CELL_W - nw - 4, ANCHOR_X - boots_center_x(resized)))
+        else:
+            local_x = ANCHOR_X - nw // 2
+        paste_x = i * CELL_W + local_x
         paste_y = ANCHOR_Y - nh
         sheet.alpha_composite(resized, (paste_x, paste_y))
 
-    out_path = OUT_DIR / f"npc-{name}.png"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     sheet.save(out_path)
     print(f"Saved {out_path} ({sheet.size[0]}x{sheet.size[1]}), frames={[f.size for f in frames]}")
@@ -240,8 +277,8 @@ def build_contact_sheet(sheets: list[tuple[str, Image.Image]]) -> None:
 
 def main() -> None:
     sheets: list[tuple[str, Image.Image]] = []
-    for name, src in NPCS:
-        sheets.append((name, normalize_npc(name, src)))
+    for name, src, high_res in NPCS:
+        sheets.append((name, normalize_npc(name, src, high_res)))
     build_contact_sheet(sheets)
 
 

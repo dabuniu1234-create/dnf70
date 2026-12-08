@@ -251,7 +251,7 @@ export function stageFloorPath(themeId: string): string {
 }
 
 /** 已接入高精 4 帧待机精灵表的城镇 NPC ID */
-export const TOWN_NPC_ART_IDS = ['selia', 'kiri', 'krent'] as const;
+export const TOWN_NPC_ART_IDS = ['selia', 'kiri', 'krent', 'linus', 'gsd', 'lorien', 'daphne', 'grandis'] as const;
 
 const TOWN_NPC_SET = new Set<string>(TOWN_NPC_ART_IDS);
 
@@ -281,13 +281,18 @@ export const HERO_IDLE_ART_IDS = ['berserker', 'asura'] as const;
 
 const HERO_IDLE_SET = new Set<string>(HERO_IDLE_ART_IDS);
 
-/** 狂战士 / 阿修罗 4 帧待机图集规格（4 列 × 1 行 = 768×144，与剑魂同比例） */
+/** 已接入高精 4 帧奔跑精灵表的鬼剑士职业 ID */
+export const HERO_MOVE_ART_IDS = ['berserker', 'asura'] as const;
+
+const HERO_MOVE_SET = new Set<string>(HERO_MOVE_ART_IDS);
+
+/** 狂战士 / 阿修罗 2× 高清 4 帧待机/奔跑图集规格（4 列 × 1 行 = 1536×288，与剑魂同显示身高） */
 export const HERO_IDLE_FRAME = {
-  width: 192,
-  height: 144,
-  anchorX: 96,
-  anchorY: 134,
-  scale: 0.94,
+  width: 384,
+  height: 288,
+  anchorX: 192,
+  anchorY: 268,
+  scale: 0.47,
 } as const;
 
 export function hasHeroIdleArt(characterId: string): boolean {
@@ -300,4 +305,16 @@ export function heroIdleSheetKey(characterId: string): string {
 
 export function heroIdleSheetPath(characterId: string): string {
   return `./assets/actors/${characterId}-idle.png`;
+}
+
+export function hasHeroMoveArt(characterId: string): boolean {
+  return HERO_MOVE_SET.has(characterId);
+}
+
+export function heroMoveSheetKey(characterId: string): string {
+  return `actor:${characterId}-move`;
+}
+
+export function heroMoveSheetPath(characterId: string): string {
+  return `./assets/actors/${characterId}-move.png`;
 }

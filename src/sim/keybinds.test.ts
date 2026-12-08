@@ -33,10 +33,10 @@ describe('键位绑定 · rebind', () => {
   });
 
   it('交换后规则层立即按新表工作', () => {
-    const { next } = rebind(defaultKeybinds(), 'skill7', 'KeyA');
+    const { next } = rebind(defaultKeybinds(), 'skill7', 'Digit1');
     const state = createInputState();
-    expect(pressCode(state, 'KeyA', next)).toBe('skill7');
-    expect(pressCode(state, 'KeyQ', next)).toBe('skill1');
+    expect(pressCode(state, 'Digit1', next)).toBe('skill7');
+    expect(pressCode(state, 'Digit7', next)).toBe('skill1');
   });
 
   it('绑到已有的键 = 原样；非法键码抛错', () => {
@@ -84,7 +84,7 @@ describe('键位绑定 · normalize（读档）', () => {
     // attack 在 ACTIONS 里先于 jump：attack 拿到 KeyB，jump 的 KeyB 是重复 → 丢弃 → jump 为空 → 补默认 KeyC
     expect(k.attack).toEqual(['KeyX', 'KeyB']);
     expect(k.jump).toEqual(['KeyC']);
-    expect(k.left).toEqual(['ArrowLeft']);
+    expect(k.left).toEqual(['KeyA']);
     expect(k.pet).toEqual(['virtual:pad:pet']);
     expect('bogus' in k).toBe(false);
     expect(validateKeybinds(k)).toEqual([]);

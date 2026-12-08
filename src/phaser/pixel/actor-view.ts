@@ -16,8 +16,10 @@ import {
   SWORDMASTER_SHEET_KEY,
   baseSkillId,
   hasHeroIdleArt,
+  hasHeroMoveArt,
   hasNpcArt,
   heroIdleSheetKey,
+  heroMoveSheetKey,
   npcSheetKey,
   swordmasterFrameFor,
   swordmasterIndexFor,
@@ -119,6 +121,8 @@ export class ActorSprite {
   private readonly afterimages = new Set<Phaser.GameObjects.Image>();
   private readonly sheetMode: boolean;
   private readonly idleSheetKey?: string;
+  private readonly moveSheetKey?: string;
+  private currentSheetKey = '';
   private readonly library: ActorLibrary;
   private readonly skin: ActorSkin;
 
@@ -145,6 +149,10 @@ export class ActorSprite {
           ? { key: heroKey, frame: HERO_IDLE_FRAME, shadowFactor: 1.28 }
           : undefined;
     this.idleSheetKey = idleSpec?.key;
+    const moveKey = hasHeroMoveArt(skin.id) ? heroMoveSheetKey(skin.id) : '';
+    if (this.idleSheetKey && moveKey && scene.textures.exists(moveKey)) {
+      this.moveSheetKey = moveKey;
+    }
     ensureShadowTextures(scene);
     this.shadow = scene.add.image(0, 0, shadowKey);
     this.aura = scene.add.graphics();
@@ -174,6 +182,7 @@ export class ActorSprite {
         .setScale(this.baseScale);
       this.currentKey = idleKey;
     }
+    this.currentSheetKey = this.currentKey;
     this.shadow.setScale(this.shadowScale);
     this.body.setFlipX(entity.facing === -1);
     this.shadowPlaced = { object: this.shadow, y: entity.pos.y, z: 0, depthOffset: -0.5 };
@@ -194,9 +203,8 @@ export class ActorSprite {
     }
     if (this.idleSheetKey) {
       const next = mod(frame, 4);
-      if (next === this.currentSheetFrame) return;
-      this.currentSheetFrame = next;
-      this.body.setFrame(next);
+      const targetKey = anim === 'move' && this.moveSheetKey ? this.moveSheetKey : this.idleSheetKey;
+      this.setSheetTextureAndFrame(targetKey, next);
       return;
     }
     const key = this.library.texture(this.skin.id, this.skin.palette, anim, frame);
@@ -210,6 +218,19 @@ export class ActorSprite {
     if (index === this.currentSheetFrame) return;
     this.currentSheetFrame = index;
     this.body.setFrame(index);
+  }
+
+  private setSheetTextureAndFrame(key: string, index: number): void {
+    if (key !== this.currentSheetKey) {
+      this.currentSheetKey = key;
+      this.currentSheetFrame = index;
+      this.body.setTexture(key, index);
+      return;
+    }
+    if (index !== this.currentSheetFrame) {
+      this.currentSheetFrame = index;
+      this.body.setFrame(index);
+    }
   }
 
   private spawnAfterimage(offsetX = 0, tint = 0x5ce1ff, alpha = 0.34, frame = this.currentSheetFrame): void {
@@ -329,7 +350,11 @@ export class ActorSprite {
         }
       }
     } else if (this.idleSheetKey) {
-      this.setSheetFrame(mod(Math.floor(entity.stateTicks / 10), 4));
+      if (entity.state === 'move' && this.moveSheetKey) {
+        this.setSheetTextureAndFrame(this.moveSheetKey, mod(Math.floor(entity.stateTicks / 6), 4));
+      } else {
+        this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 10), 4));
+      }
     } else {
       const pose = poseFor(entity, cast);
       this.setFrame(pose.anim, pose.frame);

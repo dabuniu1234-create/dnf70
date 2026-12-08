@@ -117,7 +117,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   private selectScaleForViewport(): number {
-    return Math.min(1.38, Math.max(0.92, this.scale.height / 510));
+    return Math.min(1.62, Math.max(1.12, this.scale.height / 450));
   }
 
   private mountStage(themeId: 'training' | 'ghost-train'): void {
@@ -266,13 +266,13 @@ export class MenuScene extends Phaser.Scene {
       const frontness = (cos + 1) * 0.5;
       const x = Math.round(cx + sin * rx);
       const y = DRUM_CENTER_Y + cos * DRUM_RADIUS_Y;
-      const perspScale = 0.62 + 0.38 * frontness;
-      const alpha = 0.48 + 0.52 * frontness;
+      const perspScale = 0.68 + 0.32 * frontness;
+      const alpha = 0.7 + 0.3 * frontness;
 
       slot.actor.setPreviewScale(scaleRatio * perspScale);
       slot.actor.body.setAlpha(alpha);
       slot.actor.shadow.setAlpha(alpha * 0.72);
-      if (frontness < 0.72) slot.actor.body.setTint(0x94a3c4);
+      if (frontness < 0.72) slot.actor.body.setTint(0xbecae0);
       else slot.actor.body.clearTint();
       slot.actor.placeAt(x, y, 0);
     }

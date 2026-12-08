@@ -269,9 +269,19 @@ class FlowController {
     this.townHandle = this.screenHandle as TownScreenHandle | null;
   }
 
-  /** 表现层点中 NPC 方块：打开该 NPC 的对话 */
+  /** 表现层点中 NPC 或按 Space 交互：打开该 NPC 的对话 */
   openNpc(id: string): void {
     this.townHandle?.openNpc(id);
+  }
+
+  /** 表现层点中传送阵或按 Space 交互：打开地下城列表 */
+  openDungeonList(): void {
+    this.townHandle?.openDungeonList();
+  }
+
+  /** 城镇是否正开着 NPC 对话或地下城列表弹层 */
+  get isTownModalOpen(): boolean {
+    return this.townHandle?.isModalOpen() ?? false;
   }
 
   // ---------------------------------------------------------------- 进本 / 回城

@@ -42,7 +42,7 @@ describe('键位按角色存取（keybind-store.ts）', () => {
     const second = createKeybindStore({ storage });
     expect(second.get('swordmaster').keybinds.skill7).toEqual(['KeyP']);
     expect(second.get('berserker').keybinds.skill7).toEqual(['KeyO']);
-    expect(second.get('asura').keybinds.skill7).toEqual(['KeyQ']);
+    expect(second.get('asura').keybinds.skill7).toEqual(['Digit7']);
   });
 
   it('恢复默认只重置键位，技能槽摆放不动', () => {

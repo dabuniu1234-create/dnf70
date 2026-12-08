@@ -22,8 +22,8 @@ describe('UI 键位显示（keys.ts）', () => {
     expect(slotKeyLabels().length).toBe(SLOT_COUNT);
     const { next } = rebind(DEFAULT_KEYMAP, 'skill1', 'KeyB');
     expect(slotKeyLabel(next, 1)).toBe('B');
-    // skill1 原来的 A 没有别的动作占用 → 仍是 B；下标 2（skill2）不变
-    expect(slotKeyLabel(next, 2)).toBe('S');
+    // skill1 原来的 1 没有别的动作占用 → 仍是 2；下标 2（skill2）不变
+    expect(slotKeyLabel(next, 2)).toBe('2');
     expect(SLOT_ACTIONS[1]).toBe('skill1');
     expect(slotKeyLabel(next, 999)).toBe('');
   });
@@ -36,8 +36,8 @@ describe('UI 键位显示（keys.ts）', () => {
     expect(battleHints().find((hint) => hint.label === '跳跃')?.keys).toEqual(['C']);
     expect(titleHints()).toHaveLength(battleHints().length + 5);
     expect(titleHints()[5]?.label).toBe('快捷栏 1');
-    expect(titleHints()[5]?.keys).toEqual(['A', 'S', 'D', 'F', 'G', 'H']);
-    expect(titleHints()[6]?.keys).toEqual(['Q', 'W', 'E', 'R', 'T', 'Y']);
+    expect(titleHints()[5]?.keys).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(titleHints()[6]?.keys).toEqual(['7', '8', '9', '0', '-', '=']);
   });
 
   it('keybindsHave：按动作查键码（TownScreen 的选图键）', () => {

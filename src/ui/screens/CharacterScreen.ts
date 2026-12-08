@@ -6,7 +6,7 @@
  * - 键盘 ← / → 切换职业，Enter 确认创建，Esc 返回标题。
  */
 
-import { CHARACTER_LIST, type CharacterDef, type CharacterId } from '../../data/characters';
+import { CHARACTER_LIST, type CharacterId } from '../../data/characters';
 import { button, el, isConfirmKey, isEscapeKey } from '../dom';
 import { pickRandomCharacterName } from '../random-name';
 import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
@@ -37,25 +37,9 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
     ? options.initialId!
     : (CHARACTER_LIST[0]?.id ?? 'swordmaster');
 
-  // —— 顶部职业展示区 ——
+  // —— 顶部职业名称区（仅展示纯粹职业名与切换圆点） ——
   const top = el('header', 'select-top');
-  const titleRow = el('div', 'select-title-row');
   const heroName = el('h2', 'select-hero-name');
-  const awakenBadge = el('span', 'select-awaken-badge');
-  const stubTag = el('span', 'select-stub-tag', '数据占位');
-  titleRow.append(heroName, awakenBadge, stubTag);
-
-  const metaBar = el('div', 'select-meta-bar');
-  const metaTitle = el('span');
-  const metaWeapons = el('span');
-  const metaArmor = el('span');
-  metaBar.append(
-    metaTitle,
-    el('span', 'select-meta-sep', '·'),
-    metaWeapons,
-    el('span', 'select-meta-sep', '·'),
-    metaArmor,
-  );
 
   const dotsRow = el('div', 'select-dots');
   const dots = new Map<CharacterId, HTMLButtonElement>();
@@ -68,7 +52,7 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
     dotsRow.appendChild(dot);
   }
 
-  top.append(titleRow, metaBar, dotsRow);
+  top.append(heroName, dotsRow);
 
   // —— 中段左右职业切换箭头 + 后排角色快捷点选热区 ——
   const hotLeft = button('', 'select-slot-hit is-left');
@@ -128,8 +112,6 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
 
   [top, bottom].forEach((node, index) => node.style.setProperty('--i', String(index)));
 
-  const characterOf = (id: CharacterId): CharacterDef | undefined => CHARACTER_LIST.find((c) => c.id === id);
-
   let isAutoName = !(options.initialName && options.initialName.trim().length > 0);
   input.value = options.initialName?.trim() || pickRandomCharacterName(selected);
 
@@ -138,15 +120,8 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
   });
 
   const sync = (notifyPreview: boolean): void => {
-    const character = characterOf(selected);
-    if (character) {
-      heroName.textContent = character.name;
-      awakenBadge.textContent = `一觉 ${character.awakening1Name} · 二觉 ${character.awakening2Name}`;
-      stubTag.hidden = !character.stub;
-      metaTitle.textContent = character.title;
-      metaWeapons.textContent = `武器 ${character.weapons.slice(0, 3).join(' / ')}`;
-      metaArmor.textContent = `防具 ${character.armorType}`;
-    }
+    const character = CHARACTER_LIST.find((c) => c.id === selected);
+    if (character) heroName.textContent = character.name;
 
     for (const [id, dot] of dots) {
       const on = id === selected;
