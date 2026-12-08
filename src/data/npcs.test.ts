@@ -13,7 +13,7 @@ const NPC_IDS = ['selia', 'kiri', 'krent', 'linus', 'gsd', 'lorien', 'daphne', '
 const SPECIAL_KINDS: Readonly<Record<string, readonly string[]>> = {
   selia: ['repair', 'shop'],
   kiri: ['enhance'],
-  krent: ['amplify', 'assignRed', 'twistRed'],
+  krent: ['amplify', 'assignRed'],
   linus: ['disassemble', 'repair'],
   gsd: ['skillWindow', 'training'],
   lorien: ['enchant', 'shop'],

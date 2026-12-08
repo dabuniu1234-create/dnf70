@@ -17,15 +17,15 @@ import type { NpcDialogue, NpcOptionKind } from '../data/npcs';
 import type { Rng } from '../sim/rng';
 import {
   AMPLIFY_MAX,
+  ASSIGN_RED_COST,
   ENCHANTABLE_SLOTS,
   ENHANCE_MAX,
   ENHANCEABLE_SLOTS,
   EQUIP_SLOTS,
+  MATERIAL_MAODUN,
   MAX_DURABILITY,
   RED_STAT_LABELS,
   SLOT_LABELS,
-  TWIST_COST_GOLD,
-  amplifyFailureRule,
   buyPrice,
   canEnchant,
   canHaveRedStat,
@@ -59,7 +59,6 @@ export const NPC_ACTIONS = [
   'enhance',
   'amplify',
   'assignRed',
-  'twistRed',
   'disassemble',
   'repair',
   'enchant',
@@ -72,7 +71,7 @@ export const NPC_ACTIONS = [
 
 export type NpcAction = (typeof NPC_ACTIONS)[number];
 
-/** 规格 §3 的每个 kind → 动作（leave = 关闭；shop / materials 一期占位；none = 显示 hint） */
+/** 规格 §3 的每个 kind → 动作（leave = 关闭；shop / materials 一期占位；none = 显示 hint；扭曲红字已删） */
 export const NPC_ACTION_FOR_KIND: Readonly<Record<NpcOptionKind, NpcAction>> = Object.freeze({
   sell: 'sell',
   buy: 'buy',
@@ -80,7 +79,6 @@ export const NPC_ACTION_FOR_KIND: Readonly<Record<NpcOptionKind, NpcAction>> = O
   enhance: 'enhance',
   amplify: 'amplify',
   assignRed: 'assignRed',
-  twistRed: 'twistRed',
   enchant: 'enchant',
   disassemble: 'disassemble',
   repair: 'repair',
@@ -111,10 +109,12 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   },
   amplify: {
     title: '装备增幅',
-    note: '克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。失败规则：目标 +5~+7 降 1 级、+8~+10 归 0、+11 以上破碎。',
+    note: '克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 78%，失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；材料与金币先扣，失败不退。',
   },
-  assignRed: { title: '赋予红字', note: '克伦特：55 级以上紫色 / 粉色装备可赋予异次元气息（已强化的不行）；赋予后只能增幅，不能强化。' },
-  twistRed: { title: '扭曲红字', note: `克伦特 · 扭曲书：改变红字属性类型，增幅等级保留（※ 金币 ${TWIST_COST_GOLD.toLocaleString('zh-CN')}）。` },
+  assignRed: {
+    title: '赋予红字',
+    note: `克伦特：55 级以上紫色 / 粉色装备可赋予异次元气息（已强化的不行）；费用 金币 ${ASSIGN_RED_COST.gold.toLocaleString('zh-CN')} + 矛盾的结晶体 ×${ASSIGN_RED_COST.maodun}。赋予后只能增幅，不能强化。`,
+  },
   disassemble: { title: '分解装备', note: '林纳斯：分解背包装备获得无色小晶块（白 10 / 蓝 30 / 紫 80 / 粉 200 / SS 500）；身上穿着的装备请先脱下。' },
   repair: { title: '修理装备', note: '' },
   enchant: { title: '附魔', note: '罗莉安：先选卡片，再选装备；每个部位最多 1 条附魔，新附魔覆盖旧附魔；属性攻击只能附在武器上。' },
@@ -193,11 +193,6 @@ export function listAmplifiable(bag: EquipmentBag): NpcItemEntry[] {
 /** 赋予红字：可带红字（55 级以上紫 / 粉）、未强化、还没有红字 */
 export function listAssignRed(bag: EquipmentBag): NpcItemEntry[] {
   return entriesOf(bag, (instance, def) => canHaveRedStat(def) && instance.enhance === 0 && !instance.redStat, true);
-}
-
-/** 扭曲红字：已有红字的装备 */
-export function listRedStat(bag: EquipmentBag): NpcItemEntry[] {
-  return entriesOf(bag, (instance, def) => isEquipment(def) && !!instance.redStat, true);
 }
 
 /** 附魔：可附魔部位（ENCHANTABLE_SLOTS，魔法石 / 称号不行）的装备；给了卡片就只列这张卡能附的（canEnchant） */
@@ -340,14 +335,14 @@ export interface OutcomeText {
 }
 
 const FAILURE_RULE_TEXT_ENHANCE: Readonly<Record<string, string>> = Object.freeze({ keep: '等级不变', reset: '归 0', break: '破碎' });
-const FAILURE_RULE_TEXT_AMPLIFY: Readonly<Record<string, string>> = Object.freeze({ keep: '必成', drop: '降 1 级', reset: '归 0', break: '破碎' });
 
 export function enhanceFailureText(target: number): string {
   return FAILURE_RULE_TEXT_ENHANCE[enhanceFailureRule(target)] ?? '';
 }
 
-export function amplifyFailureText(target: number): string {
-  return FAILURE_RULE_TEXT_AMPLIFY[amplifyFailureRule(target)] ?? '';
+/** 增幅失败规则文案（amplify-rework-spec §1：只降 1 级，永不破碎 / 归 0） */
+export function amplifyFailureText(_target: number): string {
+  return '只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）';
 }
 
 /** 强化结果 → 飘字 */
@@ -366,19 +361,16 @@ export function enhanceOutcomeText(result: EnhanceResult): OutcomeText {
   }
 }
 
-/** 增幅结果 → 飘字 */
+/** 增幅结果 → 飘字（成功 +N / 失败只降 1 级：+0 失败仍 +0 / 被拒绝显示原因） */
 export function amplifyOutcomeText(result: AmplifyResult): OutcomeText {
   switch (result.outcome) {
     case 'success':
       return { text: `增幅成功 +${result.preview.target}`, tone: 'good' };
-    case 'keep':
-      return { text: `增幅失败（+${result.instance?.amplify ?? 0} 不变）`, tone: 'bad' };
-    case 'drop':
-      return { text: `增幅失败，降到 +${result.instance?.amplify ?? 0}`, tone: 'bad' };
-    case 'reset':
-      return { text: '增幅失败，等级归 0', tone: 'bad' };
-    case 'break':
-      return { text: '装备破碎', tone: 'bad' };
+    case 'drop': {
+      const before = result.preview.target - 1;
+      const after = result.instance.amplify;
+      return { text: after < before ? `增幅失败，降到 +${after}` : `增幅失败（+${after} 不变）`, tone: 'bad' };
+    }
     default:
       return { text: result.preview.reason ?? '无法增幅', tone: 'neutral' };
   }
@@ -386,6 +378,18 @@ export function amplifyOutcomeText(result: AmplifyResult): OutcomeText {
 
 export function redStatLabel(stat: RedStat): string {
   return RED_STAT_LABELS[stat];
+}
+
+/** 赋予红字费用文案（数值来自规则层 ASSIGN_RED_COST：金币 20 万 + 矛盾的结晶体 ×2） */
+export function assignRedCostText(): string {
+  return `金币 ${ASSIGN_RED_COST.gold.toLocaleString('zh-CN')} · 矛盾的结晶体 ×${ASSIGN_RED_COST.maodun}`;
+}
+
+/** 赋予红字费用不够时的原因（与 tryAssignRedStat 同口径：先查矛盾再查金币；够 = ''） */
+export function assignRedShortage(bag: EquipmentBag): string {
+  if ((bag.wallet.materials[MATERIAL_MAODUN] ?? 0) < ASSIGN_RED_COST.maodun) return `矛盾的结晶体不足（需要 ${ASSIGN_RED_COST.maodun}）`;
+  if (bag.wallet.gold < ASSIGN_RED_COST.gold) return `金币不足（需要 ${ASSIGN_RED_COST.gold.toLocaleString('zh-CN')}）`;
+  return '';
 }
 
 /** 售价 / 买价 / 分解产出（面板显示；规则层函数原样转出） */

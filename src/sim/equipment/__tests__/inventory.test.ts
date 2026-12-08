@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EquipmentBag } from '../inventory';
 import { MATERIAL_LUYAN } from '../enhance';
-import { MATERIAL_MAODUN } from '../amplify';
+import { ASSIGN_RED_COST, MATERIAL_MAODUN } from '../amplify';
 import { EQUIPMENT_REGISTRY, LOADOUT_PRESETS, heroStatsFor } from '../../../data/equipment';
 import { REGISTRY, rigged } from './helpers';
 
@@ -100,14 +100,15 @@ describe('背包：养成扣费 + 替换实例', () => {
     expect(bag.wallet.materials[MATERIAL_LUYAN]).toBeUndefined();
   });
 
-  it('增幅：赋予红字 → 增幅到 +10，扣矛盾的结晶体；红字数值进面板', () => {
+  it('增幅：赋予红字（扣 20 万金币 + 2 矛盾）→ 增幅到 +10，扣矛盾的结晶体；红字数值进面板', () => {
     const bag = EquipmentBag.create(REGISTRY, {}, rich());
     const w = bag.add('t_weapon_pink60');
-    bag.assignRed(w.uid, 'str');
+    expect(bag.assignRed(w.uid, 'str')).toMatchObject({ ok: true, instance: { redStat: 'str', amplify: 0 } });
+    expect(bag.wallet.gold).toBe(1_000_000_000 - ASSIGN_RED_COST.gold);
     for (let i = 0; i < 10; i++) expect(bag.amplify(w.uid, rigged(true)).outcome).toBe('success');
     expect(bag.find(w.uid)).toMatchObject({ redStat: 'str', amplify: 10 });
-    // 矛盾 = Σ 1..10 = 55
-    expect(bag.wallet.materials[MATERIAL_MAODUN]).toBe(999 - 55);
+    // 矛盾 = 赋予红字 2 个 + Σ 1..10 = 55
+    expect(bag.wallet.materials[MATERIAL_MAODUN]).toBe(999 - ASSIGN_RED_COST.maodun - 55);
     // 还在背包里：不算进装备层
     expect(bag.loadoutResult().layer.str).toBeUndefined();
     bag.equipFromBag(w.uid);

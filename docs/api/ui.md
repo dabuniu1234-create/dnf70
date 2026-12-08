@@ -26,7 +26,7 @@
 | `screens/screen.ts` | 页面骨架 `mountScreen`（深色玻璃面板、限宽限高、入场动效、keydown 接管）+ `keyHintRow` | 否 |
 | `screens/TitleScreen.ts` … `ResultScreen.ts` | 各页面：Title / Character / Town / Pause / Keybind / Result | 否 |
 | `screens/InventoryScreen.ts` / `SkillWindowScreen.ts` / `MapWindowScreen.ts` | t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M） | 否 |
-| `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 强化 / 增幅 / 赋予红字 / 扭曲红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
+| `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 强化 / 增幅 / 赋予红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
 | `style.css` | 深色玻璃 + 香槟金（仅菜单 / HUD）；响应式；`prefers-reduced-motion` | — |
 | `panels.css` | t13 面板样式（`.inv-` / `.skillwin-` / `.mapwin-` / `.npcdlg-` / `.touch-skills`，独立前缀，不碰 HUD 皮肤；面板根规则用 `.screen-panel.xxx` 两级选择器，不依赖打包顺序） | — |
 
@@ -265,7 +265,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 
 - 顶部：NPC 头像色块（`palette`）+ 名 + `role` + **每次打开随机一句** `openingLines`（`pickOpeningLine`，不与上一句重复）+ 金币 / 炉岩碳 / 矛盾的结晶体 / 无色小晶块；下面按 `NPC_DIALOGUES[id].options` 顺序列选项（数字键帽 + 文案 + 灰字 hint）。
 - 键盘：**↑↓（或 W / S）选、数字 1–9 直达并确认、Enter 确认、Esc 关闭**；进了面板后 **Esc / Backspace = 先退回选项列表**（只关对话，不回标题）。鼠标：点选项 = 选中并进入；列表面板点行 = 选中、双击 = 确认、详情卡里有确认 / 返回按钮。Space 在对话框内一律拦掉（不重复打开；`flow.isTownModalOpen` 期间 TownScene 也不响应 Space / WASD）。
-- 视图状态机：`options` → `list`（sell / buy / enhance / amplify / assignRed / twistRed / disassemble / enchant-cards / enchant-items）→ `stat`（红字四选一）/ `repair` / `message`；换视图重画面板，换选中只切换行 class 与详情卡（不重播入场动效）。
+- 视图状态机：`options` → `list`（sell / buy / enhance / amplify / assignRed / disassemble / enchant-cards / enchant-items）→ `stat`（红字四选一）/ `repair` / `message`；换视图重画面板，换选中只切换行 class 与详情卡（不重播入场动效）。
 
 ### 12.3 选项 kind → 面板（`NPC_ACTION_FOR_KIND`，NpcDialogScreen 按 `NpcAction` 穷举分发）
 
@@ -275,8 +275,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 | `buy` | 购买：`SHOP_LOW_EQUIPMENT` 按部位分组（`groupShopEquipment`），显示 `buyPrice`（= 售价 × 4） | `buyItem(bag.state, wallet, def, nextShopUid())` → `applyTradeResult` | 飘字 `-N 金币`；金币不足显示规则层的 reason |
 | `enhance` | 强化：`listEnhanceable`（武器 + 防具 5 件、非红字、未到 +15；背包与装备栏都列） | `previewEnhance` → 目标 / 成功率 / 失败规则 / 费用 / 无视预览；确认 `bag.enhance(uid, rng)` | 飘字 `强化成功 +N` / `强化失败（+N 不变）` / `…归 0` / `装备破碎` |
 | `amplify` | 增幅：`listAmplifiable`（只有红字装备；无则提示先赋予红字） | `previewAmplify` → 红字 N → M / 成功率 / 失败规则 / 费用 / 无视；确认 `bag.amplify(uid, rng)` | 飘字 `增幅成功 +N` / `增幅失败 …` / `装备破碎` |
-| `assignRed` | 赋予红字：`listAssignRed`（55 级以上紫 / 粉、未强化、无红字）→ 四选一 | `bag.assignRed(uid, redStat)`（amplify.ts `assignRedStat`） | 飘字 `已赋予 异次元力量` 等 |
-| `twistRed` | 扭曲红字：`listRedStat` → 选新属性 | `bag.twist(uid, redStat)`（amplify.ts `twistRedStat`，金币 ※ 13,590,000） | 飘字 `红字已扭曲为 …`；金币不足显示 reason |
+| `assignRed` | 赋予红字：`listAssignRed`（55 级以上紫 / 粉、未强化、无红字）→ 四选一；详情显示费用 `assignRedCostText()`，不够时 `assignRedShortage(bag)` 给原因并禁用按钮 | `bag.assignRed(uid, redStat)`（amplify.ts `tryAssignRedStat`，扣 金币 200,000 + 矛盾的结晶体 ×2，返回 `{ ok, reason?, instance }`） | 飘字 `已赋予 异次元力量` 等；拒绝时飘字 reason（金币 / 矛盾不足、已有红字、已强化） |
 | `disassemble` | 分解：背包装备，显示 `disassembleYield` | `disassembleItem` → `applyTradeResult` | 飘字 `获得无色小晶块 ×N` |
 | `repair` | 一键修理：`repairPolicyFor(npc.id)` —— **赛丽亚收费修全部**（金币 = Σ 缺失耐久 × 10）/ **林纳斯免费限武器**；`previewRepair` 列要修的装备与费用 | `repairAll(bag.state, wallet, registry, policy.options)` → `applyTradeResult` | 飘字 `-N 金币` / `免费修理完成`，结果页显示件数 |
 | `enchant` | 附魔：先选卡片（`listApplicableCards`，按适用部位分组）→ 再选装备（`listEnchantable(bag, card)`） | `bag.enchant(uid, cardId)`（enchant.ts `applyEnchant`，覆盖旧附魔） | 飘字 `附魔成功：<卡片名>` |
@@ -292,9 +291,10 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 - 出售 / 分解只列**背包里**的装备（身上穿着的规则层会拒绝，文案「请先脱下」）；强化 / 增幅 / 红字 / 附魔连身上穿着的一起列（标注「已装备」）。
 - 购买的新实例 uid 由 `nextShopUid(characterId)` 给（`shop_<角色>_N`，与背包自己的 `bag_<角色>_N` 序列不冲突）。
 - 强化 / 增幅的随机 = 流程层持有的带种子 `townRng`（`createRng(Date.now())`，试玩桥 `setSeed(seed)` → `flow.seedRng(seed)` 可重置）。
-- `assignRed` 在规则层不收费（规格 §2.2 写「金币 + 矛盾」，`assignRedStat` 没有费用参数）——按 API 现状接线，待规则层补费用。
+- `assignRed` 收费由规则层 `ASSIGN_RED_COST`（金币 200,000 + 矛盾的结晶体 ×2，用户 2026-12-08 定）决定，UI 只显示 `assignRedCostText()` / `assignRedShortage(bag)`；「扭曲红字」已删除（`npcs.ts` 无 `twistRed` kind）。
+
 - 所有失败原因（金币 / 材料不足、部位不可、已到上限 …）都来自规则层 `reason`，显示在详情卡 `.npcdlg-reason`，不用 alert。
 
 ### 12.5 验证
 
-`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽 → `02-kiri-dialog.png` → 按 1 → `03-enhance-panel.png` → Enter 强化一次（飘字 + 金币扣减）→ Esc 退回选项 → Esc 关闭 → 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 24/24 通过。
+`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽 → `02-kiri-dialog.png` → 按 1 → `03-enhance-panel.png` → Enter 强化一次（飘字 + 金币扣减）→ Esc 退回选项 → Esc 关闭 → dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 29/29 通过。

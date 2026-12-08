@@ -5,7 +5,8 @@
  *
  * 流程：标题 → Enter 选角 → Enter 进城 → 等任意 NPC 说出站街台词（试玩桥 snapshot().npcs[].bark）→ 截「城镇气泡」
  *      → dock 点凯丽 → 截「凯丽对话框」→ 按 1 进强化面板 → 截「强化面板」→ Enter 强化一次（飘字 + 金币变化）
- *      → Esc 退回选项 → Esc 关闭 → 走到赛丽亚旁按 Space 开对话 → 再按 Space 不重复打开 → 3 进出售面板 → Enter 出售（飘字 +N 金币）
+ *      → Esc 退回选项 → Esc 关闭 → dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ 截「赋予红字」→ Enter 赋予（飘字 + 扣费）
+ *      → 走到赛丽亚旁按 Space 开对话 → 再按 Space 不重复打开 → 3 进出售面板 → Enter 出售（飘字 +N 金币）
  *      → Esc 关闭。每一步检查 #ui-root 内没有元素超出视口。
  *
  * 用法：node tools/npc-shots.mjs [url] [截图目录]
@@ -341,6 +342,40 @@ await step('凯丽：按 1 进强化面板 → 截图', async () => {
   await press(KEYS.Escape);
   await waitFor(`!document.querySelector('.npcdlg-panel')`, 'Esc 关闭对话');
   check('选项页 Esc = 关闭对话（仍在城镇，不回标题）', (await snapshot())?.screen === 'town');
+});
+
+await step('克伦特：赋予红字（扣 20 万金币 + 2 矛盾）→ 截图', async () => {
+  await click('[data-npc="krent"]');
+  await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.npc === 'krent'`, '克伦特对话框');
+  await settle();
+  const d = await dialogState();
+  check('克伦特选项：装备增幅 / 赋予红字 / 出售 / 购买 / 离开（无扭曲红字）', d.options.join(',') === '装备增幅,赋予红字,出售装备,购买装备,离开', d.options.join(','));
+  await press(digit(2));
+  await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.panel === 'assignRed'`, '赋予红字面板');
+  await settle();
+  const list = await dialogState();
+  // 演示配装里可赋予的有 4 件实例：屠戮之刃（粉 55）、万仞圣光剑（紫 55，身上）、65 紫魔法石 ×2（背包 + 身上各一件）
+  check('赋予红字面板：55 级以上紫 / 粉（未强化、无红字）可赋予，详情显示费用 200,000 金币 · ×2 矛盾', list.rows === 4 && /费用：金币 200,000 · 矛盾的结晶体 ×2/.test(list.detail), `rows=${list.rows} ${list.detail.slice(0, 60)}`);
+  const goldBefore = Number((list.gold ?? '0').replace(/[^\d]/g, ''));
+  const maodunBefore = Number((await evaluate(`document.querySelector('.npcdlg-chip[data-material="mat_maodun"] .npcdlg-gold')?.textContent ?? ''`)).replace(/[^\d]/g, ''));
+  await press(KEYS.Enter);
+  await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.view === 'stat'`, '属性四选一');
+  await settle();
+  await shot('05-krent-assign-red');
+  await checkNoOverflow('赋予红字（属性四选一）');
+  await press(KEYS.ArrowDown);
+  await sleep(120);
+  await press(KEYS.Enter);
+  await waitFor(`document.querySelectorAll('.npcdlg-float').length >= 1`, '赋予红字飘字', 3000);
+  const after = await dialogState();
+  const goldAfter = Number((after.gold ?? '0').replace(/[^\d]/g, ''));
+  const maodunAfter = Number((await evaluate(`document.querySelector('.npcdlg-chip[data-material="mat_maodun"] .npcdlg-gold')?.textContent ?? ''`)).replace(/[^\d]/g, ''));
+  check('Enter 赋予 → 飘字「已赋予 异次元智力」', after.floats.includes('已赋予 异次元智力'), after.floats.join(' | '));
+  check('扣费：金币 -200,000、矛盾 -2；列表少一件（已赋予的不再列）', goldAfter === goldBefore - 200_000 && maodunAfter === maodunBefore - 2 && after.rows === list.rows - 1 && after.panel === 'assignRed', `金币 ${goldBefore}→${goldAfter} 矛盾 ${maodunBefore}→${maodunAfter} rows ${list.rows}→${after.rows}`);
+  await press(KEYS.Escape);
+  await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.view === 'options'`, '退回选项');
+  await press(KEYS.Escape);
+  await waitFor(`!document.querySelector('.npcdlg-panel')`, '关闭对话');
 });
 
 await step('赛丽亚：走到身边按 Space → 对话 → 3 出售 → Enter 出售', async () => {

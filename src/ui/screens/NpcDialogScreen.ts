@@ -5,7 +5,7 @@
  * - 顶部：NPC 名 + 角色（TOWN_NPCS.role）+ 每次随机一句 openingLines；下面是 NPC_DIALOGUES[id].options 顺序的选项列表；
  * - 键盘：↑↓（或 W / S）选、数字键 1–9 直达、Enter 确认、Esc 关闭；进了面板后 Esc = 先退回选项列表（只关对话框，不回标题）；
  * - 选项 kind → 面板（dispatch 按 NpcAction 穷举，npc-dialog-data.ts 的 NPC_ACTION_FOR_KIND 守护完整性）：
- *   sell 出售 · buy 购买 · enhance 强化 · amplify 增幅 · assignRed / twistRed 红字 · disassemble 分解 · repair 一键修理 ·
+ *   sell 出售 · buy 购买 · enhance 强化 · amplify 增幅 · assignRed 赋予红字（金币 20 万 + 矛盾 ×2）· disassemble 分解 · repair 一键修理 ·
  *   enchant 附魔 · shop / materials 一期占位「即将开放」· skillWindow 技能窗口 · training 修炼场 · none 显示 hint · leave 关闭；
  * - 背包 = flow.bagFor(characterId) 的 EquipmentBag：出售 / 购买 / 分解 / 修理走 trade.ts 纯函数，结果用 applyTradeResult 写回；
  *   强化 / 增幅 / 红字 / 附魔直接调 EquipmentBag 的方法（它们自己扣费 + 替换实例）；rng 由流程层给（带种子）。
@@ -56,11 +56,12 @@ import {
   listDisassemblable,
   listEnchantable,
   listEnhanceable,
-  listRedStat,
   listSellable,
   pickOpeningLine,
   previewRepair,
   repairPolicyFor,
+  assignRedCostText,
+  assignRedShortage,
   type NpcItemEntry,
   type OutcomeTone,
 } from '../npc-dialog-data';
@@ -85,12 +86,12 @@ export interface NpcDialogOptions extends ScreenOptions {
 
 export type NpcDialogHandle = ScreenHandle;
 
-type ListPanel = 'sell' | 'buy' | 'enhance' | 'amplify' | 'assignRed' | 'twistRed' | 'disassemble' | 'enchant-cards' | 'enchant-items';
+type ListPanel = 'sell' | 'buy' | 'enhance' | 'amplify' | 'assignRed' | 'disassemble' | 'enchant-cards' | 'enchant-items';
 
 type View =
   | { kind: 'options' }
   | { kind: 'list'; panel: ListPanel; index: number; card?: EnchantDef }
-  | { kind: 'stat'; panel: 'assignRed' | 'twistRed'; entry: NpcItemEntry; index: number }
+  | { kind: 'stat'; entry: NpcItemEntry; index: number }
   | { kind: 'repair' }
   | { kind: 'message'; title: string; text: string };
 
@@ -157,8 +158,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         return ofItems(listAmplifiable(bag));
       case 'assignRed':
         return ofItems(listAssignRed(bag));
-      case 'twistRed':
-        return ofItems(listRedStat(bag));
       case 'buy':
         return SHOP_LOW_EQUIPMENT.map((def) => ({ kind: 'def', def }));
       case 'enchant-cards':
@@ -174,7 +173,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     enhance: '没有可强化的装备（武器 + 防具 5 件，非红字，未到 +15）。',
     amplify: '没有红字装备——需要先「赋予红字」（55 级以上紫色 / 粉色装备）。',
     assignRed: '没有可以赋予红字的装备（55 级以上紫色 / 粉色，未强化，无红字）。',
-    twistRed: '没有红字装备。',
     disassemble: '背包里没有可以分解的装备（身上穿着的请先脱下）。',
     'enchant-cards': '没有可用的附魔卡片（或没有能附的装备）。',
     'enchant-items': '没有这张卡能附的装备。',
@@ -212,7 +210,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         else if (view.panel === 'enhance') price.textContent = `+${item.enhance}`;
         else if (view.panel === 'amplify') price.textContent = `+${item.amplify}`;
         else if (view.panel === 'assignRed') price.textContent = canHaveRedStat(def) ? '可赋予' : '';
-        else if (view.panel === 'twistRed') price.textContent = item.redStatLabel ?? '';
       }
     } else if (row.kind === 'def') {
       const def = row.def;
@@ -386,14 +383,16 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         }
         case 'assignRed': {
           const next = amplifyRedValue(0, def.rarity);
-          card.append(lines([{ text: '可赋予：异次元力量 / 智力 / 体力 / 精神（四选一）', tone: 'muted' }, { text: `增幅 +0 红字数值 ${next}` }]), actions(actionButton('选择属性 →', chooseStat), backButton()));
-          break;
-        }
-        case 'twistRed': {
+          const shortage = assignRedShortage(bag);
           card.append(
-            lines([{ text: `当前红字：${item.redStatLabel ?? ''}`, tone: 'gold' }, { text: '扭曲后增幅等级保留；改变属性类型', tone: 'muted' }]),
-            actions(actionButton('选择新属性 →', chooseStat), backButton()),
+            lines([
+              { text: '可赋予：异次元力量 / 智力 / 体力 / 精神（四选一）', tone: 'muted' },
+              { text: `增幅 +0 红字数值 ${next}` },
+              { text: `费用：${assignRedCostText()}`, tone: 'gold' },
+            ]),
           );
+          if (shortage) card.appendChild(el('p', 'npcdlg-reason', shortage));
+          card.appendChild(actions(actionButton('选择属性 →', chooseStat, true, !!shortage), backButton()));
           break;
         }
         case 'enchant-items': {
@@ -432,11 +431,11 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   }
 
   function chooseStat(): void {
-    if (view.kind !== 'list' || (view.panel !== 'assignRed' && view.panel !== 'twistRed')) return;
+    if (view.kind !== 'list' || view.panel !== 'assignRed') return;
     const row = rows[view.index];
     if (!row || row.kind !== 'item') return;
     notice = '';
-    view = { kind: 'stat', panel: view.panel, entry: row.entry, index: 0 };
+    view = { kind: 'stat', entry: row.entry, index: 0 };
     render();
   }
 
@@ -504,7 +503,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         return;
       }
       case 'assignRed':
-      case 'twistRed':
         chooseStat();
         return;
       case 'enchant-cards':
@@ -517,10 +515,11 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         } catch (error) {
           return fail(error instanceof Error ? error.message : String(error));
         }
-        float(`附魔成功：${view.card.name}`);
+        const cardName = view.card.name;
         view = { kind: 'list', panel: 'enchant-cards', index: 0 };
         notice = '';
         render();
+        float(`附魔成功：${cardName}`);
         return;
       }
     }
@@ -530,28 +529,18 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (view.kind !== 'stat') return;
     const stat = RED_STATS[view.index];
     if (!stat) return;
-    const uid = view.entry.instance.uid;
-    if (view.panel === 'assignRed') {
-      try {
-        bag.assignRed(uid, stat);
-      } catch (error) {
-        notice = error instanceof Error ? error.message : String(error);
-        renderDetail();
-        return;
-      }
-      float(`已赋予 ${RED_STAT_LABELS[stat]}`);
-    } else {
-      const result = bag.twist(uid, stat);
-      if (!result.ok) {
-        notice = result.reason ?? '无法扭曲';
-        renderDetail();
-        return;
-      }
-      float(`红字已扭曲为 ${RED_STAT_LABELS[stat]}`);
+    const result = bag.assignRed(view.entry.instance.uid, stat);
+    if (!result.ok) {
+      // 规则层拒绝（金币 / 矛盾不足、已有红字、已强化 …）：卡片里显示原因 + 飘字，留在属性选择
+      notice = result.reason ?? '无法赋予红字';
+      render();
+      float(notice, 'bad');
+      return;
     }
     notice = '';
-    view = { kind: 'list', panel: view.panel, index: 0 };
+    view = { kind: 'list', panel: 'assignRed', index: 0 };
     render();
+    float(`已赋予 ${RED_STAT_LABELS[stat]}`);
   }
 
   function doRepair(): void {
@@ -579,7 +568,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     } else if (view.kind === 'list' && view.panel === 'enchant-cards') {
       view = { kind: 'options' };
     } else if (view.kind === 'stat') {
-      view = { kind: 'list', panel: view.panel, index: 0 };
+      view = { kind: 'list', panel: 'assignRed', index: 0 };
     } else {
       view = { kind: 'options' };
     }
@@ -600,7 +589,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       case 'enhance':
       case 'amplify':
       case 'assignRed':
-      case 'twistRed':
       case 'disassemble':
         view = { kind: 'list', panel: action, index: 0 };
         break;
@@ -638,7 +626,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     render();
   }
 
-  const LIST_PANEL_TITLE: Partial<Record<ListPanel, string>> = Object.freeze({ 'enchant-cards': '附魔 · 选卡片', 'enchant-items': '附魔 · 选装备', assignRed: '赋予红字', twistRed: '扭曲红字' });
+  const LIST_PANEL_TITLE: Partial<Record<ListPanel, string>> = Object.freeze({ 'enchant-cards': '附魔 · 选卡片', 'enchant-items': '附魔 · 选装备', assignRed: '赋予红字' });
 
   function actionTitleOf(): { title: string; note: string } {
     if (view.kind === 'list') {
@@ -649,8 +637,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       return { title: def.title, note: def.note };
     }
     if (view.kind === 'stat') {
-      const def = NPC_ACTION_DEFS[view.panel];
-      return { title: def.title, note: view.panel === 'assignRed' ? '选择要赋予的异次元属性。' : '选择要扭曲成的红字属性（增幅等级保留）。' };
+      const def = NPC_ACTION_DEFS.assignRed;
+      return { title: def.title, note: `选择要赋予的异次元属性（费用 ${assignRedCostText()}）。` };
     }
     if (view.kind === 'repair') {
       const policy = repairPolicyFor(npc.id);
@@ -785,16 +773,16 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (view.kind !== 'stat') return;
     const { entry } = view;
     const selectedIndex = view.index;
-    const current = view.panel === 'twistRed' ? entry.instance.redStat : undefined;
+    const shortage = assignRedShortage(bag);
     const body = el('div', 'npcdlg-body is-single');
     const card = el('div', 'npcdlg-detail');
     const head = detailHeader(entry.view.name + (entry.view.enhance > 0 ? ` +${entry.view.enhance}` : ''), entry.def.rarity, [entry.view.rarityLabel, entry.view.slotLabel, `Lv ${entry.view.level}`, entry.equipped ? '已装备' : '']);
     card.appendChild(head);
-    if (view.panel === 'twistRed') card.appendChild(lines([{ text: `当前红字：${entry.view.redStatLabel ?? ''}`, tone: 'gold' }]));
+    card.appendChild(lines([{ text: `费用：${assignRedCostText()}`, tone: 'gold' }, { text: '四选一；赋予后只能增幅，不能强化', tone: 'muted' }]));
     const grid = el('div', 'npcdlg-stats');
     grid.setAttribute('role', 'listbox');
     RED_STATS.forEach((stat, index) => {
-      const node = button('', `npcdlg-stat${index === selectedIndex ? ' is-selected' : ''}${current === stat ? ' is-current' : ''}`);
+      const node = button('', `npcdlg-stat${index === selectedIndex ? ' is-selected' : ''}`);
       node.dataset.index = String(index);
       node.setAttribute('role', 'option');
       node.setAttribute('aria-selected', index === selectedIndex ? 'true' : 'false');
@@ -811,8 +799,9 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       grid.appendChild(node);
     });
     card.appendChild(grid);
+    if (shortage) card.appendChild(el('p', 'npcdlg-reason', shortage));
     if (notice) card.appendChild(el('p', 'npcdlg-reason', notice));
-    card.appendChild(actions(confirmButton(view.panel === 'assignRed' ? '赋予' : '扭曲', false, confirmStat), backButton()));
+    card.appendChild(actions(confirmButton('赋予', !!shortage, confirmStat), backButton()));
     body.appendChild(card);
     panel.appendChild(body);
   };

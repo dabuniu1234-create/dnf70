@@ -2,25 +2,25 @@ import { describe, expect, it } from 'vitest';
 import {
   AMPLIFY_MAX,
   AMPLIFY_RED_VALUE,
+  AMPLIFY_SUCCESS_RATE,
+  ASSIGN_RED_COST,
   MATERIAL_MAODUN,
-  TWIST_COST_GOLD,
   amplifyCost,
   amplifyFailureRule,
   amplifyIgnoreAtk,
   amplifyRedValue,
   amplifySuccessRate,
-  assignRedStat,
   canHaveRedStat,
   previewAmplify,
   tryAmplify,
-  twistRedStat,
+  tryAssignRedStat,
 } from '../amplify';
 import { createInstance, withInstance } from '../registry';
 import { ENHANCE_TEST_ITEM, ENHANCE_TEST_RING, ITEMS, MATERIAL_ITEM, TITLE_ITEM, rigged, tracingRng } from './helpers';
 
 /**
- * 增幅 · formulas.md §4 逐条钉死：
- * §4.1 规则（55 级以上紫 / 粉、扭曲书 1359W、失败规则）、§4.2 红字数值表（※ 60 粉基准）、§4.3 成功率与强化表相同。
+ * 增幅 · amplify-rework-spec §1（用户 2026-12-08 确认）+ formulas.md §4.2 红字数值表：
+ * 成功率固定 78%、失败只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）、费用随目标等级递增、赋予红字收 20 万金币 + 2 矛盾。
  */
 
 const pink60 = ENHANCE_TEST_ITEM;
@@ -48,23 +48,16 @@ describe('增幅 §4.2 红字数值表', () => {
   });
 });
 
-describe('增幅 §4.3 成功率', () => {
-  it('+1~+4 必成；之后与强化表相同', () => {
-    expect([1, 2, 3, 4].map(amplifySuccessRate)).toEqual([100, 100, 100, 100]);
-    expect(amplifySuccessRate(5)).toBe(90);
-    expect(amplifySuccessRate(8)).toBe(62.1);
-    expect(amplifySuccessRate(12)).toBe(28);
+describe('增幅成功率（amplify-rework-spec §1）', () => {
+  it('固定 78%，与目标等级无关', () => {
+    expect(AMPLIFY_SUCCESS_RATE).toBe(78);
+    expect([1, 2, 4, 8, 12, 15].map(amplifySuccessRate)).toEqual([78, 78, 78, 78, 78, 78]);
   });
 });
 
-describe('增幅 §4.1 失败规则', () => {
-  it('+5~+7 降 1 级；+8~+10 归 0；+11 以上碎', () => {
-    expect(amplifyFailureRule(4)).toBe('keep');
-    expect(amplifyFailureRule(5)).toBe('drop');
-    expect(amplifyFailureRule(7)).toBe('drop');
-    expect(amplifyFailureRule(8)).toBe('reset');
-    expect(amplifyFailureRule(10)).toBe('reset');
-    expect(amplifyFailureRule(11)).toBe('break');
+describe('增幅失败规则（amplify-rework-spec §1）', () => {
+  it('恒为 drop（只降 1 级）：没有归 0 / 破碎', () => {
+    for (let target = 1; target <= 15; target++) expect(amplifyFailureRule(target), `target ${target}`).toBe('drop');
   });
 });
 
@@ -79,36 +72,73 @@ describe('红字资格', () => {
   });
 });
 
-describe('赋予 / 扭曲红字', () => {
-  it('赋予红字：记录属性类型、增幅等级归 0；已强化装备拒绝', () => {
+describe('赋予红字（tryAssignRedStat：20 万金币 + 2 矛盾的结晶体）', () => {
+  it('费用表：金币 200,000 + 矛盾的结晶体 2', () => {
+    expect(ASSIGN_RED_COST).toEqual({ gold: 200_000, maodun: 2 });
+  });
+
+  it('正常：记录属性类型、增幅等级归 0，返回要扣的金币 / 矛盾', () => {
     const inst = createInstance(pink60, 'w1');
-    const red = assignRedStat(inst, pink60, 'int');
-    expect(red.redStat).toBe('int');
-    expect(red.amplify).toBe(0);
-    expect(() => assignRedStat(createInstance(pink60, 'w1', { enhance: 3 }), pink60, 'int')).toThrow();
-    expect(() => assignRedStat(createInstance(ENHANCE_TEST_RING, 'r'), ENHANCE_TEST_RING, 'int')).toThrow('不能带红字');
-  });
-
-  it('扭曲书：改属性类型、保留增幅等级、收 1359W 金币', () => {
-    const inst = createInstance(pink60, 'w1', { redStat: 'str', amplify: 7 });
-    const r = twistRedStat(inst, pink60, wallet(0, TWIST_COST_GOLD), 'vit');
+    const r = tryAssignRedStat(inst, pink60, wallet(10, 1e6), 'int');
     expect(r.ok).toBe(true);
-    expect(r.gold).toBe(13_590_000);
-    expect(r.instance).toMatchObject({ redStat: 'vit', amplify: 7 });
+    expect(r.reason).toBeUndefined();
+    expect(r.instance).toMatchObject({ redStat: 'int', amplify: 0 });
+    expect(r.spent).toEqual({ gold: 200_000, maodun: 2 });
+    // 入参实例不被修改（不可变风格）
+    expect(inst.redStat).toBeUndefined();
   });
 
-  it('扭曲书：无红字 / 同属性 / 金币不足 → 拒绝且不扣费', () => {
-    expect(twistRedStat(createInstance(pink60, 'w'), pink60, wallet(0, 1e8), 'str').reason).toContain('没有红字');
-    expect(twistRedStat(createInstance(pink60, 'w', { redStat: 'str' }), pink60, wallet(0, 1e8), 'str').reason).toContain('已相同');
-    const poor = twistRedStat(createInstance(pink60, 'w', { redStat: 'str' }), pink60, wallet(0, 100), 'int');
-    expect(poor.ok).toBe(false);
-    expect(poor.gold).toBe(0);
+  it('金币不足 → 拒绝（先查矛盾再查金币），不扣费、实例原样', () => {
+    const inst = createInstance(pink60, 'w1');
+    const r = tryAssignRedStat(inst, pink60, wallet(10, 199_999), 'str');
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('金币不足');
+    expect(r.reason).toContain('200,000');
+    expect(r.spent).toEqual({ gold: 0, maodun: 0 });
+    expect(r.instance).toBe(inst);
+    // 刚好 20 万 = 够
+    expect(tryAssignRedStat(inst, pink60, wallet(10, 200_000), 'str').ok).toBe(true);
+  });
+
+  it('矛盾的结晶体不足 → 拒绝（哪怕金币够），原因指向矛盾', () => {
+    const inst = createInstance(pink60, 'w1');
+    const r = tryAssignRedStat(inst, pink60, wallet(1, 1e8), 'vit');
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('矛盾的结晶体不足');
+    expect(r.spent).toEqual({ gold: 0, maodun: 0 });
+    expect(tryAssignRedStat(inst, pink60, wallet(2, 1e8), 'vit').ok).toBe(true);
+  });
+
+  it('已有红字 → 拒绝（不能覆盖属性）', () => {
+    const inst = createInstance(pink60, 'w1', { redStat: 'str', amplify: 7 });
+    const r = tryAssignRedStat(inst, pink60, wallet(10, 1e8), 'int');
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('已有红字');
+    expect(r.instance).toBe(inst);
+    expect(r.spent).toEqual({ gold: 0, maodun: 0 });
+  });
+
+  it('已强化装备 → 拒绝（只能增幅，不能强化后再赋予）', () => {
+    const r = tryAssignRedStat(createInstance(pink60, 'w1', { enhance: 3 }), pink60, wallet(10, 1e8), 'int');
+    expect(r.ok).toBe(false);
+    expect(r.reason).toContain('已强化');
+    expect(r.spent).toEqual({ gold: 0, maodun: 0 });
+  });
+
+  it('不可红字的装备（蓝 / 史诗 / 称号 / 材料 / 紫 50）→ 拒绝并说明条件', () => {
+    expect(tryAssignRedStat(createInstance(ENHANCE_TEST_RING, 'r'), ENHANCE_TEST_RING, wallet(10, 1e8), 'int').reason).toContain('不能带红字');
+    expect(tryAssignRedStat(createInstance(TITLE_ITEM, 't'), TITLE_ITEM, wallet(10, 1e8), 'int').ok).toBe(false);
+    expect(tryAssignRedStat(createInstance(MATERIAL_ITEM, 'm'), MATERIAL_ITEM, wallet(10, 1e8), 'int').ok).toBe(false);
+    expect(tryAssignRedStat(createInstance(ITEMS[3]!, 'p50'), ITEMS[3]!, wallet(10, 1e8), 'int').ok).toBe(false);
   });
 });
 
 describe('增幅费用', () => {
-  it('矛盾的结晶体 = 目标等级 N；金币沿用强化公式 ※', () => {
+  it('矛盾的结晶体 = 目标等级 N；金币沿用强化公式 ※，随目标等级递增', () => {
+    expect(amplifyCost(pink60, 1)).toEqual({ maodun: 1, gold: 120_000 });
     expect(amplifyCost(pink60, 5)).toEqual({ maodun: 5, gold: 3_000_000 });
+    expect(amplifyCost(pink60, 5).gold).toBeGreaterThan(amplifyCost(pink60, 4).gold);
+    expect(amplifyCost(pink60, 15).maodun).toBe(15);
   });
 });
 
@@ -119,7 +149,7 @@ describe('previewAmplify / tryAmplify', () => {
     expect(p.reason).toContain('没有红字');
   });
 
-  it('预览：红字前后值、无视前后值、成功率与失败规则', () => {
+  it('预览：红字前后值、无视前后值、成功率固定 78%、失败规则 drop', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 9 });
     const p = previewAmplify(inst, pink60, wallet(10, 1e9));
     expect(p.ok).toBe(true);
@@ -128,47 +158,58 @@ describe('previewAmplify / tryAmplify', () => {
     expect(p.redNext).toBe(28);
     expect(p.ignoreNow).toBe(116);
     expect(p.ignoreNext).toBe(146);
-    expect(p.rate).toBe(41.4);
-    expect(p.failure).toBe('reset');
+    expect(p.rate).toBe(78);
+    expect(p.failure).toBe('drop');
     expect(p.cost.maodun).toBe(10);
   });
 
-  it('成功：增幅 +1', () => {
+  it('成功：增幅 +1（rng 收到 78% 的概率）', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 0 });
     const { rng, seen } = tracingRng([true]);
     const r = tryAmplify(inst, pink60, wallet(1, 1e9), rng);
-    expect(seen).toEqual([1]);
+    expect(seen).toEqual([0.78]);
     expect(r.outcome).toBe('success');
-    expect(r.instance?.amplify).toBe(1);
+    expect(r.instance.amplify).toBe(1);
     expect(r.spent.maodun).toBe(1);
   });
 
-  it('失败 +5~+7：降 1 级', () => {
+  it('失败：只降 1 级（+5 → +4），材料与金币照扣', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 5 });
     const r = tryAmplify(inst, pink60, wallet(6, 1e9), rigged(false));
     expect(r.outcome).toBe('drop');
-    expect(r.instance?.amplify).toBe(4);
+    expect(r.instance).toMatchObject({ amplify: 4, redStat: 'str' });
+    expect(r.spent.maodun).toBe(6);
   });
 
-  it('失败 +8~+10：归 0（红字属性保留，数值回到 +0 的 6）', () => {
+  it('失败 +0：仍为 +0（不会出现负数）', () => {
+    const r = tryAmplify(createInstance(pink60, 'w', { redStat: 'str', amplify: 0 }), pink60, wallet(1, 1e9), rigged(false));
+    expect(r.outcome).toBe('drop');
+    expect(r.instance).toMatchObject({ amplify: 0, redStat: 'str' });
+  });
+
+  it('失败 +8：只降到 +7（不归 0，红字属性保留）', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 8 });
     const r = tryAmplify(inst, pink60, wallet(9, 1e9), rigged(false));
-    expect(r.outcome).toBe('reset');
-    expect(r.instance).toMatchObject({ amplify: 0, redStat: 'str' });
-    expect(amplifyRedValue(r.instance!.amplify, 'pink')).toBe(6);
+    expect(r.outcome).toBe('drop');
+    expect(r.instance).toMatchObject({ amplify: 7, redStat: 'str' });
   });
 
-  it('失败 +11 以上：破碎', () => {
+  it('失败 +11：只降到 +10，装备不破碎（instance 永远有值）', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 11 });
     const r = tryAmplify(inst, pink60, wallet(12, 1e9), rigged(false));
-    expect(r.outcome).toBe('break');
-    expect(r.instance).toBeUndefined();
+    expect(r.outcome).toBe('drop');
+    expect(r.instance).toMatchObject({ amplify: 10, redStat: 'str' });
   });
 
-  it('到 +15 上限拒绝；材料不足拒绝', () => {
+  it('到 +15 上限拒绝；材料不足拒绝；拒绝时不扣费', () => {
     const maxed = createInstance(pink60, 'w', { redStat: 'str', amplify: AMPLIFY_MAX });
     expect(previewAmplify(maxed, pink60, wallet(99, 1e9)).reason).toContain('上限');
-    expect(previewAmplify(createInstance(pink60, 'w', { redStat: 'str' }), pink60, wallet(0, 1e9)).reason).toContain('矛盾的结晶体不足');
+    const noMat = createInstance(pink60, 'w', { redStat: 'str' });
+    expect(previewAmplify(noMat, pink60, wallet(0, 1e9)).reason).toContain('矛盾的结晶体不足');
+    const rejected = tryAmplify(noMat, pink60, wallet(0, 1e9), rigged(true));
+    expect(rejected.outcome).toBe('rejected');
+    expect(rejected.spent).toEqual({ maodun: 0, gold: 0 });
+    expect(rejected.instance).toBe(noMat);
   });
 
   it('withInstance 把红字属性清掉后不能再增幅', () => {

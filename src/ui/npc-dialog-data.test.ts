@@ -25,6 +25,7 @@ import {
   NPC_ACTIONS,
   NPC_ACTION_DEFS,
   NPC_ACTION_FOR_KIND,
+  amplifyFailureText,
   amplifyOutcomeText,
   applyTradeResult,
   describeEnchant,
@@ -38,12 +39,12 @@ import {
   listDisassemblable,
   listEnchantable,
   listEnhanceable,
-  listRedStat,
   listSellable,
   nextShopUid,
   pickOpeningLine,
   previewRepair,
   repairPolicyFor,
+  assignRedCostText,
 } from './npc-dialog-data';
 
 /**
@@ -85,7 +86,7 @@ describe('NPC 对话 · 选项 kind → 动作', () => {
     const special: Readonly<Record<string, readonly NpcOptionKind[]>> = {
       selia: ['repair', 'shop'],
       kiri: ['enhance'],
-      krent: ['amplify', 'assignRed', 'twistRed'],
+      krent: ['amplify', 'assignRed'],
       linus: ['disassemble', 'repair'],
       gsd: ['skillWindow', 'training'],
       lorien: ['enchant', 'shop'],
@@ -136,7 +137,7 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
     expect(ids(list)).not.toContain('stone_purple65');
   });
 
-  it('增幅 / 赋予红字 / 扭曲红字：没有红字时增幅列表为空；赋予后只能增幅、不能再强化', () => {
+  it('增幅 / 赋予红字：没有红字时增幅列表为空；赋予（收费 20 万金币 + 2 矛盾）后只能增幅、不能再强化', () => {
     expect(listAmplifiable(bag)).toHaveLength(0);
     const assignable = listAssignRed(bag);
     // 55 级以上紫 / 粉：55 紫万仞圣光剑（身上）、60 粉屠戮之刃、65 紫魔法石；史诗 / 传承 / 蓝 / 勇者不行
@@ -145,11 +146,17 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
     expect(ids(assignable)).not.toContain('inh_mojie_light_top');
     expect(ids(assignable)).not.toContain('acc_blue60_ring');
     const tulu = bag.list().find((item) => item.itemId === 'wp_tulu')!;
-    bag.assignRed(tulu.uid, 'str');
+    const goldBefore = bag.wallet.gold;
+    const maodunBefore = bag.wallet.materials[MATERIAL_MAODUN] ?? 0;
+    expect(bag.assignRed(tulu.uid, 'str')).toMatchObject({ ok: true, instance: { redStat: 'str', amplify: 0 } });
+    expect(bag.wallet.gold).toBe(goldBefore - 200_000);
+    expect(bag.wallet.materials[MATERIAL_MAODUN]).toBe(maodunBefore - 2);
     expect(listAmplifiable(bag).map((entry) => entry.instance.uid)).toEqual([tulu.uid]);
-    expect(listRedStat(bag).map((entry) => entry.instance.uid)).toEqual([tulu.uid]);
     expect(listAssignRed(bag).map((entry) => entry.instance.uid)).not.toContain(tulu.uid);
     expect(listEnhanceable(bag).map((entry) => entry.instance.uid)).not.toContain(tulu.uid);
+    // 费用文案来自规则层 ASSIGN_RED_COST
+    expect(assignRedCostText()).toBe('金币 200,000 · 矛盾的结晶体 ×2');
+    expect(NPC_ACTION_DEFS.assignRed.note).toContain('200,000');
   });
 
   it('附魔：默认列全部可附魔部位的装备（魔法石不行）；给了卡片只列这张卡能附的', () => {
@@ -326,9 +333,12 @@ describe('NPC 对话 · 强化 / 增幅结果文案', () => {
     };
     expect(amplifyOutcomeText(bag.amplify(red(0), rigged(false)))).toEqual({ text: '增幅失败（+0 不变）', tone: 'bad' });
     expect(amplifyOutcomeText(bag.amplify(red(6), rigged(false)))).toEqual({ text: '增幅失败，降到 +5', tone: 'bad' });
-    expect(amplifyOutcomeText(bag.amplify(red(8), rigged(false)))).toEqual({ text: '增幅失败，等级归 0', tone: 'bad' });
-    expect(amplifyOutcomeText(bag.amplify(red(10), rigged(false)))).toEqual({ text: '装备破碎', tone: 'bad' });
+    // amplify-rework-spec §1：失败只降 1 级，永不归 0 / 破碎
+    expect(amplifyOutcomeText(bag.amplify(red(8), rigged(false)))).toEqual({ text: '增幅失败，降到 +7', tone: 'bad' });
+    expect(amplifyOutcomeText(bag.amplify(red(10), rigged(false)))).toEqual({ text: '增幅失败，降到 +9', tone: 'bad' });
     expect(amplifyOutcomeText(bag.amplify(red(2), rigged(true)))).toEqual({ text: '增幅成功 +3', tone: 'good' });
+    expect(amplifyFailureText(12)).toContain('降 1 级');
+    expect(NPC_ACTION_DEFS.amplify.note).toContain('78%');
     const plain = bag.add('wp_wanren').uid;
     expect(bag.amplify(plain, rigged(true)).outcome).toBe('rejected');
     expect(amplifyOutcomeText(bag.amplify(plain, rigged(true))).text).toContain('红字');

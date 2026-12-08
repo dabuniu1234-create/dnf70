@@ -18,7 +18,6 @@ export const NPC_OPTION_KINDS = [
   'enhance',
   'amplify',
   'assignRed',
-  'twistRed',
   'enchant',
   'disassemble',
   'repair',
@@ -92,14 +91,13 @@ export const NPC_DIALOGUE_LIST: readonly NpcDialogue[] = Object.freeze([
     [option('装备强化', 'enhance', '武器 + 防具 5 件；成功率 / 费用 / 无视攻击预览')],
     '凯丽',
   ),
-  // 克伦特：增幅商人，阴柔 —— 装备增幅 · 赋予红字 · 扭曲红字（amplify.ts）
+  // 克伦特：增幅商人，阴柔 —— 装备增幅 · 赋予红字（amplify.ts；扭曲红字按用户 2026-12-08 决定删除）
   dialogue(
     'krent',
     ['增幅便宜啦～异次元的力量，想要吗？', '红字装备？拿来吧。没有红字的话，我也可以帮你赋予哦。', '矛盾的结晶体，带了吗？'],
     [
       option('装备增幅', 'amplify', '需先赋予异次元气息；成功率 / 费用 / 红字预览'),
-      option('赋予红字', 'assignRed', '55 级以上紫色 / 粉色装备，金币 + 矛盾的结晶体'),
-      option('扭曲红字', 'twistRed', '改变红字属性类型（强扭）'),
+      option('赋予红字', 'assignRed', '55 级以上紫色 / 粉色装备，金币 20 万 + 矛盾的结晶体 ×2'),
     ],
     '克伦特',
   ),
