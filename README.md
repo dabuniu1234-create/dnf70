@@ -41,7 +41,7 @@ node tools/ui-smoke.mjs                     # 可选：Chrome 无头全流程冒
 | 资料研究 | ✅ | [docs/design/70/](docs/design/70/)：三角色 / 装备 / 副本 / 公式 / 存档清单 / 技能视觉规格表，每条带来源与置信度 |
 | 脚手架 + 战斗核心 | ✅ | 60Hz 固定步长、状态机、帧数据、三轴判定、顿帧 / 击退 / 浮空 / 霸体、技能运行时、buff、修改器（[docs/api/combat.md](docs/api/combat.md)） |
 | 属性与伤害公式 | ✅ | 70 版本面板 / 伤害公式逐乘区 breakdown（[docs/api/stats.md](docs/api/stats.md)、[formulas-impl.md](docs/design/70/formulas-impl.md)） |
-| 剑魂（剑神） | ✅ 核心与训练场可玩 | 24 主动 + 9 被动 + 5 武器变体 + 5 页技能栏（含连招全览页）；高精精灵表 `swordmaster-c.png`（20 帧）与像素技能特效引擎（`src/phaser/fx/`）已接入训练场 |
+| 剑魂（剑神） | ✅ 核心与训练场可玩 | 15 主动 + 普攻四段；流心系列已删；Buff 常驻；数值按 Boss 40% 方案（[swordmaster-rebalance-spec.md](docs/design/70/swordmaster-rebalance-spec.md)，Boss 10 000 血口径，技能栏两页）；高精精灵表 `swordmaster-c.png`（20 帧）与像素技能特效引擎（`src/phaser/fx/`）已接入训练场 |
 | 狂战士（帝血弑天） | 🔧 规则层 + 高清行走/待机 | 22 项技能 + 血气机制规则层已完成，2× 高清 4 帧待机与奔跑图集已落地；训练场 / 攻击动作 / 特效待接线 |
 | 阿修罗（天帝） | 🔧 高清行走/待机 | 已有资料与视觉规格表，2× 高清 4 帧待机与奔跑图集已落地；规则层仍为 `stub: true` 占位 |
 | 装备系统 | 🔧 80% | 品级 / 异界套 / 传承 / SS / 强化 / 增幅 / 附魔 / 背包规则层与测试已写，部分防具 / 武器 / 异界套 / 附魔卡片条目仍标 `stub: true`，待收口并接 UI |
