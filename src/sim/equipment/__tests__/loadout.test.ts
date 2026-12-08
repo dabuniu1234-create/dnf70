@@ -149,7 +149,8 @@ describe('真实异界套：3/6/9 效果（equipment.md §2–§4）', () => {
     expect(r.activeThresholds.map((a) => a.threshold)).toEqual([3, 6, 9]);
     expect(r.layer.pcrit).toBe(15);
     expect(r.skillLevels).toEqual({ sm_mastery: 6 });
-    expect(skillModifiersFor(r, 'sm_jianwu', { skillInfoOf: () => undefined }).damagePct).toBeCloseTo(30, 10);
+    // 剑魂重构后 3 件原「流心：刺 +10%」改为「幻影剑舞 +10%」，与 9 件 +30% 乘算：(1.30 × 1.10 − 1) × 100 = 43
+    expect(skillModifiersFor(r, 'sm_jianwu', { skillInfoOf: () => undefined }).damagePct).toBeCloseTo(43, 10);
     // 再多穿一个手镯 / 戒指：同部位只算一件，件数不变
     const ten = loadoutResultOf(pieces('set_sm_cangying', ['top', 'shoulder', 'bottom', 'shoes', 'belt', 'necklace', 'bracelet1', 'ring1', 'support', 'bracelet2', 'ring2']));
     expect(ten.setCounts).toEqual({ set_sm_cangying: 9 });

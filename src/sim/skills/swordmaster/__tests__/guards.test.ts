@@ -1,5 +1,6 @@
 /**
  * 鬼剑士共通技能（剑魂口径）：上挑 / 三段斩 / 后跳 + 后跳斩 / 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞。
+ * 数值口径：2026-12-08 重构规格 §2。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -26,14 +27,14 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     expect(dummy.invulnerableTicks).toBeGreaterThan(0);
   });
 
-  it('三段斩：向前突进，3 段各 200%，目标被推着走', () => {
+  it('三段斩：向前突进，3 段各 120%，目标被推着走', () => {
     const rig = makeRig({ slots: slotsWith('sm_triple') });
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 60);
     expect(hits.length).toBe(3); // 顿帧期间英雄也冻结（与场景一致）：击退 60 才能三段全中，150 会从第 2 段起空刀
-    expect(hits.every((hit) => hit.damage === pct(200))).toBe(true);
+    expect(hits.every((hit) => hit.damage === pct(120))).toBe(true);
     expect(rig.hero.pos.x).toBeGreaterThan(200 + 100);
     expect(dummy.pos.x).toBeGreaterThan(240 + 100);
     expect(dummy.pos.x).toBeGreaterThan(rig.hero.pos.x); // 始终在英雄身前被推着走
@@ -110,13 +111,11 @@ describe('鬼剑士共通 · 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞
     expect(dummy.state).toBe('airborne');
   });
 
-  it('裂波斩：3 段 + 固伤部分按独立 / 力量放大', () => {
+  it('裂波斩：3 段 145 + 217 + 174 均摊 + 固伤（规格 §2 独立×5.4，按旧字面口径等比 = 544）按独立 / 力量放大', () => {
     const run = (independent: number): number => {
       const block = { ...PRESET_BLOCK, base: { ...PRESET_BLOCK.base, independent } };
-      const rig = makeRig({ stats: entityStatsFromBlock(block), slots: slotsWith('sm_wave', { 5: 'sm_liuxin' }) });
+      const rig = makeRig({ stats: entityStatsFromBlock(block), slots: slotsWith('sm_wave') });
       spawnDummy(rig.world, rig.hero.pos.x + 44);
-      rig.world.tryCast(rig.hero.id, 5);
-      for (let i = 0; i < 4; i++) rig.world.step(STEP);
       const hits = collect<HitEvent>(rig.events, 'combat:hit');
       rig.world.tryCast(rig.hero.id, 6);
       drive(rig.world, rig.hero, 60);
@@ -125,8 +124,8 @@ describe('鬼剑士共通 · 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞
     };
     const withIndependent = run(1200);
     const without = run(0);
-    // 每段固伤基准 1970 / 3 = 656.67 → × 独立 1.2 × (1 + 1800/250) = 6461.6，三段 ≈ 19,385
-    expect(Math.abs(withIndependent - without - 656.67 * 1.2 * 8.2 * 3)).toBeLessThan(6);
+    // 每段固伤基准 544 / 3 = 181.33 → × 独立 1.2 × (1 + 1800/250) = 1783.5，三段 ≈ 5,350（重构规格 §2；固伤口径见 guards.ts WAVE_FLAT 注释）
+    expect(Math.abs(withIndependent - without - (544 / 3) * 1.2 * 8.2 * 3)).toBeLessThan(6);
   });
 
   it('刀魂之卡赞：20s buff，力量 +150 进面板', () => {

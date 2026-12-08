@@ -10,9 +10,8 @@
 
 import type { FrameData } from '../../core/frame-data';
 import type { AttackRange, ChargeSpec, HitSpec, ProjectileSpec, SkillDef } from '../../combat/skills';
-import { WEAPON_NAMES, baseSkillIdOf, independentFlat, perHit, variantIdOf, type WeaponType } from './common';
-import { MENGLONG_SHORTSWORD_DASH_HITS } from './arts';
-import { LX_CI_STAB_PERCENT } from './stance';
+import { WEAPON_NAMES, baseSkillIdOf, perHit, variantIdOf, type WeaponType } from './common';
+import { JIANWU_BLUNT_SHOCKWAVE_PERCENT, JIANWU_SHORTSWORD_QI_PERCENT, MENGLONG_DASH_PERCENT, MENGLONG_FINISH_PERCENT, MENGLONG_SHORTSWORD_DASH_HITS } from './arts';
 
 export interface WeaponDef {
   type: WeaponType;
@@ -34,7 +33,7 @@ export const SWORDMASTER_WEAPONS: Readonly<Record<WeaponType, WeaponDef>> = {
     type: 'light',
     name: WEAPON_NAMES.light,
     basicShape: '二刀流 4 下',
-    traits: ['拔刀 / 猛龙感电', '流心：升 2 HIT', '剑舞 24 斩', '破空斩感电'],
+    traits: ['拔刀 / 猛龙感电', '剑舞 24 斩', '破空斩感电'],
     masteryAtkPctPerLevel: 1,
     source: 'S01 §4 光剑；精通数值待确认（※ 每级物攻 +1%）',
   },
@@ -42,7 +41,7 @@ export const SWORDMASTER_WEAPONS: Readonly<Record<WeaponType, WeaponDef>> = {
     type: 'katana',
     name: WEAPON_NAMES.katana,
     basicShape: '4 连二刀流，第 4 下浮空',
-    traits: ['拔刀追加追击', '流心：刺 4 刺 ×70%', '剑舞 20 斩', '破空斩附加出血'],
+    traits: ['拔刀追加追击', '剑舞 20 斩', '破空斩附加出血'],
     masteryAtkPctPerLevel: 1,
     source: 'S01 §4 太刀（技能表基础口径）；精通数值待确认（※ 每级物攻 +1%）',
   },
@@ -50,7 +49,7 @@ export const SWORDMASTER_WEAPONS: Readonly<Record<WeaponType, WeaponDef>> = {
     type: 'greatsword',
     name: WEAPON_NAMES.greatsword,
     basicShape: '第 1 刀聚怪旋风、可蓄力',
-    traits: ['破军蓄力锤击', '流心：升对浮空 ×2.2'],
+    traits: ['破军蓄力锤击'],
     masteryAtkPctPerLevel: 1,
     source: 'S01 §4 巨剑；精通数值待确认（※ 每级物攻 +1%）',
   },
@@ -58,7 +57,7 @@ export const SWORDMASTER_WEAPONS: Readonly<Record<WeaponType, WeaponDef>> = {
     type: 'shortsword',
     name: WEAPON_NAMES.shortsword,
     basicShape: '剑气三连 + 固伤剑气',
-    traits: ['拔刀剑气固伤', '流心：刺下斩固伤', '剑舞剑气最多 10 次', '破空斩吸怪'],
+    traits: ['拔刀剑气固伤', '剑舞剑气最多 10 次', '破空斩吸怪'],
     masteryAtkPctPerLevel: 1,
     source: 'S01 §4 短剑；精通数值待确认（※ 每级物攻 +1%）',
   },
@@ -66,7 +65,7 @@ export const SWORDMASTER_WEAPONS: Readonly<Record<WeaponType, WeaponDef>> = {
     type: 'blunt',
     name: WEAPON_NAMES.blunt,
     basicShape: '第 4 下硬直大减',
-    traits: ['流心：刺眩晕', '流心：跃冲击波', '剑舞改一次冲击波', '破空斩眩晕'],
+    traits: ['剑舞改一次冲击波', '破空斩眩晕'],
     masteryAtkPctPerLevel: 1,
     source: 'S01 §4 钝器；精通数值待确认（※ 每级物攻 +1%）',
   },
@@ -112,20 +111,6 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
     light: { note: '光剑二刀流第 4 下不浮空', hit: { launchHeight: 0, knockdownTicks: 0 } },
     blunt: { note: '钝器第 4 下硬直大减（※ 霸体破除 200）', hit: { superArmorBreak: 200 } },
   },
-  // —— 流心系 ——
-  sm_lx_ci: {
-    greatsword: { note: '刺 + 追加上斩，各 692%（上斩数值待确认）', frame: { hits: 2 }, hit: { damagePercent: LX_CI_STAB_PERCENT } },
-    shortsword: { note: '刺 + 追加上斩（下斩固伤数值待确认）', frame: { hits: 2 }, hit: { damagePercent: LX_CI_STAB_PERCENT } },
-    blunt: { note: '钝器眩晕 85% 3s（※ 按 100%）', frame: { hits: 2 }, hit: { damagePercent: LX_CI_STAB_PERCENT, debuffId: 'sm_stun' } },
-  },
-  sm_lx_yue: {
-    blunt: { note: '冲击波范围 141%，冲击波 独立×19.73', range: { reach: Math.round(76 * 1.41), depth: Math.round(60 * 1.41) }, hit: { damageFlat: independentFlat(19.73) } },
-  },
-  sm_lx_sheng: {
-    greatsword: { note: '单段（对浮空敌 ×2.2 待 engine 支持）', frame: { hits: 1 }, hit: { damagePercent: 1856 } },
-    shortsword: { note: '单段（对浮空敌 ×2.2 待 engine 支持）', frame: { hits: 1 }, hit: { damagePercent: 1856 } },
-    blunt: { note: '单段（对浮空敌 ×2.2 待 engine 支持）', frame: { hits: 1 }, hit: { damagePercent: 1856 } },
-  },
   // —— 剑术 ——
   sm_badao: {
     light: { note: '光剑感电', hit: { debuffId: 'sm_electrocuted' } },
@@ -137,15 +122,15 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
   sm_menglong: {
     light: { note: '光剑感电', hit: { debuffId: 'sm_electrocuted' } },
     shortsword: {
-      note: `冲刺 +2 → ${MENGLONG_SHORTSWORD_DASH_HITS} 段突进 + 终结（总 6488%；本体按 7 段均摊只是直接用通用 CombatWorld 时的回退口径，分段伤害由 world.ts phaseSpecForHit 取 811 × ${MENGLONG_SHORTSWORD_DASH_HITS} + 1622）`,
+      note: `冲刺 +2 → ${MENGLONG_SHORTSWORD_DASH_HITS} 段突进 + 终结（总 ${MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT}%；本体按 7 段均摊只是直接用通用 CombatWorld 时的回退口径，分段伤害由 world.ts phaseSpecForHit 取 ${MENGLONG_DASH_PERCENT} × ${MENGLONG_SHORTSWORD_DASH_HITS} + ${MENGLONG_FINISH_PERCENT}）`,
       frame: { hits: MENGLONG_SHORTSWORD_DASH_HITS + 1 },
-      hit: { damagePercent: perHit(811 * MENGLONG_SHORTSWORD_DASH_HITS + 1622, MENGLONG_SHORTSWORD_DASH_HITS + 1) },
+      hit: { damagePercent: perHit(MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT, MENGLONG_SHORTSWORD_DASH_HITS + 1) },
     },
   },
   sm_jianwu: {
     light: { note: '光剑 24 斩', frame: { hits: 24 } },
-    shortsword: { note: '剑气最多 10 次（1326%~1591%，取中值 ※）', frame: { hits: 10 }, hit: { damagePercent: Math.round(((1326 + 1591) / 2) * 10) / 10 } },
-    blunt: { note: '一次冲击波 7160%', frame: { hits: 1 }, hit: { damagePercent: 7160 }, range: { reach: 115, depth: 80 } },
+    shortsword: { note: `剑气最多 10 次（170%~204%，取中值 ※）`, frame: { hits: 10 }, hit: { damagePercent: JIANWU_SHORTSWORD_QI_PERCENT } },
+    blunt: { note: '一次冲击波 915%', frame: { hits: 1 }, hit: { damagePercent: JIANWU_BLUNT_SHOCKWAVE_PERCENT }, range: { reach: 115, depth: 80 } },
   },
   // —— 二觉 ——
   sm_shenkong: {

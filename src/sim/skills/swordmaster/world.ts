@@ -1,10 +1,10 @@
 /**
  * SwordmasterCombatWorld · 剑魂战斗世界（纯规则层）。
  *
- * 以 CombatWorld 子类的方式接入，只用基类的公开扩展点（spawn / tryCast / applyHit 覆写 +
+ * 以 CombatWorld 子类的方式接入，只用基类的公开扩展点（spawn / step / tryCast / applyHit 覆写 +
  * 注入 DamageFunction + ModifierProvider + 合并 buff 注册表），不改核心：
- *   - spawn：带 sm_ 技能槽的玩家自动登记为剑魂（太刀）
- *   - tryCast：流心：刺 / 跃 / 升施放成功后消耗流心姿态
+ *   - spawn：带 sm_ 技能槽的玩家自动登记为剑魂（太刀），并自动施加常驻 buff 破极兵刃 / 刀魂之卡赞
+ *   - step：常驻 buff 到期前 1s 自动续（PERSISTENT_BUFF_REFRESH_TICKS）
  *   - applyHit：按命中序号取分段 HitSpec（破军升龙击 / 猛龙断空斩 / 暴风式 / 斩龙击 / 流星落 / 万剑归宗）、
  *               蓄力末段追加固伤（破空斩爆炸）、极限境界追加固伤（后跳斩 / 猛龙旋风 / 破军暴风式 / 剑舞影子）、
  *               暴击时给目标叠斩铁式减防
@@ -17,9 +17,10 @@
 import type { BuffDef } from '../../core/buffs';
 import { canCancelAt, hitCountOf } from '../../core/frame-data';
 import { isAlive, type CombatEntity, type EntitySpawn } from '../../core/entity';
-import { CombatWorld, type CastAttempt, type CombatWorldOptions, type HitOutcome } from '../../combat/combat';
-import { NO_MODIFIERS, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from '../../combat/skills';
-import { LIUXIN_STANCE_CONSUMERS, SM, baseSkillIdOf, isLiuxinFamily, type WeaponType } from './common';
+import type { Action } from '../../input';
+import { CombatWorld, type CombatWorldOptions, type HitOutcome } from '../../combat/combat';
+import { NO_MODIFIERS, type HitSpec, type SkillDef, type SkillModifiers } from '../../combat/skills';
+import { SM, baseSkillIdOf, type WeaponType } from './common';
 import { SWORDMASTER_BUFFS } from './buffs';
 import { SM_MENGLONG_PHASES, SM_POJUN_PHASES } from './arts';
 import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES } from './awakening';
@@ -31,6 +32,11 @@ import { SWORDMASTER_DEFAULT_LOADOUT_ID, buildSwordmasterSlots, getSwordmasterLo
 export interface SwordmasterWorldOptions extends CombatWorldOptions {
   /** 剑魂规则（缺省按传入 buff 注册表 + 一期预设被动创建） */
   rules?: SwordmasterRules;
+  /**
+   * 常驻 buff（规格 §4：破极兵刃 / 刀魂之卡赞 出生自动施加 + 到期自动续）；缺省 true。
+   * 测试 / 伤害基线（规格 §1「无 buff」实测）可关掉，以便按裸面板核对数值。
+   */
+  persistentBuffs?: boolean;
 }
 
 /** 多阶段技能的分段 HitSpec（按命中序号取；缺段 = 沿用最后一段） */
@@ -48,10 +54,14 @@ export const CHARGED_LAST_HIT_FLAT: Readonly<Record<string, number>> = {
   [SM.shenkong]: SHENKONG_EXPLOSION_FLAT,
 };
 
-/** 施放成功时额外给自己上的 buff（SkillDef.selfBuffId 只能放一个） */
-export const EXTRA_SELF_BUFFS: Readonly<Record<string, readonly string[]>> = {
-  [SM.liuxin]: [SM.liuxinArmor], // 极限境界：流心霸体 1s
-};
+/**
+ * 常驻 buff（规格 §4）：破极兵刃（120s）/ 刀魂之卡赞（20s）不再是技能格技能，
+ * 玩家实体出生时自动施加，并在到期前 PERSISTENT_BUFF_REFRESH_TICKS 内由规则层自动续。
+ * 卡赞是地面阵，这里按规格简化为「实体自身带 buff（力 / 智 +150）」，不再画阵。
+ */
+export const SWORDMASTER_PERSISTENT_BUFFS: readonly string[] = [SM.poji, SM.kazan];
+/** 到期前多少 tick 自动续常驻 buff（1s） */
+export const PERSISTENT_BUFF_REFRESH_TICKS = 60;
 
 function mergeBuffRegistry(buffs: CombatWorldOptions['buffs']): Map<string, BuffDef> {
   const merged = new Map<string, BuffDef>();
@@ -65,8 +75,8 @@ function mergeBuffRegistry(buffs: CombatWorldOptions['buffs']): Map<string, Buff
  * 段数 = frame.hits；frame.hits 缺省（多段由区域 / 投射物次数决定，如暴风式 / 流星落）时以表长为准。
  * 表长 = 段数：逐段对应（越界沿用末段）。
  * 表长 ≠ 段数（武器变体显式改了段数，如短剑猛龙 7 段 vs 太刀 5 段表）：只有最后一次命中取终结段
- * （浮空 / 释放抓取），之前的全部取首段非终结段 —— 短剑猛龙 = 811% × 6 + 1622%，
- * 总百分比与变体本体（6488%）一致，且不会第 5 段就浮空把目标打出院。
+ * （浮空 / 释放抓取），之前的全部取首段非终结段 —— 短剑猛龙 = 268% × 6 + 537%，
+ * 总百分比与变体本体（2145%）一致，且不会第 5 段就浮空把目标打出院。
  */
 export function phaseSpecForHit(phases: readonly Partial<HitSpec>[], hitIndex: number, declaredHits?: number): Partial<HitSpec> | undefined {
   const last = phases.length - 1;
@@ -98,32 +108,31 @@ export function resolveSwordmasterHitSpec(
   return out;
 }
 
+/** 常驻 buff 是否需要续：身上没有（被驱散 / 从未施加）或剩余时间 ≤ 刷新窗 */
+export function persistentBuffNeedsRefresh(entity: CombatEntity, buffId: string, refreshTicks = PERSISTENT_BUFF_REFRESH_TICKS): boolean {
+  return !entity.buffs.has(buffId) || entity.buffs.remainingOf(buffId) <= refreshTicks;
+}
+
 export class SwordmasterCombatWorld extends CombatWorld {
   readonly rules: SwordmasterRules;
+  /** 是否启用常驻 buff（出生自动施加 + 到期自动续） */
+  readonly persistentBuffsEnabled: boolean;
   private readonly loadouts = new Map<number, string>();
-  /** 流心系施放瞬间的姿态快照（施放会消耗姿态，但本次施放仍按姿态内结算） */
-  private readonly stanceAtCast = new Map<number, boolean>();
   private primarySwordmaster: CombatEntity | undefined;
 
   constructor(options: SwordmasterWorldOptions) {
     const buffs = mergeBuffRegistry(options.buffs);
     const rules = options.rules ?? createSwordmasterRules({ buffs });
-    const external = options.modifiers ?? (() => NO_MODIFIERS);
-    let modifiers: ModifierProvider = external;
     super({
       ...options,
       buffs,
       damage: options.damage ?? rules.damage,
-      modifiers: (skillId) => modifiers(skillId),
+      // 剑魂自身不再叠加姿态修改器：外部（异界套）修改器原样透传，rules.modifierProviderFor 恒为 NO_MODIFIERS
+      modifiers: (skillId) => (options.modifiers ?? (() => NO_MODIFIERS))(skillId),
     });
     this.rules = rules;
-    modifiers = (skillId) => {
-      const ext = external(skillId);
-      const caster = this.primarySwordmaster;
-      if (!caster) return ext;
-      const stance = rules.modifiersFor(skillId, caster, this.stanceAtCast.get(caster.id) ?? caster.buffs.has(SM.liuxinStance));
-      return stance.damagePct === 0 ? ext : { ...ext, damagePct: ext.damagePct + stance.damagePct };
-    };
+    // 必须在 super() 之后赋值（基类构造期间不会触发 spawn，延迟一拍赋值不影响出生自动施加）
+    this.persistentBuffsEnabled = options.persistentBuffs ?? true;
   }
 
   // ---------- 登记 ----------
@@ -134,15 +143,42 @@ export class SwordmasterCombatWorld extends CombatWorld {
     return entity;
   }
 
-  /** 登记为剑魂（第一个登记的作为修改器 provider 的施放者） */
+  /** 登记为剑魂（第一个登记的作为主剑魂）；自动施加常驻 buff（破极兵刃 / 刀魂之卡赞） */
   register(entity: CombatEntity, weapon?: WeaponType): void {
     this.rules.registerSwordmaster(entity.id, weapon ?? this.rules.weaponOf(entity));
     this.primarySwordmaster ??= entity;
     if (!this.loadouts.has(entity.id)) this.loadouts.set(entity.id, SWORDMASTER_DEFAULT_LOADOUT_ID);
+    if (this.persistentBuffsEnabled) this.applyPersistentBuffs(entity);
+  }
+
+  /** 施加（或续）全部常驻 buff；返回本次实际刷新的 buff id（不受 persistentBuffs 开关限制，供测试 / 调试直接调用） */
+  applyPersistentBuffs(entity: CombatEntity): string[] {
+    const applied: string[] = [];
+    for (const buffId of SWORDMASTER_PERSISTENT_BUFFS) {
+      if (!this.buffs.has(buffId)) continue; // 注册表没并入（如裸用剑魂世界）时静默跳过
+      this.applyBuff(entity, entity, buffId);
+      applied.push(buffId);
+    }
+    return applied;
   }
 
   isSwordmaster(entity: CombatEntity): boolean {
     return this.rules.isSwordmaster(entity);
+  }
+
+  // ---------- 推进 ----------
+
+  override step(dt: number, held?: ReadonlySet<Action>): void {
+    // 常驻 buff 到期前 1s 自动续（顿帧期间 buff 计时本就冻结，放在 super.step 之前不会多计一次）
+    if (!this.persistentBuffsEnabled) {
+      super.step(dt, held);
+      return;
+    }
+    for (const entity of this.entities) {
+      if (!isAlive(entity) || entity.kind !== 'player' || !this.rules.isSwordmaster(entity)) continue;
+      for (const buffId of SWORDMASTER_PERSISTENT_BUFFS) if (persistentBuffNeedsRefresh(entity, buffId)) this.applyBuff(entity, entity, buffId);
+    }
+    super.step(dt, held);
   }
 
   // ---------- 武器 / 技能页 ----------
@@ -172,21 +208,6 @@ export class SwordmasterCombatWorld extends CombatWorld {
     const runtime = entity.skills;
     if (!runtime) return;
     for (let i = 0; i < runtime.slots.length; i++) runtime.setSlot(i, slots[i] ?? null);
-  }
-
-  // ---------- 施放 ----------
-
-  override tryCast(casterId: number, slot: number): CastAttempt {
-    const caster = this.get(casterId);
-    const skillId = caster?.skills?.slots[slot] ?? null;
-    // 流心系：在施放瞬间快照姿态（SkillDef 只有一个 selfBuffId，流心本体的 1s 霸体在这里补）
-    if (caster && skillId && isLiuxinFamily(skillId)) this.stanceAtCast.set(casterId, caster.buffs.has(SM.liuxinStance));
-    const result = super.tryCast(casterId, slot);
-    if ('rejected' in result) return result;
-    const base = baseSkillIdOf(result.skillId);
-    if (LIUXIN_STANCE_CONSUMERS.has(base)) caster?.buffs.remove(SM.liuxinStance);
-    for (const buffId of EXTRA_SELF_BUFFS[base] ?? []) if (caster) this.applyBuff(caster, caster, buffId);
-    return result;
   }
 
   // ---------- 命中 ----------

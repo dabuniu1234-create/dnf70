@@ -55,6 +55,11 @@ export interface RigOptions {
   slots?: SkillSlots;
   rules?: ConstructorParameters<typeof SwordmasterRules>[0];
   seed?: number;
+  /**
+   * 常驻 buff（破极兵刃 / 刀魂之卡赞，规格 §4）。缺省 false：绝大多数既有用例按「裸面板、无 buff」手算期望
+   * （与规格 §1 实测基线同口径）；buff-persistent.test.ts / 表现层接线相关用例显式传 true。
+   */
+  persistentBuffs?: boolean;
 }
 
 /** 全部剑魂技能（含武器变体）的注册表 */
@@ -71,6 +76,7 @@ export function makeRig(options: RigOptions = {}): Rig {
     skills: swordmasterSkillRegistry(),
     buffs: BUFF_REGISTRY,
     rules: options.rules ? new SwordmasterRules({ buffs: BUFF_REGISTRY, ...options.rules }) : undefined,
+    persistentBuffs: options.persistentBuffs ?? false,
   });
   const hero = world.spawn({
     kind: 'player',

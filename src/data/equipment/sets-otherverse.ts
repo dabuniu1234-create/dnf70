@@ -7,6 +7,8 @@
  * - 「多段 / 次数 +N」→ hitsAdd；「范围 +X%」→ rangePct；「Lv +N」→ skillLevel；「双刀下 …」→ requiresBuff；
  * - 无色消耗、Buff 数值改动、形态改动等无法用 StatLayer / SkillModifiers 表达的 → special（只记录文字）。
  * 技能 id：剑魂 / 狂战士用现有注册表 id；阿修罗按 asura.md §2 的 id（as_*），技能成员实现后自动生效。
+ * 2026-12-08 剑魂重构：流心系列已删除，原本引用流心的两条（Mr.根之源 9 件 CD −20%、苍鹰之眸 3 件 CD/攻击 +10%）
+ * 改为引用仍存在的拔刀斩 / 幻影剑舞，3/6/9 件套条目数量不变。
  * 本目录是纯数据：不得 import Phaser，也不得访问浏览器 API（有测试守护）。
  */
 
@@ -43,7 +45,7 @@ export const OTHERVERSE_SETS: readonly SetDef[] = [
     effects: {
       3: [atk('sm_triple', 20), atk('sm_uppercut', 30), atk('sm_backstep_slash', 50), atk('sm_pojun', 20)],
       6: [cd('sm_triple', 30), cd('sm_uppercut', 30), cd('sm_backstep_slash', 50), sp('wuse_badao', '拔刀斩 无色 −1'), sp('wuse_menglong', '猛龙断空斩 无色 −1'), cdS('sm_menglong', 5), cdS('sm_pojun', 3.5)],
-      9: [...each(SM_BASIC, (id) => atk(id, 30)), atk('sm_pojun', 30), cd('sm_liuxin', 20), sp('poji_buff', '破极兵刃 60s 内攻速 +5%、移速 +5%、攻击 +20%'), cd('sm_jianwu', 20), sp('wuse_jianwu', '幻影剑舞 无色 −2')],
+      9: [...each(SM_BASIC, (id) => atk(id, 30)), atk('sm_pojun', 30), cd('sm_badao', 20), sp('poji_buff', '破极兵刃 60s 内攻速 +5%、移速 +5%、攻击 +20%'), cd('sm_jianwu', 20), sp('wuse_jianwu', '幻影剑舞 无色 −2')],
     },
     source: `${SRC} S06 Mr.根之源`,
     confidence: 'mid',
@@ -55,7 +57,7 @@ export const OTHERVERSE_SETS: readonly SetDef[] = [
     character: 'swordmaster',
     slots: OTHERVERSE_SLOTS,
     effects: {
-      3: [cd('sm_quickhand', 30), lv('sm_mastery', 1), cd('sm_lx_ci', 10), atk('sm_lx_ci', 10), stat({ pcrit: 5 }), atk('sm_badao', 20)],
+      3: [cd('sm_quickhand', 30), lv('sm_mastery', 1), cd('sm_jianwu', 10), atk('sm_jianwu', 10), stat({ pcrit: 5 }), atk('sm_badao', 20)],
       6: [sp('quickhand_6', '疾影手 攻击 +15%、持续 +2s'), lv('sm_mastery', 2), stat({ pcrit: 5 }), atk('sm_menglong', 20)],
       9: [sp('quickhand_9', '疾影手 攻击 +20%、持续 +3s'), lv('sm_mastery', 3), stat({ pcrit: 5 }), atk('sm_jianwu', 30)],
     },

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUFF_REGISTRY } from '../../data/buffs';
 import { SKILL_REGISTRY, SWORDMASTER_SLOTS } from '../../data/skills';
 import { KNOCKBACK_FRICTION } from '../core/body';
+import type { BuffDef } from '../core/buffs';
 import { canAct, type CombatEntity, type EntitySpawn } from '../core/entity';
 import { isStunned } from '../core/state-machine';
 import { createEventBus, type SimEvents } from '../events';
@@ -112,7 +113,7 @@ describe('CombatWorld · 帧时序与顿帧', () => {
     expect(hits.length).toBe(0);
     drive(world, hero, 1);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(1800); // 1000 物攻 × 180%
+    expect(hits[0]?.damage).toBe(1540); // 1000 物攻 × 154%（重构规格 §2，原 180%）
     expect(hits[0]?.skillId).toBe('sm_basic_1');
     expect(hits[0]?.tick).toBe(4);
     expect(world.hitStopTicks).toBe(4);
@@ -222,10 +223,12 @@ describe('CombatWorld · 打击反馈', () => {
   });
 
   it('霸体来自 buff：到期后失去霸体', () => {
-    const { world } = makeWorld();
+    // 测试专属霸体 buff（60 tick）：战斗核心不再依赖剑魂的流心霸体数据（流心系列已删除）
+    const armor: BuffDef = { id: 't_super_armor', name: '测试霸体', durationTicks: 60, maxStacks: 1, stackMode: 'refresh', effects: { superArmor: true } };
+    const { world } = makeWorld({ buffs: [armor] });
     const hero = spawnHero(world);
     const dummy = spawnDummy(world, 240);
-    world.applyBuff(dummy, dummy, 'sm_liuxin_armor');
+    world.applyBuff(dummy, dummy, 't_super_armor');
     drive(world, hero, 1);
     expect(dummy.superArmor).toBe(true);
     world.tryCast(hero.id, 0);
@@ -233,7 +236,7 @@ describe('CombatWorld · 打击反馈', () => {
     expect(dummy.state).toBe('idle');
     drive(world, hero, 80);
     expect(dummy.superArmor).toBe(false);
-    expect(dummy.buffs.has('sm_liuxin_armor')).toBe(false);
+    expect(dummy.buffs.has('t_super_armor')).toBe(false);
   });
 
   it('死亡：hp 归零进入 dead 并发事件，之后的命中被跳过', () => {
@@ -328,7 +331,7 @@ describe('CombatWorld · 技能运行时', () => {
     expect(world.casts.get(hero.id)?.chargedTicks).toBe(40);
     drive(world, hero, 30);
     expect(hits.length).toBe(1);
-    const base = 38740; // 1000 物攻 × 3874%
+    const base = 15420; // 1000 物攻 × 1542%（重构规格 §2，原 3874%）
     expect(hits[0]?.damage).toBe(Math.round(base * 1.6)); // 40 tick × 1.5% = +60%
     const { world: w2, events: e2 } = makeWorld();
     const hero2 = spawnHero(w2);
@@ -354,7 +357,7 @@ describe('CombatWorld · 技能运行时', () => {
     expect(spawned).toHaveLength(1);
     drive(world, hero, 80);
     expect(hits.map((h) => h.targetId).sort()).toEqual([far1.id, far2.id].sort());
-    expect(hits.every((h) => h.damage === 70970)).toBe(true);
+    expect(hits.every((h) => h.damage === 11780)).toBe(true); // 1000 物攻 × 1178%（重构规格 §2，原 7097%）；剑气固伤按独立 0 → 0
     expect(world.projectiles.length).toBe(0);
     expect(ended).toHaveLength(1);
   });
@@ -440,7 +443,7 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
     const hits = collect<HitEvent>(events, 'combat:hit');
     world.tryCast(hero.id, 0);
     drive(world, hero, 10);
-    expect(hits[0]?.damage).toBe(2700); // 1800 × 1.5
+    expect(hits[0]?.damage).toBe(2310); // 1540 × 1.5
     world.tryCast(hero.id, 1);
     expect(hero.skills?.remaining('sm_uppercut')).toBe(60);
     expect(hero.mp).toBe(9000); // mpPct -100 → 免费
@@ -469,6 +472,6 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
     const hits = collect<HitEvent>(events, 'combat:hit');
     world.tryCast(hero.id, 0);
     drive(world, hero, 6);
-    expect(hits[0]?.damage).toBe(180);
+    expect(hits[0]?.damage).toBe(154);
   });
 });

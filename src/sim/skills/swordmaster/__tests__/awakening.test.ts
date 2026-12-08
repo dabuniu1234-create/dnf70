@@ -1,12 +1,12 @@
 /**
- * 一觉与 EX：极·鬼剑术（暴风式）/ 破军斩龙击 / 破空拔刀斩。
+ * 一觉与 EX：极·鬼剑术（暴风式）/ 破军斩龙击 / 破空拔刀斩。数值口径：2026-12-08 重构规格 §2。
  */
 
 import { describe, expect, it } from 'vitest';
 import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
 
 describe('极·鬼剑术（暴风式）· 一觉', () => {
-  it('区域 11 段：剑阵 2 × 1173% → 剑乱舞 8 × 781% → 终结 4690% 浮空；施放全程无敌', () => {
+  it('区域 11 段：剑阵 2 × 272% → 剑乱舞 8 × 181% → 终结 1088% 浮空；施放全程无敌', () => {
     const rig = makeRig({ slots: slotsWith('sm_baofeng') });
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 100);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
@@ -18,28 +18,28 @@ describe('极·鬼剑术（暴风式）· 一觉', () => {
     expect(rig.hero.superArmor).toBe(true);
     drive(rig.world, rig.hero, 120);
     expect(hits.length).toBe(11);
-    expect(hits.slice(0, 2).map((hit) => hit.damage)).toEqual([pct(1173), pct(1173)]);
-    expect(hits.slice(2, 10).every((hit) => hit.damage === pct(781))).toBe(true);
-    expect(hits[10]?.damage).toBe(pct(4690));
+    expect(hits.slice(0, 2).map((hit) => hit.damage)).toEqual([pct(272), pct(272)]);
+    expect(hits.slice(2, 10).every((hit) => hit.damage === pct(181))).toBe(true);
+    expect(hits[10]?.damage).toBe(pct(1088));
     expect(dummy.state).toBe('airborne');
     expect(rig.world.areas.length).toBe(0);
   });
 });
 
 describe('破军斩龙击 · 60EX', () => {
-  it('3 段 2116%（眩晕 4.4s）/ 3174% / 5290%（浮空）', () => {
+  it('3 段 410%（眩晕 4.4s）/ 616% / 1026%（浮空）', () => {
     const rig = makeRig({ slots: slotsWith('sm_zhanlong') });
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 14);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(pct(2116));
+    expect(hits[0]?.damage).toBe(pct(410));
     expect(dummy.buffs.has('sm_stun_long')).toBe(true);
     // 首段在 drive 第 7 tick 命中并上 buff；随后 6 tick 顿帧整个世界冻结（buff 不倒计时），第 14 tick 计时走一次 → 264 − 1
     expect(dummy.buffs.remainingOf('sm_stun_long')).toBe(263);
     drive(rig.world, rig.hero, 60);
-    expect(hits.map((hit) => hit.damage)).toEqual([pct(2116), pct(3174), pct(5290)]);
+    expect(hits.map((hit) => hit.damage)).toEqual([pct(410), pct(616), pct(1026)]);
     expect(dummy.state).toBe('airborne');
   });
 
@@ -62,7 +62,7 @@ describe('破军斩龙击 · 60EX', () => {
 });
 
 describe('破空拔刀斩 · 70EX', () => {
-  it('剑气穿透两个目标，各 7097% + 固伤 独立×46.13；蓄力 +57%', () => {
+  it('剑气穿透两个目标，各 1178% + 固伤 独立×7.66；蓄力 +57%', () => {
     const rig = makeRig({ stats: presetStats(), slots: slotsWith('sm_dabadao') });
     const near = spawnDummy(rig.world, rig.hero.pos.x + 120);
     const far = spawnDummy(rig.world, rig.hero.pos.x + 420);
@@ -71,8 +71,8 @@ describe('破空拔刀斩 · 70EX', () => {
     // 剑气寿命 40 tick（顿帧期间不计时），穿透两目标后自然消散
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 2 && rig.world.projectiles.length === 0, 150)).toBe(true);
     expect(hits.map((hit) => hit.targetId).sort()).toEqual([near.id, far.id].sort());
-    // 面板物攻 = round(round(720 × 1.12) × (1 + 1800/250))（panel.ts 两处取整）；剑气固伤 46.13 × 1000 × 1.2 × 8.2
-    const expected = Math.round((7097 / 100) * presetPanelAtk() + 46.13 * 1000 * (1200 / 1000) * (1 + 1800 / 250));
+    // 面板物攻 = round(round(720 × 1.12) × (1 + 1800/250))（panel.ts 两处取整）；剑气固伤 7.66 × 1000 × 1.2 × 8.2
+    const expected = Math.round((1178 / 100) * presetPanelAtk() + 7.66 * 1000 * (1200 / 1000) * (1 + 1800 / 250));
     expect(hits.every((hit) => Math.abs(hit.damage - expected) <= 2)).toBe(true);
     expect(rig.world.projectiles.length).toBe(0);
 

@@ -1,18 +1,16 @@
 /**
- * 剑魂 / 剑神 被动与姿态的结算层（纯规则层，不改 combat 核心）。
+ * 剑魂 / 剑神 被动的结算层（纯规则层，不改 combat 核心）。
  *
  * CombatWorld 暴露两个注入点：DamageFunction（伤害函数）与 ModifierProvider（技能修改器）。
  * 本模块把它们组合成一个对象，由 world.ts 的 SwordmasterCombatWorld 自动注入：
  *   rules.damage                     → new CombatWorld({ damage })
- *   rules.modifierProviderFor(hero)  → new CombatWorld({ modifiers })
+ *   rules.modifierProviderFor(hero)  → new CombatWorld({ modifiers })（透传外部修改器，剑魂自身不再附加姿态分支）
  *   rules.registerSwordmaster(id, weapon) → 登记剑魂实体与武器（kind = 'player' 默认自动按剑魂结算）
  *
  * 伤害函数 = 引擎默认公式（stats/computeDamage）+ 剑魂专属调整：
- *   1. 攻击者 buff 聚合里，流心：狂的 +31% / +9.8% 只对流心系技能生效（其余 buff 走默认聚合）
- *   2. 卡赞：力量 / 智力 +150 进面板 str / int（BuffEffects 没有四维字段，在这里补）
- *   3. 武器精通（含武器奥义 +2 级）进面板 masteryPct（※ 每级物攻 +1%，待确认）
- *   4. 斩铁式：目标物防 / 魔防 − 层数 × 3377（最多 10 层）
- *   5. 流心系在姿态外直接施放：威力 ※ −20%（文档只写「威力降低」）—— 走 modifierProviderFor 注入的修改器，伤害函数不重复加
+ *   1. 卡赞：力量 / 智力 +150 进面板 str / int（BuffEffects 没有四维字段，在这里补；进图常驻、自动续）
+ *   2. 武器精通（含武器奥义 +2 级）进面板 masteryPct（※ 每级物攻 +1%，待确认）
+ *   3. 斩铁式：目标物防 / 魔防 − 层数 × 3377（最多 10 层）
  * 非剑魂攻击者 → 原样回退 defaultDamage。
  */
 
@@ -24,12 +22,9 @@ import { addLayers, createBlock, defineLayer, layerFromBuffEffects, withLayer } 
 import { computeDamage } from '../../stats/damage';
 import { computePanel } from '../../stats/panel';
 import type { StatLayer, StatPanel } from '../../stats/types';
-import { DEFAULT_WEAPON, SM, baseSkillIdOf, isLiuxinFamily, type WeaponType } from './common';
+import { DEFAULT_WEAPON, SM, type WeaponType } from './common';
 import { KAZAN_STRENGTH, SWORDMASTER_BUFFS } from './buffs';
 import { masteryAtkPctFor, presetPassiveLevels, zhantieDefenseShred, type PassiveLevels } from './passives';
-
-/** 流心系在姿态外直接施放的威力惩罚（%）。文档只写「威力降低」，※ −20 待确认。 */
-export const LIUXIN_DIRECT_DAMAGE_PENALTY = -20;
 
 /** 二觉被动「增加基本攻击与技能攻击力」：文档无数值，TODO（0 = 不生效） */
 export const JIXIAN_DAMAGE_PCT = 0;
@@ -91,18 +86,17 @@ export class SwordmasterRules {
     return (this.levels[id] ?? 0) > 0;
   }
 
-  // ---------- 修改器（异界套接口复用：流心姿态） ----------
+  // ---------- 修改器 ----------
 
   /**
-   * 流心系修改器：姿态内 100%，姿态外直接施放 ※ −20%。
-   * inStance 缺省读实体当前 buff；world.ts 在施放瞬间快照（流心子技能施放会消耗姿态，但本次施放仍按姿态内结算）。
+   * 剑魂自身的技能修改器：当前恒为空（流心姿态分支已删除）。
+   * 保留入口是为了 world.ts / 异界套 provider 的签名稳定：外部修改器原样透传，剑魂规则不再叠加任何 damagePct。
    */
-  modifiersFor(skillId: string, caster: CombatEntity, inStance: boolean = caster.buffs.has(SM.liuxinStance)): SkillModifiers {
-    if (!isLiuxinFamily(skillId) || inStance) return NO_MODIFIERS;
-    return { ...NO_MODIFIERS, damagePct: LIUXIN_DIRECT_DAMAGE_PENALTY };
+  modifiersFor(_skillId: string, _caster: CombatEntity): SkillModifiers {
+    return NO_MODIFIERS;
   }
 
-  /** 传给 CombatWorld({ modifiers })；一名剑魂一个 provider（姿态按施放瞬间读取） */
+  /** 传给 CombatWorld({ modifiers })；一名剑魂一个 provider（当前恒为 NO_MODIFIERS，见 modifiersFor） */
   modifierProviderFor(caster: CombatEntity): ModifierProvider {
     return (skillId) => this.modifiersFor(skillId, caster);
   }
@@ -111,20 +105,17 @@ export class SwordmasterRules {
 
   readonly damage: DamageFunction = (ctx: DamageContext): DamageResult => {
     if (!this.isSwordmaster(ctx.attacker) || !ctx.skill) return defaultDamage(ctx);
-    const base = baseSkillIdOf(ctx.skill.id);
-    const family = isLiuxinFamily(base);
     const weapon = this.weaponOf(ctx.attacker);
 
-    // 攻击者面板：流心：狂只对流心系生效 + 卡赞力量 / 智力 + 武器精通
-    const effects = this.filteredEffects(ctx.attacker, ctx.attackerEffects, family);
-    const attackerPanel = this.attackerPanel(ctx.attacker, effects, weapon, ctx.antiMagicThreshold);
+    // 攻击者面板：卡赞力量 / 智力 + 武器精通（破极兵刃 atkAdd / critAdd 走通用 buff 聚合）
+    const attackerPanel = this.attackerPanel(ctx.attacker, ctx.attackerEffects, weapon, ctx.antiMagicThreshold);
 
     // 目标面板：斩铁式减防
     const shred = zhantieDefenseShred(ctx.target.buffs.stacksOf(SM.zhantie), this.levels);
     const targetPanel = panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold);
     const defended = shred > 0 ? withDefenseShred(targetPanel, shred) : targetPanel;
 
-    // 姿态外惩罚由 modifierProviderFor 写进 ctx.modifiers.damagePct（这里不再重复加）；二觉被动的技能攻击力 TODO
+    // 二觉被动的技能攻击力 TODO
     const jixianPct = this.hasPassive('sm_jixian') ? JIXIAN_DAMAGE_PCT : 0;
 
     const result = computeDamage(
@@ -149,16 +140,6 @@ export class SwordmasterRules {
     );
     return { amount: result.amount, crit: result.crit, breakdown: result };
   };
-
-  /** 攻击者 buff 聚合：流心：狂的伤害 / 暴击只对流心系保留，其它技能剔除（其余字段原样） */
-  filteredEffects(attacker: CombatEntity, aggregated: AggregatedEffects, family: boolean): AggregatedEffects {
-    if (family) return aggregated;
-    return {
-      ...aggregated,
-      damagePct: aggregated.damagePct - this.stackedEffect(attacker, SM.lxKuang, 'damagePct'),
-      critAdd: aggregated.critAdd - this.stackedEffect(attacker, SM.lxKuang, 'critAdd'),
-    };
-  }
 
   /** 卡赞层数 → 力量 / 智力；武器精通 → masteryPct（物攻与魔攻精通同比，※） */
   attackerLayers(attacker: CombatEntity, weapon: WeaponType): StatLayer {
@@ -197,12 +178,9 @@ export class SwordmasterRules {
     return computePanel(block, { antiMagicThreshold });
   }
 
-  /** 剑魂物理暴击率（0..1）：面板 + buff 暴击加成（流心：狂只对流心系） */
-  critChanceOf(attacker: CombatEntity, skillId: string): number {
-    const family = isLiuxinFamily(skillId);
-    const generic = this.sumEffects(attacker, 'critAdd', (id) => id !== SM.lxKuang);
-    const familyBonus = family ? this.stackedEffect(attacker, SM.lxKuang, 'critAdd') : 0;
-    return Math.max(0, Math.min(1, attacker.critChance + (generic + familyBonus) / 100));
+  /** 剑魂物理暴击率（0..1）：面板 + 全部 buff 的暴击加成（skillId 只作签名占位，剑魂当前没有按技能过滤的暴击 buff） */
+  critChanceOf(attacker: CombatEntity, _skillId?: string): number {
+    return Math.max(0, Math.min(1, attacker.critChance + this.sumEffects(attacker, 'critAdd') / 100));
   }
 
   /** 某 buff 在实体身上的层数 × 效果值 */

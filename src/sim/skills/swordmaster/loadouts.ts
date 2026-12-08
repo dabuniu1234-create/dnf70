@@ -2,9 +2,11 @@
  * 剑魂技能页（loadout）· 默认键位。
  *
  * main-design §3.2：X 普攻，A S D F G H 快捷栏 1，Q W E R T Y 快捷栏 2，Z 指令槽。
- * 剑魂二觉全技能有 24 个主动，一页放不下，所以按「页」分组：每页 14 格 = [普攻, A, S, D, F, G, H, Q, W, E, R, T, Y, Z]，
- * 原先第 1–6 格的技能位置不变；7–13 格（Q..Y、Z）暂留空，待角色文档给出默认键位后填入。
- * 全部主动技能至少在一页出现（测试守护）。默认页 = 基础页（训练场 TRAINING_HERO.slots 用的就是它）。
+ * 2026-12-08 重构规格 §6：删除流心后 15 个主动技能分两页，每页 [普攻, A S D F G H, Q W E R T Y, Z]：
+ *   页 1「基础」：普攻 / 上挑 / 三段斩 / 裂波斩 / 拔刀斩 / 幻影剑舞 / 大拔刀 / 猛龙
+ *   页 2「觉醒」：破军升龙击 / 斩龙击 / 暴风式 / 破空斩 / 流星落 / 万剑归宗 / 鬼斩 / 银光落刃
+ * 不在技能页的 SkillDef：后跳（经后跳键 / 格挡槽触发，视表现层）、格挡、后跳斩（后跳取消窗内按攻击）、
+ * 破极兵刃 / 刀魂之卡赞（规格 §4 常驻：出生自动施加、到期自动续）。
  * 换页 / 换武器时用 buildSwordmasterSlots(页, 武器) 取实际技能 id（武器变体自动替换）。
  */
 
@@ -20,9 +22,9 @@ export interface SkillLoadout {
 }
 
 export const SWORDMASTER_DEFAULT_LOADOUT_ID = 'sm_loadout_basic';
-export const SWORDMASTER_COMBO_LOADOUT_ID = 'sm_loadout_combo';
+export const SWORDMASTER_AWAKEN_LOADOUT_ID = 'sm_loadout_awaken';
 
-/** 旧 7 格页（[普攻, …6 格]）补空到 SLOT_COUNT */
+/** 按 [普攻, A S D F G H, Q W E R T Y, Z] 顺序放技能，余下补空到 SLOT_COUNT */
 function page(...rest: readonly (string | null)[]): SkillSlots {
   return [SM.basic1, ...rest, ...new Array<string | null>(SLOT_COUNT - 1 - rest.length).fill(null)];
 }
@@ -31,43 +33,19 @@ export const SWORDMASTER_LOADOUTS: readonly SkillLoadout[] = [
   {
     id: SWORDMASTER_DEFAULT_LOADOUT_ID,
     name: '基础页',
-    slots: page(SM.uppercut, SM.triple, SM.lxCi, SM.badao, SM.jianwu, SM.dabadao),
+    // 普攻 / 上挑 / 三段斩 / 裂波斩 / 拔刀斩 / 幻影剑舞 / 大拔刀 / 猛龙
+    slots: page(SM.uppercut, SM.triple, SM.wave, SM.badao, SM.jianwu, SM.dabadao, SM.menglong),
   },
   {
-    id: 'sm_loadout_awaken',
+    id: SWORDMASTER_AWAKEN_LOADOUT_ID,
     name: '觉醒页',
-    slots: page(SM.liuxin, SM.lxKuang, SM.pojun, SM.menglong, SM.baofeng, SM.wanjian),
-  },
-  {
-    id: 'sm_loadout_second',
-    name: '二觉页',
-    slots: page(SM.lxSheng, SM.lxYue, SM.zhanlong, SM.poji, SM.shenkong, SM.liuxing),
-  },
-  {
-    id: 'sm_loadout_common',
-    name: '共通页',
-    slots: page(SM.backstep, SM.silver, SM.ghostslash, SM.wave, SM.kazan, SM.block),
-  },
-  {
-    id: SWORDMASTER_COMBO_LOADOUT_ID,
-    name: '连招全览页',
-    slots: page(
-      SM.uppercut,
-      SM.triple,
-      SM.pojun,
-      SM.badao,
-      SM.jianwu,
-      SM.dabadao,
-      SM.poji,
-      SM.menglong,
-      SM.lxCi,
-      SM.baofeng,
-      SM.shenkong,
-      SM.liuxing,
-      SM.wanjian,
-    ),
+    // 破军升龙击 / 斩龙击 / 暴风式 / 破空斩 / 流星落 / 万剑归宗 / 鬼斩 / 银光落刃
+    slots: page(SM.pojun, SM.zhanlong, SM.baofeng, SM.shenkong, SM.liuxing, SM.wanjian, SM.ghostslash, SM.silver),
   },
 ];
+
+/** 不在任何技能页、但保留在注册表里的主动 / buff 型 SkillDef（见文件头注释） */
+export const SWORDMASTER_OFF_PAGE_SKILL_IDS: readonly string[] = [SM.backstep, SM.backstepSlash, SM.block, SM.poji, SM.kazan];
 
 /** 某页在某武器下的实际技能 id（有武器变体则替换为 `id@weapon`） */
 export function buildSwordmasterSlots(loadoutId: string = SWORDMASTER_DEFAULT_LOADOUT_ID, weapon: WeaponType = DEFAULT_WEAPON): SkillSlots {

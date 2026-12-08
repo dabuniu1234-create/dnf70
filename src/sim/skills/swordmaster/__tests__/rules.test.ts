@@ -1,5 +1,6 @@
 /**
  * 剑魂伤害函数（rules.damage）：在引擎公式上叠加的剑魂专属调整，逐项与手算对照。
+ * 数值口径：2026-12-08 重构规格 §2（拔刀斩 3874% → 1542%）。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -11,6 +12,9 @@ import { SwordmasterRules, withDefenseShred } from '../index';
 import { BUFF_REGISTRY } from '../../../../data/buffs';
 import { makeRig, presetPanelAtk, presetStats, slotsWith, spawnDummy, swordmasterSkillRegistry } from './harness';
 
+/** 拔刀斩新每段%（重构规格 §2） */
+const BADAO_PERCENT = 1542;
+
 function ctxOf(overrides: Partial<DamageContext> = {}): DamageContext {
   const rig = makeRig({ stats: presetStats() });
   const dummy = spawnDummy(rig.world, 300);
@@ -18,7 +22,7 @@ function ctxOf(overrides: Partial<DamageContext> = {}): DamageContext {
     attacker: rig.hero,
     target: dummy,
     skill: swordmasterSkillRegistry().get('sm_badao') ?? null,
-    hit: { damagePercent: 3874, damageType: 'physical', hitstunTicks: 1 },
+    hit: { damagePercent: BADAO_PERCENT, damageType: 'physical', hitstunTicks: 1 },
     modifiers: NO_MODIFIERS,
     chargeBonusPct: 0,
     targetDefensePct: 0,
@@ -32,10 +36,10 @@ function ctxOf(overrides: Partial<DamageContext> = {}): DamageContext {
 describe('rules.damage · 面板叠加', () => {
   const rules = new SwordmasterRules({ buffs: BUFF_REGISTRY });
 
-  it('基础：物理 3874% × (720 × 1.12 精通 × 8.2 力量)，无暴击', () => {
+  it('基础：物理 1542% × (720 × 1.12 精通 × 8.2 力量)，无暴击', () => {
     const ctx = ctxOf();
     const result = rules.damage(ctx);
-    expect(result.amount).toBe(Math.round(38.74 * presetPanelAtk()));
+    expect(result.amount).toBe(Math.round(15.42 * presetPanelAtk()));
     expect(result.crit).toBe(false);
   });
 
@@ -45,26 +49,20 @@ describe('rules.damage · 面板叠加', () => {
     expect(poji.breakdown?.critChance).toBeCloseTo(0.15);
     // 金额用不带暴击加成的同一面板核对（带 +15% 时金额取决于随机数）
     const withPoji = rules.damage(ctxOf({ attackerEffects: { ...EMPTY_EFFECTS, atkAdd: 252 } })).amount;
-    expect(withPoji).toBe(Math.round(38.74 * presetPanelAtk(720 + 252)));
+    expect(withPoji).toBe(Math.round(15.42 * presetPanelAtk(720 + 252)));
     const ctx = ctxOf({ attackerEffects: { ...EMPTY_EFFECTS, atkAdd: 252 } });
     ctx.attacker.buffs.add(BUFF_REGISTRY.get('sm_kazan')!, ctx.attacker.id);
     const withKazan = rules.damage(ctx).amount;
-    expect(withKazan).toBe(Math.round(38.74 * presetPanelAtk(720 + 252, 1800 + 150)));
+    expect(withKazan).toBe(Math.round(15.42 * presetPanelAtk(720 + 252, 1800 + 150)));
   });
 
-  it('流心：狂只对流心系生效：拔刀斩不吃 +31% 黄字，流心：刺吃', () => {
-    // 与真实管线同构：buff 在攻击者实体上，attackerEffects = 实体 buff 聚合（combat.ts applyHit）
-    const run = (skillId: string, withKuang: boolean): number => {
-      const rig = makeRig({ stats: presetStats() });
-      const dummy = spawnDummy(rig.world, 300);
-      if (withKuang) rig.hero.buffs.add(BUFF_REGISTRY.get('sm_lx_kuang')!, rig.hero.id);
-      const skill = swordmasterSkillRegistry().get(skillId)!;
-      return rules
-        .damage({ attacker: rig.hero, target: dummy, skill, hit: skill.hit!, modifiers: NO_MODIFIERS, chargeBonusPct: 0, targetDefensePct: 0, attackerEffects: rig.hero.buffs.aggregate(rig.world.buffs), counter: false, rng: createRng(1) })
-        .amount;
-    };
-    expect(run('sm_badao', true)).toBe(run('sm_badao', false));
-    expect(run('sm_lx_ci', true)).toBe(Math.round(run('sm_lx_ci', false) * 1.31));
+  it('critChanceOf：面板 + 全部 buff 暴击加成（破极兵刃 +15 / 疾影手 +10），与技能 id 无关', () => {
+    const rig = makeRig({ stats: presetStats() });
+    expect(rig.rules.critChanceOf(rig.hero, 'sm_badao')).toBeCloseTo(0);
+    rig.world.applyBuff(rig.hero, rig.hero, 'sm_poji');
+    expect(rig.rules.critChanceOf(rig.hero, 'sm_badao')).toBeCloseTo(0.15);
+    rig.world.applyBuff(rig.hero, rig.hero, 'sm_quickhand');
+    expect(rig.rules.critChanceOf(rig.hero, 'sm_jianwu')).toBeCloseTo(0.25);
   });
 
   it('斩铁式：目标每层减防 3377（物防 14000 → 命中伤害按减防后的防御区结算）', () => {
@@ -75,7 +73,7 @@ describe('rules.damage · 面板叠加', () => {
     ctx.target.buffs.add(BUFF_REGISTRY.get('sm_zhantie')!, ctx.attacker.id);
     const shredded = rules.damage(ctx).amount;
     const reduction = (defense: number): number => defense / (defense + 14000);
-    const raw = 38.74 * presetPanelAtk();
+    const raw = (BADAO_PERCENT / 100) * presetPanelAtk();
     expect(plain).toBe(Math.round(raw * (1 - reduction(14000))));
     expect(shredded).toBe(Math.round(raw * (1 - reduction(14000 - 6754))));
     // 减防不低于 0

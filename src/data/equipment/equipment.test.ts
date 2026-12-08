@@ -87,11 +87,12 @@ describe('异界套（equipment.md §2–§4、§8）', () => {
     expect(OTHERVERSE_SETS.filter((s) => s.tier === 3)).toHaveLength(10);
   });
 
-  it('Mr.根之源 9 件：里·鬼剑术 +30%、破军升龙击 攻击 +30%、流心 CD −20%、幻影剑舞 CD −20%', () => {
+  it('Mr.根之源 9 件：里·鬼剑术 +30%、破军升龙击 攻击 +30%、拔刀斩 CD −20%（原流心，流心已删）、幻影剑舞 CD −20%', () => {
     const set = OTHERVERSE_SETS.find((s) => s.id === 'set_sm_genzhiyuan')!;
     const nine = set.effects[9]!.filter((e) => e.kind === 'skill');
     const ids = nine.map((e) => (e as { skillId: string }).skillId);
-    expect(ids).toEqual(expect.arrayContaining(['sm_basic_1', 'sm_basic_2', 'sm_basic_3', 'sm_basic_4', 'sm_pojun', 'sm_liuxin', 'sm_jianwu']));
+    expect(ids).toEqual(expect.arrayContaining(['sm_basic_1', 'sm_basic_2', 'sm_basic_3', 'sm_basic_4', 'sm_pojun', 'sm_badao', 'sm_jianwu']));
+    expect(ids).not.toContain('sm_liuxin');
     const jianwu = nine.find((e) => (e as { skillId: string }).skillId === 'sm_jianwu') as { mod: { cooldownPct: number } };
     expect(jianwu.mod.cooldownPct).toBe(-20);
   });

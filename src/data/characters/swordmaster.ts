@@ -70,7 +70,7 @@ export const SWORDMASTER: SwordmasterDef = {
   baseStats: SWORDMASTER_SEED,
   skillIds: [...SWORDMASTER_ACTIVE_SKILL_IDS, ...SWORDMASTER_PASSIVES.map((passive) => passive.id)],
   stub: false,
-  notes: '二觉完全体：24 个主动（含普攻链 4 式）+ 9 个被动；数值取 swordmaster.md 满级 / 契约列，MP 与帧数据为 ※ 设计值。面板 / 成长走 src/sim/stats（70 级 = GRADUATION_STATS.swordmaster），技能行为见 src/sim/skills/swordmaster/。',
+  notes: '二觉完全体（2026-12-08 重构）：19 个主动 SkillDef（普攻链 4 式 + 上挑 / 三段斩 / 裂波斩 / 拔刀斩 / 幻影剑舞 / 大拔刀 / 猛龙 / 破军升龙击 / 斩龙击 / 暴风式 / 破空斩 / 流星落 / 万剑归宗 / 鬼斩 / 银光落刃 = 技能页 15 个，另后跳 / 后跳斩 / 格挡不在页）+ 9 个被动；流心系列已删除；破极兵刃 / 刀魂之卡赞改为常驻（出生自动施加、到期自动续，不在技能页）。百分比按重构规格 §2 以「一套技能 = Boss 40% 血」重算；MP 与帧数据为 ※ 设计值。面板 / 成长走 src/sim/stats（70 级 = GRADUATION_STATS.swordmaster），技能行为见 src/sim/skills/swordmaster/。',
   defaultWeapon: DEFAULT_WEAPON,
   passives: SWORDMASTER_PASSIVES,
   passiveLevels: presetPassiveLevels(),

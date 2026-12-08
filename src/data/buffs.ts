@@ -8,7 +8,7 @@ import type { BuffDef } from '../sim/core/buffs';
 import { SWORDMASTER_BUFFS } from '../sim/skills/swordmaster/buffs';
 
 export const BUFFS: readonly BuffDef[] = [
-  ...SWORDMASTER_BUFFS, // 剑魂专属 buff（流心姿态 / 流心：狂 / 斩铁式 / 眩晕 / 感电 / 卡赞 / 格挡 / 疾影手），t6
+  ...SWORDMASTER_BUFFS, // 剑魂专属 buff（斩铁式 / 眩晕 / 感电 / 卡赞 / 格挡 / 疾影手），t6
   {
     id: 'sm_poji',
     name: '破极兵刃',
@@ -16,7 +16,7 @@ export const BUFFS: readonly BuffDef[] = [
     maxStacks: 1,
     stackMode: 'refresh',
     effects: { atkAdd: 252, critAdd: 15 },
-    source: 'S01 破极兵刃 LV20 物攻 +252 / 暴击 +15% / 持续 120s',
+    source: 'S01 破极兵刃 LV20 物攻 +252 / 暴击 +15% / 持续 120s（进图自动施加并自动续，见 swordmaster/world.ts）',
   },
   {
     id: 'sm_bleed',
@@ -28,15 +28,6 @@ export const BUFFS: readonly BuffDef[] = [
     dotIntervalTicks: 30,
     dotDamage: 1106,
     source: 'S01 太刀出血 6637 / 3s（※6 跳）',
-  },
-  {
-    id: 'sm_liuxin_armor',
-    name: '流心（霸体）',
-    durationTicks: 60,
-    maxStacks: 1,
-    stackMode: 'refresh',
-    effects: { superArmor: true },
-    source: 'S01 极限境界 LV4 流心霸体 1s',
   },
 ];
 

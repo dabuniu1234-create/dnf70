@@ -7,6 +7,7 @@ import { createEntity } from '../../../core/entity';
 import {
   DEFAULT_WEAPON,
   JIXIAN_EXTRA_FLAT_BY_LEVEL,
+  JIXIAN_EXTRA_FLAT_DOC,
   SWORDMASTER_PASSIVES,
   SWORDMASTER_WEAPONS,
   WEAPON_TYPES,
@@ -88,10 +89,14 @@ describe('被动 · 斩铁式 / 极限境界', () => {
     expect(zhantieDefenseShred(3, { sm_zhantie: 0 })).toBe(0);
   });
 
-  it('极限境界：LV4 后跳斩 6.5 / 猛龙 3.89 / 破军 7.01 / 剑舞 32.96；LV6 取契约值', () => {
-    expect(jixianExtraFlat('sm_menglong', { sm_jixian: 4 })).toBe(3.89);
-    expect(jixianExtraFlat('sm_menglong', { sm_jixian: 6 })).toBe(4.39);
-    expect(jixianExtraFlat('sm_jianwu', { sm_jixian: 5 })).toBe(32.96);
+  it('极限境界：LV4 后跳斩 6.5（文档原值）/ 猛龙 1.29 / 破军 1.48 / 剑舞 4.22（按重构规格 §1 系数等比缩放）；LV6 取契约值同比例', () => {
+    expect(jixianExtraFlat('sm_menglong', { sm_jixian: 4 })).toBe(1.29);
+    expect(jixianExtraFlat('sm_menglong', { sm_jixian: 6 })).toBe(1.45);
+    expect(jixianExtraFlat('sm_jianwu', { sm_jixian: 5 })).toBe(4.22);
+    expect(jixianExtraFlat('sm_backstep_slash', { sm_jixian: 4 })).toBe(6.5);
+    // 文档原值保留在 JIXIAN_EXTRA_FLAT_DOC 供对照
+    expect(JIXIAN_EXTRA_FLAT_DOC[4].sm_menglong).toBe(3.89);
+    expect(JIXIAN_EXTRA_FLAT_DOC[4].sm_jianwu).toBe(32.96);
     expect(jixianExtraFlat('sm_pojun', { sm_jixian: 0 })).toBe(0);
     expect(jixianExtraFlat('sm_badao', { sm_jixian: 4 })).toBe(0);
     expect(Object.keys(JIXIAN_EXTRA_FLAT_BY_LEVEL[4])).toEqual(['sm_backstep_slash', 'sm_menglong', 'sm_pojun', 'sm_jianwu']);

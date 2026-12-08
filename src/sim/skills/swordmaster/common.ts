@@ -17,7 +17,7 @@ export const S = 60;
 export type WeaponType = 'light' | 'katana' | 'greatsword' | 'shortsword' | 'blunt';
 export const WEAPON_TYPES: readonly WeaponType[] = ['light', 'katana', 'greatsword', 'shortsword', 'blunt'];
 
-/** 太刀是剑魂的标志性武器，也是技能表「基础值」的口径（幻影剑舞 20 斩 / 流心：刺 4 刺） */
+/** 太刀是剑魂的标志性武器，也是技能表「基础值」的口径（幻影剑舞 20 斩） */
 export const DEFAULT_WEAPON: WeaponType = 'katana';
 
 export const WEAPON_NAMES: Readonly<Record<WeaponType, string>> = {
@@ -48,12 +48,7 @@ export const SM = Object.freeze({
   ghostslash: 'sm_ghostslash', // 文档 cb_ghostslash
   wave: 'sm_wave', // 文档 cb_wave
   kazan: 'sm_kazan', // 文档 cb_kazan
-  // —— 剑魂 / 剑神 ——
-  liuxin: 'sm_liuxin',
-  lxCi: 'sm_lx_ci',
-  lxYue: 'sm_lx_yue',
-  lxSheng: 'sm_lx_sheng',
-  lxKuang: 'sm_lx_kuang',
+  // —— 剑魂 / 剑神（流心系列已按 2026-12-08 重构规格删除） ——
   poji: 'sm_poji',
   pojun: 'sm_pojun',
   badao: 'sm_badao',
@@ -65,10 +60,8 @@ export const SM = Object.freeze({
   shenkong: 'sm_shenkong',
   liuxing: 'sm_liuxing',
   wanjian: 'sm_wanjian',
-  // —— buff id（与技能同名的沿用同一 id；sm_poji / sm_bleed / sm_liuxin_armor 已在 src/data/buffs.ts） ——
-  liuxinArmor: 'sm_liuxin_armor',
+  // —— buff id（与技能同名的沿用同一 id；sm_poji / sm_bleed 已在 src/data/buffs.ts） ——
   bleed: 'sm_bleed',
-  liuxinStance: 'sm_liuxin_stance',
   zhantie: 'sm_zhantie',
   stun: 'sm_stun',
   stunLong: 'sm_stun_long',
@@ -86,11 +79,6 @@ export const SM = Object.freeze({
   passiveShenying: 'sm_shenying', // 神影手（P2）
 });
 
-/** 流心系技能（流心姿态 / 流心：狂 / 极限境界只对它们生效） */
-export const LIUXIN_FAMILY_IDS: readonly string[] = [SM.lxCi, SM.lxYue, SM.lxSheng, SM.lxKuang];
-/** 流心系中「使用后退出姿态」的子技能（不含流心本体与流心：狂） */
-export const LIUXIN_STANCE_CONSUMERS: ReadonlySet<string> = new Set([SM.lxCi, SM.lxYue, SM.lxSheng]);
-
 /** 武器变体 id：`<base>@<weapon>` */
 export const VARIANT_SEPARATOR = '@';
 
@@ -103,10 +91,6 @@ export function baseSkillIdOf(skillId: string): string {
 /** 变体 id */
 export function variantIdOf(baseId: string, weapon: WeaponType): string {
   return `${baseId}${VARIANT_SEPARATOR}${weapon}`;
-}
-
-export function isLiuxinFamily(skillId: string): boolean {
-  return LIUXIN_FAMILY_IDS.includes(baseSkillIdOf(skillId));
 }
 
 /** 把技能总百分比均摊到每段（多阶段技能在当前引擎下只有一份 HitSpec，见 docs/api/combat.md §10 与本目录 README 备注） */

@@ -144,9 +144,8 @@ export const SWORDMASTER_PASSIVES: readonly SwordmasterPassiveDef[] = [
     spPerLevel: 80,
     presetLevel: 4,
     implemented: true,
-    effect: 'LV4 流心霸体 1s；后跳斩剑气 独立×6.5；猛龙旋风 ×3.89；破军暴风式 ×7.01；剑舞影子 ×32.96',
-    source: 'S01/S32（高）；固伤追加见 jixianExtraFlat，「增加基本攻击与技能攻击力」无数值 TODO',
-    gap: '流心霸体时长按 LV4 固定 1s（LV6 2s 未分级）',
+    effect: '后跳斩剑气 独立×6.5；猛龙旋风 ×1.29；破军暴风式 ×1.48；剑舞影子 ×4.22（2026-12-08 重构按 §1 系数等比缩放，文档原值 ×3.89 / ×7.01 / ×32.96 见 JIXIAN_EXTRA_FLAT_DOC）',
+    source: 'S01/S32（高）；固伤追加见 jixianExtraFlat，「增加基本攻击与技能攻击力」无数值 TODO（「流心霸体」项随流心系列删除）',
   },
   {
     id: 'sm_shenying',
@@ -223,16 +222,20 @@ export function zhantieDefenseShred(stacks: number, levels: PassiveLevels): numb
 
 /**
  * 极限境界追加固伤（独立攻击倍率，总量；均摊到每段）。
- * LV4：后跳斩 独立×6.5、猛龙旋风 ×3.89、破军暴风式 ×7.01、剑舞影子 ×32.96；LV6（契约）×7.5 / ×4.39 / ×7.91 / ×37.78。
+ * 文档原值 LV4：后跳斩 独立×6.5、猛龙旋风 ×3.89、破军暴风式 ×7.01、剑舞影子 ×32.96；LV6（契约）×7.5 / ×4.39 / ×7.91 / ×37.78。
+ * 2026-12-08 重构规格：缩放方法要求「固伤同步等比缩放」，且 §1 的实测 / 目标% 含本项固伤，所以三个页内技能按各自系数等比缩放
+ * （猛龙 ×0.331、破军 ×0.211、剑舞 ×0.128，四舍五入到 0.01）；后跳斩不在 §1 表内、不在技能页，保留文档原值。
  */
 type JixianFlatTable = Readonly<Record<string, number>>;
 export const JIXIAN_EXTRA_FLAT_BY_LEVEL: Readonly<Record<4 | 6, JixianFlatTable>> = {
+  4: { [SM.backstepSlash]: 6.5, [SM.menglong]: 1.29, [SM.pojun]: 1.48, [SM.jianwu]: 4.22 },
+  6: { [SM.backstepSlash]: 7.5, [SM.menglong]: 1.45, [SM.pojun]: 1.67, [SM.jianwu]: 4.84 },
+};
+/** 文档原值（未缩放，供对照 / 后续校准） */
+export const JIXIAN_EXTRA_FLAT_DOC: Readonly<Record<4 | 6, JixianFlatTable>> = {
   4: { [SM.backstepSlash]: 6.5, [SM.menglong]: 3.89, [SM.pojun]: 7.01, [SM.jianwu]: 32.96 },
   6: { [SM.backstepSlash]: 7.5, [SM.menglong]: 4.39, [SM.pojun]: 7.91, [SM.jianwu]: 37.78 },
 };
-
-/** 流心霸体时长（tick）按极限境界等级 */
-export const LIUXIN_ARMOR_TICKS_BY_LEVEL: Readonly<Record<4 | 6, number>> = { 4: 60, 6: 120 };
 
 /** 极限境界追加固伤（独立倍率 k，总量；按段均摊由 world.ts 处理，基准 = k × 1000 见 common.independentFlat） */
 export function jixianExtraFlat(baseSkillId: string, levels: PassiveLevels): number {

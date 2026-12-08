@@ -1,5 +1,5 @@
 /**
- * 二觉：极·神剑术（破空斩 / 流星落）/ 万剑归宗。
+ * 二觉：极·神剑术（破空斩 / 流星落）/ 万剑归宗。数值口径：2026-12-08 重构规格 §2。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -8,14 +8,14 @@ import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, 
 const STR_MULT = 1 + 1800 / 250;
 
 describe('极·神剑术（破空斩）', () => {
-  it('6 段 × 1672%，太刀附加出血；蓄力后末段追加爆炸 独立×25.08', () => {
+  it('6 段 × 386%，太刀附加出血；蓄力后末段追加爆炸 独立×5.79', () => {
     const rig = makeRig({ slots: slotsWith('sm_shenkong') });
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 60);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 80);
     expect(hits.length).toBe(6);
-    expect(hits.every((hit) => hit.damage === pct(1672))).toBe(true);
+    expect(hits.every((hit) => hit.damage === pct(386))).toBe(true);
     expect(dummy.buffs.has('sm_bleed')).toBe(true); // 太刀：命中附加出血
 
     const run = (charged: boolean): HitEvent[] => {
@@ -32,18 +32,18 @@ describe('极·神剑术（破空斩）', () => {
     expect(full.length).toBe(6);
     expect(plain.length).toBe(6);
     // 蓄力 30 tick × 1.5% = +45%：独立乘区，乘在（百分比 + 固伤）整体上（formulas §2.3）——
-    // 6 段全部 × 1.45，末段追加的爆炸固伤 25.08 × 1000 × 1.2 × 8.2 同样吃蓄力
+    // 6 段全部 × 1.45，末段追加的爆炸固伤 5.79 × 1000 × 1.2 × 8.2 同样吃蓄力
     for (let i = 0; i < 5; i++) expect(Math.abs(full[i]!.damage - plain[i]!.damage * 1.45)).toBeLessThanOrEqual(2);
-    const explosion = 25.08 * 1000 * (1200 / 1000) * STR_MULT;
+    const explosion = 5.79 * 1000 * (1200 / 1000) * STR_MULT;
     expect(Math.abs(full[5]!.damage - (plain[5]!.damage + explosion) * 1.45)).toBeLessThanOrEqual(3);
     // 不蓄力时没有爆炸固伤
-    expect(plain[5]!.damage).toBe(Math.round(16.72 * presetPanelAtk()));
+    expect(plain[5]!.damage).toBe(Math.round(3.86 * presetPanelAtk()));
   });
 });
 
 describe('极·神剑术（流星落）', () => {
-  it('42 段 449%，首段起跳固伤、末段下坠固伤；掷剑期间无敌', () => {
-    // 预设面板下每段 ≈ 3 万 + 首段 13 万：100 万 HP 的木桩第 30 段就死，用高血量木桩吃满 42 段
+  it('42 段 35%，首段起跳固伤 独立×1.05、末段下坠固伤 独立×6.3；掷剑期间无敌', () => {
+    // 沿用高血量木桩吃满 42 段（重构后单段 ≈ 2300，100 万木桩也撑得住）
     const rig = makeRig({ stats: presetStats(), slots: slotsWith('sm_liuxing') });
     const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 60);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
@@ -53,11 +53,11 @@ describe('极·神剑术（流星落）', () => {
     expect(rig.hero.superArmor).toBe(true);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 42, 300)).toBe(true);
     expect(hits.length).toBe(42);
-    const jump = 13.46 * 1000 * (1200 / 1000) * STR_MULT;
-    const fall = 80.75 * 1000 * (1200 / 1000) * STR_MULT;
+    const jump = 1.05 * 1000 * (1200 / 1000) * STR_MULT;
+    const fall = 6.3 * 1000 * (1200 / 1000) * STR_MULT;
     expect(Math.abs(hits[0]!.damage - hits[1]!.damage - jump)).toBeLessThanOrEqual(1);
     expect(Math.abs(hits[41]!.damage - hits[1]!.damage - fall)).toBeLessThanOrEqual(1);
-    expect(hits[1]!.damage).toBe(Math.round(4.49 * presetPanelAtk())); // 中间段只有 449%
+    expect(hits[1]!.damage).toBe(Math.round(0.35 * presetPanelAtk())); // 中间段只有 35%
     // 末段下坠浮空：卡在第 42 段命中当拍（约 0.6s 后落地转倒地）
     expect(hits[41]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
@@ -67,7 +67,7 @@ describe('极·神剑术（流星落）', () => {
 });
 
 describe('万剑归宗', () => {
-  it('10 段：穿云刺 417% ×3（首段抓取）→ 御剑术 626% ×6 → 万剑诀 2501% 浮空；MP 300 / CD 180s', () => {
+  it('10 段：穿云刺 143% ×3（首段抓取）→ 御剑术 215% ×6 → 万剑诀 858% 浮空；MP 300 / CD 180s', () => {
     const rig = makeRig({ slots: slotsWith('sm_wanjian') });
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 100);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
@@ -79,7 +79,7 @@ describe('万剑归宗', () => {
     expect(dummy.grabbedById).toBe(rig.hero.id);
     drive(rig.world, rig.hero, 120);
     expect(hits.length).toBe(10);
-    expect(hits.map((hit) => hit.damage)).toEqual([...Array.from({ length: 3 }, () => pct(417)), ...Array.from({ length: 6 }, () => pct(626)), pct(2501)]);
+    expect(hits.map((hit) => hit.damage)).toEqual([...Array.from({ length: 3 }, () => pct(143)), ...Array.from({ length: 6 }, () => pct(215)), pct(858)]);
     // 终结段浮空并释放抓取
     expect(dummy.grabbedById).toBeUndefined();
     expect(['airborne', 'down']).toContain(dummy.state);

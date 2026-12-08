@@ -2,12 +2,13 @@
  * 二觉主动 · 极·神剑术（S01，高）。
  *
  * | 技能 | CD | MP | 满级 | 段数 |
- * | 极·神剑术（破空斩） | 35s | 120 | LV6 1672%，爆炸 独立×25.08；光剑感电 1107 100% 2s；太刀出血 6637 100% 3s；钝器眩晕 100% | 5~7 段 / 范围 → 爆炸；蓄力追加爆炸；短剑吸怪放大爆炸 |
- * | 极·神剑术（流星落）P1 | 45s | 150 | LV3 起跳 独立×13.46，流星剑 449%×42，下坠 独立×80.75 | 多段 / 投射 + 范围；掷剑期间无敌 |
- * | 万剑归宗 | 180s | 300 | LV1 穿云刺 417% / 御剑术 626% / 万剑诀 2501% | 多段 / 抓取 + 持续 30s；控场为主；伤害按开启时面板锁定 |
+ * | 极·神剑术（破空斩） | 35s | 120 | LV6 386%，爆炸 独立×5.79；光剑感电 1107 100% 2s；太刀出血 6637 100% 3s；钝器眩晕 100% | 5~7 段 / 范围 → 爆炸；蓄力追加爆炸；短剑吸怪放大爆炸 |
+ * | 极·神剑术（流星落）P1 | 45s | 150 | LV3 起跳 独立×1.05，流星剑 35%×42，下坠 独立×6.30 | 多段 / 投射 + 范围；掷剑期间无敌 |
+ * | 万剑归宗 | 180s | 300 | LV1 穿云刺 143% / 御剑术 215% / 万剑诀 858% | 多段 / 抓取 + 持续 30s；控场为主；伤害按开启时面板锁定 |
  *
- * 破空斩取 ※6 段（文档 5~7），每段 1672%；蓄力（chargeBonusPct > 0）时最后一段追加爆炸固伤 独立×25.08（world.ts）。
- * 流星落：以施放者为中心的区域每 2 tick 结算一次，共 42 段 449%；第 1 段追加起跳 独立×13.46、末段追加下坠 独立×80.75。
+ * 百分比 / 固伤按 2026-12-08 重构规格 §2 缩放（原 1672 + 独立×25.08、449 + 独立×13.46 / 80.75、417 / 626 / 2501）。
+ * 破空斩取 ※6 段（文档 5~7），每段 386%；蓄力（chargeBonusPct > 0）时最后一段追加爆炸固伤 独立×5.79（world.ts）。
+ * 流星落：以施放者为中心的区域每 2 tick 结算一次，共 42 段 35%；第 1 段追加起跳 独立×1.05、末段追加下坠 独立×6.30。
  * 万剑归宗：穿云刺 ※3 + 御剑术 ※6 + 万剑诀 1 = 10 段，首段抓取、末段浮空；「持续 30s」的剑域无数值，暂不实装。
  */
 
@@ -15,9 +16,9 @@ import type { HitSpec, SkillDef } from '../../combat/skills';
 import { SM, independentFlat, perHit, sec } from './common';
 
 /** 破空斩 */
-export const SHENKONG_PERCENT = 1672;
+export const SHENKONG_PERCENT = 386;
 export const SHENKONG_HITS = 6;
-export const SHENKONG_EXPLOSION_INDEPENDENT = 25.08;
+export const SHENKONG_EXPLOSION_INDEPENDENT = 5.79;
 export const SM_SHENKONG: SkillDef = {
   id: SM.shenkong,
   name: '极·神剑术（破空斩）',
@@ -29,17 +30,17 @@ export const SM_SHENKONG: SkillDef = {
   superArmorTicks: 40,
   hit: { damagePercent: SHENKONG_PERCENT, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 0, debuffId: SM.bleed },
   range: { reach: 110, depth: 90, z0: 0, z1: 100 },
-  source: 'S01 极·神剑术（破空斩）LV6 1672%（※6 段；太刀出血 6637 / 3s；蓄力时末段追加爆炸 独立×25.08；光剑感电 / 钝器眩晕 / 短剑放大见 weapons.ts）',
+  source: 'S01 极·神剑术（破空斩）LV6 386%（重构规格 §2 由 1672% 缩放；※6 段；太刀出血 6637 / 3s；蓄力时末段追加爆炸 独立×5.79；光剑感电 / 钝器眩晕 / 短剑放大见 weapons.ts）',
 };
 
-/** 破空斩蓄力后末段追加的爆炸固伤基准（独立×25.08 → k × 1000） */
+/** 破空斩蓄力后末段追加的爆炸固伤基准（独立×5.79 → k × 1000） */
 export const SHENKONG_EXPLOSION_FLAT = independentFlat(SHENKONG_EXPLOSION_INDEPENDENT);
 
 /** 流星落 */
-export const LIUXING_SWORD_PERCENT = 449;
+export const LIUXING_SWORD_PERCENT = 35;
 export const LIUXING_SWORD_HITS = 42;
-export const LIUXING_JUMP_INDEPENDENT = 13.46;
-export const LIUXING_FALL_INDEPENDENT = 80.75;
+export const LIUXING_JUMP_INDEPENDENT = 1.05;
+export const LIUXING_FALL_INDEPENDENT = 6.3;
 export const SM_LIUXING: SkillDef = {
   id: SM.liuxing,
   name: '极·神剑术（流星落）',
@@ -51,10 +52,10 @@ export const SM_LIUXING: SkillDef = {
   superArmorTicks: 102,
   invulnerableTicks: 102,
   hit: { damagePercent: LIUXING_SWORD_PERCENT, damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 0 },
-  source: 'S01 极·神剑术（流星落）LV3 流星剑 449%×42（区域每 2 tick 一段；起跳 独立×13.46 / 下坠 独立×80.75 见分段表；掷剑期间无敌）',
+  source: 'S01 极·神剑术（流星落）LV3 流星剑 35%×42（重构规格 §2 由 449% 缩放；区域每 2 tick 一段；起跳 独立×1.05 / 下坠 独立×6.30 见分段表；掷剑期间无敌）',
 };
 
-/** 流星落分段：第 1 段追加起跳固伤，末段追加下坠固伤（其余段只有 449%） */
+/** 流星落分段：第 1 段追加起跳固伤，末段追加下坠固伤（其余段只有 35%） */
 export const SM_LIUXING_PHASES: readonly Partial<HitSpec>[] = [
   { damageFlat: independentFlat(LIUXING_JUMP_INDEPENDENT) },
   ...Array.from({ length: LIUXING_SWORD_HITS - 2 }, () => ({})),
@@ -63,9 +64,12 @@ export const SM_LIUXING_PHASES: readonly Partial<HitSpec>[] = [
 
 /** 万剑归宗 */
 export const WANJIAN_CHUANYUN_HITS = 3;
+export const WANJIAN_CHUANYUN_PERCENT = 143;
 export const WANJIAN_YUJIAN_HITS = 6;
+export const WANJIAN_YUJIAN_PERCENT = 215;
 export const WANJIAN_WANJIUE_HITS = 1;
-export const WANJIAN_TOTAL_PERCENT = 417 * WANJIAN_CHUANYUN_HITS + 626 * WANJIAN_YUJIAN_HITS + 2501 * WANJIAN_WANJIUE_HITS;
+export const WANJIAN_WANJIUE_PERCENT = 858;
+export const WANJIAN_TOTAL_PERCENT = WANJIAN_CHUANYUN_PERCENT * WANJIAN_CHUANYUN_HITS + WANJIAN_YUJIAN_PERCENT * WANJIAN_YUJIAN_HITS + WANJIAN_WANJIUE_PERCENT * WANJIAN_WANJIUE_HITS;
 export const WANJIAN_HITS = WANJIAN_CHUANYUN_HITS + WANJIAN_YUJIAN_HITS + WANJIAN_WANJIUE_HITS;
 export const SM_WANJIAN: SkillDef = {
   id: SM.wanjian,
@@ -84,14 +88,14 @@ export const SM_WANJIAN: SkillDef = {
     grabTicks: 100,
   },
   range: { reach: 170, depth: 120, z0: 0, z1: 140 },
-  source: 'S01 万剑归宗 LV1 穿云刺 417% / 御剑术 626% / 万剑诀 2501%（※3+6+1 段，首段抓取、末段浮空；持续 30s 剑域无数值暂不实装；伤害按开启时面板锁定待 engine 支持）',
+  source: 'S01 万剑归宗 LV1 穿云刺 143% / 御剑术 215% / 万剑诀 858%（重构规格 §2 由 417 / 626 / 2501 缩放；※3+6+1 段，首段抓取、末段浮空；持续 30s 剑域无数值暂不实装；伤害按开启时面板锁定待 engine 支持）',
 };
 
-/** 万剑归宗分段：穿云刺 3 × 417%（首段抓取）→ 御剑术 6 × 626% → 万剑诀 2501%（浮空） */
+/** 万剑归宗分段：穿云刺 3 × 143%（首段抓取）→ 御剑术 6 × 215% → 万剑诀 858%（浮空） */
 export const SM_WANJIAN_PHASES: readonly Partial<HitSpec>[] = [
-  ...Array.from({ length: WANJIAN_CHUANYUN_HITS }, (_, index) => ({ damagePercent: 417, grabTicks: index === 0 ? 100 : 0, launchHeight: 0, knockdownTicks: 0 })),
-  ...Array.from({ length: WANJIAN_YUJIAN_HITS }, () => ({ damagePercent: 626, grabTicks: 0, launchHeight: 0, knockdownTicks: 0 })),
-  { damagePercent: 2501, grabTicks: 0, launchHeight: 100, knockdownTicks: 40 },
+  ...Array.from({ length: WANJIAN_CHUANYUN_HITS }, (_, index) => ({ damagePercent: WANJIAN_CHUANYUN_PERCENT, grabTicks: index === 0 ? 100 : 0, launchHeight: 0, knockdownTicks: 0 })),
+  ...Array.from({ length: WANJIAN_YUJIAN_HITS }, () => ({ damagePercent: WANJIAN_YUJIAN_PERCENT, grabTicks: 0, launchHeight: 0, knockdownTicks: 0 })),
+  { damagePercent: WANJIAN_WANJIUE_PERCENT, grabTicks: 0, launchHeight: 100, knockdownTicks: 40 },
 ];
 
 export const SWORDMASTER_SECOND_SKILLS: readonly SkillDef[] = [SM_SHENKONG, SM_LIUXING, SM_WANJIAN];

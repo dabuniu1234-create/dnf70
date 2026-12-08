@@ -5,25 +5,25 @@
  *   common.ts    常量 / 类型 / id 目录
  *   basic.ts     里·鬼剑术（普攻连段）
  *   guards.ts    鬼剑士共通（上挑 / 三段斩 / 后跳 / 后跳斩 / 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞）
- *   stance.ts    流心 / 流心：刺 / 跃 / 升 / 狂
  *   arts.ts      破极兵刃 / 破军升龙击 / 拔刀斩 / 猛龙断空斩 / 幻影剑舞
  *   awakening.ts 极·鬼剑术（暴风式）/ 破军斩龙击 / 破空拔刀斩
  *   second.ts    极·神剑术（破空斩 / 流星落）/ 万剑归宗
  *   weapons.ts   武器精通 / 武器变体
  *   passives.ts  被动表与属性接入
- *   rules.ts     伤害函数 / 修改器（被动与姿态结算）
- *   world.ts     SwordmasterCombatWorld：分段 HitSpec、固伤追加、斩铁式、流心姿态消耗、受身、换武器 / 技能页
+ *   rules.ts     伤害函数 / 修改器（被动结算）
+ *   world.ts     SwordmasterCombatWorld：分段 HitSpec、固伤追加、斩铁式、常驻 buff 自动施加 / 自动续、受身、换武器 / 技能页
  *   buffs.ts     剑魂专属 buff 表
  *   loadouts.ts  技能页与默认键位
  *
  * 注册表入口：src/data/skills/swordmaster.ts 再导出 SWORDMASTER_SKILLS / SWORDMASTER_SLOTS / SWORDMASTER_BASIC。
+ * 流心系列（sm_liuxin / sm_lx_ci / sm_lx_yue / sm_lx_sheng / sm_lx_kuang）已按 2026-12-08 重构规格删除；
+ * 破极兵刃 / 刀魂之卡赞不再是技能格技能，由 world.ts 在玩家出生时自动施加并自动续。
  */
 
 import type { SkillDef, SkillSlots } from '../../combat/skills';
 import { SM } from './common';
 import { SWORDMASTER_BASIC_CHAIN } from './basic';
 import { SWORDMASTER_GUARD_SKILLS } from './guards';
-import { SWORDMASTER_STANCE_SKILLS } from './stance';
 import { SWORDMASTER_ART_SKILLS } from './arts';
 import { SWORDMASTER_AWAKEN_SKILLS } from './awakening';
 import { SWORDMASTER_SECOND_SKILLS } from './second';
@@ -34,7 +34,6 @@ export * from './common';
 export * from './buffs';
 export * from './basic';
 export * from './guards';
-export * from './stance';
 export * from './arts';
 export * from './awakening';
 export * from './second';
@@ -44,11 +43,10 @@ export * from './rules';
 export * from './world';
 export * from './loadouts';
 
-/** 太刀口径的全部主动技能（24 个：普攻链 4 式 + 20 个技能格技能；后跳斩经后跳取消窗触发） */
+/** 太刀口径的全部主动技能（普攻链 4 式 + 后跳斩经后跳取消窗触发；破极兵刃 / 卡赞保留为 SkillDef 供注册表与 UI 展示，但不在技能页） */
 export const SWORDMASTER_BASE_SKILLS: readonly SkillDef[] = [
   ...SWORDMASTER_BASIC_CHAIN,
   ...SWORDMASTER_GUARD_SKILLS,
-  ...SWORDMASTER_STANCE_SKILLS,
   ...SWORDMASTER_ART_SKILLS,
   ...SWORDMASTER_AWAKEN_SKILLS,
   ...SWORDMASTER_SECOND_SKILLS,
