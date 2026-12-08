@@ -46,10 +46,10 @@ export function baseSkillId(skillId: string): string {
   return index >= 0 ? skillId.slice(0, index) : skillId;
 }
 
-const UPPERCUT_SKILLS = new Set(['sm_uppercut', 'sm_lx_sheng', 'sm_wave']);
-const THRUST_SKILLS = new Set(['sm_lx_ci', 'sm_liantu']);
-const DRAW_SLASH_SKILLS = new Set(['sm_badao', 'sm_dabadao', 'sm_lx_yue', 'sm_ghostslash', 'sm_backstep_slash']);
-const CAST_SKILLS = new Set(['sm_poji', 'sm_kazan', 'sm_lx_kuang', 'sm_block', 'sm_backstep']);
+const UPPERCUT_SKILLS = new Set(['sm_uppercut', 'sm_wave']);
+const THRUST_SKILLS = new Set(['sm_liantu']);
+const DRAW_SLASH_SKILLS = new Set(['sm_badao', 'sm_dabadao', 'sm_ghostslash', 'sm_backstep_slash']);
+const CAST_SKILLS = new Set(['sm_poji', 'sm_kazan', 'sm_block', 'sm_backstep']);
 
 /** 静态指定动画帧 → 精灵表索引（MenuScene / TownScene 待机使用） */
 export function swordmasterIndexFor(anim: ActorAnim, frame: number): number {
@@ -174,14 +174,6 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
     if (cast.phase === 'startup') return FRAMES.jump;
     if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.drawSlash;
     return FRAMES.thrust;
-  }
-
-  // 流心本体入势
-  if (id === 'sm_liuxin') return FRAMES.windup;
-  if (id === 'sm_lx_yue') {
-    if (cast.phase === 'startup') return FRAMES.jump;
-    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
-    return FRAMES.drawSlash;
   }
 
   // 一觉暴风式：起手举剑立剑阵 → 中段高速乱舞 → 末段巨型上挑终结

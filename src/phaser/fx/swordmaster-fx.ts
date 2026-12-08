@@ -228,12 +228,6 @@ export class SwordmasterFxController {
       case 'sm_backstep':
         this.playDust(x, y, facing);
         break;
-      case 'sm_liuxin':
-      case 'sm_lx_kuang': {
-        const ringKey = this.lib.ring(base === 'sm_lx_kuang' ? 44 : 30, 14, 3, c);
-        this.spawnSprite(ringKey, x, sy - 2, depth - 0.2, { blendAdd: true, durationMs: 260, targetScaleX: 1.45, targetScaleY: 1.45 });
-        break;
-      }
       case 'sm_kazan': {
         const key = this.lib.ring(52, 20, 3, FX_PALETTES.kazan);
         this.spawnSprite(key, x, this.screenY(y, 2), depth - 0.4, { blendAdd: true, durationMs: 280, targetScaleX: 1.5, targetScaleY: 1.5 });
@@ -354,27 +348,6 @@ export class SwordmasterFxController {
         if (castFrame === 4) this.arcAt(x + facing * 30, sy - 34, depth, 110, 42, true, -1, 6, 115, FX_PALETTES.lightsabre, flip, { durationMs: 190 });
         break;
 
-      case 'sm_lx_ci':
-        if (castFrame === 5 || castFrame === 9 || castFrame === 13 || castFrame === 17) {
-          const stepIdx = (castFrame - 5) / 4;
-          this.trailAt(x + facing * (34 + stepIdx * 8), sy - 30 + ((stepIdx % 2) * 8 - 4), depth, 108, 20, 6, c, flip, { durationMs: 170 });
-        }
-        break;
-
-      case 'sm_lx_yue':
-        if (castFrame === 8) {
-          this.arcAt(x + facing * 42, sy - 42, depth, 136, 56, true, 1, 7, 130, c, flip, { durationMs: 220 });
-          if (weapon === 'blunt') {
-            const ringKey = this.lib.ring(68, 24, 4, FX_PALETTES.dust);
-            this.spawnSprite(ringKey, x + facing * 36, this.screenY(y, 2), depth - 0.2, { blendAdd: true, durationMs: 260, targetScaleX: 1.35, targetScaleY: 1.35 });
-          }
-        }
-        break;
-
-      case 'sm_lx_sheng':
-        if (castFrame === 5) this.arcAt(x + facing * 26, sy - 44, depth, 56, 94, false, 1, 7, 125, c, flip, { durationMs: 190 });
-        if (castFrame === 10) this.arcAt(x + facing * 34, sy - 54, depth, 60, 98, false, -1, 7, 125, c, flip, { durationMs: 190 });
-        break;
 
       case 'sm_pojun':
       case 'sm_zhanlong':

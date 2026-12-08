@@ -42,7 +42,7 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     const e = entity({ state: 'skill' });
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_badao@light', frame: 12 })).toBe(14);
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_dabadao@light', frame: 14 })).toBe(14);
-    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_lx_ci@light', frame: 8 })).toBe(13);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_liantu@light', frame: 8 })).toBe(13);
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_triple@light', frame: 10 })).toBe(12);
   });
 

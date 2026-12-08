@@ -261,18 +261,12 @@ export class ActorSprite {
     if (entity.state === 'dead') return;
     const t = entity.stateTicks;
     const hasPoji = entity.buffs.has('sm_poji');
-    const hasStance = entity.buffs.has('sm_liuxin_stance') || entity.buffs.has('sm_lx_kuang');
     const charging = (cast?.chargedTicks ?? 0) > 0;
 
     if (entity.superArmor) {
       const pulse = 0.48 + 0.22 * Math.sin(t * 0.35);
       g.lineStyle(2, 0xff8c2a, pulse).strokeEllipse(0, -4, 52, 16);
       g.lineStyle(1, 0xffe066, pulse * 0.9).strokeEllipse(0, -34, 44, 72);
-    }
-    if (hasStance) {
-      const r = 24 + 3 * Math.sin(t * 0.25);
-      g.lineStyle(2, 0x70d8ff, 0.72).strokeEllipse(0, -3, r * 2, r * 0.55);
-      g.lineStyle(1, 0xd8f8ff, 0.5).strokeEllipse(0, -14 - ((t % 12) * 1.8), 28, 8);
     }
     if (hasPoji) {
       for (let i = 0; i < 3; i++) {
@@ -296,8 +290,7 @@ export class ActorSprite {
     const isWindup = cast?.phase === 'startup' || (cast?.chargedTicks ?? 0) > 0;
     const isActiveThrust =
       cast?.phase === 'active' &&
-      (baseId === 'sm_lx_ci' ||
-        baseId === 'sm_triple' ||
+      (baseId === 'sm_triple' ||
         baseId === 'sm_pojun' ||
         baseId === 'sm_zhanlong' ||
         baseId === 'sm_menglong' ||
