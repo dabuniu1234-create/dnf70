@@ -5,7 +5,7 @@
  * - 顶部：NPC 名 + 角色（TOWN_NPCS.role）+ 每次随机一句 openingLines；下面是 NPC_DIALOGUES[id].options 顺序的选项列表；
  * - 键盘：↑↓（或 W / S）选、数字键 1–9 直达、Enter 确认、Esc 关闭；进了面板后 Esc = 先退回选项列表（只关对话框，不回标题）；
  * - 选项 kind → 面板（dispatch 按 NpcAction 穷举，npc-dialog-data.ts 的 NPC_ACTION_FOR_KIND 守护完整性）：
- *   sell 出售 · buy 购买 · amplify 增幅 · assignRed 赋予红字（金币 20 万 + 矛盾 ×2）· disassemble 分解 · repair 一键修理 ·
+ *   sell 出售 · buy 购买 · amplify 增幅炉（选中红字装备 → 独立的 AmplifyFurnaceScreen）· assignRed 赋予红字（金币 20 万 + 矛盾 ×2）· disassemble 分解 · repair 一键修理 ·
  *   enchant 附魔 · shop / materials 一期占位「即将开放」· skillWindow 技能窗口 · training 修炼场 · none 显示 hint · leave 关闭；
  *   （强化面板已按 amplify-rework-spec §3 删除：规则层 enhance.ts 保留、不接线；凯丽改为修理）
  * - 背包 = flow.bagFor(characterId) 的 EquipmentBag：出售 / 购买 / 分解 / 修理走 trade.ts 纯函数，结果用 applyTradeResult 写回；
@@ -31,7 +31,7 @@ import {
   canHaveRedStat,
   disassembleItem,
   disassembleYield,
-  previewAmplify,
+
   repairAll,
   sellItem,
   sellPrice,
@@ -44,8 +44,9 @@ import { describeLayer, formatNumber } from '../inventory-data';
 import {
   NPC_ACTION_DEFS,
   NPC_ACTION_FOR_KIND,
+  amplifyEffectHint,
   amplifyFailureText,
-  amplifyOutcomeText,
+  amplifyForecast,
   applyTradeResult,
   describeEnchant,
   listAmplifiable,
@@ -62,6 +63,7 @@ import {
   type NpcItemEntry,
   type OutcomeTone,
 } from '../npc-dialog-data';
+import { showAmplifyFurnaceScreen, type AmplifyFurnaceHandle } from './AmplifyFurnaceScreen';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
 
@@ -118,6 +120,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   let listEl: HTMLElement | null = null;
   let detailEl: HTMLElement | null = null;
   let floats = 0;
+  /** 克伦特增幅炉开着时非 null：对话让它接管键盘（Enter / Esc 归炉子），关掉后刷新列表 */
+  let furnace: AmplifyFurnaceHandle | null = null;
 
   // 打开对话框的按钮（dock）若保留焦点，Enter / Space 会再次触发它：先移走焦点
   if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -125,9 +129,28 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   const close = (): void => {
     if (disposed) return;
     disposed = true;
+    furnace?.dispose();
+    furnace = null;
     mount.dispose();
     options.onClose();
   };
+
+  /** 把选中的红字装备放进克伦特的增幅炉（独立面板）；炉子关闭后回到这里并刷新列表 */
+  function openFurnace(entry: NpcItemEntry): void {
+    if (disposed || furnace) return;
+    notice = '';
+    furnace = showAmplifyFurnaceScreen({
+      parent: options.parent,
+      bag,
+      rng: options.rng,
+      entry,
+      onClose: () => {
+        furnace = null;
+        refreshList();
+        renderWallet();
+      },
+    });
+  }
 
   /** 飘字（面板内，1.5s 后移除；同时最多叠 4 条） */
   const float = (text: string, tone: OutcomeTone = 'good'): void => {
@@ -311,7 +334,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     return node;
   };
 
-  /** 列表面板的确认按钮（强化 / 出售 / 分解 / 附魔 …）；handler 缺省 = 确认当前选中行 */
+  /** 列表面板的确认按钮（出售 / 分解 / 附魔 …）；handler 缺省 = 确认当前选中行 */
   const confirmButton = (label: string, disabled = false, handler: () => void = confirmRow): HTMLButtonElement => actionButton(label, handler, true, disabled);
 
   const backButton = (label = '返回'): HTMLButtonElement => {
@@ -343,20 +366,21 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
           card.append(lines([{ text: `可获得 无色小晶块 ×${disassembleYield(def)}`, tone: 'gold' }]), actions(confirmButton('分解'), backButton()));
           break;
         case 'amplify': {
-          const preview = previewAmplify(instance, def, bag.wallet);
+          // 选红字装备 → 进独立的增幅炉（AmplifyFurnaceScreen）；这里只给摘要
+          const forecast = amplifyForecast(row.entry, bag);
           const red = instance.redStat ? RED_STAT_LABELS[instance.redStat] : '';
           card.append(
             lines([
-              { text: `当前 +${instance.amplify} → 目标 +${preview.target}`, tone: 'gold' },
-              { text: `${red} ${preview.redNow} → ${preview.redNext}` },
-              { text: `成功率 ${preview.rate}%` },
-              { text: `失败：${amplifyFailureText(preview.target)}` },
-              { text: `费用：矛盾的结晶体 ×${formatNumber(preview.cost.maodun)} · 金币 ${formatNumber(preview.cost.gold)}` },
-              { text: `无视防御攻击力 ${preview.ignoreNow} → ${preview.ignoreNext}`, tone: 'muted' },
+              { text: `当前 +${instance.amplify} → 目标 +${forecast.target}`, tone: 'gold' },
+              { text: `${red} ${forecast.redNow} → ${forecast.redNext} · ${forecast.effectNow} → ${forecast.effectNext}` },
+              { text: `成功率 ${forecast.rate}% · 失败${amplifyFailureText(forecast.target)}` },
+              { text: `本次费用：矛盾的结晶体 ×${formatNumber(forecast.maodun)} · 金币 ${formatNumber(forecast.gold)}` },
+              { text: amplifyEffectHint(def), tone: 'muted' },
             ]),
           );
-          if (!preview.ok) card.appendChild(el('p', 'npcdlg-reason', preview.reason ?? ''));
-          card.appendChild(actions(confirmButton('增幅', !preview.ok), backButton()));
+          if (!forecast.ok) card.appendChild(el('p', 'npcdlg-reason', forecast.reason));
+
+          card.appendChild(actions(actionButton('放入增幅炉 →', () => openFurnace(row.entry), true, !forecast.ok), backButton()));
           break;
         }
         case 'assignRed': {
@@ -462,15 +486,10 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         refreshList();
         return;
       }
-      case 'amplify': {
+      case 'amplify':
         if (row.kind !== 'item') return;
-        const result = bag.amplify(row.entry.instance.uid, options.rng);
-        const outcome = amplifyOutcomeText(result);
-        float(outcome.text, outcome.tone);
-        notice = result.outcome === 'rejected' ? (result.preview.reason ?? '') : '';
-        refreshList();
+        openFurnace(row.entry);
         return;
-      }
       case 'assignRed':
         chooseStat();
         return;
@@ -830,6 +849,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
 
   mount.addKeyHandler((event) => {
     if (event.target instanceof HTMLInputElement) return;
+    // 增幅炉开着：Enter / Esc 归炉子，对话不抢
+    if (furnace) return;
     const code = event.code;
     const isEnter = code === 'Enter' || code === 'NumpadEnter';
     // 对话框里 Space 没有意义：拦掉，避免聚焦的按钮被它触发（也满足「开着时再按 Space 不重复打开」）
@@ -913,6 +934,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     dispose(): void {
       if (disposed) return;
       disposed = true;
+      furnace?.dispose();
+      furnace = null;
       mount.dispose();
     },
   };

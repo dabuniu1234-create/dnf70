@@ -130,8 +130,8 @@ describe('65 传承：摩羯守护神（equipment.md §5 ※）', () => {
     const r = loadoutResultOf(LOADOUT_PRESETS.inherit65);
     expect(r.setCounts).toEqual({ set_inherit_mojie_light: 5 });
     expect(r.activeThresholds).toEqual([{ setId: 'set_inherit_mojie_light', threshold: 3 }, { setId: 'set_inherit_mojie_light', threshold: 5 }]);
-    // 套装 165 + 轻甲 5 件 32/23/30/18/21 = 124 + 屠戮之刃 30 + 辅助 10 + 上衣附魔 38
-    expect(r.layer.str).toBe(165 + 124 + 30 + 10 + 38);
+    // 套装 165 + 轻甲 5 件 32/23/30/18/21 = 124 + 屠戮之刃 30 + 辅助 10 + 上衣附魔 38 + 武器红字（+12 增幅 = 45）
+    expect(r.layer.str).toBe(165 + 124 + 30 + 10 + 38 + 45);
     expect(r.layer.lightStrong).toBe(60);
     expect(r.layer.ignoreAtk).toBe(232);
     expect(r.skillLevels).toEqual({ sm_poji: 1, bz_baozou: 2, as_shayi: 2 });

@@ -30,7 +30,7 @@ export type FlowSceneKey = (typeof FLOW_SCENE)[keyof typeof FLOW_SCENE];
 // 城镇 NPC（stub）
 // ---------------------------------------------------------------------------
 
-export type NpcService = 'shop' | 'enhance' | 'amplify' | 'forge' | 'mentor' | 'alchemy' | 'emblem' | 'epic';
+export type NpcService = 'shop' | 'repair' | 'amplify' | 'forge' | 'mentor' | 'alchemy' | 'emblem' | 'epic';
 
 export interface TownNpc {
   id: string;
@@ -57,11 +57,11 @@ export const TOWN_NPCS: readonly TownNpc[] = [
   {
     id: 'kiri',
     name: '凯丽',
-    role: '强化商人',
-    blurb: '装备强化（材料：炉岩碳 + 金币）。强化面板随装备任务（t13）开放。',
-    service: 'enhance',
+    role: '装备修理商',
+    blurb: '修理装备（耐久回满，金币 = 缺失耐久 × 10）与通用出售 / 购买。「装备强化」已按用户 2026-12-08 决定下线，养成只留克伦特的增幅。',
+    service: 'repair',
     palette: { body: 0xff9c7a, dark: 0x7a3a2a, accent: 0xffe2a8 },
-    barks: ['想要变强吗？', '强化？包在我身上！', '炉岩碳带够了吗？', '炸了可别哭鼻子！', '+13？胆子不小嘛'],
+    barks: ['装备红了？拿来！', '修一修，又是一把好剑', '别等炸了才想起我', '钝了的刀，我一眼就看得出来', '要卖装备？价格好商量'],
   },
   {
     id: 'krent',

@@ -17,6 +17,8 @@ import type { NpcDialogue, NpcOptionKind } from '../data/npcs';
 import type { Rng } from '../sim/rng';
 import {
   AMPLIFY_MAX,
+  AMPLIFY_PDEF_PER_LEVEL,
+  AMPLIFY_SUCCESS_RATE,
   ASSIGN_RED_COST,
   ENCHANTABLE_SLOTS,
   EQUIP_SLOTS,
@@ -24,10 +26,14 @@ import {
   MAX_DURABILITY,
   RED_STAT_LABELS,
   SLOT_LABELS,
+  amplifyCost,
+  amplifyIgnoreAtk,
+  amplifyRedValue,
   buyPrice,
   canEnchant,
   canHaveRedStat,
   disassembleYield,
+  previewAmplify,
   repairCost,
   sellPrice,
   type AmplifyResult,
@@ -41,6 +47,7 @@ import {
   type Wallet,
 } from '../sim/equipment';
 import { EquipmentBag } from '../sim/equipment';
+import { AMPLIFY_HIGH_STEP, AMPLIFY_LOW_MAX, AMPLIFY_LOW_STEP, amplifyDamageMultiplier } from '../sim/stats/amplify-bonus';
 import { ELEMENT_LABELS, describeLayer, itemViewOf, type ItemView } from './inventory-data';
 
 // ---------------------------------------------------------------------------
@@ -99,7 +106,7 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   buy: { title: '购买装备', note: '蓝白装备商店：60 级蓝装 / 55–60 白装，按部位分组；买价 = 售价 × 4，购买后放入背包。' },
   amplify: {
     title: '装备增幅',
-    note: '克伦特：只有红字装备可以增幅。成功率固定 78%，失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；武器增幅提升伤害（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。',
+    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%（原版 + 宠物口径），失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；武器增幅提升伤害（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。`,
   },
   assignRed: {
     title: '赋予红字',
@@ -320,19 +327,157 @@ export function amplifyFailureText(_target: number): string {
   return '只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）';
 }
 
-/** 增幅结果 → 飘字（成功 +N / 失败只降 1 级：+0 失败仍 +0 / 被拒绝显示原因） */
+/** 增幅炉结果 → 飘字（成功「增幅成功！+N」/ 失败「增幅失败…−1」（+0 时「+0 不变」）/ 被拒绝显示原因） */
 export function amplifyOutcomeText(result: AmplifyResult): OutcomeText {
   switch (result.outcome) {
     case 'success':
-      return { text: `增幅成功 +${result.preview.target}`, tone: 'good' };
+      return { text: `增幅成功！+${result.preview.target}`, tone: 'good' };
     case 'drop': {
       const before = result.preview.target - 1;
       const after = result.instance.amplify;
-      return { text: after < before ? `增幅失败，降到 +${after}` : `增幅失败（+${after} 不变）`, tone: 'bad' };
+      return { text: after < before ? `增幅失败…−${before - after}` : `增幅失败…+${after} 不变`, tone: 'bad' };
     }
     default:
       return { text: result.preview.reason ?? '无法增幅', tone: 'neutral' };
   }
+}
+
+// ---------------------------------------------------------------------------
+// 增幅炉（克伦特，amplify-rework-spec §3）：费用 / 期望材料 / 效果预览
+// ---------------------------------------------------------------------------
+
+/** 炉口升温时长（点增幅后光效亮起，期间按钮禁用） */
+export const FURNACE_HEAT_MS = 1200;
+/** 结果揭示（金光爆发 / 炉火熄灭）时长 */
+export const FURNACE_REVEAL_MS = 1100;
+/** 自动增幅每步间隔 */
+export const AUTO_AMPLIFY_INTERVAL_MS = 1400;
+/** 自动增幅可选目标（+5 / +8 / +10 / +12 / +15） */
+export const AUTO_AMPLIFY_TARGETS = [5, 8, 10, 12, 15] as const;
+export type AutoAmplifyTarget = (typeof AUTO_AMPLIFY_TARGETS)[number];
+
+
+/** 每级期望尝试次数（几何分布，不含失败降级后的回爬）= 1 / 成功率 */
+export function expectedAttemptsPerLevel(): number {
+  return 1 / (AMPLIFY_SUCCESS_RATE / 100);
+}
+
+/**
+ * 从 +level 冲到 +(level+1) 的期望尝试次数（含失败降级的回爬，amplify-rework-spec §3「到 +N 期望材料」如实显示）：
+ * e_0 = 1/p（+0 失败仍 +0）；e_k = 1/p + ((1-p)/p)·e_{k-1}（失败掉回 k-1 后要再爬回来）。
+ */
+export function expectedAttemptsForLevel(level: number): number {
+  const p = AMPLIFY_SUCCESS_RATE / 100;
+  const climb = (1 - p) / p;
+  let expected = 1 / p;
+  for (let k = 1; k <= Math.max(0, Math.min(AMPLIFY_MAX - 1, Math.floor(level))); k++) expected = 1 / p + climb * expected;
+  return expected;
+}
+
+/** 期望值的大数排版：< 1 万带千分位；万 / 亿 / 兆 */
+export function formatApprox(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return '0';
+  if (value < 10_000) return Math.round(value).toLocaleString('zh-CN');
+  if (value < 1e8) return `${(value / 1e4).toFixed(1)}万`;
+  if (value < 1e12) return `${(value / 1e8).toFixed(2)}亿`;
+  return `${(value / 1e12).toFixed(2)}兆`;
+}
+
+export interface AmplifyPlanStep {
+  readonly target: number;
+  readonly maodun: number;
+  readonly gold: number;
+  readonly expectedAttempts: number;
+}
+
+export interface AmplifyPlan {
+  readonly from: number;
+  readonly to: number;
+  readonly steps: readonly AmplifyPlanStep[];
+  readonly expectedAttempts: number;
+  readonly expectedMaodun: number;
+  readonly expectedGold: number;
+}
+
+/**
+ * 「到 +N 期望材料」：每级的期望尝试次数按含回爬的随机游走算（expectedAttemptsForLevel），再乘该级费用
+ * （amplifyCost 随目标等级递增）；from ≥ to 或已到上限 = 空。
+ */
+export function amplifyPlan(def: ItemDef, from: number, to: number): AmplifyPlan {
+  const steps: AmplifyPlanStep[] = [];
+  let expectedAttempts = 0;
+  let expectedMaodun = 0;
+  let expectedGold = 0;
+  for (let target = Math.max(1, from + 1); target <= Math.min(to, AMPLIFY_MAX); target++) {
+    const cost = amplifyCost(def, target);
+    const attempts = expectedAttemptsForLevel(target - 1);
+    steps.push({ target, maodun: cost.maodun, gold: cost.gold, expectedAttempts: attempts });
+    expectedAttempts += attempts;
+    expectedMaodun += attempts * cost.maodun;
+    expectedGold += attempts * cost.gold;
+  }
+  return { from, to, steps, expectedAttempts, expectedMaodun, expectedGold };
+}
+
+/** 增幅炉要显示的全部数字（当前这件红字装备）：费用 / 成功率 / 红字与效果前后值 / 材料够不够 */
+export interface AmplifyForecast {
+  readonly current: number;
+  readonly target: number;
+  readonly rate: number;
+  readonly maodun: number;
+  readonly gold: number;
+  readonly haveMaodun: number;
+  readonly haveGold: number;
+  readonly ok: boolean;
+  readonly reason: string;
+  readonly redNow: number;
+  readonly redNext: number;
+  readonly ignoreNow: number;
+  readonly ignoreNext: number;
+  /** 武器部位：增幅进伤害乘区；其它部位只加物防 */
+  readonly weapon: boolean;
+  readonly effectNow: string;
+  readonly effectNext: string;
+}
+
+export function isWeaponSlot(def: ItemDef): boolean {
+  return def.slot === 'weapon';
+}
+
+/** 增幅效果文案：武器 = 伤害乘区（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10）；非武器 = 物防 +200/级（※） */
+export function amplifyEffectText(def: ItemDef, level: number): string {
+  if (isWeaponSlot(def)) return `伤害 ×${amplifyDamageMultiplier(level).toFixed(3)}`;
+  return `物防 +${(AMPLIFY_PDEF_PER_LEVEL * Math.max(0, level)).toLocaleString('zh-CN')}`;
+}
+
+export function amplifyEffectHint(def: ItemDef): string {
+  if (isWeaponSlot(def)) {
+    return `武器增幅提升伤害：+1~+${AMPLIFY_LOW_MAX} 每级 ×${AMPLIFY_LOW_STEP}，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MAX} 每级 ×${AMPLIFY_HIGH_STEP}（叠乘）`;
+  }
+  return `该部位增幅提升防御 +${AMPLIFY_PDEF_PER_LEVEL}/级（非武器不进伤害）`;
+}
+
+export function amplifyForecast(entry: NpcItemEntry, bag: EquipmentBag): AmplifyForecast {
+  const { instance, def } = entry;
+  const preview = previewAmplify(instance, def, bag.wallet);
+  return {
+    current: instance.amplify,
+    target: preview.target,
+    rate: preview.rate,
+    maodun: preview.cost.maodun,
+    gold: preview.cost.gold,
+    haveMaodun: bag.wallet.materials[MATERIAL_MAODUN] ?? 0,
+    haveGold: bag.wallet.gold,
+    ok: preview.ok,
+    reason: preview.reason ?? '',
+    redNow: amplifyRedValue(instance.amplify, def.rarity),
+    redNext: amplifyRedValue(preview.target, def.rarity),
+    ignoreNow: amplifyIgnoreAtk(instance.amplify),
+    ignoreNext: amplifyIgnoreAtk(preview.target),
+    weapon: isWeaponSlot(def),
+    effectNow: amplifyEffectText(def, instance.amplify),
+    effectNext: amplifyEffectText(def, preview.target),
+  };
 }
 
 export function redStatLabel(stat: RedStat): string {

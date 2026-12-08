@@ -72,7 +72,7 @@ export const LOADOUT_PRESETS = Object.freeze({
     stone: 'stone_purple65',
     weapon: 'wp_wanren',
   }, 'blue'),
-  /** 60 级真紫轻甲职业套 5 件 + 蓝首饰 + +10 克莱尔之颤光剑（武器力量 +30 附魔） */
+  /** 60 级真紫轻甲职业套 5 件 + 蓝首饰 + 红字 +10 增幅 克莱尔之颤光剑（武器力量 +30 附魔；强化已下线，预设改走增幅，可在克伦特增幅炉里继续增幅） */
   purple60: buildLoadout({
     ...armorSet('ar_purple60_light'),
     necklace: 'acc_blue60_necklace',
@@ -80,9 +80,9 @@ export const LOADOUT_PRESETS = Object.freeze({
     ring1: 'acc_blue60_ring',
     support: 'sup_blue60',
     stone: 'stone_purple65',
-    weapon: { itemId: 'wp_kelaier', enhance: 10, enchantId: 'ench_weapon_str_30' },
+    weapon: { itemId: 'wp_kelaier', redStat: 'str', amplify: 10, enchantId: 'ench_weapon_str_30' },
   }, 'purple'),
-  /** 65 传承：摩羯守护神轻甲 5 件 + +12 屠戮之刃 + 首饰光强 +12 附魔 */
+  /** 65 传承：摩羯守护神轻甲 5 件 + 红字 +12 增幅 屠戮之刃 + 首饰光强 +12 附魔 */
   inherit65: buildLoadout({
     ...armorSet('inh_mojie_light'),
     necklace: { itemId: 'acc_blue60_necklace', enchantId: 'ench_acc_light_12' },
@@ -92,10 +92,10 @@ export const LOADOUT_PRESETS = Object.freeze({
     ring2: { itemId: 'acc_blue60_ring', enchantId: 'ench_acc_light_12' },
     support: { itemId: 'sup_blue60', enchantId: 'ench_support_ind_36' },
     stone: 'stone_purple65',
-    weapon: { itemId: 'wp_tulu', enhance: 12, enchantId: 'ench_weapon_light' },
+    weapon: { itemId: 'wp_tulu', redStat: 'str', amplify: 12, enchantId: 'ench_weapon_light' },
     top: { itemId: 'inh_mojie_light_top', enchantId: 'ench_top_str_38' },
   }, 'inherit'),
-  /** 剑魂 二期异界 Mr.根之源 9 件（抗魔 115）+ +12 千年之光 */
+  /** 剑魂 二期异界 Mr.根之源 9 件（抗魔 115）+ 红字 +12 增幅 千年之光（※ 史诗按规则不可赋予红字，这里是演示预设直接带红字，增幅炉只看有没有红字） */
   otherverse: buildLoadout({
     ...armorSet('set_sm_genzhiyuan'),
     necklace: 'set_sm_genzhiyuan_necklace',
@@ -103,7 +103,7 @@ export const LOADOUT_PRESETS = Object.freeze({
     ring1: 'set_sm_genzhiyuan_ring',
     support: 'set_sm_genzhiyuan_support',
     stone: 'stone_purple65',
-    weapon: { itemId: 'ss_qiannian', enhance: 12 },
+    weapon: { itemId: 'ss_qiannian', redStat: 'str', amplify: 12 },
   }, 'ov'),
 });
 

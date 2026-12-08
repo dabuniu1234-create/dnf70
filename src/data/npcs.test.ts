@@ -93,7 +93,9 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
       for (const bark of npc.barks) expect(bark.trim().length, `${npc.id} bark`).toBeGreaterThan(0);
       expect(new Set(npc.barks).size, npc.id).toBe(npc.barks.length);
     }
-    expect(TOWN_NPCS.find((n) => n.id === 'kiri')?.barks).toContain('想要变强吗？');
+    // 凯丽改为装备修理商（强化下线）：台词换成修理 / 卖装备口吻
+    expect(TOWN_NPCS.find((n) => n.id === 'kiri')).toMatchObject({ role: '装备修理商', service: 'repair' });
+    expect(TOWN_NPCS.find((n) => n.id === 'kiri')?.barks).toContain('装备红了？拿来！');
     expect(TOWN_NPCS.find((n) => n.id === 'krent')?.barks).toContain('增幅便宜啦～');
   });
 

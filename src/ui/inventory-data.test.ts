@@ -62,17 +62,20 @@ describe('inventory-data · 背包 / 装备栏视图', () => {
     expect(createStarterBag('asura').loadout.weapon?.itemId).toBe('wp_wanren');
   });
 
-  it('itemViewOf：品级 / 部位 / 强化 / 附魔 / 套装名 / 属性文字全部来自数据表与规则层', () => {
+  it('itemViewOf：品级 / 部位 / 增幅红字 / 附魔 / 套装名 / 属性文字全部来自数据表与规则层', () => {
     const weapon = itemViewOf(LOADOUT_PRESETS.purple60.weapon!);
     expect(weapon.name).toBe('克莱尔之颤光剑');
     expect(weapon.rarityLabel).toBe('稀有');
     expect(weapon.slotLabel).toBe('武器');
     expect(weapon.level).toBe(60);
-    expect(weapon.enhance).toBe(10);
+    // 强化已下线：预设武器改为红字 +10 增幅（紫 60：红字 28 × 0.8 = 22），无视与强化同表（+10 = 146）
+    expect(weapon.enhance).toBe(0);
+    expect(weapon.amplify).toBe(10);
+    expect(weapon.redStatLabel).toBe('异次元力量');
     expect(weapon.enchantName).toBeTruthy();
-    expect(weapon.lines.some((line) => line.startsWith('无视防御攻击力 +'))).toBe(true);
-    // 基础力量 22 + 武器力量附魔 30 = 52（itemLayer 已含附魔）
-    expect(weapon.lines).toContain('力量 +52');
+    expect(weapon.lines).toContain('无视防御攻击力 +146');
+    // 基础力量 22 + 武器力量附魔 30 + 红字 22 = 74（itemLayer 已含附魔 / 增幅）
+    expect(weapon.lines).toContain('力量 +74');
     expect(weapon.lines).toContain('体力 +12');
     expect(weapon.elementLabel).toBe('光属性攻击');
     expect(weapon.stub).toBe(true);

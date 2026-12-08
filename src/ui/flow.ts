@@ -131,9 +131,25 @@ class FlowController {
   private readonly keybindCache = new Map<string, Keybinds>();
   /** 城镇里的规则随机（NPC 强化 / 增幅）：带种子的 Rng；试玩桥 setSeed 可重置，保证同种子可复现 */
   private townRng: Rng = createRng(Date.now() >>> 0);
+  /**
+   * 交给页面的稳定 Rng 引用：seedRng() 会换掉内部的 Rng 对象，页面（对话 / 增幅炉）拿到的这个视图始终转发到当前序列，
+   * 这样试玩桥 setSeed 对已经打开的面板也生效。
+   */
+  private readonly rngView: Rng;
 
   constructor() {
     this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
+    const self = this;
+    this.rngView = {
+      get seed(): number {
+        return self.townRng.seed;
+      },
+      next: () => self.townRng.next(),
+      range: (min, max) => self.townRng.range(min, max),
+      int: (min, max) => self.townRng.int(min, max),
+      chance: (p) => self.townRng.chance(p),
+      pick: <T>(items: readonly T[]): T => self.townRng.pick(items),
+    };
   }
 
   /** 场景 create() 调用：告诉流程怎么切场景 */
@@ -270,7 +286,7 @@ class FlowController {
           fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
           keybinds,
           bag: this.bagFor(this.state.characterId),
-          rng: this.townRng,
+          rng: this.rngView,
           onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
           onBackTitle: () => this.toTitle(),
           onOpenInventory: () => this.togglePanel('inventory', { keyMode: 'dom' }),

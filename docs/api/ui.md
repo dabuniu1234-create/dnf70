@@ -26,7 +26,8 @@
 | `screens/screen.ts` | 页面骨架 `mountScreen`（深色玻璃面板、限宽限高、入场动效、keydown 接管）+ `keyHintRow` | 否 |
 | `screens/TitleScreen.ts` … `ResultScreen.ts` | 各页面：Title / Character / Town / Pause / Keybind / Result | 否 |
 | `screens/InventoryScreen.ts` / `SkillWindowScreen.ts` / `MapWindowScreen.ts` | t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M） | 否 |
-| `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 增幅 / 赋予红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
+| `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 增幅（选装备 → 增幅炉）/ 赋予红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
+| `screens/AmplifyFurnaceScreen.ts` | 克伦特增幅炉（§12.6）：CSS 炉子 + 成功率大字 + 费用 / 期望材料 + 升温 / 金光 / 熄灭动效 + 自动增幅到 +N，`.screen-panel.amplf-panel[data-state]` | 否 |
 | `style.css` | 深色玻璃 + 香槟金（仅菜单 / HUD）；响应式；`prefers-reduced-motion` | — |
 | `panels.css` | t13 面板样式（`.inv-` / `.skillwin-` / `.mapwin-` / `.npcdlg-` / `.touch-skills`，独立前缀，不碰 HUD 皮肤；面板根规则用 `.screen-panel.xxx` 两级选择器，不依赖打包顺序） | — |
 
@@ -273,7 +274,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 |---|---|---|---|
 | `sell` | 出售：背包装备（品级色），选中显示 `sellPrice` | `sellItem(bag.state, wallet, uid, EQUIPMENT_REGISTRY)` → `applyTradeResult` | 飘字 `+N 金币`，列表少一件，头部金币刷新 |
 | `buy` | 购买：`SHOP_LOW_EQUIPMENT` 按部位分组（`groupShopEquipment`），显示 `buyPrice`（= 售价 × 4） | `buyItem(bag.state, wallet, def, nextShopUid())` → `applyTradeResult` | 飘字 `-N 金币`；金币不足显示规则层的 reason |
-| `amplify` | 增幅：`listAmplifiable`（只有红字装备；无则提示先赋予红字） | `previewAmplify` → 红字 N → M / 成功率（固定 78%）/ 失败规则（只降 1 级）/ 费用 / 无视；确认 `bag.amplify(uid, rng)` | 飘字 `增幅成功 +N` / `增幅失败，降到 +N`（+0 失败仍 +0；永不破碎 / 归 0） |
+| `amplify` | 增幅：先列 `listAmplifiable`（只有红字装备；无则提示先赋予红字），详情给摘要（`amplifyForecast`）与「放入增幅炉 →」 | 进独立的 **增幅炉**（§12.6，`AmplifyFurnaceScreen`）执行 `bag.amplify(uid, rng)` | 炉内飘字 `增幅成功！+N` / `增幅失败…−1`（+0 失败仍 +0；永不破碎 / 归 0） |
 | `assignRed` | 赋予红字：`listAssignRed`（55 级以上紫 / 粉、未强化、无红字）→ 四选一；详情显示费用 `assignRedCostText()`，不够时 `assignRedShortage(bag)` 给原因并禁用按钮 | `bag.assignRed(uid, redStat)`（amplify.ts `tryAssignRedStat`，扣 金币 200,000 + 矛盾的结晶体 ×2，返回 `{ ok, reason?, instance }`） | 飘字 `已赋予 异次元力量` 等；拒绝时飘字 reason（金币 / 矛盾不足、已有红字、已强化） |
 | `disassemble` | 分解：背包装备，显示 `disassembleYield` | `disassembleItem` → `applyTradeResult` | 飘字 `获得无色小晶块 ×N` |
 | `repair` | 一键修理：`repairPolicyFor(npc.id)` —— **赛丽亚 / 凯丽收费修全部**（金币 = Σ 缺失耐久 × 10）/ **林纳斯免费限武器**；`previewRepair` 列要修的装备与费用 | `repairAll(bag.state, wallet, registry, policy.options)` → `applyTradeResult` | 飘字 `-N 金币` / `免费修理完成`，结果页显示件数 |
@@ -296,4 +297,15 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 
 ### 12.5 验证
 
-`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽 → `02-kiri-dialog.png` → 按 1（凯丽的「装备强化」已删，选项 1 = 修理装备）→ `03-kiri-repair-panel.png` → Esc 退回选项 → Esc 关闭（`tools/npc-shots.mjs` 的强化步骤待同步为修理面板）→ dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 29/29 通过。
+`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽（装备修理商）→ `02-kiri-dialog.png` → 按 1 进修理面板 → `03-kiri-repair-panel.png` → dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 再点克伦特 → 1 增幅列表 → Enter 进增幅炉：`06-amplify-furnace-idle.png` → `setSeed(7)`（首 draw < 0.22）Enter → `06b-amplify-furnace-heating.png` → `07-amplify-furnace-success.png`（飘字「增幅成功！+1」、金币 -110,000）→ `setSeed(1)` Enter → `08-amplify-furnace-fail.png`（飘字「增幅失败…−1」、+1 → +0）→ 自动增幅到 +5（材料 / 金币耗尽自动停并给原因）→ Esc 回对话列表 → 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 36/36 通过（成功 / 失败靠试玩桥 `setSeed` 定死：`flow.seedRng` 换序列后页面通过 `flow.rngView` 拿到的是新序列）。
+
+### 12.6 克伦特增幅炉（`src/ui/screens/AmplifyFurnaceScreen.ts`，`docs/design/amplify-rework-spec.md` §3）
+
+对话「装备增幅」列表里选中一件红字装备 → `NpcDialogScreen.openFurnace(entry)` 挂独立模态 `.screen.is-modal > .plate.screen-panel.amplf-panel`（`data-state` = idle / heating / success / fail；样式前缀 `.amplf-`，动画 CSS keyframes，`prefers-reduced-motion` 下关闭）；对话在炉子开着时不响应键盘（Enter / Esc 归炉子），炉子关掉后回到列表并刷新（装备 +N 跟着变）。
+
+- **布局**：左 = 成功率大字（读规则层 `AMPLIFY_SUCCESS_RATE`，22% = 原版 + 宠物口径）+ 本次费用（目标 / 矛盾 / 金币，不够标红）+ 「到 +N 期望材料」；中 = CSS 画的炉子（深色炉体 + 香槟金边 + 炉口发光，装备色块在炉口，头顶 +N 角标）；右 = 这件装备的红字 / 无视 / 效果前后值（武器 = 伤害乘区 `amplifyDamageMultiplier`，非武器 = 「该部位增幅提升防御 +200/级」）；底部「增 幅」大按钮（香槟金霓虹）、「自动增幅到 +N」下拉（+5 / +8 / +10 / +12 / +15）+ 开始 / 停止、取消。
+- **动效**：idle 炉火缓燃 → 点增幅（或 Enter）进 heating：炉口光效亮起 1.2s（`amplf-heat` + 橙红→金粒子 `amplf-particle`），按钮禁用 → 结算 `bag.amplify`：success 金光爆发（`amplf-burst` 旋转光芒 + `amplf-gold`）+ 金色飘字「增幅成功！+N」+ 角标 / 装备跳动；fail 炉火熄灭灰暗（`amplf-dim` grayscale）+ 灰字「增幅失败…−1」（+0 时「+0 不变」）；1.1s 后回 idle。
+- **自动增幅**：`toggleAuto`（开始按钮 / A 键）→ 立即增幅一次，之后每 `AUTO_AMPLIFY_INTERVAL_MS`（1.4s）一次；失败降级后继续，直到 `current ≥ 目标`（「已达成 +N」）/ 材料或金币不足（规则层 reason）/ 手动停止（「已手动停止」）；期间目标下拉禁用、按钮变「停止」、提示「自动增幅中：目标 +N，每 1.4 秒一次」。
+- **期望材料（如实显示）**：`expectedAttemptsPerLevel()` = 1/p（22% → 每级至少 4.55 次，几何分布）；`expectedAttemptsForLevel(k)` 按失败降级的随机游走 e_0 = 1/p、e_k = 1/p + ((1-p)/p)·e_{k-1}；`amplifyPlan(def, from, to)` = Σ 每级 e_k × 该级费用（`amplifyCost`）。22% 下到 +5 ≈ 1,382 次、+8 ≈ 6.2 万次、+11 起百万级，面板用 `formatApprox`（万 / 亿 / 兆）排版并列出前 3 级费用，让用户有心理预期。
+- **纯数据**：`amplifyForecast(entry, bag)`（当前 / 目标 / 成功率 / 费用 / 持有 / ok + reason / 红字与无视前后值 / weapon / `effectNow` `effectNext`）、`amplifyEffectText` `amplifyEffectHint`、`amplifyOutcomeText`（炉内飘字文案），全部在 `src/ui/npc-dialog-data.ts`，vitest 覆盖（期望次数 / 回爬 / 费用 / 武器与非武器效果 / 材料不足原因）。
+- **随机**：`flow.rngView`（始终转发到 `flow.townRng`）→ 试玩桥 `setSeed(seed)` 对已打开的炉子也生效，截图脚本据此定死成功 / 失败。

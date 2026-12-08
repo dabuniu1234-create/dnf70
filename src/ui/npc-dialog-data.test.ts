@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_REGISTRY, SHOP_LOW_EQUIPMENT } from '../data/equipment';
 import { NPC_DIALOGUE_LIST, NPC_OPTION_KINDS, type NpcOptionKind } from '../data/npcs';
 import {
+
+  AMPLIFY_SUCCESS_RATE,
   MATERIAL_LUYAN,
   MATERIAL_MAODUN,
   MATERIAL_WUSE,
@@ -19,13 +21,22 @@ import {
   type ItemInstance,
 } from '../sim/equipment';
 import { createRng, type Rng } from '../sim/rng';
-import { createStarterBag } from './inventory-data';
+
+import { createStarterBag, itemViewOf } from './inventory-data';
 import {
   NPC_ACTIONS,
   NPC_ACTION_DEFS,
   NPC_ACTION_FOR_KIND,
+  AUTO_AMPLIFY_TARGETS,
+  amplifyEffectHint,
+  amplifyEffectText,
   amplifyFailureText,
+  amplifyForecast,
   amplifyOutcomeText,
+  amplifyPlan,
+  expectedAttemptsForLevel,
+  expectedAttemptsPerLevel,
+  formatApprox,
   applyTradeResult,
   describeEnchant,
   equippedSlotLabel,
@@ -299,16 +310,89 @@ describe('NPC 对话 · 增幅结果文案', () => {
       const uid = bag.add('wp_tulu', { amplify, redStat: 'int' }).uid;
       return uid;
     };
-    expect(amplifyOutcomeText(bag.amplify(red(0), rigged(false)))).toEqual({ text: '增幅失败（+0 不变）', tone: 'bad' });
-    expect(amplifyOutcomeText(bag.amplify(red(6), rigged(false)))).toEqual({ text: '增幅失败，降到 +5', tone: 'bad' });
+    // 增幅炉文案：成功「增幅成功！+N」/ 失败「增幅失败…−1」（+0 时「+0 不变」）
+    expect(amplifyOutcomeText(bag.amplify(red(0), rigged(false)))).toEqual({ text: '增幅失败…+0 不变', tone: 'bad' });
+    expect(amplifyOutcomeText(bag.amplify(red(6), rigged(false)))).toEqual({ text: '增幅失败…−1', tone: 'bad' });
     // amplify-rework-spec §1：失败只降 1 级，永不归 0 / 破碎
-    expect(amplifyOutcomeText(bag.amplify(red(8), rigged(false)))).toEqual({ text: '增幅失败，降到 +7', tone: 'bad' });
-    expect(amplifyOutcomeText(bag.amplify(red(10), rigged(false)))).toEqual({ text: '增幅失败，降到 +9', tone: 'bad' });
-    expect(amplifyOutcomeText(bag.amplify(red(2), rigged(true)))).toEqual({ text: '增幅成功 +3', tone: 'good' });
+    expect(amplifyOutcomeText(bag.amplify(red(8), rigged(false)))).toEqual({ text: '增幅失败…−1', tone: 'bad' });
+
+    const ten = red(10);
+    expect(amplifyOutcomeText(bag.amplify(ten, rigged(false)))).toEqual({ text: '增幅失败…−1', tone: 'bad' });
+    expect(bag.find(ten)?.amplify).toBe(9);
+    expect(amplifyOutcomeText(bag.amplify(red(2), rigged(true)))).toEqual({ text: '增幅成功！+3', tone: 'good' });
     expect(amplifyFailureText(12)).toContain('降 1 级');
-    expect(NPC_ACTION_DEFS.amplify.note).toContain('78%');
+    expect(NPC_ACTION_DEFS.amplify.note).toContain(`${AMPLIFY_SUCCESS_RATE}%`);
     const plain = bag.add('wp_wanren').uid;
     expect(bag.amplify(plain, rigged(true)).outcome).toBe('rejected');
     expect(amplifyOutcomeText(bag.amplify(plain, rigged(true))).text).toContain('红字');
+  });
+});
+
+describe('增幅炉数据（amplify-rework-spec §3）', () => {
+  const tuluDef = EQUIPMENT_REGISTRY.items.get('wp_tulu')!;
+  const entryOf = (bag: EquipmentBag, uid: string, equipped: boolean) => {
+    const instance = bag.find(uid)!;
+    return { instance, def: EQUIPMENT_REGISTRY.items.get(instance.itemId)!, view: itemViewOf(instance), equipped };
+  };
+
+  it('期望次数：每级至少 1/p（22% ≈ 4.55 次），含失败降级回爬按随机游走 e_k = 1/p + ((1-p)/p)·e_{k-1}；期望材料 = Σ e_k × 该级费用；超上限截到 +15', () => {
+    const p = AMPLIFY_SUCCESS_RATE / 100;
+    expect(AMPLIFY_SUCCESS_RATE).toBe(22);
+    expect(expectedAttemptsPerLevel()).toBeCloseTo(1 / p, 6);
+    expect(expectedAttemptsPerLevel()).toBeCloseTo(4.5455, 3);
+    const walk = [1 / p];
+    for (let k = 1; k < 15; k++) walk.push(1 / p + ((1 - p) / p) * walk[k - 1]!);
+    expect(expectedAttemptsForLevel(0)).toBeCloseTo(walk[0]!, 9);
+    expect(expectedAttemptsForLevel(1)).toBeCloseTo(walk[1]!, 9);
+    expect(expectedAttemptsForLevel(10)).toBeCloseTo(walk[10]!, 6);
+    expect(expectedAttemptsForLevel(-3)).toBeCloseTo(walk[0]!, 9);
+    expect(expectedAttemptsForLevel(99)).toBeCloseTo(walk[14]!, 6);
+    // 大数排版
+    expect(formatApprox(3928)).toBe('3,928');
+    expect(formatApprox(12_345)).toBe('1.2万');
+    expect(formatApprox(2.3e8)).toBe('2.30亿');
+    expect(formatApprox(1.5e12)).toBe('1.50兆');
+    expect(formatApprox(0)).toBe('0');
+    expect(AUTO_AMPLIFY_TARGETS).toEqual([5, 8, 10, 12, 15]);
+    const plan = amplifyPlan(tuluDef, 0, 5);
+    expect(plan.steps.map((step) => step.target)).toEqual([1, 2, 3, 4, 5]);
+    // 矛盾 = 目标等级 N；金币 = 物品等级 55 × 粉 2.0 × N² × 1000 = 110,000 × N²
+    expect(plan.steps[4]).toMatchObject({ maodun: 5, gold: 2_750_000 });
+    expect(plan.steps[0]).toMatchObject({ maodun: 1, gold: 110_000 });
+    expect(plan.steps.map((step) => step.expectedAttempts)).toEqual(walk.slice(0, 5).map((value) => expect.closeTo(value, 6)));
+    expect(plan.expectedAttempts).toBeCloseTo(walk.slice(0, 5).reduce((sum, value) => sum + value, 0), 6);
+    expect(plan.expectedMaodun).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * (k + 1), 0), 6);
+    expect(plan.expectedGold).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * 110_000 * (k + 1) ** 2, 0), 3);
+    // 22% + 失败降级：到 +5 的期望次数远大于 5 × 4.55（回爬），要让用户有心理预期
+    expect(plan.expectedAttempts).toBeGreaterThan(5 / p * 10);
+    expect(amplifyPlan(tuluDef, 4, 6).steps.map((step) => step.target)).toEqual([5, 6]);
+    expect(amplifyPlan(tuluDef, 14, 20).steps.map((step) => step.target)).toEqual([15]);
+    expect(amplifyPlan(tuluDef, 15, 15)).toMatchObject({ steps: [], expectedAttempts: 0, expectedMaodun: 0, expectedGold: 0 });
+    expect(amplifyPlan(tuluDef, 7, 5).steps).toEqual([]);
+  });
+
+  it('炉内预览：成功率 22%（读规则层）、本次费用、红字 / 无视前后值；武器 = 伤害乘区、非武器 = 物防 +200/级；材料不够给原因', () => {
+    const bag = createStarterBag('swordmaster');
+    const tulu = bag.list().find((item) => item.itemId === 'wp_tulu')!;
+    expect(bag.assignRed(tulu.uid, 'str').ok).toBe(true);
+    const weapon = amplifyForecast(entryOf(bag, tulu.uid, false), bag);
+    expect(weapon).toMatchObject({ current: 0, target: 1, rate: AMPLIFY_SUCCESS_RATE, maodun: 1, gold: 110_000, ok: true, weapon: true, redNow: 6, redNext: 7, ignoreNow: 0, ignoreNext: 6 });
+    expect(weapon.effectNow).toBe('伤害 ×1.000');
+    expect(weapon.effectNext).toBe('伤害 ×1.050');
+    expect(amplifyEffectText(tuluDef, 10)).toBe('伤害 ×1.629');
+    expect(amplifyEffectText(tuluDef, 12)).toBe('伤害 ×1.971');
+    expect(amplifyEffectHint(tuluDef)).toContain('武器增幅提升伤害');
+    // 非武器：身上的 65 紫魔法石赋予红字后只加物防
+    const stone = bag.loadout.stone!;
+    expect(bag.assignRed(stone.uid, 'vit').ok).toBe(true);
+    const armor = amplifyForecast(entryOf(bag, stone.uid, true), bag);
+    expect(armor).toMatchObject({ weapon: false, ok: true });
+    expect(armor.effectNow).toBe('物防 +0');
+    expect(armor.effectNext).toBe('物防 +200');
+    expect(amplifyEffectText(EQUIPMENT_REGISTRY.items.get(stone.itemId)!, 10)).toBe('物防 +2,000');
+    expect(amplifyEffectHint(EQUIPMENT_REGISTRY.items.get(stone.itemId)!)).toBe('该部位增幅提升防御 +200/级（非武器不进伤害）');
+    // 矛盾不够 → 不 ok 并给规则层原因（先查矛盾再查金币）
+    bag.state.materials[MATERIAL_MAODUN] = 0;
+    expect(amplifyForecast(entryOf(bag, tulu.uid, false), bag)).toMatchObject({ ok: false, reason: expect.stringContaining('矛盾的结晶体不足') });
   });
 });
