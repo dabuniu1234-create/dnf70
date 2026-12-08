@@ -20,8 +20,8 @@ export const MATERIAL_MAODUN = 'mat_maodun';
 
 export const AMPLIFY_MAX = 15;
 
-/** 固定成功率（%）：与目标等级无关（amplify-rework-spec §1，用户 2026-12-08 定） */
-export const AMPLIFY_SUCCESS_RATE = 78;
+/** 固定成功率（%）：22% = 原版克伦特增幅 + 宠物口径（用户 2026-12-08 定；失败率 78%，失败只降一级） */
+export const AMPLIFY_SUCCESS_RATE = 22;
 
 /** 非武器部位每级增幅加的物理防御（※ 设计值，amplify-rework-spec §2） */
 export const AMPLIFY_PDEF_PER_LEVEL = 200;
@@ -49,7 +49,7 @@ export function amplifyRedValue(level: number, rarity: Rarity): number {
 /** 增幅的无视防御攻击力：与强化同表 */
 export const amplifyIgnoreAtk = (level: number): number => ENHANCE_IGNORE_ATK[Math.max(0, Math.min(ENHANCE_MAX, Math.floor(level)))] ?? 0;
 
-/** 成功率：固定 78%，与目标等级无关 */
+/** 成功率：固定 22%（原版 + 宠物口径），与目标等级无关 */
 export function amplifySuccessRate(_target: number): number {
   return AMPLIFY_SUCCESS_RATE;
 }
