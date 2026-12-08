@@ -29,6 +29,26 @@ const PROMPT_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
   padding: { x: 8, y: 4 },
 };
 
+/** 站街气泡文字：与名牌同字体 / 同字色；圆角底与描边由 Graphics 画（BARK_BG / BARK_BORDER 与名牌配色一致） */
+const BARK_STYLE: Phaser.Types.GameObjects.Text.TextStyle = {
+  fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif',
+  fontSize: '12px',
+  color: '#e9edf3',
+  padding: { x: 9, y: 5 },
+  wordWrap: { width: 220 },
+};
+const BARK_BG = 0x10141c;
+const BARK_BORDER = 0xd8bf8c;
+/** 站街台词节奏（npc-dialogue-spec §1）：每 6–10 秒随机一句、显示 2.5 秒后渐隐 */
+const BARK_MIN_MS = 6000;
+const BARK_MAX_MS = 10000;
+const BARK_SHOW_MS = 2500;
+const BARK_FADE_MS = 600;
+/** NPC 离视口左右边缘不到这个距离才算「在视口里」（名牌 / 气泡比 NPC 身位宽） */
+const BARK_VIEW_MARGIN = 160;
+/** 气泡底边相对名牌顶端的间距 */
+const BARK_GAP_ABOVE_LABEL = 8;
+
 const TOWN_WORLD_WIDTH = 2800;
 const NPC_ROW_Y = 16;
 const NPC_START_X = 340;
@@ -49,6 +69,22 @@ const PORTAL_INTERACT_DY = 90;
 
 type NearbyTarget = { kind: 'npc'; id: string } | { kind: 'portal' };
 
+/** 站街气泡状态（每个 NPC 独立计时；纯视觉随机，不走种子 Rng） */
+interface BarkState {
+  gfx: Phaser.GameObjects.Graphics;
+  text: Phaser.GameObjects.Text;
+  /** 距下一句台词的毫秒数（只在 NPC 于视口内、且玩家不在交互范围时递减） */
+  countdown: number;
+  /** 当前这句还剩多少毫秒开始渐隐 */
+  showLeft: number;
+  /** 渐隐进度 1 → 0 */
+  fade: number;
+  /** 上一句（避免连续重复） */
+  last: string;
+  /** 正在显示的台词（null = 没显示；试玩桥快照用） */
+  current: string | null;
+}
+
 interface NpcPlacement {
   npc: TownNpc;
   actor: IdleActor;
@@ -57,6 +93,7 @@ interface NpcPlacement {
   zone: Phaser.GameObjects.Zone;
   label: Phaser.GameObjects.Text;
   artNpc: boolean;
+  bark: BarkState;
 }
 
 interface PortalView {
@@ -75,8 +112,9 @@ interface TownLaunch {
 
 /**
  * 城镇场景：可横向卷轴滚动的格兰之森/赫顿玛尔街道（2800px）+ 8 位 NPC 靠后墙一字排开 +
- * 右侧地下城传送阵 + 玩家 WASD 行走与 Space 交互。
- * 面板（角色 / 疲劳 / NPC 对话 / 选图）走 DOM 覆盖层 src/ui/screens/TownScreen.ts。
+ * 右侧地下城传送阵 + 玩家 WASD 行走与 Space 交互 + NPC 站街气泡（每 6–10 秒随机一句 barks）。
+ * 面板（角色 / 疲劳 / NPC 对话 / 选图）走 DOM 覆盖层 src/ui/screens/TownScreen.ts；
+ * Space 走近 NPC → flow.openNpcDialog(id)，对话 / 面板开着时（flow.isTownModalOpen）场景不响应按键、不暂停。
  */
 export class TownScene extends Phaser.Scene {
   private room?: PixelStage;
@@ -146,11 +184,13 @@ export class TownScene extends Phaser.Scene {
         portal: { x: PORTAL_X, y: PORTAL_Y },
         nearbyTarget: this.nearbyTarget,
         fatigue: flow.state.fatigue,
-        npcs: this.npcs.map((entry) => ({ id: entry.npc.id, x: entry.x, y: entry.y })),
+        /** bark = 该 NPC 此刻正在显示的站街台词（null = 没显示） */
+        npcs: this.npcs.map((entry) => ({ id: entry.npc.id, x: entry.x, y: entry.y, bark: entry.bark.current })),
         view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0 },
       }),
       reset: () => this.scene.restart(),
-      setSeed: () => {},
+      // 城镇里的规则随机只有 NPC 强化 / 增幅（在流程层）：种子交给 flow，同种子可复现
+      setSeed: (seed: number) => flow.seedRng(seed),
       step: () => {},
     });
 
@@ -186,10 +226,14 @@ export class TownScene extends Phaser.Scene {
     const zone = this.add
       .zone(x, 0, artNpc ? 96 : 84, artNpc ? 116 : 96)
       .setInteractive({ useHandCursor: true })
-      .on('pointerdown', () => flow.openNpc(npc.id))
+      .on('pointerdown', () => flow.openNpcDialog(npc.id))
       .on('pointerover', () => label.setColor('#ffe2a8'))
       .on('pointerout', () => this.refreshTargetLabels());
-    this.npcs.push({ npc, actor, x, y: NPC_ROW_Y, zone, label, artNpc });
+    // 站街气泡：文字 + 圆角底（Graphics），压在名牌上方；初始倒计时按 NPC 错开（6–10 秒内均匀散开）
+    const gfx = this.add.graphics().setDepth(1001).setVisible(false);
+    const text = this.add.text(0, 0, '', BARK_STYLE).setOrigin(0.5, 1).setDepth(1002).setVisible(false);
+    const countdown = BARK_MIN_MS + ((index * 437) % (BARK_MAX_MS - BARK_MIN_MS)) + Math.random() * 600;
+    this.npcs.push({ npc, actor, x, y: NPC_ROW_Y, zone, label, artNpc, bark: { gfx, text, countdown, showLeft: 0, fade: 0, last: '', current: null } });
   }
 
   private placePortal(): void {
@@ -259,6 +303,100 @@ export class TownScene extends Phaser.Scene {
     }
   }
 
+  // ———————————————————————— 站街气泡（npc-dialogue-spec §1） ————————————————————————
+
+  /** 每帧推进每个 NPC 的气泡计时：离开视口不计时；玩家进入交互范围时隐藏（由 [Space] 提示替代） */
+  private updateBarks(delta: number): void {
+    if (this.npcs.length === 0) return;
+    const cam = this.cameras.main;
+    const viewLeft = cam.scrollX;
+    const viewRight = cam.scrollX + this.scale.width;
+    const nearId = this.nearbyTarget?.kind === 'npc' ? this.nearbyTarget.id : '';
+    for (const entry of this.npcs) {
+      const bark = entry.bark;
+      const onScreen = entry.x + BARK_VIEW_MARGIN > viewLeft && entry.x - BARK_VIEW_MARGIN < viewRight;
+      if (!onScreen) {
+        // 离开视口：收起气泡并冻结计时（回来后从剩余倒计时继续）
+        this.hideBark(entry);
+        continue;
+      }
+      if (entry.npc.id === nearId) {
+        // 玩家走近：隐藏气泡，走开后至少再等 BARK_MIN_MS 才说下一句
+        this.hideBark(entry);
+        bark.countdown = Math.max(bark.countdown, BARK_MIN_MS);
+        continue;
+      }
+      if (bark.current) {
+        if (bark.showLeft > 0) {
+          bark.showLeft -= delta;
+        } else {
+          bark.fade -= delta / BARK_FADE_MS;
+          if (bark.fade <= 0) this.hideBark(entry);
+          else this.setBarkAlpha(entry, bark.fade);
+        }
+        continue;
+      }
+      bark.countdown -= delta;
+      if (bark.countdown <= 0) {
+        this.speak(entry);
+        bark.countdown = BARK_MIN_MS + Math.random() * (BARK_MAX_MS - BARK_MIN_MS);
+      }
+    }
+  }
+
+  /** 随机说一句 barks（不与上一句重复），画圆角底 + 小尾巴 */
+  private speak(entry: NpcPlacement): void {
+    const barks = entry.npc.barks;
+    if (barks.length === 0) return;
+    const pool = barks.length > 1 ? barks.filter((line) => line !== entry.bark.last) : barks;
+    const line = pool[Math.min(pool.length - 1, Math.floor(Math.random() * pool.length))] ?? barks[0]!;
+    entry.bark.last = line;
+    entry.bark.current = line;
+    entry.bark.showLeft = BARK_SHOW_MS;
+    entry.bark.fade = 1;
+    entry.bark.text.setText(line);
+    this.positionBark(entry);
+    this.setBarkAlpha(entry, 1);
+    entry.bark.gfx.setVisible(true);
+    entry.bark.text.setVisible(true);
+  }
+
+  /** 按名牌位置摆放气泡（名牌上方），并按文字尺寸画圆角底 */
+  private positionBark(entry: NpcPlacement): void {
+    const bark = entry.bark;
+    if (!bark.current || !this.room) return;
+    const labelTop = this.room.groundY + entry.y - (entry.artNpc ? 104 : 74) - entry.label.height;
+    const bottom = Math.round(labelTop - BARK_GAP_ABOVE_LABEL);
+    bark.text.setPosition(entry.x, bottom);
+    const w = Math.ceil(bark.text.width);
+    const h = Math.ceil(bark.text.height);
+    const left = Math.round(entry.x - w / 2);
+    const top = bottom - h;
+    const g = bark.gfx;
+    g.clear();
+    g.fillStyle(BARK_BG, 0.86).fillRoundedRect(left, top, w, h, 7);
+    g.lineStyle(1, BARK_BORDER, 0.6).strokeRoundedRect(left, top, w, h, 7);
+    // 小尾巴（指向 NPC 头顶）
+    const tail = Math.min(6, Math.round(w / 6));
+    g.fillStyle(BARK_BG, 0.86).fillTriangle(entry.x - tail, bottom - 1, entry.x + tail, bottom - 1, entry.x, bottom + 6);
+    g.lineStyle(1, BARK_BORDER, 0.6).lineBetween(entry.x - tail, bottom, entry.x, bottom + 6).lineBetween(entry.x, bottom + 6, entry.x + tail, bottom);
+  }
+
+  private setBarkAlpha(entry: NpcPlacement, alpha: number): void {
+    entry.bark.gfx.setAlpha(alpha);
+    entry.bark.text.setAlpha(alpha);
+  }
+
+  private hideBark(entry: NpcPlacement): void {
+    const bark = entry.bark;
+    if (!bark.current) return;
+    bark.current = null;
+    bark.showLeft = 0;
+    bark.fade = 0;
+    bark.gfx.setVisible(false).setAlpha(1);
+    bark.text.setVisible(false).setAlpha(1);
+  }
+
   private bindKeyboard(): void {
     const keyboard = this.input.keyboard;
     if (keyboard) {
@@ -267,7 +405,7 @@ export class TownScene extends Phaser.Scene {
         if (event.code === 'Space' && !event.repeat && this.nearbyTarget) {
           event.preventDefault();
           releaseAll(this.keys);
-          if (this.nearbyTarget.kind === 'npc') flow.openNpc(this.nearbyTarget.id);
+          if (this.nearbyTarget.kind === 'npc') flow.openNpcDialog(this.nearbyTarget.id);
           else flow.openDungeonList();
           return;
         }
@@ -324,6 +462,7 @@ export class TownScene extends Phaser.Scene {
     this.room.sync(cam.scrollX, delta);
 
     this.updateNearbyTarget();
+    this.updateBarks(delta);
     this.drawPortal(this.portalTimeMs, this.nearbyTarget?.kind === 'portal');
   }
 
@@ -411,6 +550,7 @@ export class TownScene extends Phaser.Scene {
       entry.actor.placeAt(entry.x, entry.y, 0);
       entry.zone.setPosition(entry.x, groundY + entry.y - (entry.artNpc ? 52 : 32));
       entry.label.setPosition(entry.x, groundY + entry.y - (entry.artNpc ? 104 : 74));
+      if (entry.bark.current) this.positionBark(entry);
     });
 
     if (this.portal) {
@@ -445,6 +585,10 @@ export class TownScene extends Phaser.Scene {
     this.portal = undefined;
     this.interactPrompt?.destroy();
     this.interactPrompt = undefined;
+    for (const entry of this.npcs) {
+      entry.bark.gfx.destroy();
+      entry.bark.text.destroy();
+    }
     this.room?.destroy();
     this.room = undefined;
     this.projection = undefined;

@@ -199,6 +199,9 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
   转发到 `session.requestPanel()`（面板开着时 Esc = 先关面板）；城镇里 TownScreen 把动作键 / dock 按钮接到 `flow.togglePanel`。数据经纯模块整理
   （`inventory-data` 读 `EquipmentBag` + 装备注册表、`skill-window-data` 读 `SKILL_REGISTRY` + 角色被动表、`map-window-data` 读地下城表 + session），
   背包按角色存内存（一期演示配装，t14 换 SaveData）。样式在 `panels.css`，独立前缀，不碰 HUD 皮肤。
+- NPC 对话（docs/api/ui.md §12）：`src/data/npcs.ts` 给选项 kind，`src/ui/npc-dialog-data.ts` 把 kind 翻成动作并整理列表 / 修理策略 / 交易写回，
+  `screens/NpcDialogScreen.ts` 承接出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板（直接改 `flow.bagFor` 的 EquipmentBag，随机用流程的带种子 townRng）；
+  TownScene 画站街气泡（每 NPC 独立计时，每 6–10 秒一句 `TOWN_NPCS[].barks`），Space 走近 NPC → `flow.openNpcDialog(id)`，对话期间 `isTownModalOpen` 让场景停响应按键。
 - 页面 = `mountScreen()` 挂出的深色玻璃面板（`.plate.screen-panel`，限宽 `calc(100vw - 24px)`，内部滚动，不横向溢出）；
   场景暂停期间 Phaser 收不到键盘事件，页面在 `window` 捕获阶段用 `event.code` 接管 Enter / Esc / 菜单键。
 - HUD（`overlay.ts`）只读 `HudSnapshot`（表现层 ~10Hz 刷新），不持有游戏状态；技能槽按 `SLOT_COUNT` 画满（普攻 + 两排快捷栏 + 指令，两行各 7 格），

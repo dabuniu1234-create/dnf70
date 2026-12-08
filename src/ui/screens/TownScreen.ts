@@ -1,15 +1,20 @@
 /**
- * 城镇覆盖层：左上角色 / 疲劳，右上返回标题，底部 dock（三个 NPC 入口 + 选择地下城）。
- * NPC 对话与地下城列表都是本页内部的模态卡片（不用 alert / confirm）。
- * 一期：NPC 服务（商店 / 强化 / 增幅）随 t13 面板开放，这里先给入口与说明。
- * 「选图」键 = 当前角色键位表里 map 动作的键（默认 M，改键后跟着变）；Esc 固定 = 关闭弹层 / 返回标题。
+ * 城镇覆盖层：左上角色 / 疲劳，右上返回标题，底部 dock（NPC 入口 + 背包 / 技能 + 选择地下城）。
+ * NPC 对话（NpcDialogScreen：选项 → 出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板）与地下城列表
+ * 都是本页内部的模态卡片（不用 alert / confirm）；对话开着时 `flow.isTownModalOpen = true`，表现层不再响应 Space / WASD。
+ * 「选图」键 = 当前角色键位表里 map 动作的键（默认 M，改键后跟着变）；Esc 固定 = 关闭弹层 / 返回标题（对话 / 面板自己先接 Esc）。
  */
 
 import { getCharacter, type CharacterId } from '../../data/characters';
+import { getNpcDialogue } from '../../data/npcs';
+import type { EquipmentBag } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
+import type { Rng } from '../../sim/rng';
 import { button, el, isConfirmKey, isEscapeKey } from '../dom';
-import { listDungeonEntries, TOWN_NPCS, TRAINING_ENTRY, type DungeonEntry, type TownNpc } from '../flow-data';
+import { listDungeonEntries, TOWN_NPCS, TRAINING_ENTRY, type DungeonEntry } from '../flow-data';
 import { actionKeys, keybindsHave } from '../keys';
+import { nextShopUid } from '../npc-dialog-data';
+import { showNpcDialogScreen, type NpcDialogHandle } from './NpcDialogScreen';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
 
 export interface TownScreenOptions extends ScreenOptions {
@@ -17,6 +22,10 @@ export interface TownScreenOptions extends ScreenOptions {
   fatigue: { value: number; max: number };
   /** 当前角色键位表（选图键的响应与提示；缺省原版默认） */
   keybinds?: Keybinds;
+  /** 当前角色背包（NPC 对话里的出售 / 购买 / 强化 … 直接写回它） */
+  bag: EquipmentBag;
+  /** 强化 / 增幅的随机（流程层提供，带种子） */
+  rng: Rng;
   onEnterDungeon: (entry: DungeonEntry) => void;
   onBackTitle: () => void;
   /** t13：背包（I）/ 技能窗口（K）由流程的面板承接（城镇里页面自己监听开关键） */
@@ -27,8 +36,8 @@ export interface TownScreenOptions extends ScreenOptions {
 }
 
 export interface TownScreenHandle extends ScreenHandle {
-  /** 表现层点中 NPC 或按 Space 交互时调用：打开该 NPC 的对话 */
-  openNpc(id: string): void;
+  /** 表现层点中 NPC 或按 Space 交互时调用：打开该 NPC 的对话（选项 → 服务面板） */
+  openNpcDialog(id: string): void;
   /** 表现层点中传送阵或按 Space 交互时调用：打开地下城列表 */
   openDungeonList(): void;
   /** 当前是否正打开着 NPC 对话或地下城列表弹层 */
@@ -78,7 +87,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     npcButton.setAttribute('data-npc', npc.id);
     npcButton.title = `${npc.name} · ${npc.role}`;
     npcButton.appendChild(el('span', 'dock-npc-name', npc.name));
-    npcButton.addEventListener('click', () => openNpc(npc.id));
+    npcButton.addEventListener('click', () => openNpcDialog(npc.id));
     npcStrip.appendChild(npcButton);
   }
   dock.appendChild(npcStrip);
@@ -110,31 +119,48 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   // —— 模态层（NPC 对话 / 地下城列表） ——
   let modal: ScreenMount | null = null;
+  let npcDialog: NpcDialogHandle | null = null;
   let modalOpenedAt = 0;
   let disposed = false;
   const closeModal = (): void => {
     modal?.dispose();
     modal = null;
   };
+  const closeNpcDialog = (): void => {
+    npcDialog?.dispose();
+    npcDialog = null;
+  };
 
-  function openNpc(id: string): void {
+  /** Space 走近 NPC / 点击 NPC：对话（选项 → 出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板） */
+  function openNpcDialog(id: string): void {
     if (disposed) return;
-    const npc: TownNpc | undefined = TOWN_NPCS.find((n) => n.id === id);
-    if (!npc) return;
+    const npc = TOWN_NPCS.find((n) => n.id === id);
+    const dialogue = getNpcDialogue(id);
+    if (!npc || !dialogue) return;
     closeModal();
+    closeNpcDialog();
     modalOpenedAt = performance.now();
-    modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dialog-panel' });
-    const { panel: dialog } = modal;
-    dialog.appendChild(el('p', 'menu-kicker', npc.role));
-    dialog.appendChild(el('h2', 'screen-title', npc.name));
-    dialog.appendChild(el('p', 'dialog-text', npc.blurb));
-    const close = button('知道了', 'btn btn-primary');
-    close.addEventListener('click', closeModal);
-    const row = el('div', 'btn-row');
-    row.append(close, keyHintRow(['Esc'], '关闭'));
-    dialog.appendChild(row);
-    modal.stagger();
-    close.focus({ preventScroll: true });
+    npcDialog = showNpcDialogScreen({
+      parent: wrap,
+      npc,
+      dialogue,
+      bag: options.bag,
+      rng: options.rng,
+      nextShopUid: () => nextShopUid(options.player.characterId),
+      onClose: () => {
+        npcDialog = null;
+      },
+      // 技能咨询：先关对话，再开流程的技能窗口面板（它自己处理 K / Esc）
+      onOpenSkillWindow: () => {
+        closeNpcDialog();
+        if (options.onOpenSkillWindow) options.onOpenSkillWindow();
+      },
+      // 修炼场：复用城镇「选图 → 进入」的同一条路（进训练场、扣 0 疲劳）
+      onEnterTraining: () => {
+        closeNpcDialog();
+        enter(TRAINING_ENTRY);
+      },
+    });
   }
 
   const entries = listDungeonEntries();
@@ -202,6 +228,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     done = true;
     disposed = true;
     closeModal();
+    closeNpcDialog();
     mount.dispose();
     action();
   }
@@ -211,6 +238,8 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     if (inInput) return;
     // 流程面板（背包 / 技能窗）开着：它自己处理开关键与 Esc，城镇不抢
     if (options.overlayOpen?.()) return;
+    // NPC 对话开着：对话自己处理 ↑↓ / 数字 / Enter / Esc（M / I / K 也不抢），城镇不抢
+    if (npcDialog) return;
     if (keybindsHave(options.keybinds, 'map', event.code)) {
       event.preventDefault();
       if (modal && modal.panel.classList.contains('dungeon-panel')) closeModal();
@@ -236,12 +265,13 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   mount.stagger();
   return {
-    openNpc,
+    openNpcDialog,
     openDungeonList,
-    isModalOpen: () => modal !== null,
+    isModalOpen: () => modal !== null || npcDialog !== null,
     dispose(): void {
       disposed = true;
       closeModal();
+      closeNpcDialog();
       mount.dispose();
     },
   };

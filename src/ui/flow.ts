@@ -11,6 +11,8 @@
  * - t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）在战斗与城镇都能开；战斗中不暂停（DNF 口径），
  *   键盘动作由战斗场景转发到 session.requestPanel()；面板开着时 Esc / 菜单键 = 先关面板。背包按角色存内存
  *   （一期无存档，t14 接 SaveData 后换 backing，面板接口不变）。
+ * - NPC 对话（NpcDialogScreen）：openNpcDialog(id) 由表现层 Space 走近 NPC / 点击 NPC 调用，isTownModalOpen 期间表现层不响应按键；
+ *   对话里的出售 / 购买 / 强化 / 增幅等直接改 bagFor(characterId)，强化 / 增幅的随机用流程持有的带种子 townRng。
  */
 
 import type { CharacterId } from '../data/characters';
@@ -18,6 +20,7 @@ import type { SkillSlots } from '../sim/combat/skills';
 import type { EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
 import type { Keybinds } from '../sim/keybinds';
+import { createRng, type Rng } from '../sim/rng';
 import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollDrops, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
 import { createStarterBag } from './inventory-data';
@@ -126,6 +129,8 @@ class FlowController {
   private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage() });
   /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
   private readonly keybindCache = new Map<string, Keybinds>();
+  /** 城镇里的规则随机（NPC 强化 / 增幅）：带种子的 Rng；试玩桥 setSeed 可重置，保证同种子可复现 */
+  private townRng: Rng = createRng(Date.now() >>> 0);
 
   constructor() {
     this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
@@ -134,6 +139,11 @@ class FlowController {
   /** 场景 create() 调用：告诉流程怎么切场景 */
   attach(driver: SceneDriver): void {
     this.driver = driver;
+  }
+
+  /** 重置城镇随机（试玩桥 setSeed）：之后 NPC 强化 / 增幅的结果按该种子可复现 */
+  seedRng(seed: number): void {
+    this.townRng = createRng(seed);
   }
 
   get currentScreen(): FlowScreen {
@@ -259,6 +269,8 @@ class FlowController {
           player: { name: this.state.characterName, characterId: this.state.characterId },
           fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
           keybinds,
+          bag: this.bagFor(this.state.characterId),
+          rng: this.townRng,
           onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
           onBackTitle: () => this.toTitle(),
           onOpenInventory: () => this.togglePanel('inventory', { keyMode: 'dom' }),
@@ -269,9 +281,10 @@ class FlowController {
     this.townHandle = this.screenHandle as TownScreenHandle | null;
   }
 
-  /** 表现层点中 NPC 或按 Space 交互：打开该 NPC 的对话 */
-  openNpc(id: string): void {
-    this.townHandle?.openNpc(id);
+  /** 表现层点中 NPC 或按 Space 交互：打开该 NPC 的对话（选项 → 出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板）；
+   *  对话开着时 isTownModalOpen = true，表现层不再响应 Space / WASD（再按 Space 不会重复打开） */
+  openNpcDialog(id: string): void {
+    this.townHandle?.openNpcDialog(id);
   }
 
   /** 表现层点中传送阵或按 Space 交互：打开地下城列表 */

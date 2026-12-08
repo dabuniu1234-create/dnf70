@@ -1,5 +1,6 @@
 /*
- * t13 面板样式：背包 / 装备栏（.inv-）、技能窗口（.skillwin-）、状态窗口 / 选图（.mapwin-）、触屏技能键（.touch-skills）。
+ * t13 面板样式：背包 / 装备栏（.inv-）、技能窗口（.skillwin-）、状态窗口 / 选图（.mapwin-）、触屏技能键（.touch-skills）、
+ * NPC 对话框与出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板（.npcdlg-）。
  *
  * 独立 class 前缀，不改 HUD 相关样式（HUD 皮肤由像素风任务单独维护）；只在 src/ui/panels.css 里加规则。
  * 配色沿用 :root 变量（深色玻璃 + 香槟金 #d8bf8c）；品级色与 src/sim/equipment RARITY_COLORS 一一对应。
@@ -868,9 +869,498 @@
   }
 }
 
+/* ---------- NPC 对话框（Space 走近 NPC；docs/api/ui.md §12）---------- */
+/* 面板根规则用 .screen-panel.npcdlg-panel 两级选择器压过 .dialog-panel / .screen-panel 的 560px，不依赖打包顺序 */
+.screen-panel.npcdlg-panel {
+  width: min(760px, 100%);
+  text-align: left;
+  padding: 18px 22px 16px;
+  background: var(--glass-strong);
+}
+
+.npcdlg-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.npcdlg-head-left {
+  min-width: 0;
+}
+
+.npcdlg-who,
+.npcdlg-sub {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.npcdlg-avatar {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  border: 1px solid var(--gold);
+  box-shadow:
+    inset 0 0 0 3px rgba(0, 0, 0, 0.28),
+    0 0 14px rgba(216, 191, 140, 0.18);
+}
+
+.npcdlg-who-text {
+  min-width: 0;
+}
+
+.npcdlg-name {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  text-shadow: 0 0 12px rgba(216, 191, 140, 0.28);
+}
+
+.npcdlg-role {
+  margin: 2px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.npcdlg-note {
+  margin: 4px 0 0;
+  max-width: 420px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.npcdlg-wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.npcdlg-gold {
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.npcdlg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.npcdlg-opening {
+  margin: 12px 0 0;
+  padding: 8px 12px;
+  border-left: 2px solid var(--gold);
+  border-radius: 0 10px 10px 0;
+  background: var(--gold-soft);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+}
+
+.npcdlg-back {
+  flex: 0 0 auto;
+}
+
+.npcdlg-panel .btn-sm,
+.screen-panel.npcdlg-panel .btn-sm {
+  min-height: 28px;
+  padding: 4px 12px;
+}
+
+/* —— 选项列表 —— */
+.npcdlg-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.npcdlg-option {
+  appearance: none;
+  font: inherit;
+  display: grid;
+  grid-template-columns: 26px minmax(120px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+
+.npcdlg-option:hover,
+.npcdlg-option.is-selected {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.npcdlg-option:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.npcdlg-num {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+  color: var(--gold);
+}
+
+.npcdlg-label {
+  font-size: 14px;
+  letter-spacing: 0.06em;
+}
+
+.npcdlg-hint {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* —— 面板主体：左列表 + 右详情 —— */
+.npcdlg-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  margin-top: 14px;
+}
+
+.npcdlg-body.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.npcdlg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: min(320px, calc(100vh - 280px));
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-right: 2px;
+}
+
+.npcdlg-group-title {
+  margin: 6px 0 2px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.npcdlg-group-title:first-child {
+  margin-top: 0;
+}
+
+.npcdlg-row {
+  appearance: none;
+  font: inherit;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+
+.npcdlg-row:hover,
+.npcdlg-row.is-selected {
+  background: var(--gold-soft);
+  border-color: var(--gold);
+}
+
+.npcdlg-row:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.npcdlg-row-name {
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.npcdlg-row-meta {
+  grid-column: 1;
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.npcdlg-row-price {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-size: 12px;
+  color: var(--gold);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.npcdlg-empty {
+  padding: 16px 14px;
+  border: 1px dashed var(--glass-border);
+  border-radius: var(--radius);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+  text-align: center;
+}
+
+.npcdlg-detail,
+.npcdlg-card {
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.npcdlg-detail-name {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.npcdlg-detail-meta {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.npcdlg-lines {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 3px 12px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  font-variant-numeric: tabular-nums;
+}
+
+.npcdlg-lines .is-gold {
+  color: var(--gold);
+}
+
+.npcdlg-lines .is-muted {
+  color: var(--muted);
+}
+
+.npcdlg-lines .is-bad {
+  color: var(--danger);
+}
+
+.npcdlg-reason,
+.npcdlg-notice {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--danger);
+}
+
+.npcdlg-notice {
+  color: var(--gold);
+}
+
+.npcdlg-message {
+  margin: 10px 0 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.npcdlg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin-top: 12px;
+}
+
+.npcdlg-actions .btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* 红字属性四选一 */
+.npcdlg-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.npcdlg-stat {
+  appearance: none;
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out;
+}
+
+.npcdlg-stat:hover,
+.npcdlg-stat.is-selected {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+}
+
+.npcdlg-stat.is-current {
+  border-style: dashed;
+}
+
+.npcdlg-stat:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.npcdlg-stat-label {
+  font-size: 14px;
+  color: #ff7fd0;
+}
+
+.npcdlg-stat-value {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.npcdlg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 飘字：面板内向上飘并淡出（直接子元素，选择器要压过 .screen-panel > * 的入场动画） */
+.screen-panel.npcdlg-panel > .npcdlg-float {
+  position: absolute;
+  left: 50%;
+  bottom: calc(64px + var(--n, 0) * 22px);
+  z-index: 2;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+  text-shadow: 0 0 12px rgba(216, 191, 140, 0.45);
+  animation: npcdlg-float-up 1.4s var(--ease-out) forwards;
+  animation-delay: 0ms;
+}
+
+.screen-panel.npcdlg-panel > .npcdlg-float.is-bad {
+  color: var(--danger);
+  text-shadow: 0 0 12px rgba(255, 180, 180, 0.4);
+}
+
+.screen-panel.npcdlg-panel > .npcdlg-float.is-neutral {
+  color: var(--text);
+}
+
+@keyframes npcdlg-float-up {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px);
+  }
+  15% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -46px);
+  }
+}
+
+@media (max-width: 720px) {
+  .screen-panel.npcdlg-panel {
+    padding: 14px 14px 12px;
+  }
+  .npcdlg-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .npcdlg-list {
+    max-height: 220px;
+  }
+  .npcdlg-option {
+    grid-template-columns: 24px minmax(0, 1fr);
+  }
+  .npcdlg-hint {
+    grid-column: 2;
+    white-space: normal;
+  }
+  .npcdlg-note {
+    max-width: none;
+  }
+  .npcdlg-wallet {
+    justify-content: flex-start;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .inv-slot,
-  .inv-cell {
+  .inv-cell,
+  .npcdlg-option,
+  .npcdlg-row,
+  .npcdlg-stat {
     transition: none;
+  }
+  /* 飘字不做位移动画：原地显示 1.5s（脚本移除） */
+  .screen-panel.npcdlg-panel > .npcdlg-float {
+    animation: none;
+    opacity: 1;
+    transform: translate(-50%, 0);
   }
 }
