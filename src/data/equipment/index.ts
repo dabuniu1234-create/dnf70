@@ -17,15 +17,18 @@ import { ARMOR_ITEMS, ARMOR_SETS } from './armor';
 import { ENCHANTS } from './enchants';
 import { MATERIALS } from './materials';
 import { OTHERVERSE_ITEMS, OTHERVERSE_SETS } from './sets-otherverse';
+import { SHOP_LOW_STUBS } from './shop-low';
 import { WEAPONS } from './weapons';
 
-export const ALL_ITEMS = Object.freeze([...MATERIALS, ...WEAPONS, ...ARMOR_ITEMS, ...OTHERVERSE_ITEMS]);
+export const ALL_ITEMS = Object.freeze([...MATERIALS, ...WEAPONS, ...ARMOR_ITEMS, ...OTHERVERSE_ITEMS, ...SHOP_LOW_STUBS]);
 export const ALL_SETS = Object.freeze([...ARMOR_SETS, ...OTHERVERSE_SETS]);
 
 /** 装备注册表（只读；规则层函数都接它） */
 export const EQUIPMENT_REGISTRY: EquipmentRegistry = Object.freeze(createRegistry(ALL_ITEMS, ALL_SETS, ENCHANTS));
 
 export { MATERIAL } from './materials';
+/** 蓝白装备商店清单（所有 NPC 通用「购买装备」；价格 = buyPrice(def)，见 sim/equipment/trade.ts） */
+export { SHOP_LOW_EQUIPMENT, SHOP_LOW_STUBS } from './shop-low';
 
 // ———————————————————————— 预设配装 ————————————————————————
 

@@ -40,6 +40,8 @@ export interface TownNpc {
   service: NpcService;
   /** 灰盒配色（0xRRGGBB），表现层画方块用 */
   palette: { body: number; dark: number; accent: number };
+  /** 站街台词（头顶气泡每隔 6–10 秒随机一句；npc-dialogue-spec §1，来源百度百科 / 资料站 S86+） */
+  barks: readonly string[];
 }
 
 export const TOWN_NPCS: readonly TownNpc[] = [
@@ -50,6 +52,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '修理装备、购买消耗品。商店与修理面板随背包 / 装备任务（t13）开放。',
     service: 'shop',
     palette: { body: 0x86dcb4, dark: 0x2f6b52, accent: 0xd8bf8c },
+    barks: ['冒险累了就回来歇歇吧', '要修理装备吗？', '今天也要平安归来哦', '我随时都在'],
   },
   {
     id: 'kiri',
@@ -58,6 +61,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '装备强化（材料：炉岩碳 + 金币）。强化面板随装备任务（t13）开放。',
     service: 'enhance',
     palette: { body: 0xff9c7a, dark: 0x7a3a2a, accent: 0xffe2a8 },
+    barks: ['想要变强吗？', '强化？包在我身上！', '炉岩碳带够了吗？', '炸了可别哭鼻子！', '+13？胆子不小嘛'],
   },
   {
     id: 'krent',
@@ -66,6 +70,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '红字装备增幅（材料：矛盾的结晶体 + 金币）。增幅面板随装备任务（t13）开放。',
     service: 'amplify',
     palette: { body: 0xb48cff, dark: 0x4a3a7a, accent: 0xd8bf8c },
+    barks: ['增幅便宜啦～', '红字装备？拿来吧', '矛盾的结晶体，带了吗？', '异次元的力量，想要吗？'],
   },
   {
     id: 'linus',
@@ -74,6 +79,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '武器锻造、拆解与耐久修缮。铁匠铺锻造炉与分解台功能将在装备进阶阶段开放。',
     service: 'forge',
     palette: { body: 0xe2955a, dark: 0x6a3c20, accent: 0xffd28a },
+    barks: ['武器钝了？拿来！', '好钢要配好汉', '铁匠铺永远欢迎你', '这把剑，有点意思'],
   },
   {
     id: 'gsd',
@@ -82,6 +88,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '鬼剑士转职引导与觉醒试炼。波动与剑意修行试炼将在后续导师任务接入。',
     service: 'mentor',
     palette: { body: 0x7ea6c8, dark: 0x2e455c, accent: 0x9fe8ff },
+    barks: ['剑意，需千锤百炼', '你的剑，还不够静', '波动之道，欲速则不达', '来，出剑吧'],
   },
   {
     id: 'lorien',
@@ -90,6 +97,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '魔力药剂、秘银饰品与附魔卷轴交易。饰品补给商店将在后续城镇扩展中开放。',
     service: 'alchemy',
     palette: { body: 0xf494b8, dark: 0x73324d, accent: 0xffe1a8 },
+    barks: ['附魔卷轴，要吗？', '别乱碰我的药剂！', '秘银饰品，可不多哦', '哼，眼光不错嘛'],
   },
   {
     id: 'daphne',
@@ -98,6 +106,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '绚丽徽章合成与装扮打孔镶嵌。装扮与徽章系统将在后续版本接入。',
     service: 'emblem',
     palette: { body: 0x68d4dc, dark: 0x245d66, accent: 0xfff0b4 },
+    barks: ['徽章镶嵌，闪亮登场！', '时装打孔，专业！', '今日徽章，八折哦～', '漂亮才会赢！'],
   },
   {
     id: 'grandis',
@@ -106,6 +115,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     blurb: '深渊派对邀请函兑换与史诗灵魂保管。深渊商店与跨界服务将在后期开放。',
     service: 'epic',
     palette: { body: 0xf0d68a, dark: 0x7a5c28, accent: 0xfff8df },
+    barks: ['什么我都收，什么我都卖', '分解机？在后面', '无色小晶块，低价出', '吃亏是福，买吧'],
   },
 ];
 

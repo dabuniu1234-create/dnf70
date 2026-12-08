@@ -9,3 +9,4 @@ export * from './amplify';
 export * from './enchant';
 export * from './loadout';
 export * from './inventory';
+export * from './trade';
