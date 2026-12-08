@@ -21,7 +21,8 @@ import { ENHANCE_TEST_ITEM, ENHANCE_TEST_RING, ITEMS, MATERIAL_ITEM, TITLE_ITEM,
 
 /**
  * 增幅 · amplify-rework-spec §1 / §2 / §5（用户 2026-12-08 确认）+ formulas.md §4.2 红字数值表：
- * 成功率固定 78%、失败只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）、费用随目标等级递增、赋予红字收 20 万金币 + 2 矛盾；
+
+ * 成功率固定 22%（原版克伦特增幅 + 宠物口径，失败率 78%）、失败只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）、费用随目标等级递增、赋予红字收 20 万金币 + 2 矛盾；
  * 武器增幅伤害乘区各级数值（非武器增幅加防御见 loadout.test.ts）。
  */
 
@@ -51,9 +52,9 @@ describe('增幅 §4.2 红字数值表', () => {
 });
 
 describe('增幅成功率（amplify-rework-spec §1）', () => {
-  it('固定 78%，与目标等级无关', () => {
-    expect(AMPLIFY_SUCCESS_RATE).toBe(78);
-    expect([1, 2, 4, 8, 12, 15].map(amplifySuccessRate)).toEqual([78, 78, 78, 78, 78, 78]);
+  it('固定 22%（原版 + 宠物口径），与目标等级无关', () => {
+    expect(AMPLIFY_SUCCESS_RATE).toBe(22);
+    expect([1, 2, 4, 8, 12, 15].map(amplifySuccessRate)).toEqual([22, 22, 22, 22, 22, 22]);
   });
 });
 
@@ -151,7 +152,7 @@ describe('previewAmplify / tryAmplify', () => {
     expect(p.reason).toContain('没有红字');
   });
 
-  it('预览：红字前后值、无视前后值、成功率固定 78%、失败规则 drop', () => {
+  it('预览：红字前后值、无视前后值、成功率固定 22%、失败规则 drop', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 9 });
     const p = previewAmplify(inst, pink60, wallet(10, 1e9));
     expect(p.ok).toBe(true);
@@ -160,16 +161,16 @@ describe('previewAmplify / tryAmplify', () => {
     expect(p.redNext).toBe(28);
     expect(p.ignoreNow).toBe(116);
     expect(p.ignoreNext).toBe(146);
-    expect(p.rate).toBe(78);
+    expect(p.rate).toBe(22);
     expect(p.failure).toBe('drop');
     expect(p.cost.maodun).toBe(10);
   });
 
-  it('成功：增幅 +1（rng 收到 78% 的概率）', () => {
+  it('成功：增幅 +1（rng 收到 22% 的概率）', () => {
     const inst = createInstance(pink60, 'w', { redStat: 'str', amplify: 0 });
     const { rng, seen } = tracingRng([true]);
     const r = tryAmplify(inst, pink60, wallet(1, 1e9), rng);
-    expect(seen).toEqual([0.78]);
+    expect(seen).toEqual([0.22]);
     expect(r.outcome).toBe('success');
     expect(r.instance.amplify).toBe(1);
     expect(r.spent.maodun).toBe(1);
