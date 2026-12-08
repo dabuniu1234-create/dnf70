@@ -29,7 +29,7 @@ node tools/ui-smoke.mjs                     # 可选：Chrome 无头全流程冒
 | **7 8 9 0 - =** | 技能快捷栏 2（6 格） |
 | Z | 指令技能槽 |
 | Space | 受身 / 倒地起身（城镇中与附近 NPC 或传送阵交互） |
-| Tab / Shift+Tab | 剑魂训练场切换技能页（共 5 页，含连招全览页） |
+| Tab / Shift+Tab | 剑魂训练场切换技能页（共 2 页：基础 / 觉醒） |
 | F1 – F5 | 剑魂训练场切换五系武器（光剑 / 太刀 / 巨剑 / 短剑 / 钝器） |
 | I / K / M | 背包装备栏 / 技能窗口 / 状态窗口·选图 |
 | Esc | 暂停菜单（含键盘设置） |
@@ -57,7 +57,7 @@ node tools/ui-smoke.mjs                     # 可选：Chrome 无头全流程冒
 ### P0 · 近期收口与缺陷修复
 1. **同步默认键位单元测试**：修复 [src/sim/skills/berserker/\_\_tests\_\_/data.test.ts](src/sim/skills/berserker/__tests__/data.test.ts) 中仍断言旧版 `A..Y` 键位的用例，使其匹配当前 `WASD` + `1..=` 默认键位表。
 2. **幽灵列车无头平衡收口**：调优幽灵列车 Boss 房怪物机制与自动试玩 AI，使 `src/sim/dungeon/debug.test.ts`（seed 1 / 11）与 `src/sim/dungeon/dungeon-run.test.ts` 全程通过。
-3. **剑魂实机手感和特效验收**：逐条对照 [docs/design/70/fx/swordmaster.md](docs/design/70/fx/swordmaster.md) 验收 24 招像素刀光 / 剑气 / 法阵 / 觉醒压暗与五系武器切换手感。
+3. **剑魂实机手感和特效验收**：逐条对照 [docs/design/70/fx/swordmaster.md](docs/design/70/fx/swordmaster.md) 验收 15 主动 + 普攻四段的像素刀光 / 剑气 / 法阵 / 觉醒压暗与五系武器切换手感。
 
 ### P1 · 核心玩法闭环（副本实机 + 装备养成 + 全量存档）
 1. **副本实机化**：实现 `DungeonScene` 并在 `src/phaser/config.ts` 注册，`GameScene` 按 `launch.mode === 'dungeon'` 分流进入副本；接入怪物 / Boss 表现、破招与机制预警提示，并补齐 `docs/api/dungeon.md`。
