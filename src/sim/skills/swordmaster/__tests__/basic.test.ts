@@ -117,7 +117,8 @@ describe('里·鬼剑术 · 武器形态（swordmaster.md §4）', () => {
     drive(rig.world, rig.hero, 30);
     expect(hits.length).toBe(1);
     // 蓄力 20 tick × 2% = +40%
-    expect(hits[0]).toBe(Math.round(154 * 10 * 1.12 * 1.4)); // 一式 154%（重构规格 §2）× 蓄力 +40%
+    // 一式 154%（文档值）× BOSS_HP_SCALE = 0.9419% × 1000 物攻 × 1.12 × 蓄力 +40%
+    expect(hits[0]).toBe(Math.round(0.9419 * 10 * 1.12 * 1.4));
   });
 
   it('短剑：剑气三连（投射物判定，无近战框），远处目标也能打到', () => {

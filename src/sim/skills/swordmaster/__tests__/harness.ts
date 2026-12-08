@@ -16,6 +16,7 @@ import { entityStatsFromBlock } from '../../../stats/panel';
 import { SkillRuntime, type SkillDef, type SkillSlots } from '../../../combat/skills';
 import type { CastAttempt } from '../../../combat/combat';
 import {
+  BOSS_HP_SCALE,
   SWORDMASTER_BASIC,
   SWORDMASTER_SKILLS,
   SWORDMASTER_SLOTS,
@@ -23,6 +24,7 @@ import {
   createSwordmasterWorld,
   masteryAtkPctFor,
   presetPassiveLevels,
+  scaledPercent,
   type SwordmasterCombatWorld,
 } from '../index';
 
@@ -168,8 +170,14 @@ export function presetStats(): EntityStats {
 /** 扁平英雄的面板物攻倍率：武器精通（预设 10 级 + 武器奥义 2 级，※ 每级 1%） */
 export const MASTERY = 1 + masteryAtkPctFor(presetPassiveLevels(), 'katana') / 100;
 
-/** 扁平英雄（物攻 1000）下 技能% → 伤害（含精通，不含暴击 / 其它乘区） */
-export const pct = (value: number): number => Math.round(value * 10 * MASTERY);
+/** 文档值 → HitSpec 的统一缩放系数（给各测试手算固伤 / 百分比用；与技能表同口径） */
+export { BOSS_HP_SCALE, scaledPercent };
+
+/** 文档值% → HitSpec.damagePercent（与技能表同一口径：乘 BOSS_HP_SCALE 折算到 Boss 10_000 血） */
+export const scaled = (docPercent: number): number => scaledPercent(docPercent);
+
+/** 扁平英雄（物攻 1000）下 文档值技能% → 伤害（含 BOSS_HP_SCALE 与精通，不含暴击 / 其它乘区） */
+export const pct = (value: number): number => Math.round(scaledPercent(value) * 10 * MASTERY);
 
 /** 施放是否成功（未被拒绝） */
 export function accepted(cast: CastAttempt): boolean {

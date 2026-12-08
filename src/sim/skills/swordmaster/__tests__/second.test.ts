@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
+import { BOSS_HP_SCALE, collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
 
 const STR_MULT = 1 + 1800 / 250;
 
@@ -34,10 +34,10 @@ describe('极·神剑术（破空斩）', () => {
     // 蓄力 30 tick × 1.5% = +45%：独立乘区，乘在（百分比 + 固伤）整体上（formulas §2.3）——
     // 6 段全部 × 1.45，末段追加的爆炸固伤 5.79 × 1000 × 1.2 × 8.2 同样吃蓄力
     for (let i = 0; i < 5; i++) expect(Math.abs(full[i]!.damage - plain[i]!.damage * 1.45)).toBeLessThanOrEqual(2);
-    const explosion = 5.79 * 1000 * (1200 / 1000) * STR_MULT;
+    const explosion = 5.79 * 1000 * BOSS_HP_SCALE * (1200 / 1000) * STR_MULT; // 固伤同样乘 BOSS_HP_SCALE
     expect(Math.abs(full[5]!.damage - (plain[5]!.damage + explosion) * 1.45)).toBeLessThanOrEqual(3);
     // 不蓄力时没有爆炸固伤
-    expect(plain[5]!.damage).toBe(Math.round(3.86 * presetPanelAtk()));
+    expect(plain[5]!.damage).toBe(Math.round((386 * BOSS_HP_SCALE / 100) * presetPanelAtk()));
   });
 });
 
@@ -53,11 +53,12 @@ describe('极·神剑术（流星落）', () => {
     expect(rig.hero.superArmor).toBe(true);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 42, 300)).toBe(true);
     expect(hits.length).toBe(42);
-    const jump = 1.05 * 1000 * (1200 / 1000) * STR_MULT;
-    const fall = 6.3 * 1000 * (1200 / 1000) * STR_MULT;
+    const jump = 1.05 * 1000 * BOSS_HP_SCALE * (1200 / 1000) * STR_MULT;
+    const fall = 6.3 * 1000 * BOSS_HP_SCALE * (1200 / 1000) * STR_MULT;
+    // 固伤占比已很小（× BOSS_HP_SCALE），每段取整误差 ≤ 1
     expect(Math.abs(hits[0]!.damage - hits[1]!.damage - jump)).toBeLessThanOrEqual(1);
     expect(Math.abs(hits[41]!.damage - hits[1]!.damage - fall)).toBeLessThanOrEqual(1);
-    expect(hits[1]!.damage).toBe(Math.round(0.35 * presetPanelAtk())); // 中间段只有 35%
+    expect(hits[1]!.damage).toBe(Math.round((35 * BOSS_HP_SCALE / 100) * presetPanelAtk())); // 中间段只有 35%（文档值）
     // 末段下坠浮空：卡在第 42 段命中当拍（约 0.6s 后落地转倒地）
     expect(hits[41]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');

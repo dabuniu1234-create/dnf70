@@ -113,7 +113,7 @@ describe('CombatWorld · 帧时序与顿帧', () => {
     expect(hits.length).toBe(0);
     drive(world, hero, 1);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(1540); // 1000 物攻 × 154%（重构规格 §2，原 180%）
+    expect(hits[0]?.damage).toBe(9); // 1000 物攻 × 普攻一式（文档值 154% × BOSS_HP_SCALE = 0.9419%）
     expect(hits[0]?.skillId).toBe('sm_basic_1');
     expect(hits[0]?.tick).toBe(4);
     expect(world.hitStopTicks).toBe(4);
@@ -242,7 +242,8 @@ describe('CombatWorld · 打击反馈', () => {
   it('死亡：hp 归零进入 dead 并发事件，之后的命中被跳过', () => {
     const { world, events } = makeWorld();
     const hero = spawnHero(world);
-    const dummy = spawnDummy(world, 240, 70, { stats: { hp: 1000, maxHp: 1000 } });
+    // 普攻一式现为 0.9419%（剑魂重构 Boss 10 000 血口径）→ 扁平英雄 9 伤害；木桩 5 HP 一击致死
+    const dummy = spawnDummy(world, 240, 70, { stats: { hp: 5, maxHp: 5 } });
     const died = collect<SimEvents['entity:died']>(events, 'entity:died');
     world.tryCast(hero.id, 0);
     drive(world, hero, 6);
@@ -331,15 +332,15 @@ describe('CombatWorld · 技能运行时', () => {
     expect(world.casts.get(hero.id)?.chargedTicks).toBe(40);
     drive(world, hero, 30);
     expect(hits.length).toBe(1);
-    const base = 15420; // 1000 物攻 × 1542%（重构规格 §2，原 3874%）
-    expect(hits[0]?.damage).toBe(Math.round(base * 1.6)); // 40 tick × 1.5% = +60%
+    const base = 9.4312 * 10; // 1000 物攻 × 拔刀斩（文档值 1542% × BOSS_HP_SCALE = 9.4312%）= 94.312，不预取整以对齐公式对最终值取整
+    expect(hits[0]?.damage).toBe(Math.round(base * 1.6)); // 40 tick × 1.5% = +60%（公式对最终值取整：9.4312% × 1000 × 1.6 = 150.9 → 151）
     const { world: w2, events: e2 } = makeWorld();
     const hero2 = spawnHero(w2);
     spawnDummy(w2, 240);
     const hits2 = collect<HitEvent>(e2, 'combat:hit');
     w2.tryCast(hero2.id, 4);
     drive(w2, hero2, 30);
-    expect(hits2[0]?.damage).toBe(base);
+    expect(hits2[0]?.damage).toBe(Math.round(base));
   });
 
   it('投射物：起手后生成，飞行命中远处目标；穿透可连中两个', () => {
@@ -357,7 +358,7 @@ describe('CombatWorld · 技能运行时', () => {
     expect(spawned).toHaveLength(1);
     drive(world, hero, 80);
     expect(hits.map((h) => h.targetId).sort()).toEqual([far1.id, far2.id].sort());
-    expect(hits.every((h) => h.damage === 11780)).toBe(true); // 1000 物攻 × 1178%（重构规格 §2，原 7097%）；剑气固伤按独立 0 → 0
+    expect(hits.every((h) => h.damage === 72)).toBe(true); // 1000 物攻 × 大拔刀（文档值 1178% × BOSS_HP_SCALE = 7.2049%）；剑气固伤按独立 0 → 0
     expect(world.projectiles.length).toBe(0);
     expect(ended).toHaveLength(1);
   });
@@ -443,7 +444,7 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
     const hits = collect<HitEvent>(events, 'combat:hit');
     world.tryCast(hero.id, 0);
     drive(world, hero, 10);
-    expect(hits[0]?.damage).toBe(2310); // 1540 × 1.5
+    expect(hits[0]?.damage).toBe(14); // 9 × 1.5
     world.tryCast(hero.id, 1);
     expect(hero.skills?.remaining('sm_uppercut')).toBe(60);
     expect(hero.mp).toBe(9000); // mpPct -100 → 免费
@@ -466,12 +467,13 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
   });
 
   it('伤害函数可注入（公式层替换点）', () => {
-    const { world, events } = makeWorld({ damage: (ctx) => ({ amount: Math.round(ctx.hit.damagePercent ?? 0), crit: false }) });
+    // 注入函数直接返回 damagePercent（× 100 取整避免一式 0.9419% 被取整成 1 而掩盖替换点）
+    const { world, events } = makeWorld({ damage: (ctx) => ({ amount: Math.round((ctx.hit.damagePercent ?? 0) * 100), crit: false }) });
     const hero = spawnHero(world);
     spawnDummy(world, 240);
     const hits = collect<HitEvent>(events, 'combat:hit');
     world.tryCast(hero.id, 0);
     drive(world, hero, 6);
-    expect(hits[0]?.damage).toBe(154);
+    expect(hits[0]?.damage).toBe(94); // 一式 0.9419% × 100
   });
 });

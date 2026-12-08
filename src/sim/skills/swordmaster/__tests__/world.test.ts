@@ -10,6 +10,7 @@ import { defaultTuningValues, resolveTuning } from '../../../tuning';
 import { SLOT_COUNT, SkillRuntime, NO_MODIFIERS } from '../../../combat/skills';
 import { entityStatsFromBlock } from '../../../stats/panel';
 import {
+  BOSS_HP_SCALE,
   createSwordmasterWorld,
   nextSwordmasterLoadoutId,
   phaseSpecForHit,
@@ -17,7 +18,7 @@ import {
   SM_LIUXING_PHASES,
   SM_MENGLONG_PHASES,
 } from '../index';
-import { FLAT_HERO, PRESET_BLOCK, drive, driveUntil, makeRig, pct, slotsWith, spawnDummy, spawnToughDummy, swordmasterSkillRegistry, type HitEvent } from './harness';
+import { FLAT_HERO, PRESET_BLOCK, drive, driveUntil, makeRig, pct, scaled, slotsWith, spawnDummy, spawnToughDummy, swordmasterSkillRegistry, type HitEvent } from './harness';
 
 describe('SwordmasterCombatWorld · 换武器 / 换技能页', () => {
   it('换武器：技能槽换成变体 id，不同种类触发疾影手，同种不触发', () => {
@@ -52,7 +53,7 @@ describe('SwordmasterCombatWorld · 换武器 / 换技能页', () => {
   it('短剑猛龙：7 段 = 268% × 6 + 537%（总 2145%），第 7 段才浮空', () => {
     const variant = swordmasterSkillRegistry().get('sm_menglong@shortsword')!;
     expect(variant.frame.hits).toBe(7);
-    expect(Math.round(variant.hit!.damagePercent! * 7)).toBe(268 * 6 + 537); // 直接用通用 CombatWorld 时的回退口径（306.43 × 7）
+    expect(Math.round((variant.hit!.damagePercent! * 7) / BOSS_HP_SCALE)).toBe(268 * 6 + 537); // 直接用通用 CombatWorld 时的回退口径（文档值 306.43 × 7，再乘 BOSS_HP_SCALE）
     const rig = makeRig({ slots: slotsWith('sm_menglong@shortsword') });
     const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 44);
     const hits: HitEvent[] = [];
@@ -67,22 +68,22 @@ describe('SwordmasterCombatWorld · 换武器 / 换技能页', () => {
 
   it('phaseSpecForHit：表长 = 段数逐段对应；变体段数 ≠ 表长时只有最后一击取终结段；frame.hits 缺省以表长为准', () => {
     // 太刀猛龙 5 段：越界沿用末段
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 0, 5)).toMatchObject({ damagePercent: 268, launchHeight: 0 });
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 4, 5)).toMatchObject({ damagePercent: 537, launchHeight: 70 });
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 9, 5)).toMatchObject({ damagePercent: 537 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 0, 5)).toMatchObject({ damagePercent: scaled(268), launchHeight: 0 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 4, 5)).toMatchObject({ damagePercent: scaled(537), launchHeight: 70 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 9, 5)).toMatchObject({ damagePercent: scaled(537) });
     // 短剑猛龙 7 段：前 6 段都是突进段（不浮空），第 7 段才是终结
-    for (let i = 0; i < 6; i++) expect(phaseSpecForHit(SM_MENGLONG_PHASES, i, 7)).toMatchObject({ damagePercent: 268, launchHeight: 0 });
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 6, 7)).toMatchObject({ damagePercent: 537, launchHeight: 70 });
+    for (let i = 0; i < 6; i++) expect(phaseSpecForHit(SM_MENGLONG_PHASES, i, 7)).toMatchObject({ damagePercent: scaled(268), launchHeight: 0 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 6, 7)).toMatchObject({ damagePercent: scaled(537), launchHeight: 70 });
     // 段数少于表长同理
-    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 0, 3)).toMatchObject({ damagePercent: 272 });
-    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 1, 3)).toMatchObject({ damagePercent: 272 });
-    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 2, 3)).toMatchObject({ damagePercent: 1088 });
+    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 0, 3)).toMatchObject({ damagePercent: scaled(272) });
+    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 1, 3)).toMatchObject({ damagePercent: scaled(272) });
+    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 2, 3)).toMatchObject({ damagePercent: scaled(1088) });
     // frame.hits 缺省（段数由区域 / 投射物次数决定）：按表长逐段
-    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 0, undefined)).toMatchObject({ damagePercent: 272 });
-    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 2, undefined)).toMatchObject({ damagePercent: 181 });
-    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 10, undefined)).toMatchObject({ damagePercent: 1088 });
-    expect(phaseSpecForHit(SM_LIUXING_PHASES, 0, undefined)).toMatchObject({ damageFlat: 1050 });
-    expect(phaseSpecForHit(SM_LIUXING_PHASES, 41, undefined)).toMatchObject({ damageFlat: 6300 });
+    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 0, undefined)).toMatchObject({ damagePercent: scaled(272) });
+    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 2, undefined)).toMatchObject({ damagePercent: scaled(181) });
+    expect(phaseSpecForHit(SM_BAOFENG_PHASES, 10, undefined)).toMatchObject({ damagePercent: scaled(1088) });
+    expect(phaseSpecForHit(SM_LIUXING_PHASES, 0, undefined)).toMatchObject({ damageFlat: scaled(1050) });
+    expect(phaseSpecForHit(SM_LIUXING_PHASES, 41, undefined)).toMatchObject({ damageFlat: scaled(6300) });
     // 不在分段表里的技能：undefined（沿用本体 hit）
     expect(phaseSpecForHit([], 0, 7)).toBeUndefined();
   });

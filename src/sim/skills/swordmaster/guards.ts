@@ -17,7 +17,7 @@
 import type { FrameData } from '../../core/frame-data';
 import { totalFrames } from '../../core/frame-data';
 import type { SkillDef } from '../../combat/skills';
-import { S, SM, perHit, sec } from './common';
+import { S, SM, perHit, scaledPercent, sec } from './common';
 import { KAZAN_STRENGTH } from './buffs';
 
 /** 上挑：浮空起手（数值 ※） */
@@ -28,7 +28,7 @@ export const SM_UPPERCUT: SkillDef = {
   frame: { startup: 5, active: 3, recovery: 14, cancelFrom: 10, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(2),
   mpCost: 15,
-  hit: { damagePercent: 207, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 20, launchHeight: 90, knockdownTicks: 40 },
+  hit: { damagePercent: scaledPercent(207), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 20, launchHeight: 90, knockdownTicks: 40 },
   range: { reach: 56, depth: 44, z0: 0, z1: 80 },
   source: 'S01 提及 上挑（文档 cb_uppercut）※ 满级 207%（重构规格 §2，原 300%）+ 浮空 / CD 2s / MP 15',
 };
@@ -48,7 +48,7 @@ export const SM_TRIPLE: SkillDef = {
   cooldownTicks: sec(4),
   mpCost: 20,
   dash: TRIPLE_DASH,
-  hit: { damagePercent: 120, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: TRIPLE_KNOCKBACK },
+  hit: { damagePercent: scaledPercent(120), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: TRIPLE_KNOCKBACK },
   range: { reach: 60, depth: 44, z0: 0, z1: 60 },
   source: '常识 三段斩（文档 cb_triple）※ 满级 3×120%（重构规格 §2，原 3×200%）/ CD 4s / MP 20（※ 位移 150 铺满 32 帧 / 每段击退 60 / 帧数据）',
 };
@@ -78,7 +78,7 @@ export const SM_BACKSTEP_SLASH: SkillDef = {
   frame: { startup: 4, active: 3, recovery: 10, cancelFrom: 8, cancelInto: ['skill', 'jump'] },
   cooldownTicks: 0,
   mpCost: 0,
-  hit: { damagePercent: 300, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 60 },
+  hit: { damagePercent: scaledPercent(300), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 60 },
   range: { reach: 90, depth: 50, z0: 0, z1: 70 },
   airOk: true,
   source: '极限境界「后跳斩」（S01）※ 斩击 300% 待确认（宽弧 90 覆盖后跳前的位置）；剑气 独立×6.5 见 world.ts',
@@ -105,7 +105,7 @@ export const SM_SILVER: SkillDef = {
   frame: { startup: 8, active: 3, recovery: 12, cancelFrom: 12, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(5),
   mpCost: 25,
-  hit: { damagePercent: 256, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 50 },
+  hit: { damagePercent: scaledPercent(256), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 50 },
   range: { reach: 80, depth: 70, z0: 0, z1: 80 },
   airOk: true,
   source: '常识 银光落刃（文档 cb_silver）※ 满级跳斩 256%（重构规格 §2，原 400%）/ CD 5s / MP 25',
@@ -120,7 +120,7 @@ export const SM_GHOSTSLASH: SkillDef = {
   frame: { startup: 6, active: 3, recovery: 10, cancelFrom: 10, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(6),
   mpCost: 20,
-  hit: { damagePercent: 232, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 16, knockbackDistance: 20, launchHeight: 50, knockdownTicks: 30 },
+  hit: { damagePercent: scaledPercent(232), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 16, knockbackDistance: 20, launchHeight: 50, knockdownTicks: 30 },
   range: { reach: 56, depth: 44, z0: 0, z1: 80 },
   source: '常识 鬼斩（文档 cb_ghostslash）※ 满级 232%（重构规格 §2，原 350%）/ CD 6s / MP 20',
   stub: true,
@@ -134,7 +134,9 @@ export const WAVE_TOTAL_PERCENT = 145 + 217 + 174;
  * 为与 §1 目标 1.2% 对齐，这里沿用同一字面口径并按系数等比缩放：1970 × 0.276 ≈ 544（三段均摊，见 hit.damageFlat）。
  */
 export const WAVE_FLAT_LEGACY = 1970;
+/** 文档口径固伤（字面值 544，见上）；进 HitSpec 时乘 BOSS_HP_SCALE 折算到 Boss 10_000 血口径 */
 export const WAVE_FLAT = 544;
+export const WAVE_FLAT_SCALED = scaledPercent(WAVE_FLAT);
 export const SM_WAVE: SkillDef = {
   id: SM.wave,
   name: '裂波斩',
@@ -143,8 +145,8 @@ export const SM_WAVE: SkillDef = {
   cooldownTicks: sec(7),
   mpCost: 25,
   hit: {
-    damagePercent: perHit(WAVE_TOTAL_PERCENT, 3),
-    damageFlat: Math.round((WAVE_FLAT / 3) * 100) / 100,
+    damagePercent: perHit(scaledPercent(WAVE_TOTAL_PERCENT), 3),
+    damageFlat: Math.round((WAVE_FLAT_SCALED / 3) * 10_000) / 10_000,
     damageType: 'physical',
     hitstopTicks: 4,
     hitstunTicks: 14,

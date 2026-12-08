@@ -93,9 +93,29 @@ export function variantIdOf(baseId: string, weapon: WeaponType): string {
   return `${baseId}${VARIANT_SEPARATOR}${weapon}`;
 }
 
-/** 把技能总百分比均摊到每段（多阶段技能在当前引擎下只有一份 HitSpec，见 docs/api/combat.md §10 与本目录 README 备注） */
+/**
+ * Boss 血量口径（重构规格 §3 / §5，2026-12-08 二次校准）：新 Boss 统一 10_000 血，一套技能（15 主动 + 普攻四式）= 40% = 4000 伤害。
+ * 规格 §1/§2 的百分比是按「旧布鲁 140 万血」实测 / 校准的文档值（毕业预设面板下一套 ≈ 654,000 伤害），
+ * 代码里统一乘 BOSS_HP_SCALE 把文档值折算到 10_000 血口径；各技能表仍写文档值，经 scaledPercent / independentFlat 折算后进 HitSpec。
+ * 缩放后百分比很小（拔刀斩 1542% → 9.43%），HitSpec.damagePercent 为 number，直接用小数（保留 4 位）。
+ */
+export const BOSS_HP = 10_000;
+export const ONE_SET_TARGET_PERCENT = 40;
+/** 一套目标伤害 = Boss 血量 × 40% */
+export const ONE_SET_TARGET_DAMAGE = BOSS_HP * ONE_SET_TARGET_PERCENT / 100;
+/** 二次校准前（文档值）一套实测伤害（毕业预设面板、无 buff、2 万防木桩；balance.test.ts 守护） */
+export const ONE_SET_DOC_DAMAGE = 654_000;
+/** 文档值 → Boss 10_000 血口径 的统一缩放系数（= 4000 / 654000 ≈ 0.006116） */
+export const BOSS_HP_SCALE = ONE_SET_TARGET_DAMAGE / ONE_SET_DOC_DAMAGE;
+
+/** 百分比缩放（文档值 → HitSpec.damagePercent），保留 4 位小数 */
+export function scaledPercent(docPercent: number): number {
+  return Math.round(docPercent * BOSS_HP_SCALE * 10_000) / 10_000;
+}
+
+/** 把技能总百分比均摊到每段（多阶段技能在当前引擎下只有一份 HitSpec，见 docs/api/combat.md §10 与本目录 README 备注）；保留 4 位小数 */
 export function perHit(totalPercent: number, hits: number): number {
-  return Math.round((totalPercent / Math.max(1, hits)) * 100) / 100;
+  return Math.round((totalPercent / Math.max(1, hits)) * 10_000) / 10_000;
 }
 
 /** 秒 → tick */
@@ -104,9 +124,9 @@ export function sec(seconds: number): number {
 }
 
 /**
- * 「独立×k」→ 引擎固伤基准 damageFlat（= k × 1000，见 combat/skills.ts HitSpec.damageFlat 与 stats/types.ts）。
- * 真实固伤 = 该值 × 独立/1000 × (1 + 力量/250)，由伤害公式结算。
+ * 「独立×k」→ 引擎固伤基准 damageFlat（文档值 k × 1000，再乘 BOSS_HP_SCALE 折算到 Boss 10_000 血口径；
+ * 见 combat/skills.ts HitSpec.damageFlat 与 stats/types.ts）。真实固伤 = 该值 × 独立/1000 × (1 + 力量/250)，由伤害公式结算。
  */
 export function independentFlat(k: number): number {
-  return k * FORMULA.INDEPENDENT_BASE;
+  return scaledPercent(k * FORMULA.INDEPENDENT_BASE);
 }

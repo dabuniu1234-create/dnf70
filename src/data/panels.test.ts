@@ -63,9 +63,9 @@ describe('一期预设面板（formulas §7）', () => {
 
 describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）', () => {
   const DT = 1 / 60;
-  /** 手算：基础攻击 5904 × 154% × 属强区 (1 + 60/220) + 无视 232 × 154% = 11929；暴击 ×1.5 = 17894（一式 180% → 154%：2026-12-08 剑魂重构规格 §2） */
-  const NON_CRIT = Math.round(5904 * 1.54 * (1 + 60 / 220) + 232 * 1.54);
-  const CRIT = Math.round((5904 * 1.54 * (1 + 60 / 220) + 232 * 1.54) * 1.5);
+  /** 手算：基础攻击 5904 × 一式%（文档值 154% × BOSS_HP_SCALE = 0.9419%）× 属强区 (1 + 60/220) + 无视 232 × 一式% = 73；暴击 ×1.5 = 109（2026-12-08 剑魂重构规格 §2 + Boss 10_000 血口径二次校准） */
+  const NON_CRIT = Math.round(5904 * (0.9419 / 100) * (1 + 60 / 220) + 232 * (0.9419 / 100));
+  const CRIT = Math.round((5904 * (0.9419 / 100) * (1 + 60 / 220) + 232 * (0.9419 / 100)) * 1.5);
 
   function trainingWorld(seed: number, heroStats = TRAINING_HERO.stats, extra: { counterHits?: boolean } = {}) {
     const events = createEventBus<SimEvents>();
@@ -84,8 +84,8 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
   }
 
   it('默认种子 70：普攻一式第 4 步命中，伤害 = 手算值', () => {
-    expect(NON_CRIT).toBe(11929);
-    expect(CRIT).toBe(17894);
+    expect(NON_CRIT).toBe(73);
+    expect(CRIT).toBe(109);
     const { hero, dummy, hits, drive, world } = trainingWorld(70);
     expect(hero.block).toBe(GRADUATION_BLOCKS.swordmaster);
     expect('rejected' in world.tryCast(hero.id, 0)).toBe(false);
@@ -96,7 +96,7 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
     const hit = hits[0]!;
     expect(hit.skillId).toBe('sm_basic_1');
     expect(hit.damage).toBe(hit.crit ? CRIT : NON_CRIT);
-    // 默认种子 70 的第一次暴击掷骰为非暴击 → 11,929（formulas-impl.md §4 口径，一式改 154% 后重算）
+    // 默认种子 70 的第一次暴击掷骰为非暴击 → 73（formulas-impl.md §4 口径，一式 154% × BOSS_HP_SCALE）
     expect(hit.crit).toBe(false);
     expect(hit.damage).toBe(NON_CRIT);
     expect(dummy.hp).toBe(500_000 - hit.damage);
@@ -106,9 +106,9 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
     expect(dummy.hp).toBe(500_000 - total);
   });
 
-  it('破招 ×1.25：目标出手中被击 → 14911；counterHits: false 关闭 → 11929', () => {
-    const expected = Math.round((5904 * 1.54 * (1 + 60 / 220) + 232 * 1.54) * 1.25);
-    expect(expected).toBe(14911);
+  it('破招 ×1.25：目标出手中被击 → 91；counterHits: false 关闭 → 73', () => {
+    const expected = Math.round((5904 * (0.9419 / 100) * (1 + 60 / 220) + 232 * (0.9419 / 100)) * 1.25);
+    expect(expected).toBe(91);
     for (const [counterHits, expectedDamage] of [
       [undefined, expected],
       [false, NON_CRIT],
@@ -123,7 +123,7 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
     }
   });
 
-  it('物暴 0% → 必不暴击 11929；物暴 100% → 必暴击 17894（修改装备层暴击，其余走同一公式）', () => {
+  it('物暴 0% → 必不暴击 73；物暴 100% → 必暴击 109（修改装备层暴击，其余走同一公式）', () => {
     for (const [pcrit, expected, isCrit] of [
       [0, NON_CRIT, false],
       [100, CRIT, true],

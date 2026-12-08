@@ -6,14 +6,15 @@
  * | 破军斩龙击（60EX） | 30s | 80 | LV13 410% / 616% / 1026%，眩晕 4.4s Lv84 100% | 3 段突进：第 1 段眩晕、第 2 段聚怪、第 3 段浮空 |
  * | 破空拔刀斩（70EX） | 50s | 120 | LV8 1178%，剑气 独立×7.66，蓄力 +57% | 2 段 / 范围 + 投射（大拔刀） |
  *
- * 百分比 / 固伤按 2026-12-08 重构规格 §2 缩放（原 1173 / 781 / 4690、2116 / 3174 / 5290、7097 + 独立×46.13）。
+ * 常量为 2026-12-08 重构规格 §2 的文档值（原 1173 / 781 / 4690、2116 / 3174 / 5290、7097 + 独立×46.13 等比缩放而来），
+ * 进 HitSpec 时经 scaledPercent / independentFlat 乘 BOSS_HP_SCALE 折算到 Boss 10_000 血口径（见 common.ts）。
  * 暴风式：剑阵 ※2 次 + 剑乱舞 ※8 次 + 终结 1 次 = 11 段（原版各阶段段数未公开），以跟随施放者的区域每 6 tick 结算一次；
  * 各段伤害按 SM_BAOFENG_PHASES 由 world.ts 取用（本体 hit 为均摊回退口径）。
  * 破空拔刀斩：以穿透剑气投射为唯一判定（覆盖近身）；剑气固伤 独立×7.66 写在 damageFlat（k × 1000，按引擎固伤口径）。
  */
 
 import type { HitSpec, SkillDef } from '../../combat/skills';
-import { SM, independentFlat, perHit, sec } from './common';
+import { SM, independentFlat, perHit, scaledPercent, sec } from './common';
 
 /** 暴风式各阶段次数（※ 设计值） */
 export const BAOFENG_ZHEN_HITS = 2;
@@ -35,15 +36,15 @@ export const SM_BAOFENG: SkillDef = {
   area: { radius: 150, ticks: 66, hitInterval: 6, z0: 0, z1: 140, followCaster: true },
   superArmorTicks: 80,
   invulnerableTicks: 80,
-  hit: { damagePercent: perHit(BAOFENG_TOTAL_PERCENT, BAOFENG_HITS), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 },
+  hit: { damagePercent: perHit(scaledPercent(BAOFENG_TOTAL_PERCENT), BAOFENG_HITS), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 },
   source: 'S01 极·鬼剑术（暴风式）LV8 剑阵 272% / 剑乱舞 181% / 终结 1088%（重构规格 §2 由 1173 / 781 / 4690 缩放；※2+8+1 段；3 级全程无敌；6 级暴击率 / 9 级被动觉醒数值待确认）',
 };
 
 /** 暴风式分段：剑阵 2 × 272% → 剑乱舞 8 × 181% → 终结 1088%（浮空） */
 export const SM_BAOFENG_PHASES: readonly Partial<HitSpec>[] = [
-  ...Array.from({ length: BAOFENG_ZHEN_HITS }, () => ({ damagePercent: BAOFENG_ZHEN_PERCENT })),
-  ...Array.from({ length: BAOFENG_WU_HITS }, () => ({ damagePercent: BAOFENG_WU_PERCENT })),
-  { damagePercent: BAOFENG_FINISH_PERCENT, launchHeight: 90, knockdownTicks: 40, hitstunTicks: 20 },
+  ...Array.from({ length: BAOFENG_ZHEN_HITS }, () => ({ damagePercent: scaledPercent(BAOFENG_ZHEN_PERCENT) })),
+  ...Array.from({ length: BAOFENG_WU_HITS }, () => ({ damagePercent: scaledPercent(BAOFENG_WU_PERCENT) })),
+  { damagePercent: scaledPercent(BAOFENG_FINISH_PERCENT), launchHeight: 90, knockdownTicks: 40, hitstunTicks: 20 },
 ];
 
 /** 破军斩龙击：410% / 616% / 1026% */
@@ -61,7 +62,7 @@ export const SM_ZHANLONG: SkillDef = {
   dash: { distance: 60, frames: 39 },
   superArmorTicks: 40,
   hit: {
-    damagePercent: perHit(ZHANLONG_TOTAL_PERCENT, 3),
+    damagePercent: perHit(scaledPercent(ZHANLONG_TOTAL_PERCENT), 3),
     damageType: 'physical',
     hitstopTicks: 6,
     hitstunTicks: 20,
@@ -76,9 +77,9 @@ export const SM_ZHANLONG: SkillDef = {
 
 /** 破军斩龙击分段：410%（眩晕）→ 616%（聚怪）→ 1026%（浮空） */
 export const SM_ZHANLONG_PHASES: readonly Partial<HitSpec>[] = [
-  { damagePercent: ZHANLONG_STUN_PERCENT, debuffId: SM.stunLong, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 20, knockbackDistance: 40 },
-  { damagePercent: ZHANLONG_GATHER_PERCENT, debuffId: undefined, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 20, knockbackDistance: 40 },
-  { damagePercent: ZHANLONG_LAUNCH_PERCENT, debuffId: undefined, launchHeight: 120, knockdownTicks: 45, hitstunTicks: 20, knockbackDistance: 60 },
+  { damagePercent: scaledPercent(ZHANLONG_STUN_PERCENT), debuffId: SM.stunLong, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 20, knockbackDistance: 40 },
+  { damagePercent: scaledPercent(ZHANLONG_GATHER_PERCENT), debuffId: undefined, launchHeight: 0, knockdownTicks: 0, hitstunTicks: 20, knockbackDistance: 40 },
+  { damagePercent: scaledPercent(ZHANLONG_LAUNCH_PERCENT), debuffId: undefined, launchHeight: 120, knockdownTicks: 45, hitstunTicks: 20, knockbackDistance: 60 },
 ];
 
 /** 破空拔刀斩（大拔刀）：1178% + 剑气 独立×7.66，蓄力 +57%（40 tick × 1.425% ※） */
@@ -92,7 +93,7 @@ export const SM_DABADAO: SkillDef = {
   cooldownTicks: sec(50),
   mpCost: 120,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
-  hit: { damagePercent: DABADAO_PERCENT, damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 20, knockbackDistance: 120 },
+  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 20, knockbackDistance: 120 },
   projectile: { speed: 900, lifetimeTicks: 40, radius: 18, pierce: true },
   source: 'S01 破空拔刀斩 LV8 1178%，剑气 独立×7.66，蓄力 +57%（重构规格 §2 由 7097 + 独立×46.13 缩放；※ 蓄力 40 tick × 1.425%；剑气固伤 = 7.66 × 1000 基准，按独立 / 力量放大）',
 };

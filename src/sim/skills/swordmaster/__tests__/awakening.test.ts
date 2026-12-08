@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
+import { BOSS_HP_SCALE, collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
 
 describe('极·鬼剑术（暴风式）· 一觉', () => {
   it('区域 11 段：剑阵 2 × 272% → 剑乱舞 8 × 181% → 终结 1088% 浮空；施放全程无敌', () => {
@@ -72,7 +72,7 @@ describe('破空拔刀斩 · 70EX', () => {
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 2 && rig.world.projectiles.length === 0, 150)).toBe(true);
     expect(hits.map((hit) => hit.targetId).sort()).toEqual([near.id, far.id].sort());
     // 面板物攻 = round(round(720 × 1.12) × (1 + 1800/250))（panel.ts 两处取整）；剑气固伤 7.66 × 1000 × 1.2 × 8.2
-    const expected = Math.round((1178 / 100) * presetPanelAtk() + 7.66 * 1000 * (1200 / 1000) * (1 + 1800 / 250));
+    const expected = Math.round((1178 * BOSS_HP_SCALE / 100) * presetPanelAtk() + 7.66 * 1000 * BOSS_HP_SCALE * (1200 / 1000) * (1 + 1800 / 250));
     expect(hits.every((hit) => Math.abs(hit.damage - expected) <= 2)).toBe(true);
     expect(rig.world.projectiles.length).toBe(0);
 

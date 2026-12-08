@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { NO_MODIFIERS } from '../../../combat/skills';
 import { EMPTY_EFFECTS } from '../../../core/buffs';
-import { PRESET_BLOCK, collect, drive, makeRig, pct, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
+import { BOSS_HP_SCALE, PRESET_BLOCK, collect, drive, makeRig, pct, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
 import { entityStatsFromBlock } from '../../../stats/panel';
 import { KAZAN_STRENGTH } from '../index';
 
@@ -124,8 +124,8 @@ describe('鬼剑士共通 · 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞
     };
     const withIndependent = run(1200);
     const without = run(0);
-    // 每段固伤基准 544 / 3 = 181.33 → × 独立 1.2 × (1 + 1800/250) = 1783.5，三段 ≈ 5,350（重构规格 §2；固伤口径见 guards.ts WAVE_FLAT 注释）
-    expect(Math.abs(withIndependent - without - (544 / 3) * 1.2 * 8.2 * 3)).toBeLessThan(6);
+    // 每段固伤基准 544 × BOSS_HP_SCALE / 3 → × 独立 1.2 × (1 + 1800/250)，三段合计（重构规格 §2；固伤口径见 guards.ts WAVE_FLAT 注释）
+    expect(Math.abs(withIndependent - without - ((544 * BOSS_HP_SCALE) / 3) * 1.2 * 8.2 * 3)).toBeLessThan(6);
   });
 
   it('刀魂之卡赞：20s buff，力量 +150 进面板', () => {

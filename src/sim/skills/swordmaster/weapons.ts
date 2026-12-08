@@ -10,7 +10,7 @@
 
 import type { FrameData } from '../../core/frame-data';
 import type { AttackRange, ChargeSpec, HitSpec, ProjectileSpec, SkillDef } from '../../combat/skills';
-import { WEAPON_NAMES, baseSkillIdOf, perHit, variantIdOf, type WeaponType } from './common';
+import { WEAPON_NAMES, baseSkillIdOf, perHit, scaledPercent, variantIdOf, type WeaponType } from './common';
 import { JIANWU_BLUNT_SHOCKWAVE_PERCENT, JIANWU_SHORTSWORD_QI_PERCENT, MENGLONG_DASH_PERCENT, MENGLONG_FINISH_PERCENT, MENGLONG_SHORTSWORD_DASH_HITS } from './arts';
 
 export interface WeaponDef {
@@ -122,15 +122,15 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
   sm_menglong: {
     light: { note: '光剑感电', hit: { debuffId: 'sm_electrocuted' } },
     shortsword: {
-      note: `冲刺 +2 → ${MENGLONG_SHORTSWORD_DASH_HITS} 段突进 + 终结（总 ${MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT}%；本体按 7 段均摊只是直接用通用 CombatWorld 时的回退口径，分段伤害由 world.ts phaseSpecForHit 取 ${MENGLONG_DASH_PERCENT} × ${MENGLONG_SHORTSWORD_DASH_HITS} + ${MENGLONG_FINISH_PERCENT}）`,
+      note: `冲刺 +2 → ${MENGLONG_SHORTSWORD_DASH_HITS} 段突进 + 终结（文档值总 ${MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT}%，进 HitSpec 乘 BOSS_HP_SCALE；本体按 7 段均摊只是直接用通用 CombatWorld 时的回退口径，分段伤害由 world.ts phaseSpecForHit 取 ${MENGLONG_DASH_PERCENT} × ${MENGLONG_SHORTSWORD_DASH_HITS} + ${MENGLONG_FINISH_PERCENT}）`,
       frame: { hits: MENGLONG_SHORTSWORD_DASH_HITS + 1 },
-      hit: { damagePercent: perHit(MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT, MENGLONG_SHORTSWORD_DASH_HITS + 1) },
+      hit: { damagePercent: perHit(scaledPercent(MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT), MENGLONG_SHORTSWORD_DASH_HITS + 1) },
     },
   },
   sm_jianwu: {
     light: { note: '光剑 24 斩', frame: { hits: 24 } },
-    shortsword: { note: `剑气最多 10 次（170%~204%，取中值 ※）`, frame: { hits: 10 }, hit: { damagePercent: JIANWU_SHORTSWORD_QI_PERCENT } },
-    blunt: { note: '一次冲击波 915%', frame: { hits: 1 }, hit: { damagePercent: JIANWU_BLUNT_SHOCKWAVE_PERCENT }, range: { reach: 115, depth: 80 } },
+    shortsword: { note: `剑气最多 10 次（文档值 170%~204%，取中值 187，进 HitSpec 乘 BOSS_HP_SCALE ※）`, frame: { hits: 10 }, hit: { damagePercent: scaledPercent(JIANWU_SHORTSWORD_QI_PERCENT) } },
+    blunt: { note: '一次冲击波（文档值 915%，进 HitSpec 乘 BOSS_HP_SCALE）', frame: { hits: 1 }, hit: { damagePercent: scaledPercent(JIANWU_BLUNT_SHOCKWAVE_PERCENT) }, range: { reach: 115, depth: 80 } },
   },
   // —— 二觉 ——
   sm_shenkong: {

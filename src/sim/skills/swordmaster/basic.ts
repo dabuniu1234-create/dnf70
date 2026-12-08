@@ -6,14 +6,14 @@
  *   太刀（基础口径）4 连二刀流，第 4 下浮空；光剑 二刀流 4 下；巨剑 第 1 刀聚怪旋风、可蓄力；
  *   短剑 剑气三连 + 固伤剑气；钝器 第 4 下硬直大减。
  * 武器变体在 weapons.ts 以 `sm_basic_N@<weapon>` 派生。
- * 每式百分比 154 / 154 / 206 / 240（2026-12-08 重构规格 §2，原 180 / 180 / 240 / 280 × 0.857）；帧数据 ※。
+ * 每式百分比 154 / 154 / 206 / 240（2026-12-08 重构规格 §2 文档值，原 180 / 180 / 240 / 280 × 0.857），进 HitSpec 时经 scaledPercent 折算到 Boss 10_000 血口径（见 common.ts）；帧数据 ※。
  * 连段手感（※）：每式像原版「里鬼」一样向前迈 BASIC_STEP_DISTANCE，dash 帧数 = 该式全部动作帧
  * （收招结束即停，不留残余速度）；一式击退 40 是战斗核心测试（combat.test.ts 击退 40px）的口径，
  * 二 / 三式不击退、二式 reach 60，保证贴身到 BASIC_COMBO_MAX_STANDOFF 的站位四段都连得上。
  */
 
 import type { SkillDef } from '../../combat/skills';
-import { SM } from './common';
+import { SM, scaledPercent } from './common';
 
 const SRC = 'S01 里·鬼剑术 LV5 +80%（※ 每式 154% / 154% / 206% / 240%，按 2026-12-08 重构规格 §2 由 180 / 180 / 240 / 280 缩放；帧数据 ※）';
 
@@ -35,7 +35,7 @@ export const SM_BASIC_1: SkillDef = {
   cooldownTicks: 0,
   mpCost: 0,
   dash: step(4, 3, 8),
-  hit: { damagePercent: 154, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: BASIC_1_KNOCKBACK },
+  hit: { damagePercent: scaledPercent(154), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: BASIC_1_KNOCKBACK },
   range: { reach: 48, depth: 40, z0: 0, z1: 60 },
   comboNext: SM.basic2,
   airOk: true,
@@ -50,7 +50,7 @@ export const SM_BASIC_2: SkillDef = {
   cooldownTicks: 0,
   mpCost: 0,
   dash: step(5, 3, 9),
-  hit: { damagePercent: 154, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 0 },
+  hit: { damagePercent: scaledPercent(154), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 0 },
   range: { reach: 60, depth: 40, z0: 0, z1: 60 },
   comboNext: SM.basic3,
   airOk: true,
@@ -65,7 +65,7 @@ export const SM_BASIC_3: SkillDef = {
   cooldownTicks: 0,
   mpCost: 0,
   dash: step(7, 4, 14),
-  hit: { damagePercent: 206, damageType: 'physical', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 0 },
+  hit: { damagePercent: scaledPercent(206), damageType: 'physical', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 0 },
   range: { reach: 60, depth: 44, z0: 0, z1: 64 },
   comboNext: SM.basic4,
   airOk: true,
@@ -81,7 +81,7 @@ export const SM_BASIC_4: SkillDef = {
   cooldownTicks: 0,
   mpCost: 0,
   dash: step(8, 4, 18),
-  hit: { damagePercent: 240, damageType: 'physical', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 40, launchHeight: 70, knockdownTicks: 36 },
+  hit: { damagePercent: scaledPercent(240), damageType: 'physical', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 40, launchHeight: 70, knockdownTicks: 36 },
   range: { reach: 60, depth: 44, z0: 0, z1: 72 },
   airOk: true,
   source: `${SRC}；太刀第 4 下浮空（※ 浮空高度）`,

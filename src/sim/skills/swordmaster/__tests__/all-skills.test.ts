@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { SLOT_COUNT, SkillRuntime } from '../../../combat/skills';
 import { totalFrames } from '../../../core/frame-data';
 import {
+  BOSS_HP_SCALE,
   SWORDMASTER_ACTIVE_SKILL_IDS,
   SWORDMASTER_BASIC,
   SWORDMASTER_BASIC_CHAIN,
@@ -23,7 +24,7 @@ import {
   swordmasterLoadoutSkillIds,
   SWORDMASTER_PASSIVES,
 } from '../index';
-import { FLAT_HERO, MASTERY, castAndDrive, collect, drive, makeRig, slotsWith, spawnDummy } from './harness';
+import { FLAT_HERO, MASTERY, castAndDrive, collect, drive, makeRig, scaled, slotsWith, spawnDummy } from './harness';
 import type { SimEvents } from '../../../events';
 
 /** 重构规格 §2 的文档值（太刀口径） */
@@ -97,9 +98,9 @@ describe('剑魂 · 全技能表驱动校验（重构规格 §2）', () => {
       expect(landed.length).toBe(row.hits);
       if (row.hits > 0) {
         const total = landed.reduce((sum, hit) => sum + hit.damage, 0);
-        // 扁平英雄物攻 1000 / 独立 0 / 力量 0 → 固伤基准按 k × 1000 × 0 独立倍率 = 0，只核对百分比部分；
+        // 扁平英雄物攻 1000 / 独立 0 / 力量 0 → 固伤基准 × 0 独立倍率 = 0，只核对百分比部分（文档值 × BOSS_HP_SCALE 折算到 Boss 10_000 血口径）；
         // 每段独立取整，容差 = 段数
-        const expected = row.total * 10 * MASTERY;
+        const expected = scaled(row.total) * 10 * MASTERY;
         expect(Math.abs(total - expected)).toBeLessThanOrEqual(row.hits + 1);
         expect(landed.every((hit) => hit.crit === false)).toBe(true);
       }
@@ -165,9 +166,9 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
   it('武器变体数值与规格 §2 同步：短剑猛龙 268×6 + 537、短剑剑气 187、钝器冲击波 915', () => {
     const menglong = getSwordmasterSkill('sm_menglong@shortsword')!;
     expect(menglong.frame.hits).toBe(7);
-    expect(Math.round(menglong.hit!.damagePercent! * 7)).toBe(268 * 6 + 537);
-    expect(getSwordmasterSkill('sm_jianwu@shortsword')?.hit?.damagePercent).toBe(187);
-    expect(getSwordmasterSkill('sm_jianwu@blunt')?.hit?.damagePercent).toBe(915);
+    expect(Math.round((menglong.hit!.damagePercent! * 7) / BOSS_HP_SCALE)).toBe(268 * 6 + 537); // 文档值口径
+    expect(getSwordmasterSkill('sm_jianwu@shortsword')?.hit?.damagePercent).toBeCloseTo(187 * BOSS_HP_SCALE, 4);
+    expect(getSwordmasterSkill('sm_jianwu@blunt')?.hit?.damagePercent).toBeCloseTo(915 * BOSS_HP_SCALE, 3);
     expect(getSwordmasterSkill('sm_jianwu@light')?.frame.hits).toBe(24);
   });
 
@@ -186,7 +187,7 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     spawnDummy(rig.world, rig.hero.pos.x + 44);
     const hits = castAndDrive(rig, 60);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(Math.round(1542 * 10 * MASTERY));
+    expect(hits[0]?.damage).toBe(Math.round(scaled(1542) * 10 * MASTERY));
     expect(FLAT_HERO.physicalAtk).toBe(1000);
   });
 });

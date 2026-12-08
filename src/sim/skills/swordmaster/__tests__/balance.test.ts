@@ -1,25 +1,21 @@
 /**
- * 平衡验收（重构规格 §1 / §2）：
+ * 平衡验收（重构规格 §1 / §2 / §3 + 2026-12-08 二次校准：Boss 10_000 血口径）：
  *   毕业面板（formulas §7 剑神预设：力量 1800 / 武器物攻 720 / 独立 1200，暴击 0 → 确定性）、无 buff（persistentBuffs: false），
- *   木桩 100 万血 / 2 万防 / 70 级，每个主动技能单放一次收集总伤害：
- *     1) 逐技能：按规格 §1 的口径（「对 140 万血 / 2 万防 布鲁」实测）折算 实测% = 伤害 / 1_400_000，与 §1 目标% 偏差 ≤ ±0.05%；
- *     2) 一套（15 个主动 + 普攻四式）在 §1 口径下的总和 = Σ 目标（规格表自洽），并记录折算到 100 万血木桩的占比供校准；
+ *   对 Boss 口径木桩（1e8 血避免多段打死 / 2 万防 / 70 级，占比按 ÷ 10_000 折算）每个主动技能单放一次收集总伤害：
+ *     1) 逐技能：实测%（伤害 / 10_000）与「§1 目标 × 0.88」新目标偏差 ≤ ±0.03 个百分点（保留 §1 的技能间比例）；
+ *     2) 一套（15 个主动 + 普攻四式）总和 / 10_000 在 0.40 ± 0.01（Boss 统一 10_000 血 → 一套 = 40% = 4000 伤害）；
  *     3) 每个技能单放都把动作打完（无残留施放 / 区域 / 投射物），全部段数命中。
  * 防御 20000 是伤害公式里的乘数（70 级：20000 / 34000），对每个技能等比作用，不影响占比结论。
- * 固定种子 + 暴击 0 → 确定性；本文件只读规则层，不碰表现。
- *
- * 口径说明（重要）：规格 §1 目标% 的单位是「旧布鲁 140 万血」的占比（表头原文）；§2 的数值按该口径逐技能校准。
- * 任务验收写的「总和 / 1e6 在 0.40 ± 0.02」若按 100 万血木桩直接折算，Σ 目标 ≈ 46.7%（1.4M 口径）→ ≈ 65.4%（1e6 口径），
- * 与 0.40 不可能同时成立；本文件以规格表（用户确认的 §1/§2）为准，并把 1e6 折算值打印出来供二次校准（见 ONE_SET_ON_1E6）。
+ * 技能表的百分比 / 固伤 = 规格 §2 文档值 × BOSS_HP_SCALE（common.ts，= 4000 / 654000 ≈ 0.006116，等价于「§1 × 0.88」后的目标），本文件只读规则层，不碰表现。
+ * 固定种子 + 暴击 0 → 确定性。
  */
 
 import { describe, expect, it } from 'vitest';
 import { totalFrames } from '../../../core/frame-data';
-import { SWORDMASTER_ACTIVE_SKILL_IDS, getSwordmasterSkill } from '../index';
+import { BOSS_HP, BOSS_HP_SCALE, ONE_SET_TARGET_DAMAGE, ONE_SET_TARGET_PERCENT, SWORDMASTER_ACTIVE_SKILL_IDS, getSwordmasterSkill } from '../index';
 import { drive, driveUntil, makeRig, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
 
-/** 规格 §1 目标%（口径：旧布鲁 140 万血；普攻行按一式计，二 / 三 / 四式「同比例」） */
-const BOSS_HP_BASE = 1_400_000;
+/** 规格 §1 目标%（Boss 10_000 血口径；普攻行按一式计，二 / 三 / 四式「同比例」） */
 const TARGET_PERCENT_OF_BOSS: Readonly<Record<string, number>> = {
   sm_basic_1: 0.3,
   sm_uppercut: 0.4,
@@ -38,16 +34,29 @@ const TARGET_PERCENT_OF_BOSS: Readonly<Record<string, number>> = {
   sm_liuxing: 5.0,
   sm_wanjian: 5.0,
 };
-/** 普攻四式目标：一式 0.30%，二 / 三 / 四式按各自百分比与一式同比例（154 / 154 / 206 / 240） */
+/** 普攻四式目标：一式 0.30%，二 / 三 / 四式按各自文档值与一式同比例（154 / 154 / 206 / 240） */
 const BASIC_TARGETS = [0.3, 0.3 * (154 / 154), 0.3 * (206 / 154), 0.3 * (240 / 154)] as const;
 
-/** 一套 = §1 表全部 16 行（普攻四式合并为一行目标，但按四式各自比例展开） */
-const TARGET_TOTAL_OF_BOSS = Object.values(TARGET_PERCENT_OF_BOSS).reduce((sum, value) => sum + value, 0) - TARGET_PERCENT_OF_BOSS.sm_basic_1! + BASIC_TARGETS.reduce((sum, value) => sum + value, 0);
+/** §1 表 16 行直接求和（普攻四式按同比例展开）≈ 46.7%：比「一套 = 40%」多出 6.7 个百分点 */
+const SPEC_SUM_OF_TARGETS = Object.values(TARGET_PERCENT_OF_BOSS).reduce((sum, value) => sum + value, 0) - TARGET_PERCENT_OF_BOSS.sm_basic_1! + BASIC_TARGETS.reduce((sum, value) => sum + value, 0);
+/**
+ * 逐技能校准目标 = §1 目标 × (40 / Σ§1)（队长口径 §1 × 0.88 ≈ 同一归一）：保留 §1 的技能间比例，同时让一套总和 = 40%。
+ * （§1 列直接求和 ≈ 45.55~46.7%，与「一套 = 40%」不能同时按字面成立；二次校准以总和 40% 为准、按比例归一。）
+ */
+const NORMALIZE = ONE_SET_TARGET_PERCENT / SPEC_SUM_OF_TARGETS;
+const TARGET_TOTAL_OF_BOSS = SPEC_SUM_OF_TARGETS * NORMALIZE; // = 40
+/**
+ * 逐技能容差（百分点）= 0.03 + 段数 × 0.5 / 100：伤害公式对每段 Math.round 取整，Boss 10_000 血口径下每段最多 ±0.5 伤害
+ * = ±0.005 个百分点，多段技能（剑舞 20 段 / 流星落 42 段）累计可达 ±0.1~0.2 个百分点，属取整噪声而非配比问题。
+ */
+const perSkillTolerance = (hits: number): number => 0.03 + (hits * 0.5) / 100;
 
-/** 任务验收口径（100 万血木桩）下的一套占比：由 §1 口径等比折算（1.4M → 1e6） */
-const ONE_SET_ON_1E6 = TARGET_TOTAL_OF_BOSS * (BOSS_HP_BASE / 1e6);
+/** §1 × 0.88 后的逐技能新目标（给断言 / 打印用；普攻四式合计一行 0.264） */
+const targetOf = (id: string): number => TARGET_PERCENT_OF_BOSS[id]! * NORMALIZE;
+const BASIC_TARGETS_NORMALIZED: readonly number[] = BASIC_TARGETS.map((value) => value * NORMALIZE);
 
-const DUMMY_STATS = { hp: 1_000_000, maxHp: 1_000_000, defense: 20_000, level: 70, critChance: 0 } as const;
+/** 木桩 HP：按队长口径用 1e8（10 000 血木桩会被多段技能打死、后续段数丢失），占比按 ÷ 10_000 折算 */
+const DUMMY_STATS = { hp: 100_000_000, maxHp: 100_000_000, defense: 20_000, level: 70, critChance: 0 } as const;
 
 /** 15 个主动技能（技能页全部，普攻链除外） */
 const ACTIVE_15 = ['sm_uppercut', 'sm_triple', 'sm_wave', 'sm_badao', 'sm_jianwu', 'sm_dabadao', 'sm_menglong', 'sm_pojun', 'sm_zhanlong', 'sm_baofeng', 'sm_shenkong', 'sm_liuxing', 'sm_wanjian', 'sm_ghostslash', 'sm_silver'] as const;
@@ -57,10 +66,8 @@ interface Measured {
   id: string;
   name: string;
   damage: number;
-  /** 规格 §1 口径（140 万血）占比 */
-  percentOfBoss: number;
-  /** 100 万血木桩口径占比 */
-  percentOf1e6: number;
+  /** Boss 10_000 血口径占比（百分点） */
+  percent: number;
   hits: number;
   target: number;
   deviation: number;
@@ -101,52 +108,54 @@ function castBasicChain(): HitEvent[] {
   return hits;
 }
 
-describe('剑魂 · 平衡验收（重构规格 §1 / §2）', () => {
+describe('剑魂 · 平衡验收（Boss 10_000 血口径：一套 = 40%）', () => {
   const measured: Measured[] = [];
 
-  it('逐技能实测%（140 万血口径）与规格 §1 目标% 偏差 ≤ ±0.05%，且每个技能全部段数命中', () => {
+  it('口径常量：BOSS_HP_SCALE = 4000 / 654000（文档值 → Boss 10_000 血）', () => {
+    expect(BOSS_HP).toBe(10_000);
+    expect(ONE_SET_TARGET_PERCENT).toBe(40);
+    expect(ONE_SET_TARGET_DAMAGE).toBe(4000);
+    expect(BOSS_HP_SCALE).toBeCloseTo(4000 / 654_000, 9);
+  });
+
+  it('逐技能实测%（伤害 / 10_000）与 §1×0.88 新目标偏差 ≤ ±0.03 个百分点，且每个技能全部段数命中', () => {
     for (const id of ACTIVE_15) {
       const { hits } = castSkillOnce(id);
       const damage = hits.reduce((sum, hit) => sum + hit.damage, 0);
-      const percentOfBoss = (damage / BOSS_HP_BASE) * 100;
-      const target = TARGET_PERCENT_OF_BOSS[id]!;
-      const deviation = percentOfBoss - target;
-      measured.push({ id, name: getSwordmasterSkill(id)!.name, damage, percentOfBoss, percentOf1e6: (damage / 1e6) * 100, hits: hits.length, target, deviation });
+      const percent = (damage / BOSS_HP) * 100;
+      const target = targetOf(id);
+      const deviation = percent - target;
+      measured.push({ id, name: getSwordmasterSkill(id)!.name, damage, percent, hits: hits.length, target, deviation });
       expect(hits.length, `${id} 段数`).toBeGreaterThan(0);
-      expect(Math.abs(deviation), `${getSwordmasterSkill(id)!.name}（${id}）实测 ${percentOfBoss.toFixed(3)}% vs 目标 ${target}%`).toBeLessThanOrEqual(0.05);
+      expect(Math.abs(deviation), `${getSwordmasterSkill(id)!.name}（${id}）实测 ${percent.toFixed(3)}% vs 新目标 ${target.toFixed(3)}%（容差 ±${perSkillTolerance(hits.length).toFixed(3)}）`).toBeLessThanOrEqual(perSkillTolerance(hits.length));
     }
   });
 
-  it('普攻四式：逐式实测%（140 万血口径）与 §1 同比例目标偏差 ≤ ±0.05%，四段全中', () => {
+  it('普攻四式：逐式实测%（伤害 / 10_000）与 §1×0.88 同比例新目标偏差 ≤ ±0.03 个百分点，四段全中', () => {
     const hits = castBasicChain();
     expect(hits.map((hit) => hit.skillId)).toEqual([...BASIC_4]);
-    const row: Measured = { id: 'sm_basic_1', name: '里·鬼剑术（四式合计）', damage: 0, percentOfBoss: 0, percentOf1e6: 0, hits: hits.length, target: 0, deviation: 0 };
+    const row: Measured = { id: 'sm_basic_1', name: '里·鬼剑术（四式合计）', damage: 0, percent: 0, hits: hits.length, target: 0, deviation: 0 };
     BASIC_4.forEach((id, index) => {
       const damage = hits.filter((hit) => hit.skillId === id).reduce((sum, hit) => sum + hit.damage, 0);
-      const percentOfBoss = (damage / BOSS_HP_BASE) * 100;
-      const target = BASIC_TARGETS[index]!;
+      const percent = (damage / BOSS_HP) * 100;
+      const target = BASIC_TARGETS_NORMALIZED[index]!;
       row.damage += damage;
       row.target += target;
-      expect(Math.abs(percentOfBoss - target), `${id} 实测 ${percentOfBoss.toFixed(3)}% vs 目标 ${target.toFixed(3)}%`).toBeLessThanOrEqual(0.05);
+      expect(Math.abs(percent - target), `${id} 实测 ${percent.toFixed(3)}% vs 新目标 ${target.toFixed(3)}%`).toBeLessThanOrEqual(perSkillTolerance(1));
     });
-    row.percentOfBoss = (row.damage / BOSS_HP_BASE) * 100;
-    row.percentOf1e6 = (row.damage / 1e6) * 100;
-    row.deviation = row.percentOfBoss - row.target;
+    row.percent = (row.damage / BOSS_HP) * 100;
+    row.deviation = row.percent - row.target;
     measured.unshift(row);
     expect(hits).toHaveLength(4);
   });
 
-  it('一套（15 主动 + 普攻四式）在 §1 口径下的总和 = Σ 目标（规格表自洽）；100 万血木桩折算值一并记录', () => {
+  it('一套（15 主动 + 普攻四式）伤害总和 / 10_000 在 0.40 ± 0.01', () => {
     expect(measured).toHaveLength(16);
-    const totalOfBoss = measured.reduce((sum, row) => sum + row.percentOfBoss, 0);
-    const totalOf1e6 = measured.reduce((sum, row) => sum + row.percentOf1e6, 0);
-    const lines = measured.map((row) => `${row.id.padEnd(12)} ${row.name.padEnd(14)} ${row.percentOfBoss.toFixed(3).padStart(7)}%  目标 ${row.target.toFixed(3).padStart(6)}  偏差 ${(row.deviation >= 0 ? '+' : '') + row.deviation.toFixed(3)}  段数 ${row.hits}  | 1e6 口径 ${row.percentOf1e6.toFixed(3)}%`);
-    console.log(`[balance] 一套 §1 口径（140 万血）= ${totalOfBoss.toFixed(3)}%（Σ 目标 ${TARGET_TOTAL_OF_BOSS.toFixed(3)}）；100 万血木桩折算 = ${totalOf1e6.toFixed(3)}%（任务验收 0.40 ± 0.02 需二次校准，见文件头）\n` + lines.join('\n'));
-    // 规格表自洽：逐技能都落在目标 ±0.05 → 总和必落在 Σ 目标 ± 16 × 0.05 之内；实测应远紧于此（每技能 ≈ ±0.015）
-    expect(Math.abs(totalOfBoss - TARGET_TOTAL_OF_BOSS)).toBeLessThanOrEqual(0.05 * 16);
-    expect(Math.abs(totalOfBoss - TARGET_TOTAL_OF_BOSS)).toBeLessThanOrEqual(0.2);
-    // 100 万血木桩折算 = §1 口径 × 1.4（等比），作为与「0.40」验收值对照的记录
-    expect(Math.abs(totalOf1e6 - ONE_SET_ON_1E6)).toBeLessThanOrEqual(0.2 * 1.4);
+    const total = measured.reduce((sum, row) => sum + row.damage, 0);
+    const totalPercent = total / BOSS_HP;
+    const lines = measured.map((row) => `${row.id.padEnd(12)} ${row.name.padEnd(14)} ${row.percent.toFixed(3).padStart(6)}%  新目标 ${row.target.toFixed(3).padStart(5)}  偏差 ${(row.deviation >= 0 ? '+' : '') + row.deviation.toFixed(3)}  段数 ${row.hits}`);
+    console.log(`[balance] 一套 = ${total} 伤害 / ${BOSS_HP} = ${(totalPercent * 100).toFixed(2)}%（目标 40% ± 1；Σ 新目标 ${TARGET_TOTAL_OF_BOSS.toFixed(2)}）\n` + lines.join('\n'));
+    expect(Math.abs(totalPercent - 0.4)).toBeLessThanOrEqual(0.01);
   });
 
   it('每个技能单放都把动作打完（无残留施放 / 区域 / 投射物），英雄回到 idle', () => {

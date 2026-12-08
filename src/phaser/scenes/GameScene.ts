@@ -34,7 +34,7 @@ import {
 import type { Keybinds } from '../../sim/keybinds';
 import {
   createSwordmasterWorld,
-  SWORDMASTER_COMBO_LOADOUT_ID,
+  SWORDMASTER_DEFAULT_LOADOUT_ID,
   SWORDMASTER_LOADOUTS,
   WEAPON_NAMES,
   WEAPON_TYPES,
@@ -160,7 +160,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (this.swordmaster) {
       // 默认使用光剑 + 13 格连招全览页（直接设为光剑不触发开局疾影手 buff）
       this.swordmaster.rules.setWeapon(this.hero.id, 'light');
-      this.swordmaster.setLoadout(this.hero, SWORDMASTER_COMBO_LOADOUT_ID);
+      this.swordmaster.setLoadout(this.hero, SWORDMASTER_DEFAULT_LOADOUT_ID);
     }
 
     // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——

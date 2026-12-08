@@ -5,7 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { EMPTY_EFFECTS } from '../../../core/buffs';
-import { collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
+import { BOSS_HP_SCALE, collect, drive, driveUntil, makeRig, pct, presetPanelAtk, presetStats, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
 import { variantIdOf, type WeaponType } from '../index';
 
 const PRESET_FLAT = 1200 / 1000; // 独立倍率
@@ -54,7 +54,7 @@ describe('拔刀斩', () => {
     expect(rig.world.casts.get(rig.hero.id)?.chargedTicks).toBe(40);
     drive(rig.world, rig.hero, 40);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(Math.round(1542 * 10 * 1.12 * 1.6));
+    expect(hits[0]?.damage).toBe(Math.round(1542 * BOSS_HP_SCALE * 10 * 1.12 * 1.6));
   });
 });
 
@@ -82,7 +82,7 @@ describe('猛龙断空斩', () => {
     expect(dummy.pos.x - rig.hero.pos.x).toBeGreaterThan(0);
   });
 
-  it('极限境界：猛龙旋风 独立×1.29（重构规格按 §1 系数缩放，原 3.89）均摊到 5 段（独立 1200、力量 1800）', () => {
+  it('极限境界：猛龙旋风 独立×1.29（重构规格按 §1 系数缩放，原 3.89；固伤同乘 BOSS_HP_SCALE）均摊到 5 段（独立 1200、力量 1800）', () => {
     const run = (jixian: number): number[] => {
       const rig = makeRig({ stats: presetStats(), slots: slotsWith('sm_menglong'), rules: { passives: { sm_jixian: jixian } } });
       spawnDummy(rig.world, rig.hero.pos.x + 44);
@@ -94,7 +94,7 @@ describe('猛龙断空斩', () => {
     const withPassive = run(4);
     const without = run(0);
     expect(withPassive.length).toBe(5);
-    const extraPerHit = ((1.29 * 1000) / 5) * PRESET_FLAT * STR_MULT;
+    const extraPerHit = ((1.29 * 1000 * BOSS_HP_SCALE) / 5) * PRESET_FLAT * STR_MULT;
     for (let i = 0; i < 5; i++) expect(Math.abs(withPassive[i]! - without[i]! - extraPerHit)).toBeLessThanOrEqual(1);
   });
 });
@@ -151,7 +151,7 @@ describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {
     const hitsB = collect<HitEvent>(without.events, 'combat:hit');
     without.world.tryCast(without.hero.id, 6);
     drive(without.world, without.hero, 200);
-    const extra = ((4.22 * 1000) / 20) * PRESET_FLAT * STR_MULT;
+    const extra = ((4.22 * 1000 * BOSS_HP_SCALE) / 20) * PRESET_FLAT * STR_MULT;
     expect(hitsA.length).toBe(20);
     expect(hitsB.length).toBe(20);
     for (let i = 0; i < 20; i++) expect(Math.abs(hitsA[i]!.damage - hitsB[i]!.damage - extra)).toBeLessThanOrEqual(1);
@@ -162,8 +162,8 @@ describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {
     slash.world.tryCast(slash.hero.id, 6);
     drive(slash.world, slash.hero, 30);
     expect(hitsC.length).toBe(1);
-    // 300% 面板 + 剑气固伤 6.5 × 1000 × 1.2 × 8.2
-    const expected = Math.round((300 / 100) * presetPanelAtk() + 6.5 * 1000 * PRESET_FLAT * STR_MULT);
+    // 300%（文档值）面板 + 剑气固伤 6.5 × 1000 × BOSS_HP_SCALE × 1.2 × 8.2
+    const expected = Math.round((300 * BOSS_HP_SCALE / 100) * presetPanelAtk() + 6.5 * 1000 * BOSS_HP_SCALE * PRESET_FLAT * STR_MULT);
     expect(Math.abs(hitsC[0]!.damage - expected)).toBeLessThanOrEqual(2);
   });
 });
