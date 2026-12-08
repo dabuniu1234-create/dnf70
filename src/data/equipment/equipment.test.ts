@@ -130,8 +130,8 @@ describe('65 传承：摩羯守护神（equipment.md §5 ※）', () => {
     const r = loadoutResultOf(LOADOUT_PRESETS.inherit65);
     expect(r.setCounts).toEqual({ set_inherit_mojie_light: 5 });
     expect(r.activeThresholds).toEqual([{ setId: 'set_inherit_mojie_light', threshold: 3 }, { setId: 'set_inherit_mojie_light', threshold: 5 }]);
-    // 套装 165 + 轻甲 5 件 32/23/30/18/21 = 124 + 屠戮之刃 30 + 辅助 10 + 上衣附魔 38 + 武器红字（+12 增幅 = 45）
-    expect(r.layer.str).toBe(165 + 124 + 30 + 10 + 38 + 45);
+    // 套装 165 + 轻甲 5 件 32/23/30/18/21 = 124 + 血舞旋月刀 962（65 粉，反推值）+ 辅助 10 + 上衣附魔 38 + 武器红字（+12 增幅 = 45）
+    expect(r.layer.str).toBe(165 + 124 + 962 + 10 + 38 + 45);
     expect(r.layer.lightStrong).toBe(60);
     expect(r.layer.ignoreAtk).toBe(232);
     expect(r.skillLevels).toEqual({ sm_poji: 1, bz_baozou: 2, as_shayi: 2 });
@@ -139,17 +139,18 @@ describe('65 传承：摩羯守护神（equipment.md §5 ※）', () => {
 });
 
 describe('代表性与史诗装备（equipment.md §6–§7）', () => {
-  it('SS 武器齐全：无影剑（590/714/381，附加 30% 白字）、月之光芒、千年之光（光 +20）、光炎剑（606/399/力量 48/攻速 10）、雷鸣剑', () => {
+  it('SS 武器齐全：无影剑（50 级 SS 590/714/381，附加 30% 白字）、月之光芒、千年之光（65 SS 光 +80）、光炎剑、雷鸣剑', () => {
     const ids = WEAPONS.map((w) => w.id);
     for (const id of ['ss_wuying', 'ss_yueguang', 'ss_qiannian', 'ss_guangyan', 'ss_leiming']) expect(ids).toContain(id);
     const wuying = EQUIPMENT_REGISTRY.items.get('ss_wuying')!;
     expect(wuying.layer).toMatchObject({ weaponPhys: 590, weaponMag: 714, independent: 381, additionalPct: 30 });
     expect(wuying.rarity).toBe('ss');
     const qiannian = EQUIPMENT_REGISTRY.items.get('ss_qiannian')!;
-    expect(qiannian.layer.lightStrong).toBe(20);
+    expect(qiannian.layer.lightStrong).toBe(80);
     expect(qiannian.weaponElement).toBe('light');
     const guangyan = EQUIPMENT_REGISTRY.items.get('ss_guangyan')!;
-    expect(guangyan.layer).toMatchObject({ weaponPhys: 606, independent: 399, str: 48, aspd: 10 });
+    expect(guangyan.layer).toMatchObject({ str: 48, aspd: 10 });
+    expect(guangyan.layer.weaponPhys).toBe(606); // 55 级 SS，未参与 65 级反推
     for (const w of WEAPONS.filter((x) => x.rarity === 'ss')) expect((w.specials ?? []).length, w.id).toBeGreaterThan(0);
   });
 

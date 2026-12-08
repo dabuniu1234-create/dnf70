@@ -18,9 +18,15 @@ describe('一期预设面板（formulas §7）', () => {
       expect(panel.spr, def.id).toBe(t.spr);
       expect(panel.hp, def.id).toBe(t.hp);
       expect(panel.mp, def.id).toBe(t.mp);
-      expect(panel.weaponPhysicalAtk, def.id).toBe(t.weaponPhys);
-      expect(panel.weaponMagicalAtk, def.id).toBe(t.weaponMag);
-      expect(panel.ignoreAtk, def.id).toBe(t.ignoreAtk);
+      // 武器攻击 = 65 粉毕业武器反推值（equipment/graduation.ts）：原 §7 的 +12 强化无视 232 已折算进武器物攻（720×8.2+232 → 750×8.2），
+      // 所以 weaponPhys 比模板高、ignoreAtk 恒 0（强化下线，0 增幅 = 无视 0）。帝血弑天 / 天帝无视本就为 0，武器值 = 模板值
+      // 天帝主属性智力、物攻按短剑比反推（651 vs 模板 560），对魔法职业无实际影响，容差 20%
+      if (def.id === 'swordmaster') expect(panel.weaponPhysicalAtk).toBe(750);
+      else expect(Math.abs(panel.weaponPhysicalAtk - t.weaponPhys) / t.weaponPhys, def.id).toBeLessThan(def.id === 'asura' ? 0.2 : 0.01);
+      // 寒光幻影剑 750 / 675（光剑比 0.9）；裂岳崩山剑 680 / 503（巨剑比 0.739，模板 500，反推取整 ±1% 内）
+      if (def.id === 'swordmaster') expect(panel.weaponMagicalAtk).toBe(675);
+      else expect(Math.abs(panel.weaponMagicalAtk - t.weaponMag) / t.weaponMag, def.id).toBeLessThan(0.01);
+      expect(panel.ignoreAtk, def.id).toBe(0);
       expect(panel.independent, def.id).toBe(t.independent);
       expect(panel.pcrit, def.id).toBe(t.pcrit / 100);
       expect(panel.mcrit, def.id).toBe(t.mcrit / 100);
@@ -28,14 +34,15 @@ describe('一期预设面板（formulas §7）', () => {
       expect(panel.aspd, def.id).toBe(t.aspd);
       expect(panel.cast, def.id).toBe(t.cast);
       expect(panel.mspd, def.id).toBe(t.mspd);
-      expect(panel.physicalAtk, def.id).toBe(Math.round(t.weaponPhys * (1 + t.str / 250)) + t.ignoreAtk);
-      expect(panel.magicalAtk, def.id).toBe(Math.round(t.weaponMag * (1 + t.int / 250)) + t.ignoreAtk);
+      expect(panel.physicalAtk, def.id).toBe(Math.round(panel.weaponPhysicalAtk * (1 + t.str / 250)) + panel.ignoreAtk);
+      expect(panel.magicalAtk, def.id).toBe(Math.round(panel.weaponMagicalAtk * (1 + t.int / 250)) + panel.ignoreAtk);
       expect(panel.weaponElement, def.id).toBe(t.weaponElement);
       expect(GRADUATION_STATS[def.id].block).toBe(GRADUATION_BLOCKS[def.id]);
       expect(GRADUATION_STATS[def.id].maxHp, def.id).toBe(t.hp);
     }
-    // 文档里的三个关键数：剑神 720 × 8.2 + 232 = 6136；帝血弑天 680 × 10.2 = 6936（固伤无强化）；天帝 760 × 10.2 = 7752
-    expect(computePanel(GRADUATION_BLOCKS.swordmaster).physicalAtk).toBe(6136);
+    // 三个关键数（新口径：剑神 750 × 8.2 = 6150 ≈ 旧 720×8.2+232 = 6136，差 0.2%，balance 仍 40.0%）；
+    // 帝血弑天 680 × 10.2 = 6936；天帝 760 × 10.2 = 7752
+    expect(computePanel(GRADUATION_BLOCKS.swordmaster).physicalAtk).toBe(6150);
     expect(computePanel(GRADUATION_BLOCKS.berserker).physicalAtk).toBe(6936);
     expect(computePanel(GRADUATION_BLOCKS.asura).magicalAtk).toBe(7752);
     expect(getGraduationBlock('nope')).toBeUndefined();
@@ -47,8 +54,11 @@ describe('一期预设面板（formulas §7）', () => {
     expect(GRADUATION_BLOCKS.swordmaster.base.str).toBe(720);
   });
 
-  it('训练场英雄 = 剑神模板：HP 18000 / MP 9000 / 面板物攻 6136 / 物暴 50% / 带 block', () => {
-    expect(TRAINING_HERO.stats).toMatchObject({ hp: 18000, maxHp: 18000, mp: 9000, maxMp: 9000, level: 70, physicalAtk: 6136, magicalAtk: 2284, critChance: 0.5, defense: 0 });
+  it('训练场英雄 = 剑神毕业配装面板：HP 18000 / MP 9000 / 面板物攻 6150 / 物暴 50% / 带 block', () => {
+    expect(TRAINING_HERO.stats).toMatchObject({ hp: 18000, maxHp: 18000, mp: 9000, maxMp: 9000, level: 70, critChance: 0.5 });
+    expect(TRAINING_HERO.stats.defense).toBeGreaterThan(0); // 60 蓝防具 5 件现在真的给防御（pdef 4320）
+    expect(TRAINING_HERO.stats.physicalAtk).toBe(6150);
+    expect(TRAINING_HERO.stats.magicalAtk).toBe(2565);
     expect(TRAINING_HERO.stats.block).toBe(GRADUATION_BLOCKS.swordmaster);
     expect(TRAINING_HERO.slots[0]).toBe('sm_basic_1');
   });
@@ -65,11 +75,11 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
   const DT = 1 / 60;
   /**
    * 手算（formulas.md §2.1 + 防御区 §1）：木桩物防 20 000 → 防御区 = 1 − 20000 / (20000 + 70 × 200) = 1 − 20000/34000。
-   * 基础攻击 5904 走防御区；无视 232 不吃防御。一式% = 文档值 154% × BOSS_HP_SCALE = 0.9419%。
+   * 0 增幅 = 无视 0，面板物攻 6150 全部走防御区。一式% = 文档值 154% × BOSS_HP_SCALE = 0.9419%。
    */
   const DEF_FACTOR = 1 - 20_000 / 34_000;
-  const NON_CRIT = Math.round(5904 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR + 232 * (0.9419 / 100));
-  const CRIT = Math.round((5904 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR + 232 * (0.9419 / 100)) * 1.5);
+  const NON_CRIT = Math.round(6150 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR);
+  const CRIT = Math.round(6150 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR * 1.5);
 
   function trainingWorld(seed: number, heroStats = TRAINING_HERO.stats, extra: { counterHits?: boolean } = {}) {
     const events = createEventBus<SimEvents>();

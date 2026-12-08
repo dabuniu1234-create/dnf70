@@ -21,7 +21,10 @@ import {
   SLOT_FAMILY,
   SLOT_LABELS,
   WEAPON_ELEMENT,
+  amplifyRedValue,
   getItem,
+  itemDisplayName,
+  itemDisplayNameClass,
   itemLayer,
   lookupEnchant,
   type Element,
@@ -135,6 +138,10 @@ export interface ItemView {
   /** 增幅等级（0 = 不显示） */
   amplify: number;
   redStatLabel?: string;
+  /** 增幅红字当前数值（红字装备且增幅 > 0 才有；Tooltip 红字行「异次元力量 +N（增幅 +N）」用） */
+  redValue?: number;
+  /** 装备名 class：amplify ≥ 10 → 'inv-plus-glow'（香槟金发光），否则 '' */
+  nameClass: string;
   enchantName?: string;
   /** 武器类型 / 属性攻击 */
   weaponType?: string;
@@ -176,7 +183,8 @@ export function itemViewOf(instance: ItemInstance): ItemView {
     return {
       uid: instance.uid,
       itemId: def.id,
-      name: def.name,
+      name: itemDisplayName(instance, def),
+      nameClass: '',
       category: 'material',
       rarity: def.rarity,
       rarityLabel: RARITY_LABELS[def.rarity],
@@ -203,7 +211,8 @@ export function itemViewOf(instance: ItemInstance): ItemView {
   return {
     uid: instance.uid,
     itemId: def.id,
-    name: def.name,
+    name: itemDisplayName(instance, def),
+    nameClass: itemDisplayNameClass(instance),
     category: 'equipment',
     rarity: def.rarity,
     rarityLabel: RARITY_LABELS[def.rarity],
@@ -213,6 +222,7 @@ export function itemViewOf(instance: ItemInstance): ItemView {
     enhance: instance.enhance,
     amplify: instance.amplify,
     redStatLabel: instance.redStat ? RED_STAT_LABELS[instance.redStat] : undefined,
+    redValue: instance.redStat && instance.amplify > 0 ? amplifyRedValue(instance.amplify, def.rarity) : undefined,
     enchantName: enchant?.name,
     weaponType: def.weaponType,
     elementLabel: element ? `${ELEMENT_LABELS[element]}属性攻击` : undefined,
@@ -389,8 +399,10 @@ export function equipFromBagSafely(bag: EquipmentBag, uid: string): BagActionRes
     const family = def.slot ?? 'title';
     const slot = bag.freeSlotFor(family) ?? EQUIP_SLOTS.find((entry) => SLOT_FAMILY[entry] === family);
     const result = bag.equipFromBag(uid, slot);
-    const replaced = result.replaced ? getItem(EQUIPMENT_REGISTRY, result.replaced.itemId).name : '';
-    return { ok: true, slot: result.slot, message: replaced ? `已穿戴「${def.name}」，「${replaced}」换回背包` : `已穿戴「${def.name}」` };
+    const replacedInstance = result.replaced;
+    const replaced = replacedInstance ? itemDisplayName(replacedInstance, getItem(EQUIPMENT_REGISTRY, replacedInstance.itemId)) : '';
+    const name = itemDisplayName(instance, def);
+    return { ok: true, slot: result.slot, message: replaced ? `已穿戴「${name}」，「${replaced}」换回背包` : `已穿戴「${name}」` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
@@ -401,8 +413,7 @@ export function unequipSafely(bag: EquipmentBag, slot: EquipSlot): BagActionResu
   try {
     const removed = bag.unequipToBag(slot);
     if (!removed) return { ok: false, message: '该部位没有装备' };
-    const def = getItem(EQUIPMENT_REGISTRY, removed.itemId);
-    return { ok: true, slot, message: `已脱下「${def.name}」` };
+    return { ok: true, slot, message: `已脱下「${itemDisplayName(removed, getItem(EQUIPMENT_REGISTRY, removed.itemId))}」` };
   } catch (error) {
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }

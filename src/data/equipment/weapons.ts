@@ -1,15 +1,24 @@
 /**
  * 代表性武器 · 数据表（docs/design/70/equipment.md §6 蓝 / 紫 / 粉、§7 史诗）。
  *
- * 标「※」的物攻 / 魔攻 / 属性为设计值（原文待确认）；史诗数值取文档给出的版本（无影剑取第三版 590/714/381，雷鸣剑取上沿）。
- * 特效（附加伤害 / 追踪 / 感电 / 光环）分两类：能用 StatLayer 表达的进 layer（无影剑 30% 白字 → additionalPct），
- * 其余记在 specials（实现进度见 docs/api/equipment.md §8）。
+ * 数值来源分三类：
+ * 1. 文档值（史诗 50–55 级：无影剑 / 光炎剑 / 雷鸣剑的物攻 / 魔攻 / 独立 / 四维，S24–S27 中）——原样保留；
+ * 2. 反推值（标「反推自 balance 40% 基准 ※」，全部 65 级 + 55 / 60 级紫粉，graduation.ts 推导、graduation.test.ts 守护）：
+ *    让「70 级裸身成长 + 65 粉武器 + 60 级蓝防具 / 首饰 / 辅助 + 0 增幅」的毕业面板 ≈ formulas §7 预设面板
+ *    （剑神 力量 1800 / 面板物攻 720×8.2+232 = 6136 / 独立 1200 / 光强 60；强化已下线，0 增幅 = 无视 0，原 +12 的 232 折进 weaponPhys）。
+ *    裸身成长只给 40% 四维、60 蓝防具只给 ~118 力量，所以 §7 面板的残余（力量 ~962 / 独立 ~1130 / 属强 60）落在 65 级武器上（※ 设计值，
+ *    见 graduation.ts 的 residualReport）。品级 / 等级比例：65 紫 = 65 粉 × 0.9；65 SS 物攻 × 1.15、独立 × 1.2、多一条属强；
+ *    55 粉 = 65 粉 × 0.88；60 紫 = 65 紫 × 0.95；55 紫 = 65 紫 × 0.88（只缩放 weaponPhys / weaponMag / independent，四维等保留原占位）。
+ * 3. 占位（40 粉 裂风、shop-low 的 60 蓝）：原 ※ 值不动。
+ * 各类型物攻比（蓝 60 占位：光 1.0 / 太 0.975 / 巨 1.15 / 钝 1.1 / 短 0.9；魔攻比 光 0.9 / 太 1.026 / 巨 0.739 / 钝 0.727 / 短 1.167）沿用。
+ * 特效（附加伤害 / 追踪 / 感电 / 光环）：能用 StatLayer 表达的进 layer（无影剑 30% 白字 → additionalPct），其余记在 specials。
  * 本目录是纯数据：不得 import Phaser，也不得访问浏览器 API（有测试守护）。
  */
 
 import type { ItemDef, SpecialEffect } from '../../sim/equipment/types';
 
 const S = (id: string, text: string): SpecialEffect => ({ id, text });
+const DERIVED = '反推自 balance 40% 基准 ※（graduation.ts）';
 
 export const WEAPONS: readonly ItemDef[] = [
   // —— 紫 ——
@@ -22,8 +31,8 @@ export const WEAPONS: readonly ItemDef[] = [
     level: 55,
     weaponType: '光剑',
     weaponElement: 'light',
-    layer: { weaponPhys: 480, weaponMag: 430, independent: 300, str: 20, vit: 10 },
-    source: 'equipment.md §6 wp_wanren（光属性攻击 常识 中；物攻 ※）',
+    layer: { weaponPhys: 594, weaponMag: 535, independent: 895, str: 20, vit: 10 },
+    source: `equipment.md §6 wp_wanren（光属性攻击 常识 中；物攻 / 魔攻 / 独立 = 65 紫光剑 × 0.88，${DERIVED}）`,
     confidence: 'low',
     stub: true,
   },
@@ -36,12 +45,151 @@ export const WEAPONS: readonly ItemDef[] = [
     level: 60,
     weaponType: '光剑',
     weaponElement: 'light',
-    layer: { weaponPhys: 520, weaponMag: 465, independent: 320, str: 22, vit: 12 },
-    source: 'equipment.md §6 wp_kelaier（待确认，全部 ※）',
+    layer: { weaponPhys: 641, weaponMag: 578, independent: 966, str: 22, vit: 12 },
+    source: `equipment.md §6 wp_kelaier（待确认；物攻 / 魔攻 / 独立 = 65 紫光剑 × 0.95，${DERIVED}）`,
     confidence: 'tbc',
     stub: true,
   },
-  // —— 粉 ——
+  {
+    id: 'wp_purple65_lightsaber',
+    name: '65 级紫·光剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 65,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 675, weaponMag: 608, independent: 1017, str: 866, lightStrong: 54, aspd: 5 },
+    source: `${DERIVED}：65 粉寒光幻影剑 × 0.9（剑魂毕业线）`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_purple65_katana',
+    name: '65 级紫·太刀',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 65,
+    weaponType: '太刀',
+    layer: { weaponPhys: 658, weaponMag: 675, independent: 1017, str: 866, pcrit: 2 },
+    source: `${DERIVED}：65 粉血舞旋月刀 × 0.9`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_purple65_greatsword',
+    name: '65 级紫·巨剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 65,
+    weaponType: '巨剑',
+    weaponElement: 'fire',
+    layer: { weaponPhys: 612, weaponMag: 453, independent: 1287, str: 1121, fireStrong: 54 },
+    source: `${DERIVED}：65 粉裂岳崩山剑 × 0.9（狂战士毕业线）`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_purple65_club',
+    name: '65 级紫·钝器',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 65,
+    weaponType: '钝器',
+    weaponElement: 'fire',
+    layer: { weaponPhys: 585, weaponMag: 426, independent: 1287, str: 1121, fireStrong: 54 },
+    source: `${DERIVED}：65 粉震地碎魂锤 × 0.9`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_purple65_shortsword',
+    name: '65 级紫·短剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'purple',
+    level: 65,
+    weaponType: '短剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 586, weaponMag: 684, independent: 1242, int: 1121, lightStrong: 54 },
+    source: `${DERIVED}：65 粉幽影噬灵剑 × 0.9（阿修罗毕业线）`,
+    confidence: 'design',
+    stub: true,
+  },
+  // —— 粉（65：毕业武器，反推） ——
+  {
+    id: 'wp_hanguang',
+    name: '寒光幻影剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 65,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 750, weaponMag: 675, independent: 1130, str: 962, lightStrong: 60, aspd: 5 },
+    source: `${DERIVED}：剑神毕业武器 —— 70 裸身（力量 720）+ 60 蓝 5 件 / 首饰 / 辅助（力量 118、独立 70）+ 本武器 = §7 面板 力量 1800 / 面板物攻 6136（原 720×8.2 + 无视 232，0 增幅无视 0）/ 独立 1200 / 光强 60`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_xuewu',
+    name: '血舞旋月刀',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 65,
+    weaponType: '太刀',
+    layer: { weaponPhys: 731, weaponMag: 750, independent: 1130, str: 962, pcrit: 2 },
+    source: `${DERIVED}：剑魂毕业线太刀（物攻 = 寒光幻影剑 × 0.975、魔攻 × 1.026，暴击 ※）`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_lieyue',
+    name: '裂岳崩山剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 65,
+    weaponType: '巨剑',
+    weaponElement: 'fire',
+    layer: { weaponPhys: 680, weaponMag: 503, independent: 1430, str: 1246, fireStrong: 60 },
+    source: `${DERIVED}：狂战士毕业武器 —— 70 裸身（力量 920）+ 60 蓝重甲 / 首饰 / 辅助（力量 134、独立 70）+ 本武器 = §7 面板 力量 2300 / 面板物攻 6936 / 独立 1500 / 火强 60`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_zhendi',
+    name: '震地碎魂锤',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 65,
+    weaponType: '钝器',
+    weaponElement: 'fire',
+    layer: { weaponPhys: 650, weaponMag: 473, independent: 1430, str: 1246, fireStrong: 60 },
+    source: `${DERIVED}：狂战士毕业线钝器（物攻 = 裂岳崩山剑 × 1.1 / 1.15）`,
+    confidence: 'design',
+    stub: true,
+  },
+  {
+    id: 'wp_youying',
+    name: '幽影噬灵剑',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'pink',
+    level: 65,
+    weaponType: '短剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 651, weaponMag: 760, independent: 1380, int: 1246, lightStrong: 60 },
+    source: `${DERIVED}：阿修罗毕业武器 —— 70 裸身（智力 920）+ 60 蓝板甲 / 首饰 / 辅助（智力 134、独立 70）+ 本武器 = §7 面板 智力 2300 / 面板魔攻 7752 / 独立 1450 / 光强 60`,
+    confidence: 'design',
+    stub: true,
+  },
+  // —— 粉（55 / 40） ——
   {
     id: 'wp_tulu',
     name: '屠戮之刃',
@@ -50,9 +198,9 @@ export const WEAPONS: readonly ItemDef[] = [
     rarity: 'pink',
     level: 55,
     weaponType: '太刀',
-    layer: { weaponPhys: 520, weaponMag: 580, independent: 350, str: 30, int: 30, aspd: 3 },
+    layer: { weaponPhys: 643, weaponMag: 660, independent: 994, str: 30, int: 30, aspd: 3 },
     specials: [S('tulu_bleed', '攻击出血状态目标时附加 30% 伤害（S37 中）')],
-    source: 'equipment.md §6 wp_tulu（特效 S37 中；物攻 ※）',
+    source: `equipment.md §6 wp_tulu（特效 S37 中；物攻 / 魔攻 / 独立 = 65 粉血舞旋月刀 × 0.88，${DERIVED}）`,
     confidence: 'low',
     stub: true,
   },
@@ -66,11 +214,11 @@ export const WEAPONS: readonly ItemDef[] = [
     weaponType: '短剑',
     layer: { weaponPhys: 380, weaponMag: 420, independent: 260, aspd: 5, mspd: 1.5 },
     specials: [S('liefeng_proc', '攻击时几率进入攻速移动 +16% 加速状态（S37 中）')],
-    source: 'equipment.md §6 wp_liefeng（攻速 / 移动 S37 中；物攻 ※）',
+    source: 'equipment.md §6 wp_liefeng（攻速 / 移动 S37 中；物攻 ※ 占位，40 级不参与 65 级反推）',
     confidence: 'low',
     stub: true,
   },
-  // —— 史诗 ——
+  // —— 史诗（文档值） ——
   {
     id: 'ss_wuying',
     name: '无影剑 - 艾雷诺',
@@ -83,35 +231,6 @@ export const WEAPONS: readonly ItemDef[] = [
     specials: [S('wuying_add', '攻击时附加 30% 伤害（所有伤害含固伤）→ 已实装为白字 additionalPct')],
     source: 'equipment.md §7 ss_wuying（S24 中；物攻 590 / 魔攻 714 / 独立 381 取第三版）',
     confidence: 'mid',
-  },
-  {
-    id: 'ss_yueguang',
-    name: '月之光芒',
-    category: 'equipment',
-    slot: 'weapon',
-    rarity: 'ss',
-    level: 55,
-    weaponType: '太刀',
-    layer: { weaponPhys: 500, weaponMag: 550, independent: 360, cast: 4, pcrit: 2, hit: -1 },
-    specials: [S('yueguang_skill', '月光斩 +5、月光斩 CD −1s（鬼泣向，本期不适用）')],
-    source: 'equipment.md §7 ss_yueguang（S25 中；物攻 ※）',
-    confidence: 'low',
-    stub: true,
-  },
-  {
-    id: 'ss_qiannian',
-    name: '千年之光',
-    category: 'equipment',
-    slot: 'weapon',
-    rarity: 'ss',
-    level: 55,
-    weaponType: '光剑',
-    weaponElement: 'light',
-    layer: { weaponPhys: 520, weaponMag: 470, independent: 340, hit: -1, lightStrong: 20 },
-    specials: [S('qiannian_aura', '300px 内队员物理防御 +10%（光环，未实装）')],
-    source: 'equipment.md §7 ss_qiannian（S25 中；光强「+20 左右」；物攻 ※）',
-    confidence: 'low',
-    stub: true,
   },
   {
     id: 'ss_guangyan',
@@ -143,5 +262,35 @@ export const WEAPONS: readonly ItemDef[] = [
     ],
     source: 'equipment.md §7 ss_leiming（S27 中；物攻 504~523 / 魔攻 621~636 取上沿）',
     confidence: 'mid',
+  },
+  // —— 史诗（65：毕业史诗，反推 = 65 粉 物攻 × 1.15 / 独立 × 1.2 / 多一条属强） ——
+  {
+    id: 'ss_qiannian',
+    name: '千年之光',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 65,
+    weaponType: '光剑',
+    weaponElement: 'light',
+    layer: { weaponPhys: 862, weaponMag: 776, independent: 1356, str: 962, aspd: 5, hit: -1, lightStrong: 80 },
+    specials: [S('qiannian_aura', '300px 内队员物理防御 +10%（光环，未实装）')],
+    source: `equipment.md §7 ss_qiannian（S25 中；光属性攻击、光强「+20 左右」；等级 55→65、物攻 862 = 寒光幻影剑 750 × 1.15 / 独立 × 1.2 / 光强 60 + 20，${DERIVED}）`,
+    confidence: 'low',
+    stub: true,
+  },
+  {
+    id: 'ss_yueguang',
+    name: '月之光芒',
+    category: 'equipment',
+    slot: 'weapon',
+    rarity: 'ss',
+    level: 65,
+    weaponType: '太刀',
+    layer: { weaponPhys: 841, weaponMag: 863, independent: 1356, str: 962, cast: 4, pcrit: 2, hit: -1 },
+    specials: [S('yueguang_skill', '月光斩 +5、月光斩 CD −1s（鬼泣向，本期不适用）')],
+    source: `equipment.md §7 ss_yueguang（S25 中；施放 +4% / 物暴 +2% / 命中 −1%；等级 55→65、物攻 = 血舞旋月刀 × 1.15 / 独立 × 1.2，${DERIVED}）`,
+    confidence: 'low',
+    stub: true,
   },
 ];

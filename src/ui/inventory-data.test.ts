@@ -64,7 +64,7 @@ describe('inventory-data · 背包 / 装备栏视图', () => {
 
   it('itemViewOf：品级 / 部位 / 增幅红字 / 附魔 / 套装名 / 属性文字全部来自数据表与规则层', () => {
     const weapon = itemViewOf(LOADOUT_PRESETS.purple60.weapon!);
-    expect(weapon.name).toBe('克莱尔之颤光剑');
+    expect(weapon.name).toBe('克莱尔之颤光剑 +10'); // 装备名带增幅角标（itemDisplayName）
     expect(weapon.rarityLabel).toBe('稀有');
     expect(weapon.slotLabel).toBe('武器');
     expect(weapon.level).toBe(60);
