@@ -19,6 +19,7 @@ import type { CombatEntity } from '../../core/entity';
 import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
 import { NO_MODIFIERS, type ModifierProvider, type SkillModifiers } from '../../combat/skills';
 import { addLayers, createBlock, defineLayer, layerFromBuffEffects, withLayer } from '../../stats/block';
+import { amplifyDamageMultiplier } from '../../stats/amplify-bonus';
 import { computeDamage } from '../../stats/damage';
 import { computePanel } from '../../stats/panel';
 import type { StatLayer, StatPanel } from '../../stats/types';
@@ -135,6 +136,8 @@ export class SwordmasterRules {
         chargePct: ctx.chargeBonusPct,
         counter: ctx.counter,
         targetDefensePct: ctx.targetDefensePct,
+        // 武器增幅乘区（与 defaultDamage 同口径：最终伤害 ×，只读攻击者的武器部位增幅）
+        amplifyMultiplier: amplifyDamageMultiplier(ctx.attacker.weaponAmplify ?? 0),
         alwaysHit: true,
       },
     );

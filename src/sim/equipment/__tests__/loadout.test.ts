@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { computePanel } from '../../stats/panel';
 import { createBlock } from '../../stats/block';
-import { activeSetEffects, applyLoadout, canEquip, computeLoadout, countSets, createModifierProvider, equip, itemLayer, skillModifiersFor, unequip } from '../loadout';
+import { AMPLIFY_MAX, AMPLIFY_PDEF_PER_LEVEL } from '../amplify';
+import { activeSetEffects, applyLoadout, canEquip, computeLoadout, countSets, createModifierProvider, equip, itemLayer, skillModifiersFor, unequip, weaponAmplifyOf } from '../loadout';
 import { createInstance, createRegistry } from '../registry';
 import { EQUIPMENT_REGISTRY, buildLoadout, loadoutResultOf, type LoadoutSpec } from '../../../data/equipment';
 import { SLOT_FAMILY, type EquipSlot, type Loadout } from '../types';
-import { ENHANCE_TEST_ITEM, ENHANCE_TEST_RING, ITEMS, MATERIAL_ITEM, REGISTRY, SKILL_INFO } from './helpers';
+import { ENHANCE_TEST_ITEM, ENHANCE_TEST_RING, ITEMS, MATERIAL_ITEM, REGISTRY, SKILL_INFO, STONE_ITEM } from './helpers';
 
 const skillInfoOf = (id: string) => SKILL_INFO[id as keyof typeof SKILL_INFO];
 const DEPS = { skillInfoOf };
@@ -19,6 +20,36 @@ describe('itemLayer：单件属性汇总', () => {
     expect(itemLayer(red, w, REGISTRY)).toMatchObject({ str: 20 + 28 + 30, ignoreAtk: 146 });
     // 红字 +0（未增幅）：不给红字数值、不给无视
     expect(itemLayer(createInstance(w, 'w', { redStat: 'int' }), w, REGISTRY)).toEqual({ weaponPhys: 500, weaponMag: 450, independent: 300, str: 20 });
+  });
+
+  it('非武器部位增幅只加防御：每级 +200 物防（※ 设计值），武器增幅不加物防（amplify-rework-spec §2）', () => {
+    const top = ITEMS[2]!; // 紫 55 上衣
+    const topRed = createInstance(top, 't', { redStat: 'vit', amplify: 5 });
+    // 红字体力 round(12 × 0.8) = 10 + 无视 42 + 物防 200 × 5
+    expect(itemLayer(topRed, top, REGISTRY)).toEqual({ str: 25, hp: 200, vit: Math.round(12 * 0.8), ignoreAtk: 42, pdef: AMPLIFY_PDEF_PER_LEVEL * 5 });
+    expect(AMPLIFY_PDEF_PER_LEVEL).toBe(200);
+    // 武器部位：红字 + 无视，没有物防（它的增幅走伤害乘区 weaponAmplifyOf）
+    const weaponRed = createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 5 });
+    expect(itemLayer(weaponRed, ENHANCE_TEST_ITEM, REGISTRY)).toEqual({ weaponPhys: 500, weaponMag: 450, independent: 300, str: 20 + 12, ignoreAtk: 42 });
+    // 首饰 / 魔法石等非武器部位同样加物防
+    const stoneRed = createInstance(STONE_ITEM, 's', { redStat: 'spr', amplify: 2 });
+    expect(itemLayer(stoneRed, STONE_ITEM, REGISTRY)).toMatchObject({ pdef: 400 });
+    // 红字 +0：不加物防
+    expect(itemLayer(createInstance(top, 't', { redStat: 'vit' }), top, REGISTRY)).toEqual({ str: 25, hp: 200 });
+  });
+
+  it('weaponAmplifyOf：只读武器部位（带红字）的增幅等级；无武器 / 没红字 / 非武器部位增幅 = 0', () => {
+    expect(weaponAmplifyOf({}, REGISTRY)).toBe(0);
+    expect(weaponAmplifyOf({ top: createInstance(ITEMS[2]!, 't', { redStat: 'vit', amplify: 9 }) }, REGISTRY)).toBe(0);
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w') }, REGISTRY)).toBe(0);
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { amplify: 9 }) }, REGISTRY)).toBe(0); // 没红字不算
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 13 }) }, REGISTRY)).toBe(13);
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 99 }) }, REGISTRY)).toBe(AMPLIFY_MAX);
+    // 武器槽里放了非武器模板（规则上穿不上，函数按模板部位守门）→ 0
+    expect(weaponAmplifyOf({ weapon: createInstance(ITEMS[2]!, 't', { redStat: 'vit', amplify: 9 }) }, REGISTRY)).toBe(0);
+    // 真实数据表：+12 增幅的屠戮之刃 → 12
+    const tulu = EQUIPMENT_REGISTRY.items.get('wp_tulu')!;
+    expect(weaponAmplifyOf({ weapon: createInstance(tulu, 'w', { redStat: 'int', amplify: 12 }) }, EQUIPMENT_REGISTRY)).toBe(12);
   });
 });
 
@@ -216,6 +247,14 @@ describe('穿脱 → 属性重算（applyLoadout → computePanel）', () => {
     // str = 720 + 20 + 28 + 30 = 798 → 500 × 4.192 = 2096；+146
     expect(computePanel(red).str).toBe(798);
     expect(computePanel(red).physicalAtk).toBe(2096 + 146);
+  });
+
+  it('非武器部位增幅 +5 → 面板物防 +1000（每级 +200 ※）；武器增幅 +5 不加物防', () => {
+    const top = ITEMS[2]!;
+    const withTop = applyLoadout(base, computeLoadout({ top: createInstance(top, 't', { redStat: 'vit', amplify: 5 }) }, { registry: REGISTRY }));
+    expect(computePanel(withTop).pdef).toBe(AMPLIFY_PDEF_PER_LEVEL * 5);
+    const withWeapon = applyLoadout(base, computeLoadout({ weapon: createInstance(w, 'w', { redStat: 'str', amplify: 5 }) }, { registry: REGISTRY }));
+    expect(computePanel(withWeapon).pdef).toBe(0);
   });
 
   it('武器属性：穿光剑 → 光剑自带光；脱下 → 无', () => {

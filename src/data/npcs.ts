@@ -3,19 +3,20 @@
  *
  * - NPC_DIALOGUES[id]：Space 对话框的内容 = 开场白 openingLines 2–3 句（对话框每次随机显示一句）+ 选项列表 options；
  * - 选项顺序：NPC 专属选项在前，通用三项在后（出售装备 sell → 购买装备 buy → 离开 leave）；
- * - kind = 表现层要打开的面板 / 规则层入口（trade / enhance / amplify / enchant …）；hint = 选项右侧的灰字说明（可无）；
+ * - kind = 表现层要打开的面板 / 规则层入口（trade / amplify / enchant …）；hint = 选项右侧的灰字说明（可无）；
  * - id 与 src/ui/flow-data.ts 的 TOWN_NPCS 一致（站街台词 barks 在那边）；id 永不改。
  * - 性格 / 口头禅：百度百科「赛丽亚·克鲁敏」「凯丽」「克伦特」等条目、DNF 资料站 NPC 页（S86+）；
  *   选项功能与价格为一期 ※ 设计值，逐条写在 source。
+ * - 装备养成只保留增幅（用户 2026-12-08 定，docs/design/amplify-rework-spec.md §3）：「强化」kind 已删除、凯丽改为修理；
+ *   「扭曲红字」已删除。
  * 本目录是纯数据：不得 import Phaser，也不得访问浏览器 API（有测试守护）；不 import src/ui（依赖方向 ui → data）。
  */
 
-/** 规格 §3 的 kind 枚举，另按 §2 表格补两项：§2.1 通用「离开」= leave、§2.2 罗莉安「附魔」= enchant */
+/** 规格 §3 的 kind 枚举，另按 §2 表格补两项：§2.1 通用「离开」= leave、§2.2 罗莉安「附魔」= enchant（enhance / twistRed 已删） */
 export const NPC_OPTION_KINDS = [
   'sell',
   'buy',
   'leave',
-  'enhance',
   'amplify',
   'assignRed',
   'enchant',
@@ -84,11 +85,11 @@ export const NPC_DIALOGUE_LIST: readonly NpcDialogue[] = Object.freeze([
     ],
     '赛丽亚·克鲁敏',
   ),
-  // 凯丽：强化商人，火爆 —— 装备强化（武器 + 防具 5 件；enhance.ts）
+  // 凯丽：火爆的装备商人 —— 修理装备（收费，与赛丽亚同口径）+ 通用出售 / 购买；「装备强化」已按用户 2026-12-08 决定删除（规则层 enhance.ts 保留、不接面板）
   dialogue(
     'kiri',
-    ['想要变强吗？那就别磨蹭，把装备拿来！', '强化？包在我身上！不过炸了可别哭鼻子！', '炉岩碳带够了吗？+13？胆子不小嘛。'],
-    [option('装备强化', 'enhance', '武器 + 防具 5 件；成功率 / 费用 / 无视攻击预览')],
+    ['装备磨损了？拿来！别磨蹭！', '修理？包在我身上！我可是最专业的！', '金币不够就先卖两件装备，别哭鼻子！'],
+    [option('修理装备', 'repair', '耐久回满，金币 = 缺失耐久 × 10')],
     '凯丽',
   ),
   // 克伦特：增幅商人，阴柔 —— 装备增幅 · 赋予红字（amplify.ts；扭曲红字按用户 2026-12-08 决定删除）
@@ -96,7 +97,7 @@ export const NPC_DIALOGUE_LIST: readonly NpcDialogue[] = Object.freeze([
     'krent',
     ['增幅便宜啦～异次元的力量，想要吗？', '红字装备？拿来吧。没有红字的话，我也可以帮你赋予哦。', '矛盾的结晶体，带了吗？'],
     [
-      option('装备增幅', 'amplify', '需先赋予异次元气息；成功率 / 费用 / 红字预览'),
+      option('装备增幅', 'amplify', '成功率 78%；失败只降 1 级、永不破碎；费用 / 红字预览'),
       option('赋予红字', 'assignRed', '55 级以上紫色 / 粉色装备，金币 20 万 + 矛盾的结晶体 ×2'),
     ],
     '克伦特',

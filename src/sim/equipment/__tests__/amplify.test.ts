@@ -16,11 +16,13 @@ import {
   tryAssignRedStat,
 } from '../amplify';
 import { createInstance, withInstance } from '../registry';
+import { amplifyDamageMultiplier } from '../../stats/amplify-bonus';
 import { ENHANCE_TEST_ITEM, ENHANCE_TEST_RING, ITEMS, MATERIAL_ITEM, TITLE_ITEM, rigged, tracingRng } from './helpers';
 
 /**
- * 增幅 · amplify-rework-spec §1（用户 2026-12-08 确认）+ formulas.md §4.2 红字数值表：
- * 成功率固定 78%、失败只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）、费用随目标等级递增、赋予红字收 20 万金币 + 2 矛盾。
+ * 增幅 · amplify-rework-spec §1 / §2 / §5（用户 2026-12-08 确认）+ formulas.md §4.2 红字数值表：
+ * 成功率固定 78%、失败只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）、费用随目标等级递增、赋予红字收 20 万金币 + 2 矛盾；
+ * 武器增幅伤害乘区各级数值（非武器增幅加防御见 loadout.test.ts）。
  */
 
 const pink60 = ENHANCE_TEST_ITEM;
@@ -42,7 +44,7 @@ describe('增幅 §4.2 红字数值表', () => {
     expect(amplifyRedValue(99, 'pink')).toBe(87);
   });
 
-  it('无视防御与强化同表（§4.1）', () => {
+  it('无视防御攻击力表（§4.1：增幅的无视仍用 ENHANCE_IGNORE_ATK）', () => {
     expect(amplifyIgnoreAtk(12)).toBe(232);
     expect(amplifyIgnoreAtk(0)).toBe(0);
   });
@@ -118,7 +120,7 @@ describe('赋予红字（tryAssignRedStat：20 万金币 + 2 矛盾的结晶体�
     expect(r.spent).toEqual({ gold: 0, maodun: 0 });
   });
 
-  it('已强化装备 → 拒绝（只能增幅，不能强化后再赋予）', () => {
+  it('已强化装备 → 拒绝（规则层仍保留「强化过的不能再赋予红字」的守卫）', () => {
     const r = tryAssignRedStat(createInstance(pink60, 'w1', { enhance: 3 }), pink60, wallet(10, 1e8), 'int');
     expect(r.ok).toBe(false);
     expect(r.reason).toContain('已强化');
@@ -216,5 +218,34 @@ describe('previewAmplify / tryAmplify', () => {
     const inst = withInstance(createInstance(pink60, 'w', { redStat: 'str', amplify: 3 }), { redStat: undefined });
     expect(inst.redStat).toBeUndefined();
     expect(previewAmplify(inst, pink60, wallet(9, 1e9)).ok).toBe(false);
+  });
+});
+
+describe('武器增幅伤害乘区 amplifyDamageMultiplier（amplify-rework-spec §2 / §5）', () => {
+  it('+0 = 1.000；+5 = 1.276；+10 = 1.629；+11 = 1.792；+13 = 2.168；+15 ≈ 2.623（§4 表 2.624 为逐级取整的累计值）', () => {
+    expect(amplifyDamageMultiplier(0)).toBe(1);
+    expect(amplifyDamageMultiplier(5)).toBeCloseTo(1.276, 3);
+    expect(amplifyDamageMultiplier(10)).toBeCloseTo(1.629, 3);
+    expect(amplifyDamageMultiplier(11)).toBeCloseTo(1.792, 3);
+    expect(amplifyDamageMultiplier(13)).toBeCloseTo(2.168, 3);
+    expect(amplifyDamageMultiplier(15)).toBeCloseTo(2.623, 3);
+    expect(amplifyDamageMultiplier(15)).toBeCloseTo(2.624, 2);
+  });
+
+  it('+1~+10 每级 ×1.05 叠乘，+11~+15 每级 ×1.10 叠乘', () => {
+    for (let level = 1; level <= 15; level++) {
+      const expected = Math.pow(1.05, Math.min(level, 10)) * Math.pow(1.1, Math.max(0, level - 10));
+      expect(amplifyDamageMultiplier(level), `+${level}`).toBeCloseTo(expected, 12);
+    }
+    expect(amplifyDamageMultiplier(10) / amplifyDamageMultiplier(9)).toBeCloseTo(1.05, 12);
+    expect(amplifyDamageMultiplier(11) / amplifyDamageMultiplier(10)).toBeCloseTo(1.1, 12);
+    expect(amplifyDamageMultiplier(15) / amplifyDamageMultiplier(14)).toBeCloseTo(1.1, 12);
+  });
+
+  it('超过 +15 按 +15；负数 / 小数向下取整按 0 起算；非有限值 = 1', () => {
+    expect(amplifyDamageMultiplier(20)).toBe(amplifyDamageMultiplier(15));
+    expect(amplifyDamageMultiplier(-3)).toBe(1);
+    expect(amplifyDamageMultiplier(7.9)).toBe(amplifyDamageMultiplier(7));
+    expect(amplifyDamageMultiplier(Number.NaN)).toBe(1);
   });
 });

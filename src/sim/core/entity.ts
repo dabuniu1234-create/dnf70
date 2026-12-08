@@ -40,6 +40,12 @@ export interface EntityStats {
    * 给了它，伤害就按 docs/design/70/formulas.md 全公式结算；缺省只用上面的扁平字段（简化公式）。
    */
   block?: StatBlock;
+  /**
+   * 武器部位增幅等级（0..15）：最终伤害 × amplifyDamageMultiplier(weaponAmplify)（stats/amplify-bonus.ts）。
+   * 规则层用 StatBlock 不含装备实例，所以由出生方（GameScene / 副本）从 Loadout 读出传入（loadout.weaponAmplifyOf）；
+   * 非武器部位增幅不进伤害。缺省 = 0（无乘区）。
+   */
+  weaponAmplify?: number;
 }
 
 export interface CombatEntity {
@@ -63,6 +69,8 @@ export interface CombatEntity {
   defense: number;
   /** 分层属性源（出生时由 stats.block 带入）；伤害公式与面板重算用它 */
   block: StatBlock | undefined;
+  /** 武器部位增幅等级（出生时由 stats.weaponAmplify 带入，夹在 0..15）：最终伤害的增幅乘区只读它 */
+  readonly weaponAmplify: number;
   state: EntityState;
   /** 已处于当前状态的 tick 数 */
   stateTicks: number;
@@ -106,6 +114,9 @@ export const DEFAULT_BODY: BodySize = { hw: 16, hd: 8, z0: 0, z1: 56 };
 export function createEntity(id: number, spawn: EntitySpawn): CombatEntity {
   const stats = spawn.stats ?? { hp: 1000, maxHp: 1000 };
   const maxHp = stats.maxHp ?? stats.hp;
+  // 武器增幅等级：夹在 0..15（非有限值按 0）
+  const rawAmplify = stats.weaponAmplify ?? 0;
+  const weaponAmplify = Number.isFinite(rawAmplify) ? Math.max(0, Math.min(15, Math.floor(rawAmplify))) : 0;
   return {
     id,
     kind: spawn.kind,
@@ -126,6 +137,7 @@ export function createEntity(id: number, spawn: EntitySpawn): CombatEntity {
     critChance: Math.max(0, Math.min(1, stats.critChance ?? 0)),
     defense: stats.defense ?? 0,
     block: stats.block,
+    weaponAmplify,
     state: 'idle',
     stateTicks: 0,
     hitstunTicks: 0,

@@ -1,16 +1,18 @@
 /**
- * 增幅（克伦特）· 纯规则层（docs/design/70/formulas.md §4）。
+ * 增幅（克伦特）· 纯规则层（docs/design/amplify-rework-spec.md §1，用户 2026-12-08 确认；红字数值表 formulas.md §4.2）。
  *
- * - 只有 55 级以上紫色 / 粉色装备可以带红字（异次元力量 / 智力 / 体力 / 精神）；「扭曲书」可改属性（强扭 1359W 金币，S22）；
- * - 增幅同时增加「无视防御攻击力」，与强化同表（§4.1），所以红字装备不能去凯丽强化；
- * - 红字数值表 §4.2（本项目 ※，每件按 60 粉基准；紫色 ×0.8 为设计值）；
- * - 成功率与强化表相同（§4.3）；失败：目标 +1~+4 必成，+5~+7 失败降 1 级，+8~+10 失败归 0，+11 以上碎（§4.1）；
- * - 费用：矛盾的结晶体 = 目标等级 N 个；金币沿用强化公式 ※（原版增幅更贵，待确认）。
+ * - 只有 55 级以上紫色 / 粉色装备可以带红字（异次元力量 / 智力 / 体力 / 精神）；赋予红字收 20 万金币 + 2 矛盾（扭曲书已删）；
+ * - 成功率固定 78%（`AMPLIFY_SUCCESS_RATE`），与目标等级无关；
+ * - 失败只降 1 级（+0 失败仍 +0），装备永不破碎、永不归 0；
+ * - 费用：矛盾的结晶体 = 目标等级 N 个；金币沿用强化公式 ※（amplifyCost，随目标等级递增）；
+ * - 增幅同时增加「无视防御攻击力」，与强化同表（§4.1，`ENHANCE_IGNORE_ATK`）；
+ * - 增幅对伤害的提升只看**武器部位**：乘区见 src/sim/stats/amplify-bonus.ts；非武器部位每级 +200 物防（※ 设计值，
+ *   `AMPLIFY_PDEF_PER_LEVEL`，进 loadout.itemLayer）。
  */
 
 import type { Rng } from '../rng';
 import { withInstance } from './registry';
-import { ENHANCE_IGNORE_ATK, ENHANCE_MAX, ENHANCE_SUCCESS_RATE, enhanceCost } from './enhance';
+import { ENHANCE_IGNORE_ATK, ENHANCE_MAX, enhanceCost } from './enhance';
 import type { ItemDef, ItemInstance, Rarity, RedStat, Wallet } from './types';
 
 /** 矛盾的结晶体材料 id */
@@ -18,8 +20,14 @@ export const MATERIAL_MAODUN = 'mat_maodun';
 
 export const AMPLIFY_MAX = 15;
 
-/** 扭曲书（强扭）费用（S22：1359W） */
-export const TWIST_COST_GOLD = 13_590_000;
+/** 固定成功率（%）：与目标等级无关（amplify-rework-spec §1，用户 2026-12-08 定） */
+export const AMPLIFY_SUCCESS_RATE = 78;
+
+/** 非武器部位每级增幅加的物理防御（※ 设计值，amplify-rework-spec §2） */
+export const AMPLIFY_PDEF_PER_LEVEL = 200;
+
+/** 赋予红字（克伦特「异次元气息」）费用：20 万金币 + 2 个矛盾的结晶体（用户 2026-12-08 定） */
+export const ASSIGN_RED_COST = { gold: 200_000, maodun: 2 } as const;
 
 /** 可带红字的品级 */
 export const RED_RARITIES: readonly Rarity[] = ['purple', 'pink'];
@@ -41,18 +49,16 @@ export function amplifyRedValue(level: number, rarity: Rarity): number {
 /** 增幅的无视防御攻击力：与强化同表 */
 export const amplifyIgnoreAtk = (level: number): number => ENHANCE_IGNORE_ATK[Math.max(0, Math.min(ENHANCE_MAX, Math.floor(level)))] ?? 0;
 
-export function amplifySuccessRate(target: number): number {
-  return target <= 4 ? 100 : (ENHANCE_SUCCESS_RATE[target] ?? 0);
+/** 成功率：固定 78%，与目标等级无关 */
+export function amplifySuccessRate(_target: number): number {
+  return AMPLIFY_SUCCESS_RATE;
 }
 
-export type AmplifyFailureRule = 'keep' | 'drop' | 'reset' | 'break';
+/** 失败规则：只会是 drop（降 1 级；+0 失败仍 +0，永不破碎 / 归 0） */
+export type AmplifyFailureRule = 'drop';
 
-/** 失败规则按目标等级（§4.1）：+5~+7 降 1 级，+8~+10 归 0，+11 以上碎；+1~+4 必成 */
-export function amplifyFailureRule(target: number): AmplifyFailureRule {
-  if (target <= 4) return 'keep';
-  if (target <= 7) return 'drop';
-  if (target <= 10) return 'reset';
-  return 'break';
+export function amplifyFailureRule(_target: number): AmplifyFailureRule {
+  return 'drop';
 }
 
 export function amplifyCost(def: ItemDef, target: number): { maodun: number; gold: number } {
@@ -64,19 +70,15 @@ export function canHaveRedStat(def: ItemDef): boolean {
   return def.category === 'equipment' && def.slot !== undefined && def.slot !== 'title' && def.level >= RED_MIN_LEVEL && RED_RARITIES.includes(def.rarity);
 }
 
-/** 赋予红字（克伦特「异次元气息」）：只能给未强化的可红字装备 */
-export function assignRedStat(instance: ItemInstance, def: ItemDef, redStat: RedStat): ItemInstance {
-  if (!canHaveRedStat(def)) throw new Error(`装备「${def.name}」不能带红字（需 55 级以上紫色 / 粉色装备）`);
-  if (instance.enhance > 0) throw new Error('已强化装备不能赋予红字（请先到克伦特）');
-  return withInstance(instance, { redStat, amplify: 0 });
-}
-
-/** 扭曲书：改变红字属性类型（增幅等级保留） */
-export function twistRedStat(instance: ItemInstance, _def: ItemDef, wallet: Wallet, redStat: RedStat): { ok: boolean; reason?: string; instance: ItemInstance; gold: number } {
-  if (!instance.redStat) return { ok: false, reason: '该装备没有红字', instance, gold: 0 };
-  if (instance.redStat === redStat) return { ok: false, reason: '红字属性已相同', instance, gold: 0 };
-  if (wallet.gold < TWIST_COST_GOLD) return { ok: false, reason: `金币不足（需要 ${TWIST_COST_GOLD.toLocaleString('en-US')}）`, instance, gold: 0 };
-  return { ok: true, instance: withInstance(instance, { redStat }), gold: TWIST_COST_GOLD };
+/** 赋予红字（克伦特「异次元气息」）：只能给未强化的可红字装备；收费 20 万金币 + 2 矛盾 */
+export function tryAssignRedStat(instance: ItemInstance, def: ItemDef, wallet: Wallet, redStat: RedStat): { ok: boolean; reason?: string; instance: ItemInstance; spent: { gold: number; maodun: number } } {
+  const spent = { gold: 0, maodun: 0 };
+  if (!canHaveRedStat(def)) return { ok: false, reason: `装备「${def.name}」不能带红字（需 55 级以上紫色 / 粉色装备）`, instance, spent };
+  if (instance.redStat) return { ok: false, reason: '该装备已有红字', instance, spent };
+  if (instance.enhance > 0) return { ok: false, reason: '已强化装备不能赋予红字', instance, spent };
+  if ((wallet.materials[MATERIAL_MAODUN] ?? 0) < ASSIGN_RED_COST.maodun) return { ok: false, reason: `矛盾的结晶体不足（需要 ${ASSIGN_RED_COST.maodun}）`, instance, spent };
+  if (wallet.gold < ASSIGN_RED_COST.gold) return { ok: false, reason: `金币不足（需要 ${ASSIGN_RED_COST.gold.toLocaleString('en-US')}）`, instance, spent };
+  return { ok: true, instance: withInstance(instance, { redStat, amplify: 0 }), spent: { ...ASSIGN_RED_COST } };
 }
 
 export interface AmplifyPreview {
@@ -115,17 +117,20 @@ export function previewAmplify(instance: ItemInstance, def: ItemDef, wallet: Wal
 export interface AmplifyResult {
   readonly preview: AmplifyPreview;
   readonly outcome: 'success' | AmplifyFailureRule | 'rejected';
-  readonly instance: ItemInstance | undefined;
+  /** 成功 / 失败后的新实例（永不破碎）；被拒绝时为原实例 */
+  readonly instance: ItemInstance;
   readonly spent: { maodun: number; gold: number };
 }
 
+/**
+ * 执行一次增幅。材料与金币先扣（失败不退）；rng 决定成功与否。
+ * 失败只降 1 级：目标 +1（当前 +0）失败仍为 +0，不会出现负数；装备永不破碎、永不归 0。
+ * 调用方拿到 result 后应把 spent 应用到钱包（见 inventory.ts 的 applyCost）。
+ */
 export function tryAmplify(instance: ItemInstance, def: ItemDef, wallet: Wallet, rng: Rng): AmplifyResult {
   const preview = previewAmplify(instance, def, wallet);
   if (!preview.ok) return { preview, outcome: 'rejected', instance, spent: { maodun: 0, gold: 0 } };
   const spent = preview.cost;
   if (rng.chance(preview.rate / 100)) return { preview, outcome: 'success', instance: withInstance(instance, { amplify: preview.target }), spent };
-  if (preview.failure === 'drop') return { preview, outcome: 'drop', instance: withInstance(instance, { amplify: Math.max(0, instance.amplify - 1) }), spent };
-  if (preview.failure === 'reset') return { preview, outcome: 'reset', instance: withInstance(instance, { amplify: 0 }), spent };
-  if (preview.failure === 'break') return { preview, outcome: 'break', instance: undefined, spent };
-  return { preview, outcome: 'keep', instance, spent };
+  return { preview, outcome: preview.failure, instance: withInstance(instance, { amplify: Math.max(0, instance.amplify - 1) }), spent };
 }

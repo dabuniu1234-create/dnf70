@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Rng } from '../rng';
 import { createRng } from '../rng';
 import { createBlock } from './block';
+import { amplifyDamageMultiplier } from './amplify-bonus';
 import { combinePercentRegions, computeDamage, resolveHitElements, type DamageOptions } from './damage';
 import { computePanel } from './panel';
 import type { DamageHit, Element, StatLayer, StatPanel } from './types';
@@ -247,5 +248,42 @@ describe('computeDamage · 真实伤害 / 命中 / 下限', () => {
     expect(run(panelOf({}), { damageType: 'physical', percent: 0 }, dummy()).amount).toBe(1);
     const r = run(panelOf({ weaponPhys: Number.NaN }), { damageType: 'physical', percent: 100 }, dummy());
     expect(Number.isFinite(r.amount)).toBe(true);
+  });
+});
+
+describe('computeDamage · 武器增幅乘区（amplify-rework-spec §2：最终伤害 ×，白字之前）', () => {
+  const base = run(swordmaster({ pcrit: 0 }), { damageType: 'physical', percent: 180 }, dummy());
+  const amp10 = amplifyDamageMultiplier(10);
+
+  it('缺省 amplifyMultiplier = 1（无增幅），breakdown 记录乘区', () => {
+    expect(base.amplifyMultiplier).toBe(1);
+    expect(run(swordmaster({ pcrit: 0 }), { damageType: 'physical', percent: 180 }, dummy(), { amplifyMultiplier: 0 }).amount).toBe(base.amount);
+    expect(run(swordmaster({ pcrit: 0 }), { damageType: 'physical', percent: 180 }, dummy(), { amplifyMultiplier: -2 }).amplifyMultiplier).toBe(1);
+  });
+
+  it('+10：主伤害 × 1.05^10 ≈ 1.629（13,943 → 22,712），amount = round(main)', () => {
+    const r = run(swordmaster({ pcrit: 0 }), { damageType: 'physical', percent: 180 }, dummy(), { amplifyMultiplier: amp10 });
+    expect(r.amplifyMultiplier).toBeCloseTo(1.6289, 4);
+    expect(r.main).toBeCloseTo(base.main * amp10, 9);
+    expect(r.amount).toBe(Math.round(base.main * amp10));
+    expect(r.amount).toBe(22_712);
+  });
+
+  it('乘在暴击 / 破招之后（所有乘区之后），白字不吃增幅', () => {
+    const hero = swordmaster({ pcrit: 100, additionalPct: 30 });
+    const plain = run(hero, { damageType: 'physical', percent: 100 }, dummy(), { counter: true });
+    const amplified = run(hero, { damageType: 'physical', percent: 100 }, dummy(), { counter: true, amplifyMultiplier: amp10 });
+    expect(amplified.main).toBeCloseTo(plain.main * amp10, 9);
+    expect(amplified.white).toBe(plain.white);
+    expect(amplified.amount).toBe(Math.round(plain.main * amp10) + plain.white);
+  });
+
+  it('固伤 / 真实伤害同样吃增幅乘区', () => {
+    const fixed = run(swordmaster({ pcrit: 0 }), { damageType: 'fixed', flat: 10_000 }, dummy(), { amplifyMultiplier: amplifyDamageMultiplier(13) });
+    expect(fixed.amplifyMultiplier).toBeCloseTo(2.168, 3);
+    const plainFixed = run(swordmaster({ pcrit: 0 }), { damageType: 'fixed', flat: 10_000 }, dummy());
+    expect(fixed.amount).toBe(Math.round(plainFixed.main * amplifyDamageMultiplier(13)));
+    const trueHit = run(swordmaster({ pcrit: 0 }), { damageType: 'true', flat: 1000 }, dummy(), { amplifyMultiplier: amplifyDamageMultiplier(5) });
+    expect(trueHit.amount).toBe(Math.round(1000 * amplifyDamageMultiplier(5)));
   });
 });

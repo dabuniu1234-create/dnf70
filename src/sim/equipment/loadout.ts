@@ -2,8 +2,9 @@
  * 穿戴 / 套装 / 技能修改器 · 纯规则层（docs/design/70/equipment.md §1 / §8、formulas §2.3）。
  *
  * - Loadout：13 个部位 → ItemInstance；equip / unequip 返回新的 Loadout（不可变，便于存档快照）；
- * - computeLoadout()：逐件汇总装备层 StatLayer（基础 + 强化无视 + 增幅红字 + 附魔）→ 套装件数 → 达阈值的套装效果
+ * - computeLoadout()：逐件汇总装备层 StatLayer（基础 + 强化无视 + 增幅红字 / 无视 / 非武器物防 + 附魔）→ 套装件数 → 达阈值的套装效果
  *   （数值被动进层；技能修改进 contributions；技能等级进 skillLevels；特效只记录）→ 武器属性；
+ * - weaponAmplifyOf()：武器部位实例的增幅等级（最终伤害的增幅乘区只读它，由出生方传给 CombatEntity.weaponAmplify）；
  * - applyLoadout()：把装备层与武器属性写回 StatBlock（基础层不动），面板由 computePanel 重算；
  * - skillModifiersFor()：某技能（含 '*'）的修改 → SkillModifiers；同一技能的攻击 +% 乘算合并（§2.3），
  *   「CD −Ns」与「多段 +N」按技能基础 CD / 段数换算成百分比（先减固定秒再乘百分比）。
@@ -13,7 +14,7 @@ import { addLayers, withLayer, withWeaponElement } from '../stats/block';
 import type { Element, StatBlock, StatLayer } from '../stats/types';
 import { combinePercentRegions } from '../stats/damage';
 import { getItem, type EquipmentRegistry } from './registry';
-import { amplifyIgnoreAtk, amplifyRedValue } from './amplify';
+import { AMPLIFY_MAX, AMPLIFY_PDEF_PER_LEVEL, amplifyIgnoreAtk, amplifyRedValue } from './amplify';
 import { enchantLayer, weaponElementOf } from './enchant';
 import { enhanceIgnoreAtk } from './enhance';
 import { RED_STAT_KEY } from './registry';
@@ -71,17 +72,35 @@ export const NO_SKILL_MODS: SkillModifiersLike = Object.freeze({ damagePct: 0, c
 
 // ---------- 单件 ----------
 
-/** 一件实例的全部属性：基础 + 强化无视 + 增幅红字 / 无视 + 附魔 */
+/** 一件实例的全部属性：基础 + 强化无视 + 增幅红字 / 无视（非武器部位再加物防）+ 附魔 */
 export function itemLayer(instance: ItemInstance, def: ItemDef, registry: EquipmentRegistry): StatLayer {
   const parts: StatLayer[] = [def.layer];
   if (instance.enhance > 0) parts.push({ ignoreAtk: enhanceIgnoreAtk(instance.enhance) });
   if (instance.redStat && instance.amplify > 0) {
-    const red: StatLayer = { [RED_STAT_KEY[instance.redStat]]: amplifyRedValue(instance.amplify, def.rarity), ignoreAtk: amplifyIgnoreAtk(instance.amplify) };
+    const level = instance.amplify;
+    const red: StatLayer = {
+      [RED_STAT_KEY[instance.redStat]]: amplifyRedValue(level, def.rarity),
+      ignoreAtk: amplifyIgnoreAtk(level),
+      // 非武器部位增幅只加防御（每级 +200 物防，※ 设计值）；伤害乘区只看武器（weaponAmplifyOf）
+      ...(def.slot !== 'weapon' ? { pdef: AMPLIFY_PDEF_PER_LEVEL * level } : {}),
+    };
     parts.push(red);
   }
   const enchant = enchantLayer(instance, registry);
   if (Object.keys(enchant).length > 0) parts.push(enchant);
   return addLayers(...parts);
+}
+
+/**
+ * 武器部位实例的增幅等级（给伤害乘区 weaponAmplify 用）：只读 slot 'weapon' 且带红字的实例，夹在 0..AMPLIFY_MAX；
+ * 没有武器 / 武器没红字 = 0。非武器部位的增幅不进伤害。
+ */
+export function weaponAmplifyOf(loadout: Loadout, registry: EquipmentRegistry): number {
+  const weapon = loadout.weapon;
+  if (!weapon || !weapon.redStat) return 0;
+  const def = getItem(registry, weapon.itemId);
+  if (def.slot !== 'weapon') return 0;
+  return Math.max(0, Math.min(AMPLIFY_MAX, Math.floor(weapon.amplify)));
 }
 
 /** 能否穿到该部位 */

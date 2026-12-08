@@ -5,14 +5,15 @@ import { NPC_DIALOGUES, NPC_DIALOGUE_LIST, NPC_GENERIC_KINDS, NPC_OPTION_KINDS, 
 /**
  * NPC 对话数据 · npc-dialogue-spec §2：
  * 8 位 NPC 与 TOWN_NPCS 一一对应，都有开场白 / 选项 / 站街台词；选项 kind 合法，专属在前、通用三项（出售 / 购买 / 离开）在后。
+ * 2026-12-08 增幅重做（amplify-rework-spec §3）：「强化」「扭曲红字」kind 已删，凯丽改为收费修理。
  */
 
 const NPC_IDS = ['selia', 'kiri', 'krent', 'linus', 'gsd', 'lorien', 'daphne', 'grandis'];
 
-/** 规格 §2.2 各 NPC 的专属选项 kind（顺序即表内顺序） */
+/** 规格 §2.2 各 NPC 的专属选项 kind（顺序即表内顺序；凯丽的「装备强化」已删，改为收费修理——amplify-rework-spec §3） */
 const SPECIAL_KINDS: Readonly<Record<string, readonly string[]>> = {
   selia: ['repair', 'shop'],
-  kiri: ['enhance'],
+  kiri: ['repair'],
   krent: ['amplify', 'assignRed'],
   linus: ['disassemble', 'repair'],
   gsd: ['skillWindow', 'training'],
@@ -73,6 +74,17 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
       expect(dialogue.options.at(-2)?.label, dialogue.id).toBe('购买装备');
       expect(dialogue.options.at(-1)?.label, dialogue.id).toBe('离开');
     }
+  });
+
+  it('增幅重做（amplify-rework-spec §3）：强化 / 扭曲红字 kind 已删、没有 NPC 再接强化；凯丽 = 修理 + 通用三项；增幅只在克伦特', () => {
+    expect(isNpcOptionKind('enhance')).toBe(false);
+    expect(isNpcOptionKind('twistRed')).toBe(false);
+    const removed = ['enhance', 'twistRed'];
+    for (const dialogue of NPC_DIALOGUE_LIST) expect(dialogue.options.some((opt) => removed.includes(opt.kind as string)), dialogue.id).toBe(false);
+    const kiri = getNpcDialogue('kiri')!;
+    expect(kiri.options.map((opt) => opt.kind)).toEqual(['repair', 'sell', 'buy', 'leave']);
+    expect(kiri.options[0]).toMatchObject({ label: '修理装备' });
+    for (const dialogue of NPC_DIALOGUE_LIST) expect(dialogue.options.some((opt) => opt.kind === 'amplify'), dialogue.id).toBe(dialogue.id === 'krent');
   });
 
   it('站街台词 barks：8 位都有 ≥ 3 句非空且不重复（§1）', () => {

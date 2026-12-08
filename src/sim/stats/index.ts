@@ -6,4 +6,5 @@ export * from './types';
 export * from './block';
 export * from './panel';
 export * from './damage';
+export * from './amplify-bonus';
 export * from './growth';

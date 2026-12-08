@@ -16,7 +16,7 @@
 | `keys.ts` | 键位显示薄封装：键帽 / 提示 / 技能槽角标 / 改键分组（全部来自 `src/sim/keybinds` + `ACTION_LABELS`） | 是 |
 | `keybind-store.ts` | 键位按角色存取（`KeybindStore`）：rebind / reset / setSlots / 订阅，持久化经 `storage.ts` | 是（StorageLike 注入） |
 | `inventory-data.ts` | 背包 / 装备栏视图：`buildInventoryView(bag)` / `itemViewOf` / `describeLayer`（属性 key → 中文）/ `createStarterBag`（演示配装）/ `equipFromBagSafely` / `unequipSafely` | 是 |
-| `npc-dialog-data.ts` | NPC 对话纯数据层（§12）：`NPC_ACTION_FOR_KIND`（选项 kind → 动作）/ `listSellable` `listEnhanceable` `listAmplifiable` `listAssignRed` `listRedStat` `listEnchantable` / `groupShopEquipment` / `repairPolicyFor` `previewRepair` / `applyTradeResult`（交易写回）/ `enhanceOutcomeText` `amplifyOutcomeText` | 是 |
+| `npc-dialog-data.ts` | NPC 对话纯数据层（§12）：`NPC_ACTION_FOR_KIND`（选项 kind → 动作）/ `listSellable` `listAmplifiable` `listAssignRed` `listEnchantable` / `groupShopEquipment` / `repairPolicyFor` `previewRepair` / `applyTradeResult`（交易写回）/ `amplifyOutcomeText`（强化 / 扭曲红字相关函数已删） | 是 |
 | `skill-window-data.ts` | 技能窗口视图：`buildSkillWindowData(characterId, slots, keybinds)`（技能栏预览 / 未放入的主动 / 被动）、`defaultSlotsFor`、`cooldownText` | 是 |
 | `map-window-data.ts` | 状态窗口视图：`buildMapWindowData({ entries, current })`、`RoomState` | 是 |
 | `storage.ts` | `StorageLike` / `MemoryStorage` / `browserStorage()` / `readJson` / `writeJson` | 是 |
@@ -26,7 +26,7 @@
 | `screens/screen.ts` | 页面骨架 `mountScreen`（深色玻璃面板、限宽限高、入场动效、keydown 接管）+ `keyHintRow` | 否 |
 | `screens/TitleScreen.ts` … `ResultScreen.ts` | 各页面：Title / Character / Town / Pause / Keybind / Result | 否 |
 | `screens/InventoryScreen.ts` / `SkillWindowScreen.ts` / `MapWindowScreen.ts` | t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M） | 否 |
-| `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 强化 / 增幅 / 赋予红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
+| `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 增幅 / 赋予红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
 | `style.css` | 深色玻璃 + 香槟金（仅菜单 / HUD）；响应式；`prefers-reduced-motion` | — |
 | `panels.css` | t13 面板样式（`.inv-` / `.skillwin-` / `.mapwin-` / `.npcdlg-` / `.touch-skills`，独立前缀，不碰 HUD 皮肤；面板根规则用 `.screen-panel.xxx` 两级选择器，不依赖打包顺序） | — |
 
@@ -66,7 +66,7 @@ flow.openNpcDialog(id)                           // TownScene Space 走近 NPC /
 flow.bindGame(host: GameHost): GameSession       // GameScene 在 create() 里调用（见 §4）
 flow.keybindsFor(characterId): Keybinds          // 某角色当前键位表（稳定引用；改键后换新引用）
 flow.bagFor(characterId): EquipmentBag            // 某角色背包（一期内存 + 演示配装；t14 接存档后换 backing）
-flow.seedRng(seed)                               // 重置城镇随机（NPC 强化 / 增幅用；TownScene 的试玩桥 setSeed 转到这里）
+flow.seedRng(seed)                               // 重置城镇随机（NPC 增幅用；TownScene 的试玩桥 setSeed 转到这里）
 flow.openPanel(kind, { keyMode, current?, onTown? }) / closePanel() / togglePanel(kind, …)   // 背包 / 技能窗口 / 状态窗口（§6.1）
 flow.currentPanel: PanelKind | null               // 当前开着的面板（null = 没开）
 flow.state / flow.currentScreen
@@ -231,7 +231,7 @@ readJson(storage, key): unknown / writeJson(storage, key, value): boolean   // �
 
 ## 10. 测试
 
-`pnpm exec vitest run src/ui`：`flow-data.test.ts`（条目 / 读参 / 评分 / 掉落）、`run-stats.test.ts`、`keys.test.ts`（分组覆盖、角标跟随改键、提示读键位表）、`keybind-store.test.ts`（默认 / 交换 / 持久化 / 坏档 / 只读存储）、`inventory-data.test.ts`（属性文字 / 演示配装来自数据表 / 穿脱互换 / 套装阈值 / 等级不够）、`npc-dialog-data.test.ts`（§12：kind → 动作映射完整、8 NPC 每个 kind 都有处理器、列表筛选与规则层一致、修理策略按 NPC、交易写回、强化 / 增幅结果文案）、`skill-window-data.test.ts`（三角色来源 / 角标跟键位 / 空态）、`map-window-data.test.ts`、`touch.test.ts`（技能虚拟键键面）、`layering.test.ts`（不 import phaser；纯模块不碰 DOM）。
+`pnpm exec vitest run src/ui`：`flow-data.test.ts`（条目 / 读参 / 评分 / 掉落）、`run-stats.test.ts`、`keys.test.ts`（分组覆盖、角标跟随改键、提示读键位表）、`keybind-store.test.ts`（默认 / 交换 / 持久化 / 坏档 / 只读存储）、`inventory-data.test.ts`（属性文字 / 演示配装来自数据表 / 穿脱互换 / 套装阈值 / 等级不够）、`npc-dialog-data.test.ts`（§12：kind → 动作映射完整、8 NPC 每个 kind 都有处理器、列表筛选与规则层一致、修理策略按 NPC、交易写回、增幅结果文案）、`skill-window-data.test.ts`（三角色来源 / 角标跟键位 / 空态）、`map-window-data.test.ts`、`touch.test.ts`（技能虚拟键键面）、`layering.test.ts`（不 import phaser；纯模块不碰 DOM）。
 表现层验证：OhMyGame `game_use` 或本机 Chrome 无头 CDP 真实按键冒烟 `node tools/ui-smoke.mjs <dist 地址> [截图目录]`（零依赖，Node ≥ 22 自带 fetch / WebSocket；Chrome 路径用 `CHROME_PATH` 覆盖；退出码 0 = 全过）：标题 → 选角 → 城镇（背包穿戴 / 脱下、技能窗口、NPC 对话、选图）→ 战斗（HUD / I·K·M 面板不暂停与 Esc 先关面板 / 普攻命中 / 连击 / 技能冷却）→ 暂停 → 键盘设置改键 → 继续 → 结算 → 回城 → 地下城 → 返回标题；900×600 一遍另含手机模拟（触屏技能行 7 键、键面与 HUD 上行一致）；每一步量 `#ui-root` 内所有元素矩形，两种视口各跑一遍并把截图存进截图目录；键盘设置面板额外断言「无需内部滚动即可看全」。前置：`pnpm build && pnpm exec vite preview --port 4173 --strictPort --host 127.0.0.1`，测完关掉服务。
 NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§12.5，同一套 CDP 做法）。
 
@@ -251,7 +251,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 
 ## 12. NPC 对话系统
 
-需求：`docs/design/npc-dialogue-spec.md`。数据：`src/data/npcs.ts`（`NPC_DIALOGUES[id]`：开场白 `openingLines` + 选项 `options[{ label, kind, hint? }]`）、`src/ui/flow-data.ts`（`TOWN_NPCS[*].barks` 站街台词 + `role` + 灰盒配色）、`src/data/equipment/shop-low.ts`（`SHOP_LOW_EQUIPMENT`）。规则层：`src/sim/equipment/{trade,enhance,amplify,enchant}.ts`（表现层不改 `src/sim`、`src/data`）。
+需求：`docs/design/npc-dialogue-spec.md`。数据：`src/data/npcs.ts`（`NPC_DIALOGUES[id]`：开场白 `openingLines` + 选项 `options[{ label, kind, hint? }]`）、`src/ui/flow-data.ts`（`TOWN_NPCS[*].barks` 站街台词 + `role` + 灰盒配色）、`src/data/equipment/shop-low.ts`（`SHOP_LOW_EQUIPMENT`）。规则层：`src/sim/equipment/{trade,amplify,enchant}.ts`（`enhance.ts` 规则层保留但不接面板；表现层不改 `src/sim`、`src/data`）。
 
 ### 12.1 站街气泡（`src/phaser/scenes/town/TownScene.ts`）
 
@@ -265,7 +265,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 
 - 顶部：NPC 头像色块（`palette`）+ 名 + `role` + **每次打开随机一句** `openingLines`（`pickOpeningLine`，不与上一句重复）+ 金币 / 炉岩碳 / 矛盾的结晶体 / 无色小晶块；下面按 `NPC_DIALOGUES[id].options` 顺序列选项（数字键帽 + 文案 + 灰字 hint）。
 - 键盘：**↑↓（或 W / S）选、数字 1–9 直达并确认、Enter 确认、Esc 关闭**；进了面板后 **Esc / Backspace = 先退回选项列表**（只关对话，不回标题）。鼠标：点选项 = 选中并进入；列表面板点行 = 选中、双击 = 确认、详情卡里有确认 / 返回按钮。Space 在对话框内一律拦掉（不重复打开；`flow.isTownModalOpen` 期间 TownScene 也不响应 Space / WASD）。
-- 视图状态机：`options` → `list`（sell / buy / enhance / amplify / assignRed / disassemble / enchant-cards / enchant-items）→ `stat`（红字四选一）/ `repair` / `message`；换视图重画面板，换选中只切换行 class 与详情卡（不重播入场动效）。
+- 视图状态机：`options` → `list`（sell / buy / amplify / assignRed / disassemble / enchant-cards / enchant-items）→ `stat`（红字四选一）/ `repair` / `message`；换视图重画面板，换选中只切换行 class 与详情卡（不重播入场动效）。
 
 ### 12.3 选项 kind → 面板（`NPC_ACTION_FOR_KIND`，NpcDialogScreen 按 `NpcAction` 穷举分发）
 
@@ -273,11 +273,10 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 |---|---|---|---|
 | `sell` | 出售：背包装备（品级色），选中显示 `sellPrice` | `sellItem(bag.state, wallet, uid, EQUIPMENT_REGISTRY)` → `applyTradeResult` | 飘字 `+N 金币`，列表少一件，头部金币刷新 |
 | `buy` | 购买：`SHOP_LOW_EQUIPMENT` 按部位分组（`groupShopEquipment`），显示 `buyPrice`（= 售价 × 4） | `buyItem(bag.state, wallet, def, nextShopUid())` → `applyTradeResult` | 飘字 `-N 金币`；金币不足显示规则层的 reason |
-| `enhance` | 强化：`listEnhanceable`（武器 + 防具 5 件、非红字、未到 +15；背包与装备栏都列） | `previewEnhance` → 目标 / 成功率 / 失败规则 / 费用 / 无视预览；确认 `bag.enhance(uid, rng)` | 飘字 `强化成功 +N` / `强化失败（+N 不变）` / `…归 0` / `装备破碎` |
-| `amplify` | 增幅：`listAmplifiable`（只有红字装备；无则提示先赋予红字） | `previewAmplify` → 红字 N → M / 成功率 / 失败规则 / 费用 / 无视；确认 `bag.amplify(uid, rng)` | 飘字 `增幅成功 +N` / `增幅失败 …` / `装备破碎` |
+| `amplify` | 增幅：`listAmplifiable`（只有红字装备；无则提示先赋予红字） | `previewAmplify` → 红字 N → M / 成功率（固定 78%）/ 失败规则（只降 1 级）/ 费用 / 无视；确认 `bag.amplify(uid, rng)` | 飘字 `增幅成功 +N` / `增幅失败，降到 +N`（+0 失败仍 +0；永不破碎 / 归 0） |
 | `assignRed` | 赋予红字：`listAssignRed`（55 级以上紫 / 粉、未强化、无红字）→ 四选一；详情显示费用 `assignRedCostText()`，不够时 `assignRedShortage(bag)` 给原因并禁用按钮 | `bag.assignRed(uid, redStat)`（amplify.ts `tryAssignRedStat`，扣 金币 200,000 + 矛盾的结晶体 ×2，返回 `{ ok, reason?, instance }`） | 飘字 `已赋予 异次元力量` 等；拒绝时飘字 reason（金币 / 矛盾不足、已有红字、已强化） |
 | `disassemble` | 分解：背包装备，显示 `disassembleYield` | `disassembleItem` → `applyTradeResult` | 飘字 `获得无色小晶块 ×N` |
-| `repair` | 一键修理：`repairPolicyFor(npc.id)` —— **赛丽亚收费修全部**（金币 = Σ 缺失耐久 × 10）/ **林纳斯免费限武器**；`previewRepair` 列要修的装备与费用 | `repairAll(bag.state, wallet, registry, policy.options)` → `applyTradeResult` | 飘字 `-N 金币` / `免费修理完成`，结果页显示件数 |
+| `repair` | 一键修理：`repairPolicyFor(npc.id)` —— **赛丽亚 / 凯丽收费修全部**（金币 = Σ 缺失耐久 × 10）/ **林纳斯免费限武器**；`previewRepair` 列要修的装备与费用 | `repairAll(bag.state, wallet, registry, policy.options)` → `applyTradeResult` | 飘字 `-N 金币` / `免费修理完成`，结果页显示件数 |
 | `enchant` | 附魔：先选卡片（`listApplicableCards`，按适用部位分组）→ 再选装备（`listEnchantable(bag, card)`） | `bag.enchant(uid, cardId)`（enchant.ts `applyEnchant`，覆盖旧附魔） | 飘字 `附魔成功：<卡片名>` |
 | `shop` / `materials` | 一期占位 | — | 「商店即将开放 / 材料商店即将开放」 |
 | `skillWindow` | 技能咨询 | 关对话 → `flow.togglePanel('skillPanel', { keyMode: 'dom' })`（现有技能窗口） | — |
@@ -287,14 +286,14 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 
 ### 12.4 背包写回与边界
 
-- 背包 = `flow.bagFor(characterId)` 的同一个 `EquipmentBag`（背包面板 / 对话框共享）。trade.ts 的出售 / 购买 / 分解 / 修理是**纯函数**（返回新 `bag` / `wallet`），页面用 `applyTradeResult(bag, result)` 写回 `bag.state`（items 换数组、loadout 换引用让 `loadoutResult()` 缓存失效、金币 / 材料覆盖）；强化 / 增幅 / 红字 / 附魔直接调 `EquipmentBag` 的方法（它们自己扣费 + 替换实例）。
-- 出售 / 分解只列**背包里**的装备（身上穿着的规则层会拒绝，文案「请先脱下」）；强化 / 增幅 / 红字 / 附魔连身上穿着的一起列（标注「已装备」）。
+- 背包 = `flow.bagFor(characterId)` 的同一个 `EquipmentBag`（背包面板 / 对话框共享）。trade.ts 的出售 / 购买 / 分解 / 修理是**纯函数**（返回新 `bag` / `wallet`），页面用 `applyTradeResult(bag, result)` 写回 `bag.state`（items 换数组、loadout 换引用让 `loadoutResult()` 缓存失效、金币 / 材料覆盖）；增幅 / 红字 / 附魔直接调 `EquipmentBag` 的方法（它们自己扣费 + 替换实例）。
+- 出售 / 分解只列**背包里**的装备（身上穿着的规则层会拒绝，文案「请先脱下」）；增幅 / 红字 / 附魔连身上穿着的一起列（标注「已装备」）。
 - 购买的新实例 uid 由 `nextShopUid(characterId)` 给（`shop_<角色>_N`，与背包自己的 `bag_<角色>_N` 序列不冲突）。
-- 强化 / 增幅的随机 = 流程层持有的带种子 `townRng`（`createRng(Date.now())`，试玩桥 `setSeed(seed)` → `flow.seedRng(seed)` 可重置）。
-- `assignRed` 收费由规则层 `ASSIGN_RED_COST`（金币 200,000 + 矛盾的结晶体 ×2，用户 2026-12-08 定）决定，UI 只显示 `assignRedCostText()` / `assignRedShortage(bag)`；「扭曲红字」已删除（`npcs.ts` 无 `twistRed` kind）。
+- 增幅的随机 = 流程层持有的带种子 `townRng`（`createRng(Date.now())`，试玩桥 `setSeed(seed)` → `flow.seedRng(seed)` 可重置）。
+- `assignRed` 收费由规则层 `ASSIGN_RED_COST`（金币 200,000 + 矛盾的结晶体 ×2，用户 2026-12-08 定）决定，UI 只显示 `assignRedCostText()` / `assignRedShortage(bag)`；「扭曲红字」已删除（`npcs.ts` 无 `twistRed` kind）。「强化」kind 与面板已按 `docs/design/amplify-rework-spec.md` §3 删除（规则层 `enhance.ts` 保留、不接线）：凯丽的专属选项改为「修理装备」（与赛丽亚同口径收费），增幅只在克伦特。
 
 - 所有失败原因（金币 / 材料不足、部位不可、已到上限 …）都来自规则层 `reason`，显示在详情卡 `.npcdlg-reason`，不用 alert。
 
 ### 12.5 验证
 
-`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽 → `02-kiri-dialog.png` → 按 1 → `03-enhance-panel.png` → Enter 强化一次（飘字 + 金币扣减）→ Esc 退回选项 → Esc 关闭 → dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 29/29 通过。
+`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽 → `02-kiri-dialog.png` → 按 1（凯丽的「装备强化」已删，选项 1 = 修理装备）→ `03-kiri-repair-panel.png` → Esc 退回选项 → Esc 关闭（`tools/npc-shots.mjs` 的强化步骤待同步为修理面板）→ dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 29/29 通过。

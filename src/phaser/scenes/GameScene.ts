@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
+import { EQUIPMENT_REGISTRY } from '../../data/equipment';
 import { SKILL_REGISTRY } from '../../data/skills';
 import { DUMMY_RESPAWN_TICKS, TRAINING_DUMMY_SPAWNS, TRAINING_DUMMY_STATS, TRAINING_HERO } from '../../data/training';
 import { setPlaytestTarget, type PlaytestTarget } from '../../playtest';
@@ -27,6 +28,7 @@ import {
   releaseCode,
   setState,
   stepPlayer,
+  weaponAmplifyOf,
   type CombatEntity,
   type SimEvents,
   type Vec3,
@@ -153,7 +155,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       kind: 'player',
       name: heroName,
       pos: { x: 200, y: 70 },
-      stats: TRAINING_HERO.stats,
+      // 武器增幅伤害乘区：从流程层背包的武器部位读增幅等级（amplify-rework-spec §2；面板本身仍是训练场预设）
+      stats: { ...TRAINING_HERO.stats, weaponAmplify: weaponAmplifyOf(flow.bagFor(launch.characterId).loadout, EQUIPMENT_REGISTRY) },
       skills: new SkillRuntime(TRAINING_HERO.slots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });

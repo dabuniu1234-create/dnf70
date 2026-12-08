@@ -8,7 +8,7 @@
  */
 
 import type { Rng } from '../rng';
-import { assignRedStat, tryAmplify, twistRedStat, MATERIAL_MAODUN } from './amplify';
+import { tryAssignRedStat, tryAmplify, MATERIAL_MAODUN } from './amplify';
 import { applyEnchant, removeEnchant as removeEnchantRule } from './enchant';
 import { MATERIAL_LUYAN, tryEnhance, type EnhanceResult } from './enhance';
 import { computeLoadout, equip as equipTo, unequip as unequipFrom, type LoadoutDeps, type LoadoutResult } from './loadout';
@@ -180,22 +180,14 @@ export class EquipmentBag {
     return result;
   }
 
-  assignRed(uid: string, redStat: RedStat): ItemInstance {
+  assignRed(uid: string, redStat: RedStat): { ok: boolean; reason?: string; instance: ItemInstance } {
     const instance = this.require(uid);
     const def = getItem(this.registry, instance.itemId);
-    const next = assignRedStat(instance, def, redStat);
-    this.commit(uid, next);
-    return next;
-  }
-
-  twist(uid: string, redStat: RedStat): { ok: boolean; reason?: string } {
-    const instance = this.require(uid);
-    const def = getItem(this.registry, instance.itemId);
-    const result = twistRedStat(instance, def, this.wallet, redStat);
-    if (!result.ok) return { ok: false, reason: result.reason };
-    this.applyCost({ gold: result.gold }, {});
+    const result = tryAssignRedStat(instance, def, this.wallet, redStat);
+    if (!result.ok) return { ok: false, reason: result.reason, instance };
+    this.applyCost({ gold: result.spent.gold }, { [MATERIAL_MAODUN]: result.spent.maodun });
     this.commit(uid, result.instance);
-    return { ok: true };
+    return { ok: true, instance: result.instance };
   }
 
   enchant(uid: string, cardId: string): ItemInstance {

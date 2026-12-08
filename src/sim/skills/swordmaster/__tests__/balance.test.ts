@@ -8,10 +8,13 @@
  * 防御 20000 是伤害公式里的乘数（70 级：20000 / 34000），对每个技能等比作用，不影响占比结论。
  * 技能表的百分比 / 固伤 = 规格 §2 文档值 × BOSS_HP_SCALE（common.ts，= 4000 / 654000 ≈ 0.006116，等价于「§1 × 0.88」后的目标），本文件只读规则层，不碰表现。
  * 固定种子 + 暴击 0 → 确定性。
+ * 武器增幅乘区（amplify-rework-spec §2 / §4，2026-12-08）：stats.weaponAmplify = 10 / 13 时一套占比 = 40.0% × amplifyDamageMultiplier(±0.5 个百分点)。
  */
 
 import { describe, expect, it } from 'vitest';
+import type { EntityStats } from '../../../core/entity';
 import { totalFrames } from '../../../core/frame-data';
+import { amplifyDamageMultiplier } from '../../../stats/amplify-bonus';
 import { BOSS_HP, BOSS_HP_SCALE, ONE_SET_TARGET_DAMAGE, ONE_SET_TARGET_PERCENT, SWORDMASTER_ACTIVE_SKILL_IDS, getSwordmasterSkill } from '../index';
 import { drive, driveUntil, makeRig, presetStats, slotsWith, spawnDummy, type HitEvent } from './harness';
 
@@ -74,8 +77,8 @@ interface Measured {
 }
 
 /** 单放一个技能（G 格）到动作结束（含区域 / 投射物 / 顿帧），返回命中事件 */
-function castSkillOnce(id: string): { rig: ReturnType<typeof makeRig>; hits: HitEvent[] } {
-  const rig = makeRig({ stats: presetStats(), slots: slotsWith(id) });
+function castSkillOnce(id: string, stats: EntityStats = presetStats()): { rig: ReturnType<typeof makeRig>; hits: HitEvent[] } {
+  const rig = makeRig({ stats, slots: slotsWith(id) });
   const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44, 70, { stats: { ...DUMMY_STATS } });
   const hits: HitEvent[] = [];
   rig.events.on('combat:hit', (hit) => {
@@ -90,8 +93,8 @@ function castSkillOnce(id: string): { rig: ReturnType<typeof makeRig>; hits: Hit
 }
 
 /** 普攻四式：连按攻击（每个取消窗一开就按下一段），返回命中事件 */
-function castBasicChain(): HitEvent[] {
-  const rig = makeRig({ stats: presetStats() });
+function castBasicChain(stats: EntityStats = presetStats()): HitEvent[] {
+  const rig = makeRig({ stats });
   const dummy = spawnDummy(rig.world, rig.hero.pos.x + 40, 70, { stats: { ...DUMMY_STATS } });
   const hits: HitEvent[] = [];
   rig.events.on('combat:hit', (hit) => {
@@ -173,5 +176,33 @@ describe('剑魂 · 平衡验收（Boss 10_000 血口径：一套 = 40%）', () 
     expect(oneSet.size).toBe(19);
     for (const id of oneSet) expect(SWORDMASTER_ACTIVE_SKILL_IDS, id).toContain(id);
     for (const id of ['sm_backstep', 'sm_backstep_slash', 'sm_block', 'sm_poji', 'sm_kazan']) expect(oneSet.has(id), id).toBe(false);
+  });
+});
+
+/** 一套（15 主动 + 普攻四式）各放一次的总伤害（Boss 10_000 血口径：÷ 10_000 = 占比） */
+function oneSetDamage(stats: EntityStats): number {
+  let total = 0;
+  for (const id of ACTIVE_15) total += castSkillOnce(id, stats).hits.reduce((sum, hit) => sum + hit.damage, 0);
+  total += castBasicChain(stats).reduce((sum, hit) => sum + hit.damage, 0);
+  return total;
+}
+
+describe('剑魂 · 武器增幅伤害乘区（amplify-rework-spec §2 / §4）', () => {
+  it('weaponAmplify 10 / 13：一套占比 = 40.0% × 乘区 ± 0.5 个百分点（乘区只读武器增幅；+10 ×1.629、+13 ×2.168）', () => {
+    for (const weaponAmplify of [10, 13]) {
+      const multiplier = amplifyDamageMultiplier(weaponAmplify);
+      const total = oneSetDamage({ ...presetStats(), weaponAmplify });
+      const percent = (total / BOSS_HP) * 100;
+      const expected = ONE_SET_TARGET_PERCENT * multiplier;
+      console.log(`[balance] weaponAmplify ${weaponAmplify}：一套 = ${total} 伤害 = ${percent.toFixed(2)}%（预期 ${expected.toFixed(2)} = 40.0% × ${multiplier.toFixed(4)}）`);
+      expect(Math.abs(percent - expected), `weaponAmplify ${weaponAmplify} 实测 ${percent.toFixed(3)}% vs 预期 ${expected.toFixed(3)}%`).toBeLessThanOrEqual(0.5);
+    }
+  });
+
+  it('weaponAmplify 缺省 = 0 增幅（乘区 1）：与基准一套一致；乘区数值与规格 §4 表一致（+10 1.629 / +13 2.168 / +15 ≈ 2.623）', () => {
+    expect(oneSetDamage(presetStats())).toBe(oneSetDamage({ ...presetStats(), weaponAmplify: 0 }));
+    expect(amplifyDamageMultiplier(10)).toBeCloseTo(1.629, 3);
+    expect(amplifyDamageMultiplier(13)).toBeCloseTo(2.168, 3);
+    expect(amplifyDamageMultiplier(15)).toBeCloseTo(2.623, 3);
   });
 });

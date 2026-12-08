@@ -7,12 +7,14 @@
  *   1. 面板：buff 的力量 / 命中 / 物攻（BERSERKER_BUFF_EXTRAS）与被动实时数值（血气唤醒 / 鲜血之忆）叠进 buff 层；
  *   2. 固伤追加：汲血之力 对崩山击 / 普攻追加「独立 × k」；
  *   3. 技能增幅 %：双刀形态 +26%；嗜血对出血目标（怒气 / 大蹦 / 血剑）；浴血之怒（出血 +15%、HP 每降 1% +1.5%）。
+ * 武器增幅乘区（amplifyMultiplier，amplify-rework-spec §2）与 defaultDamage 同口径：最终伤害 ×，只读攻击者的武器部位增幅。
  */
 
 import type { CombatEntity } from '../../core/entity';
 import { EMPTY_EFFECTS } from '../../core/buffs';
 import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
 import type { HitSpec, SkillDef } from '../../combat/skills';
+import { amplifyDamageMultiplier } from '../../stats/amplify-bonus';
 import { computeDamage } from '../../stats/damage';
 import type { DamageHit } from '../../stats/types';
 import { FORMULA } from '../../stats/types';
@@ -73,6 +75,8 @@ export function createBerserkerDamage(profiles: { get(entity: CombatEntity): Ber
         chargePct: ctx.chargeBonusPct,
         counter: ctx.counter,
         targetDefensePct: ctx.targetDefensePct,
+        // 武器增幅乘区（与 defaultDamage 同口径：最终伤害 ×，只读攻击者的武器部位增幅）
+        amplifyMultiplier: amplifyDamageMultiplier(ctx.attacker.weaponAmplify ?? 0),
         alwaysHit: true,
       },
     );

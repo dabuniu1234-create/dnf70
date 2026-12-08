@@ -5,10 +5,11 @@
  * - 顶部：NPC 名 + 角色（TOWN_NPCS.role）+ 每次随机一句 openingLines；下面是 NPC_DIALOGUES[id].options 顺序的选项列表；
  * - 键盘：↑↓（或 W / S）选、数字键 1–9 直达、Enter 确认、Esc 关闭；进了面板后 Esc = 先退回选项列表（只关对话框，不回标题）；
  * - 选项 kind → 面板（dispatch 按 NpcAction 穷举，npc-dialog-data.ts 的 NPC_ACTION_FOR_KIND 守护完整性）：
- *   sell 出售 · buy 购买 · enhance 强化 · amplify 增幅 · assignRed 赋予红字（金币 20 万 + 矛盾 ×2）· disassemble 分解 · repair 一键修理 ·
+ *   sell 出售 · buy 购买 · amplify 增幅 · assignRed 赋予红字（金币 20 万 + 矛盾 ×2）· disassemble 分解 · repair 一键修理 ·
  *   enchant 附魔 · shop / materials 一期占位「即将开放」· skillWindow 技能窗口 · training 修炼场 · none 显示 hint · leave 关闭；
+ *   （强化面板已按 amplify-rework-spec §3 删除：规则层 enhance.ts 保留、不接线；凯丽改为修理）
  * - 背包 = flow.bagFor(characterId) 的 EquipmentBag：出售 / 购买 / 分解 / 修理走 trade.ts 纯函数，结果用 applyTradeResult 写回；
- *   强化 / 增幅 / 红字 / 附魔直接调 EquipmentBag 的方法（它们自己扣费 + 替换实例）；rng 由流程层给（带种子）。
+ *   增幅 / 红字 / 附魔直接调 EquipmentBag 的方法（它们自己扣费 + 替换实例）；rng 由流程层给（带种子）。
  * - 不用 alert / confirm：失败原因（金币不足等）显示在详情卡里，成功 / 结果用面板内飘字；
  * - 样式在 panels.css，全部 .npcdlg- 前缀，不碰 HUD 皮肤。
  */
@@ -31,7 +32,6 @@ import {
   disassembleItem,
   disassembleYield,
   previewAmplify,
-  previewEnhance,
   repairAll,
   sellItem,
   sellPrice,
@@ -48,14 +48,11 @@ import {
   amplifyOutcomeText,
   applyTradeResult,
   describeEnchant,
-  enhanceFailureText,
-  enhanceOutcomeText,
   listAmplifiable,
   listApplicableCards,
   listAssignRed,
   listDisassemblable,
   listEnchantable,
-  listEnhanceable,
   listSellable,
   pickOpeningLine,
   previewRepair,
@@ -73,7 +70,7 @@ export interface NpcDialogOptions extends ScreenOptions {
   dialogue: NpcDialogue;
   /** 当前角色背包（flow.bagFor）；交易后直接写回它 */
   bag: EquipmentBag;
-  /** 强化 / 增幅的随机（流程层提供，带种子） */
+  /** 增幅的随机（流程层提供，带种子） */
   rng: Rng;
   /** 购买到背包的新实例 uid（与背包自己的序列不冲突） */
   nextShopUid: () => string;
@@ -86,7 +83,7 @@ export interface NpcDialogOptions extends ScreenOptions {
 
 export type NpcDialogHandle = ScreenHandle;
 
-type ListPanel = 'sell' | 'buy' | 'enhance' | 'amplify' | 'assignRed' | 'disassemble' | 'enchant-cards' | 'enchant-items';
+type ListPanel = 'sell' | 'buy' | 'amplify' | 'assignRed' | 'disassemble' | 'enchant-cards' | 'enchant-items';
 
 type View =
   | { kind: 'options' }
@@ -152,8 +149,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         return ofItems(listSellable(bag));
       case 'disassemble':
         return ofItems(listDisassemblable(bag));
-      case 'enhance':
-        return ofItems(listEnhanceable(bag));
       case 'amplify':
         return ofItems(listAmplifiable(bag));
       case 'assignRed':
@@ -170,7 +165,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   const EMPTY_TEXT: Readonly<Record<ListPanel, string>> = Object.freeze({
     sell: '背包里没有可以出售的装备（身上穿着的请先脱下）。',
     buy: '商店暂无陈列。',
-    enhance: '没有可强化的装备（武器 + 防具 5 件，非红字，未到 +15）。',
     amplify: '没有红字装备——需要先「赋予红字」（55 级以上紫色 / 粉色装备）。',
     assignRed: '没有可以赋予红字的装备（55 级以上紫色 / 粉色，未强化，无红字）。',
     disassemble: '背包里没有可以分解的装备（身上穿着的请先脱下）。',
@@ -207,7 +201,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       if (view.kind === 'list') {
         if (view.panel === 'sell') price.textContent = `${formatNumber(sellPrice(def))} 金币`;
         else if (view.panel === 'disassemble') price.textContent = `晶块 ×${disassembleYield(def)}`;
-        else if (view.panel === 'enhance') price.textContent = `+${item.enhance}`;
         else if (view.panel === 'amplify') price.textContent = `+${item.amplify}`;
         else if (view.panel === 'assignRed') price.textContent = canHaveRedStat(def) ? '可赋予' : '';
       }
@@ -271,7 +264,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     scrollSelected();
   };
 
-  /** 交易 / 强化后列表变了：重建行、夹住选中下标 */
+  /** 交易 / 增幅后列表变了：重建行、夹住选中下标 */
   const refreshList = (): void => {
     if (view.kind !== 'list') return;
     rows = buildRows(view.panel, view.card);
@@ -349,21 +342,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         case 'disassemble':
           card.append(lines([{ text: `可获得 无色小晶块 ×${disassembleYield(def)}`, tone: 'gold' }]), actions(confirmButton('分解'), backButton()));
           break;
-        case 'enhance': {
-          const preview = previewEnhance(instance, def, bag.wallet);
-          card.append(
-            lines([
-              { text: `当前 +${instance.enhance} → 目标 +${preview.target}`, tone: 'gold' },
-              { text: `成功率 ${preview.rate}%` },
-              { text: `失败：${enhanceFailureText(preview.target)}` },
-              { text: `费用：炉岩碳 ×${formatNumber(preview.cost.luyan)} · 金币 ${formatNumber(preview.cost.gold)}` },
-              { text: `无视防御攻击力 ${preview.ignoreNow} → ${preview.ignoreNext}`, tone: 'muted' },
-            ]),
-          );
-          if (!preview.ok) card.appendChild(el('p', 'npcdlg-reason', preview.reason ?? ''));
-          card.appendChild(actions(confirmButton('强化', !preview.ok), backButton()));
-          break;
-        }
         case 'amplify': {
           const preview = previewAmplify(instance, def, bag.wallet);
           const red = instance.redStat ? RED_STAT_LABELS[instance.redStat] : '';
@@ -484,15 +462,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         refreshList();
         return;
       }
-      case 'enhance': {
-        if (row.kind !== 'item') return;
-        const result = bag.enhance(row.entry.instance.uid, options.rng);
-        const outcome = enhanceOutcomeText(result);
-        float(outcome.text, outcome.tone);
-        notice = result.outcome === 'rejected' ? (result.preview.reason ?? '') : '';
-        refreshList();
-        return;
-      }
       case 'amplify': {
         if (row.kind !== 'item') return;
         const result = bag.amplify(row.entry.instance.uid, options.rng);
@@ -586,7 +555,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         return;
       case 'sell':
       case 'buy':
-      case 'enhance':
       case 'amplify':
       case 'assignRed':
       case 'disassemble':

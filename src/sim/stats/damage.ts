@@ -5,7 +5,7 @@
  *   百分比（§2.1）：基础攻击 = 面板 − 无视；基础攻击 × 属强区 × 技能% × 防御区 × 攻击类增幅
  *                + 无视 × 技能% × 攻击类增幅 × 地图强制减伤
  *   固伤（§2.2）：  固伤面板 = 基础固伤 × 独立/1000 × (1 + STR/250)（魔法固伤换 INT）→ 属强区 × 防御区 × 增幅
- *   乘区（§2.3）：  × 等级差区※ × 技能增幅区（异界套，乘算）× 暴击区 1.5 × 破招区 1.25 × 抗魔区；白字独立结算
+ *   乘区（§2.3）：  × 等级差区※ × 技能增幅区（异界套，乘算）× 暴击区 1.5 × 破招区 1.25 × 抗魔区 × 武器增幅区（amplify-bonus，最终伤害）；白字独立结算（不吃增幅区）
  * 口径决定（无视部分是否吃暴击、破招判定等）见 docs/design/70/formulas-impl.md §2。
  */
 
@@ -34,6 +34,11 @@ export interface DamageOptions {
   targetDefensePct?: number;
   /** 地图强制减伤（0..1）：formulas §2.1 只列在无视项上，故只作用于无视部分 */
   mapReduction?: number;
+  /**
+   * 武器增幅乘区（amplify-bonus.ts amplifyDamageMultiplier）：乘在最终伤害上——所有乘区之后、白字之前；
+   * 缺省 / 1 = 无增幅。只读武器部位，非武器部位增幅不进伤害（amplify-rework-spec §2）。
+   */
+  amplifyMultiplier?: number;
   /** 缺省 true：一期默认必中。命中率只计算不判定（命中 / 回避的 miss 结算入口留给战斗核心） */
   alwaysHit?: boolean;
 }
@@ -67,7 +72,9 @@ export interface DamageBreakdown {
   readonly critChance: number;
   readonly crit: boolean;
   readonly counterMultiplier: number;
-  /** 取整前的主伤害 */
+  /** 武器增幅乘区（最终伤害 ×，白字之前；无增幅 = 1） */
+  readonly amplifyMultiplier: number;
+  /** 取整前的主伤害（已含增幅乘区） */
   readonly main: number;
   /** 附加伤害（白字，取整后；已计入 amount） */
   readonly white: number;
@@ -141,6 +148,10 @@ export function computeDamage(attacker: DamageAttacker, hit: DamageHit, defender
   const counterMultiplier = options.counter ? FORMULA.COUNTER_MULTIPLIER : 1;
   main *= counterMultiplier;
 
+  // —— 武器增幅乘区（最终伤害，所有乘区之后、白字之前；amplify-rework-spec §2） ——
+  const amplifyMultiplier = finite(options.amplifyMultiplier) > 0 ? finite(options.amplifyMultiplier) : 1;
+  main *= amplifyMultiplier;
+
   // —— 附加伤害（白字，独立结算）：面板 × 技能% × 白字%，不受防御与属抗影响，单独掷暴击，可破招 ——
   let white = 0;
   let whiteCrit = false;
@@ -174,6 +185,7 @@ export function computeDamage(attacker: DamageAttacker, hit: DamageHit, defender
     critChance,
     crit,
     counterMultiplier,
+    amplifyMultiplier,
     main,
     white: Math.round(white),
     whiteCrit,

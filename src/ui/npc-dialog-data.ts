@@ -3,9 +3,9 @@
  *
  * 把「对话选项 kind」翻译成表现层动作，并把规则层 / 数据表整理成对话框各面板直接渲染的列表：
  * - NPC_ACTION_FOR_KIND：规格 §3 的每个 kind 都有处理器（NpcDialogScreen 的 dispatch 按 NpcAction 穷举）；
- * - listXxx(bag)：出售 / 分解只列背包装备（身上穿着的不能卖 / 拆，与 trade.ts 一致）；强化 / 增幅 / 红字 / 附魔
- *   连身上穿着的一起列（EquipmentBag.enhance 等按 uid 找，背包与装备栏都能操作），筛选条件与规则层的 preview / canXxx 一致；
- * - repairPolicyFor(npcId)：赛丽亚收费修全部（金币 = 缺失耐久 × 10）、林纳斯免费只修武器（trade.ts repairAll 的 RepairOptions）；
+ * - listXxx(bag)：出售 / 分解只列背包装备（身上穿着的不能卖 / 拆，与 trade.ts 一致）；增幅 / 红字 / 附魔
+ *   连身上穿着的一起列（EquipmentBag.amplify 等按 uid 找，背包与装备栏都能操作），筛选条件与规则层的 preview / canXxx 一致；
+ * - repairPolicyFor(npcId)：赛丽亚 / 凯丽收费修全部（金币 = 缺失耐久 × 10）、林纳斯免费只修武器（trade.ts repairAll 的 RepairOptions）；
  * - applyTradeResult：trade.ts 的四个操作是纯函数（返回新 bag / wallet），这里把结果写回 EquipmentBag.state；
  * - 文案（结果飘字 / 失败原因）只做排版，数值全部来自规则层（成功率 / 费用 / 产出表）。
  *
@@ -19,8 +19,6 @@ import {
   AMPLIFY_MAX,
   ASSIGN_RED_COST,
   ENCHANTABLE_SLOTS,
-  ENHANCE_MAX,
-  ENHANCEABLE_SLOTS,
   EQUIP_SLOTS,
   MATERIAL_MAODUN,
   MAX_DURABILITY,
@@ -30,12 +28,10 @@ import {
   canEnchant,
   canHaveRedStat,
   disassembleYield,
-  enhanceFailureRule,
   repairCost,
   sellPrice,
   type AmplifyResult,
   type EnchantDef,
-  type EnhanceResult,
   type ItemDef,
   type ItemInstance,
   type RedStat,
@@ -56,7 +52,6 @@ export const NPC_ACTIONS = [
   'close',
   'sell',
   'buy',
-  'enhance',
   'amplify',
   'assignRed',
   'disassemble',
@@ -71,12 +66,11 @@ export const NPC_ACTIONS = [
 
 export type NpcAction = (typeof NPC_ACTIONS)[number];
 
-/** 规格 §3 的每个 kind → 动作（leave = 关闭；shop / materials 一期占位；none = 显示 hint；扭曲红字已删） */
+/** 规格 §3 的每个 kind → 动作（leave = 关闭；shop / materials 一期占位；none = 显示 hint；强化 / 扭曲红字已删） */
 export const NPC_ACTION_FOR_KIND: Readonly<Record<NpcOptionKind, NpcAction>> = Object.freeze({
   sell: 'sell',
   buy: 'buy',
   leave: 'close',
-  enhance: 'enhance',
   amplify: 'amplify',
   assignRed: 'assignRed',
   enchant: 'enchant',
@@ -103,13 +97,9 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   close: { title: '离开', note: '关闭对话框。' },
   sell: { title: '出售装备', note: '选中背包装备查看售价（品级基础价 × 等级系数）；确认后金币 +售价、物品从背包移除。身上穿着的装备请先脱下。' },
   buy: { title: '购买装备', note: '蓝白装备商店：60 级蓝装 / 55–60 白装，按部位分组；买价 = 售价 × 4，购买后放入背包。' },
-  enhance: {
-    title: '装备强化',
-    note: '凯丽：武器 + 防具 5 件可强化（红字装备只能增幅）。失败规则：目标 +1~+7 等级不变、+8~+10 归 0、+11 以上破碎；材料与金币先扣，失败不退。',
-  },
   amplify: {
     title: '装备增幅',
-    note: '克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 78%，失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；材料与金币先扣，失败不退。',
+    note: '克伦特：只有红字装备可以增幅。成功率固定 78%，失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；武器增幅提升伤害（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。',
   },
   assignRed: {
     title: '赋予红字',
@@ -173,16 +163,6 @@ export function listSellable(bag: EquipmentBag): NpcItemEntry[] {
 /** 分解：同出售，只列背包装备 */
 export function listDisassemblable(bag: EquipmentBag): NpcItemEntry[] {
   return entriesOf(bag, (_instance, def) => isEquipment(def), false);
-}
-
-/** 强化（凯丽）：武器 + 防具 5 件、非红字、未到 +15；背包与装备栏都列 */
-export function listEnhanceable(bag: EquipmentBag): NpcItemEntry[] {
-  return entriesOf(
-    bag,
-    (instance, def) =>
-      isEquipment(def) && !!def.slot && ENHANCEABLE_SLOTS.includes(def.slot) && !instance.redStat && instance.amplify === 0 && instance.enhance < ENHANCE_MAX,
-    true,
-  );
 }
 
 /** 增幅（克伦特）：只有红字装备、未到 +15 */
@@ -265,7 +245,7 @@ export function nextShopUid(characterId: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 修理（赛丽亚收费全部 / 林纳斯免费限武器）
+// 修理（赛丽亚 / 凯丽收费全部 / 林纳斯免费限武器）
 // ---------------------------------------------------------------------------
 
 export interface RepairPolicy {
@@ -274,14 +254,15 @@ export interface RepairPolicy {
   readonly note: string;
 }
 
-/** 按 NPC 判断修理策略：linus = 免费、只修武器；其它（赛丽亚 / 缺省）= 收费修背包 + 身上全部装备 */
+/** 按 NPC 判断修理策略：linus = 免费、只修武器；其它（赛丽亚 / 凯丽 / 缺省）= 收费修背包 + 身上全部装备（凯丽的「装备强化」已删，改为修理） */
 export function repairPolicyFor(npcId: string): RepairPolicy {
   if (npcId === 'linus') {
     const options: RepairOptions = Object.freeze({ free: true, slots: Object.freeze<readonly SlotFamily[]>(['weapon']) });
     return { options, title: '修理武器', note: '林纳斯：免费修理，仅限武器（背包 + 身上）。' };
   }
   const options: RepairOptions = Object.freeze({});
-  return { options, title: '修理装备', note: '赛丽亚：背包 + 身上装备耐久回满，金币 = 缺失耐久 × 10。' };
+  const who = npcId === 'kiri' ? '凯丽' : '赛丽亚';
+  return { options, title: '修理装备', note: `${who}：背包 + 身上装备耐久回满，金币 = 缺失耐久 × 10。` };
 }
 
 export interface RepairPreview {
@@ -334,31 +315,9 @@ export interface OutcomeText {
   readonly tone: OutcomeTone;
 }
 
-const FAILURE_RULE_TEXT_ENHANCE: Readonly<Record<string, string>> = Object.freeze({ keep: '等级不变', reset: '归 0', break: '破碎' });
-
-export function enhanceFailureText(target: number): string {
-  return FAILURE_RULE_TEXT_ENHANCE[enhanceFailureRule(target)] ?? '';
-}
-
 /** 增幅失败规则文案（amplify-rework-spec §1：只降 1 级，永不破碎 / 归 0） */
 export function amplifyFailureText(_target: number): string {
   return '只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）';
-}
-
-/** 强化结果 → 飘字 */
-export function enhanceOutcomeText(result: EnhanceResult): OutcomeText {
-  switch (result.outcome) {
-    case 'success':
-      return { text: `强化成功 +${result.preview.target}`, tone: 'good' };
-    case 'keep':
-      return { text: `强化失败（+${result.instance?.enhance ?? 0} 不变）`, tone: 'bad' };
-    case 'reset':
-      return { text: '强化失败，等级归 0', tone: 'bad' };
-    case 'break':
-      return { text: '装备破碎', tone: 'bad' };
-    default:
-      return { text: result.preview.reason ?? '无法强化', tone: 'neutral' };
-  }
 }
 
 /** 增幅结果 → 飘字（成功 +N / 失败只降 1 级：+0 失败仍 +0 / 被拒绝显示原因） */

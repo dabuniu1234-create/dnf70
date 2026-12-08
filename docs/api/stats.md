@@ -61,15 +61,16 @@ const result = computeDamage({ panel }, hit, { panel: target.panel, resistMode: 
 
 ```ts
 interface DamageHit { damageType: 'physical'|'magical'|'fixed'|'true'; percent?; flat?; fixedScale?: 'str'|'int'; element?; elements? }
-interface DamageOptions { skillDamagePct?; chargePct?; counter?; targetDefensePct?; mapReduction?; alwaysHit? }
+interface DamageOptions { skillDamagePct?; chargePct?; counter?; targetDefensePct?; mapReduction?; amplifyMultiplier?; alwaysHit? }
 interface DamageBreakdown { amount; crit; missed; element; elementMultiplier; percentBase; fixedBase; ignoreBase;
   defenseReduction; defenseMultiplier; levelMultiplier; attackMultiplier; skillMultiplier; antiMagicMultiplier;
-  targetDefenseMultiplier; mapMultiplier; critChance; counterMultiplier; main; white; whiteCrit; hitChance }
+  targetDefenseMultiplier; mapMultiplier; critChance; counterMultiplier; amplifyMultiplier; main; white; whiteCrit; hitChance }
 ```
 
 - `flat`：1000 独立基准下的固伤面板（「独立×k」→ k × 1000）；`fixedScale` 决定力量 / 智力、物防 / 魔防、物暴 / 魔暴。
 - `skillDamagePct`：异界套技能增幅（乘算区），多件用 `combinePercentRegions(20, 30)` → 56 合并；`chargePct` 蓄力（独立乘区）。
 - `counter`：破招 ×1.25；`alwaysHit` 缺省 true。
+- `amplifyMultiplier`：武器增幅乘区（`stats/amplify-bonus.ts` `amplifyDamageMultiplier(weaponAmplify)`，amplify-rework-spec §2：+1~+10 每级 ×1.05 叠乘、+11~+15 每级 ×1.10，+10 ≈ 1.629 / +13 ≈ 2.168 / +15 ≈ 2.623）。乘在最终伤害上——所有乘区（暴击 / 破招）之后、白字之前；缺省 / ≤0 = 1。`defaultDamage` 与剑魂 / 狂战士的自定义伤害函数都从 `attacker.weaponAmplify`（`EntityStats.weaponAmplify`，出生方用 `equipment/loadout.ts weaponAmplifyOf(loadout)` 从武器部位读出）取值；非武器部位增幅不进伤害（只加物防）。
 - 返回值冻结；`amount` = round(主伤害) + round(白字)，下限 1，miss = 0。
 
 ### 与 CombatWorld

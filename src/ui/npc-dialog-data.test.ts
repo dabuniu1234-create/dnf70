@@ -11,7 +11,6 @@ import {
   createInstance,
   disassembleItem,
   disassembleYield,
-  enhanceFailureRule,
   getItem,
   repairAll,
   sellItem,
@@ -29,7 +28,6 @@ import {
   amplifyOutcomeText,
   applyTradeResult,
   describeEnchant,
-  enhanceOutcomeText,
   equippedSlotLabel,
   groupEnchants,
   groupShopEquipment,
@@ -38,7 +36,6 @@ import {
   listAssignRed,
   listDisassemblable,
   listEnchantable,
-  listEnhanceable,
   listSellable,
   nextShopUid,
   pickOpeningLine,
@@ -85,7 +82,7 @@ describe('NPC 对话 · 选项 kind → 动作', () => {
     expect(NPC_DIALOGUE_LIST).toHaveLength(8);
     const special: Readonly<Record<string, readonly NpcOptionKind[]>> = {
       selia: ['repair', 'shop'],
-      kiri: ['enhance'],
+      kiri: ['repair'],
       krent: ['amplify', 'assignRed'],
       linus: ['disassemble', 'repair'],
       gsd: ['skillWindow', 'training'],
@@ -123,21 +120,7 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
     expect(equippedSlotLabel(bag, sellable[0]!.instance.uid)).toBe('');
   });
 
-  it('强化（凯丽）：武器 + 防具 5 件、非红字；背包与装备栏都列，首饰 / 辅助 / 魔法石不列', () => {
-    const list = listEnhanceable(bag);
-    expect(ids(list)).toEqual(
-      expect.arrayContaining(['wp_tulu', 'ss_qiannian', 'inh_mojie_light_top', 'set_sm_genzhiyuan_top', 'wp_wanren(身上)', 'ar_blue60_heavy_top(身上)', 'ar_blue60_heavy_shoes(身上)']),
-    );
-    expect(list).toHaveLength(10);
-    for (const entry of list) {
-      expect(['weapon', 'top', 'shoulder', 'bottom', 'shoes', 'belt'], entry.def.id).toContain(entry.def.slot);
-      expect(entry.instance.redStat).toBeUndefined();
-    }
-    expect(ids(list)).not.toContain('acc_blue60_ring');
-    expect(ids(list)).not.toContain('stone_purple65');
-  });
-
-  it('增幅 / 赋予红字：没有红字时增幅列表为空；赋予（收费 20 万金币 + 2 矛盾）后只能增幅、不能再强化', () => {
+  it('增幅 / 赋予红字：没有红字时增幅列表为空；赋予（收费 20 万金币 + 2 矛盾）后进增幅列表、不再出现在可赋予列表', () => {
     expect(listAmplifiable(bag)).toHaveLength(0);
     const assignable = listAssignRed(bag);
     // 55 级以上紫 / 粉：55 紫万仞圣光剑（身上）、60 粉屠戮之刃、65 紫魔法石；史诗 / 传承 / 蓝 / 勇者不行
@@ -153,7 +136,6 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
     expect(bag.wallet.materials[MATERIAL_MAODUN]).toBe(maodunBefore - 2);
     expect(listAmplifiable(bag).map((entry) => entry.instance.uid)).toEqual([tulu.uid]);
     expect(listAssignRed(bag).map((entry) => entry.instance.uid)).not.toContain(tulu.uid);
-    expect(listEnhanceable(bag).map((entry) => entry.instance.uid)).not.toContain(tulu.uid);
     // 费用文案来自规则层 ASSIGN_RED_COST
     expect(assignRedCostText()).toBe('金币 200,000 · 矛盾的结晶体 ×2');
     expect(NPC_ACTION_DEFS.assignRed.note).toContain('200,000');
@@ -221,7 +203,10 @@ describe('NPC 对话 · 修理策略（赛丽亚收费 / 林纳斯免费限武�
     expect(result.ok).toBe(true);
     expect(result.cost).toBe(preview.cost);
     expect(result.items).toHaveLength(preview.count);
+    // 凯丽的「装备强化」已删（amplify-rework-spec §3）：修理策略与赛丽亚同口径（收费修全部），文案写她的名字
     expect(repairPolicyFor('kiri').options).toEqual({});
+    expect(repairPolicyFor('kiri').title).toBe('修理装备');
+    expect(repairPolicyFor('kiri').note).toContain('凯丽');
   });
 
   it('林纳斯：免费、只修武器（身上的武器也修）', () => {
@@ -302,30 +287,13 @@ describe('NPC 对话 · 交易写回（applyTradeResult）', () => {
   });
 });
 
-describe('NPC 对话 · 强化 / 增幅结果文案', () => {
+describe('NPC 对话 · 增幅结果文案', () => {
   function richBag(): EquipmentBag {
     const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 70 }, { gold: 500_000_000, materials: { [MATERIAL_LUYAN]: 500, [MATERIAL_MAODUN]: 500 } });
     return bag;
   }
 
-  it('强化：成功 +N / 失败不变 / 归 0 / 破碎 / 被拒绝（原因来自规则层）', () => {
-    const bag = richBag();
-    const plus = (enhance: number): string => bag.add('wp_tulu', { enhance }).uid;
-    expect(enhanceOutcomeText(bag.enhance(plus(0), rigged(true)))).toEqual({ text: '强化成功 +1', tone: 'good' });
-    expect(enhanceOutcomeText(bag.enhance(plus(6), rigged(false)))).toEqual({ text: '强化失败（+6 不变）', tone: 'bad' });
-    expect(enhanceFailureRule(8)).toBe('reset');
-    expect(enhanceOutcomeText(bag.enhance(plus(8), rigged(false)))).toEqual({ text: '强化失败，等级归 0', tone: 'bad' });
-    expect(enhanceOutcomeText(bag.enhance(plus(10), rigged(false)))).toEqual({ text: '装备破碎', tone: 'bad' });
-    // 规则层先查材料再查金币：给了炉岩碳但没金币 → 金币不足
-    const poor = EquipmentBag.create(EQUIPMENT_REGISTRY, {}, { gold: 0, materials: { [MATERIAL_LUYAN]: 10 } });
-    const uid = poor.add('wp_tulu').uid;
-    const rejected = poor.enhance(uid, rigged(true));
-    expect(rejected.outcome).toBe('rejected');
-    expect(enhanceOutcomeText(rejected)).toEqual({ text: rejected.preview.reason, tone: 'neutral' });
-    expect(rejected.preview.reason).toContain('金币不足');
-  });
-
-  it('增幅：成功 +N / 必成段失败不变 / 降级 / 归 0 / 破碎', () => {
+  it('增幅：成功 +N / 失败只降 1 级（+0 不变）/ 被拒绝显示原因（amplify-rework-spec §1）', () => {
     const bag = richBag();
     const red = (amplify: number): string => {
       const uid = bag.add('wp_tulu', { amplify, redStat: 'int' }).uid;

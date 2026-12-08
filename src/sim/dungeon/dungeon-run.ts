@@ -246,6 +246,8 @@ export class DungeonRun implements BrainHost, BossHost {
         ...options.hero.stats,
         maxHp: Math.round(options.hero.stats.maxHp * this.antiMagic.hpMult),
         hp: Math.round(options.hero.stats.hp * this.antiMagic.hpMult),
+        // 武器增幅伤害乘区：模板自带（场景从 Loadout 用 loadout.weaponAmplifyOf 读出），这里显式带进实体
+        weaponAmplify: options.hero.stats.weaponAmplify,
       },
       skills: new SkillRuntime(options.hero.slots),
       body: { ...DEFAULT_BODY, ...options.hero.body },

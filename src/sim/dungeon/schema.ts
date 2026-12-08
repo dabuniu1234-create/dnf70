@@ -324,7 +324,10 @@ export interface MonsterDef {
   readonly source?: string;
 }
 
-/** 玩家模板：由角色 / 存档模块提供；一期用训练场面板（stats 与 CombatWorld.spawn 的 EntityStats 同形，maxHp 必填） */
+/**
+ * 玩家模板：由角色 / 存档模块提供；一期用训练场面板（stats 与 CombatWorld.spawn 的 EntityStats 同形，maxHp 必填）。
+ * stats.weaponAmplify（武器部位增幅等级）由建模板的一方从 Loadout 读出（loadout.weaponAmplifyOf）带上，进副本后就是英雄的增幅伤害乘区。
+ */
 export interface HeroTemplate {
   readonly name: string;
   readonly slots: SkillSlots;
