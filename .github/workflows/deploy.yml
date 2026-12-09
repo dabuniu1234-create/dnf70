@@ -1,0 +1,56 @@
+name: Deploy game
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dnf70-production
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: |
+          npm install --global pnpm@12.23.0
+          pnpm install --frozen-lockfile
+      - name: Check types and build
+        run: pnpm build
+      - name: Publish static files
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=refs/heads/deploy/dnf70
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$latest" != "$GITHUB_SHA" ]]; then
+            echo 'A newer main commit is available.'
+            exit 0
+          fi
+
+          printf '%s\n' "$GITHUB_SHA" > dist/version.txt
+          parent=()
+          if [[ -n "$(git ls-remote origin "$target")" ]]; then
+            git fetch --no-tags --depth=1 origin "$target"
+            parent=(-p "$(git rev-parse FETCH_HEAD)")
+          fi
+
+          export GIT_INDEX_FILE="$RUNNER_TEMP/dnf70-dist.index"
+          git read-tree --empty
+          git -C dist --git-dir="$GITHUB_WORKSPACE/.git" --work-tree="$GITHUB_WORKSPACE/dist" add --force --all -- .
+          tree=$(git write-tree)
+          release=$(git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit-tree "$tree" "${parent[@]}" -m "Deploy $GITHUB_SHA")
+          git push origin "$release:$target"
