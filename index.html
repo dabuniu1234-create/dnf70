@@ -41,24 +41,52 @@
         inset: 0;
         z-index: 10000;
         display: grid;
-        place-items: center;
-        background: #0b0d12;
-        color: #eee4cd;
-        font: 600 16px/1.5 system-ui, sans-serif;
-      }
-      .loading-panel {
-        display: grid;
-        gap: 0.75rem;
-        width: min(18rem, calc(100vw - 2rem));
-        text-align: center;
+        align-items: end;
+        justify-items: center;
+        box-sizing: border-box;
+        padding-inline: clamp(1rem, 8vw, 4rem);
+        padding-bottom: max(clamp(1.25rem, 7vh, 3.5rem), calc(env(safe-area-inset-bottom, 0px) + 1rem));
+        background: radial-gradient(ellipse at 50% 108%, #251b14 0%, #11141c 39%, #0b0d12 73%);
       }
       #loading-progress {
-        width: 100%;
-        height: 0.5rem;
-        accent-color: #d0ab66;
+        position: relative;
+        overflow: hidden;
+        box-sizing: border-box;
+        width: min(100%, 34rem);
+        height: 11px;
+        border: 1px solid #705435;
+        border-radius: 999px;
+        background: #07080b;
+        box-shadow: 0 0 0 2px #0b0d12, 0 5px 22px #b675322e;
+      }
+      .loading-fill {
+        position: absolute;
+        inset: 2px;
+        border-radius: inherit;
+        background: linear-gradient(180deg, #fae6ad 0%, #d8aa56 45%, #9c5f2e 100%);
+        box-shadow: 0 0 9px #eec57b80;
+        transform: scaleX(var(--loading-fill, 0));
+        transform-origin: left center;
+        transition: transform 180ms ease-out;
+      }
+      #loading-progress:not([aria-valuenow]) .loading-fill {
+        right: auto;
+        width: 24%;
+        animation: loading-sweep 1.5s ease-in-out infinite;
+      }
+      @keyframes loading-sweep {
+        from { transform: translateX(-110%); }
+        to { transform: translateX(425%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .loading-fill { transition: none; }
+        #loading-progress:not([aria-valuenow]) .loading-fill {
+          animation: none;
+          transform: translateX(158%);
+        }
       }
     </style>
-    <script type="module" crossorigin src="./assets/index-B1E631AM.js"></script>
+    <script type="module" crossorigin src="./assets/index-SZ423UHq.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/phaser-DXXWZowi.js">
     <link rel="stylesheet" crossorigin href="./assets/index-B7shGXS1.css">
   </head>
@@ -66,9 +94,8 @@
     <div id="game-root" role="application" aria-label="游戏画面"></div>
     <div id="ui-root"></div>
     <div id="loading-screen">
-      <div class="loading-panel">
-        <span id="loading-message" role="status">正在启动游戏…</span>
-        <progress id="loading-progress" max="1" aria-label="资源加载进度"></progress>
+      <div id="loading-progress" role="progressbar" aria-label="正在启动游戏" aria-valuemin="0" aria-valuemax="100">
+        <div class="loading-fill" aria-hidden="true"></div>
       </div>
     </div>
   </body>
