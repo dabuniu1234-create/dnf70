@@ -10,6 +10,7 @@ import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
 import { ActorSprite, IdleActor } from '../../pixel/actor-view';
 import { ActorLibrary } from '../../pixel/actor-library';
 import { PixelStage } from '../../pixel/stage';
+import { queueTownArt, trackSceneLoading } from '../../scene-assets';
 import { StageProjection, type Placed } from '../../ysort';
 
 const UI_FONT_FAMILY = '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif';
@@ -144,6 +145,14 @@ export class TownScene extends Phaser.Scene {
     super(SCENE_KEYS.town);
   }
 
+  preload(): void {
+    const data = (this.scene.settings.data ?? {}) as TownLaunch;
+    this.characterId = isCharacterId(data.characterId) ? data.characterId : 'swordmaster';
+    this.characterName = typeof data.characterName === 'string' && data.characterName ? data.characterName : (getCharacter(this.characterId)?.name ?? '');
+    queueTownArt(this, this.characterId);
+    trackSceneLoading(this, '正在加载城镇…');
+  }
+
   create(): void {
     this.npcs.length = 0;
     this.cleanups.length = 0;
@@ -154,10 +163,6 @@ export class TownScene extends Phaser.Scene {
     this.heroPos = { ...HERO_SPAWN };
     this.heroFacing = 1;
     this.heroAnimMs = 0;
-
-    const data = (this.scene.settings.data ?? {}) as TownLaunch;
-    this.characterId = isCharacterId(data.characterId) ? data.characterId : 'swordmaster';
-    this.characterName = typeof data.characterName === 'string' && data.characterName ? data.characterName : (getCharacter(this.characterId)?.name ?? '');
 
     this.room = new PixelStage(this, 'town');
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);

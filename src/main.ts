@@ -3,6 +3,7 @@ import { createGameConfig } from './phaser/config';
 import { installPlaytestBridge } from './playtest';
 import { installTuningBridge, loadTuning } from './tuning';
 import { getGameRoot, getUiRoot, showFatal } from './ui/dom';
+import { hideLoading } from './ui/loading';
 import './ui/style.css';
 
 /**
@@ -31,6 +32,7 @@ async function boot(): Promise<void> {
 
 boot().catch((error: unknown) => {
   console.error(error);
+  hideLoading();
   try {
     showFatal(getUiRoot(), error);
   } catch {

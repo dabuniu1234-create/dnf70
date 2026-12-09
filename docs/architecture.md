@@ -68,6 +68,7 @@ HUD(src/ui) ◄── 只读 player / stepper 状态      表现层订阅事件 
 - 表现层 `syncView()` 只读规则状态做投影与镜头，**不写**规则状态。
 - 场景重启（`scene.restart()`）= 新建 `PlayerState` + `stepper.reset()` + 新种子 RNG，规则状态不跨场景存活。
   需要跨场景 / 跨会话存活的东西（等级、装备、通关记录）走 `src/save`。
+- 贴图按场景加入 Phaser 加载队列（`src/phaser/scene-assets.ts`）。启动只加载标题舞台和剑魂图集，选角、进城和进图分别加载各自的资源，已加载的纹理由 Phaser 复用。`index.html` 在入口脚本下载期间显示启动提示，`src/ui/loading.ts` 根据加载队列事件显示场景名称与进度。
 
 ---
 

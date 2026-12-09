@@ -59,6 +59,7 @@ import { ActorLibrary } from '../pixel/actor-library';
 import { skinForCharacter, type ActorSkin } from '../pixel/actor';
 import type { CastPose } from '../pixel/actor-view';
 import { requireTuning } from '../runtime';
+import { queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
 import { StageProjection } from '../ysort';
 import { DummyView, HeroView } from '../combat-view/actors';
 import { CombatEffects } from '../combat-view/effects';
@@ -121,6 +122,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   constructor() {
     super(SCENE_KEYS.game);
+  }
+
+  preload(): void {
+    const launch = readGameLaunch(this.scene.settings.data);
+    queueStageArt(this, themeForDungeon(launch.dungeonId).id);
+    queueHeroArt(this, launch.characterId, true);
+    trackSceneLoading(this, '正在加载地下城…');
   }
 
   /** 当前角色键位表（按角色存档）：键盘分发与 HUD 角标都用它；暂停菜单里改键后 flow 换新引用，立即生效 */

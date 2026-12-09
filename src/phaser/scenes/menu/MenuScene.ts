@@ -8,6 +8,7 @@ import { skinForCharacter } from '../../pixel/actor';
 import { ActorLibrary } from '../../pixel/actor-library';
 import { IdleActor } from '../../pixel/actor-view';
 import { PixelStage } from '../../pixel/stage';
+import { queueHeroArt, queueStageArt, trackSceneLoading } from '../../scene-assets';
 import { StageProjection } from '../../ysort';
 
 /** 暮色道场中央纸门中轴在 backdrop.png 里的像素横坐标 */
@@ -91,6 +92,7 @@ export class MenuScene extends Phaser.Scene {
 
     flow.attach({
       start: (key, data) => this.scene.start(key, data),
+      prepareSelect: (ready) => this.prepareSelect(ready),
       setMenuMode: (mode, id) => this.setMenuMode(mode, id),
       previewCharacter: (id) => this.previewCharacter(id),
     });
@@ -114,6 +116,13 @@ export class MenuScene extends Phaser.Scene {
 
   private titleScaleForViewport(): number {
     return Math.min(2.15, Math.max(1.35, this.scale.height / 335));
+  }
+
+  private prepareSelect(ready: () => void): void {
+    queueStageArt(this, 'ghost-train');
+    for (const entry of CHARACTER_LIST) queueHeroArt(this, entry.id);
+    if (trackSceneLoading(this, '正在加载角色选择…', ready)) this.load.start();
+    else ready();
   }
 
   private selectScaleForViewport(): number {

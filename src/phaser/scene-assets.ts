@@ -1,0 +1,68 @@
+import Phaser from 'phaser';
+import { hideLoading, showLoading } from '../ui/loading';
+import {
+  HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, NPC_FRAME,
+  SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
+  TOWN_NPC_ART_IDS, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
+  hasHeroIdleArt, hasHeroMoveArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
+  heroMoveSheetKey, heroMoveSheetPath, npcSheetKey, npcSheetPath,
+  stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
+} from './assets';
+
+function queueImage(scene: Phaser.Scene, key: string, path: string): void {
+  if (!scene.textures.exists(key)) scene.load.image(key, path);
+}
+
+function queueSheet(scene: Phaser.Scene, key: string, path: string, frame: { width: number; height: number }): void {
+  if (!scene.textures.exists(key)) {
+    scene.load.spritesheet(key, path, { frameWidth: frame.width, frameHeight: frame.height });
+  }
+}
+
+export function queueStageArt(scene: Phaser.Scene, themeId: string): void {
+  if (!hasStageArt(themeId)) return;
+  queueImage(scene, stageBackdropKey(themeId), stageBackdropPath(themeId));
+  queueImage(scene, stageFloorKey(themeId), stageFloorPath(themeId));
+}
+
+export function queueHeroArt(scene: Phaser.Scene, characterId: string, moving = false): void {
+  if (characterId === 'swordmaster') queueSheet(scene, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH, SWORDMASTER_FRAME);
+  if (hasHeroIdleArt(characterId)) queueSheet(scene, heroIdleSheetKey(characterId), heroIdleSheetPath(characterId), HERO_IDLE_FRAME);
+  if (moving && hasHeroMoveArt(characterId)) {
+    queueSheet(scene, heroMoveSheetKey(characterId), heroMoveSheetPath(characterId), HERO_IDLE_FRAME);
+  }
+}
+
+export function queueTownArt(scene: Phaser.Scene, characterId: string): void {
+  queueStageArt(scene, 'town');
+  queueImage(scene, TOWN_SKY_KEY, TOWN_SKY_PATH);
+  queueImage(scene, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH);
+  queueHeroArt(scene, characterId, true);
+  for (const npc of TOWN_NPC_ART_IDS) queueSheet(scene, npcSheetKey(npc), npcSheetPath(npc), NPC_FRAME);
+}
+
+/** Phaser 在 preload 后自动开始队列；同场景的选角切换自行 start。 */
+export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: () => void): boolean {
+  const { load, events, textures } = scene;
+  if (load.list.size === 0) return false;
+  const { PROGRESS, COMPLETE } = Phaser.Loader.Events;
+  const { SHUTDOWN } = Phaser.Scenes.Events;
+  const progress = showLoading(label);
+  const cleanup = (): void => {
+    load.off(PROGRESS, progress);
+    load.off(COMPLETE, complete);
+    events.off(SHUTDOWN, cleanup);
+    hideLoading();
+  };
+  const complete = (): void => {
+    for (const key of [...HERO_IDLE_ART_IDS.map(heroIdleSheetKey), ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey)]) {
+      if (textures.exists(key)) textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    }
+    cleanup();
+    ready?.();
+  };
+  load.on(PROGRESS, progress);
+  load.once(COMPLETE, complete);
+  events.once(SHUTDOWN, cleanup);
+  return true;
+}

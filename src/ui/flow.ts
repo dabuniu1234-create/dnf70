@@ -55,6 +55,7 @@ export type PanelKind = GamePanelKind | 'character' | 'settings';
 export interface SceneDriver {
   townMovement?: TouchHandlers;
   start(key: FlowSceneKey, data?: object): void;
+  prepareSelect?(ready: () => void): void;
   setMenuMode?(mode: 'title' | 'select', id?: CharacterId): void;
   previewCharacter?(id: CharacterId): void;
 }
@@ -268,7 +269,11 @@ class FlowController {
         showTitleScreen({
           parent: this.container(),
           title: GAME_TITLE,
-          onStart: () => this.showSelect(),
+          onStart: () => {
+            const ready = (): void => this.showSelect();
+            if (this.driver?.prepareSelect) this.driver.prepareSelect(ready);
+            else ready();
+          },
         }),
     );
   }
