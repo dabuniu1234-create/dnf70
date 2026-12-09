@@ -12,8 +12,12 @@ url=http://127.0.0.1/dnf70
 if [[ ! -d "$repository" ]]; then
   git init --bare --quiet "$repository"
 fi
-git --git-dir="$repository" fetch --quiet --no-tags --depth=1 "$origin" "$branch"
-commit=$(git --git-dir="$repository" rev-parse FETCH_HEAD)
+fetch_options=()
+if ! git --git-dir="$repository" show-ref --verify --quiet "$branch"; then
+  fetch_options=(--depth=1)
+fi
+git --git-dir="$repository" fetch --quiet --no-tags "${fetch_options[@]}" "$origin" "$branch:$branch"
+commit=$(git --git-dir="$repository" rev-parse "$branch")
 version=$(git --git-dir="$repository" show "$commit:version.txt")
 [[ "$version" =~ ^[0-9a-f]{40}$ ]]
 target=releases/$commit
