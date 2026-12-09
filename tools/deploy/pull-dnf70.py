@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
+import json
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -10,7 +11,8 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 
-ORIGIN = 'https://raw.githubusercontent.com/dabuniu1234-create/dnf70/deploy/dnf70/'
+ORIGIN = 'https://raw.githubusercontent.com/dabuniu1234-create/dnf70/'
+REF_URL = 'https://api.github.com/repos/dabuniu1234-create/dnf70/git/ref/heads/deploy/dnf70'
 SITE = Path('/var/www/dnf70')
 HEALTH_URL = 'http://127.0.0.1/dnf70/'
 
@@ -28,7 +30,21 @@ def download(url):
 
 def publish():
     query = f'?minute={int(time.time()) // 60}'
-    manifest = download(ORIGIN + 'manifest.sha256' + query)
+    current = SITE / 'current'
+    previous = current.readlink() if current.is_symlink() else None
+    latest = download(ORIGIN + 'deploy/dnf70/manifest.sha256' + query)
+    if previous == Path('releases') / sha256(latest).hexdigest():
+        return
+
+    commit = json.loads(download(REF_URL + query))['object']['sha']
+    if not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ValueError('Invalid artifact commit')
+    snapshot = ORIGIN + commit + '/'
+    manifest = download(snapshot + 'manifest.sha256')
+    target = Path('releases') / sha256(manifest).hexdigest()
+    if target == previous:
+        return
+
     files = {}
     for line in manifest.decode().splitlines():
         digest, name = line.split('  ', 1)
@@ -41,12 +57,6 @@ def publish():
         files[name] = digest
     if not {'index.html', 'tuning.json', 'version.txt'} <= files.keys():
         raise ValueError('Manifest is missing required site files')
-
-    current = SITE / 'current'
-    previous = current.readlink() if current.is_symlink() else None
-    target = Path('releases') / sha256(manifest).hexdigest()
-    if target == previous:
-        return
 
     with tempfile.TemporaryDirectory(prefix='.incoming-', dir=SITE / 'releases') as temporary:
         work = Path(temporary)
@@ -62,7 +72,7 @@ def publish():
                 if source.is_file() and sha256(source.read_bytes()).hexdigest() == digest:
                     shutil.copyfile(source, destination)
                 else:
-                    content = download(ORIGIN + quote(name) + query)
+                    content = download(snapshot + quote(name))
                     if sha256(content).hexdigest() != digest:
                         raise ValueError(f'Checksum mismatch: {name}')
                     destination.write_bytes(content)
