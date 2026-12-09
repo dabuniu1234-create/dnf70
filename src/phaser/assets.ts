@@ -219,6 +219,10 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
 
 /** 已生成高精无缝视差图层的舞台主题 ID */
 export const ART_STAGE_THEMES = ['training', 'ghost-train', 'town'] as const;
+export const TOWN_SKY_KEY = 'artstage:sky:town';
+export const TOWN_SKY_PATH = './assets/stages/town/sky.png';
+export const TOWN_PORTAL_KEY = 'artstage:portal:town';
+export const TOWN_PORTAL_PATH = './assets/stages/town/portal.png';
 
 const ART_STAGE_SET = new Set<string>(ART_STAGE_THEMES);
 

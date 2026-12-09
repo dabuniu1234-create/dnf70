@@ -19,6 +19,8 @@ export interface TouchHandlers {
 }
 
 export interface TouchOptions {
+  /** 城镇只挂方向键。 */
+  movementOnly?: boolean;
   /** 技能虚拟键的键面文字（按动作名；缺省用序号） */
   labels?: Partial<Record<Action, string>>;
   /** 哪些技能槽是空的（键面变淡，仍可按） */
@@ -76,8 +78,6 @@ export function touchSkillLabels(
 export function mountTouchControls(root: HTMLElement, handlers: TouchHandlers, options: TouchOptions = {}): () => void {
   const layer = el('div', 'touch');
   const pad = el('div', 'touch-pad');
-  const actions = el('div', 'touch-actions');
-  const skills = el('div', 'touch-skills');
 
   const cleanups: (() => void)[] = [];
 
@@ -117,20 +117,24 @@ export function mountTouchControls(root: HTMLElement, handlers: TouchHandlers, o
     bind(button, item.action);
     pad.appendChild(button);
   }
-  for (const item of ACTIONS) {
-    const button = el('div', 'touch-btn touch-action', item.label);
-    bind(button, item.action);
-    actions.appendChild(button);
+  layer.appendChild(pad);
+  if (!options.movementOnly) {
+    const actions = el('div', 'touch-actions');
+    const skills = el('div', 'touch-skills');
+    for (const item of ACTIONS) {
+      const button = el('div', 'touch-btn touch-action', item.label);
+      bind(button, item.action);
+      actions.appendChild(button);
+    }
+    for (const action of TOUCH_SKILL_ACTIONS) {
+      const label = options.labels?.[action] ?? FALLBACK_LABELS[action];
+      const button = el('div', `touch-btn touch-skill${action === 'command' ? ' is-command' : ''}${options.empty?.[action] ? ' is-empty' : ''}`, label);
+      button.dataset.touchAction = action;
+      bind(button, action);
+      skills.appendChild(button);
+    }
+    layer.append(actions, skills);
   }
-  for (const action of TOUCH_SKILL_ACTIONS) {
-    const label = options.labels?.[action] ?? FALLBACK_LABELS[action];
-    const button = el('div', `touch-btn touch-skill${action === 'command' ? ' is-command' : ''}${options.empty?.[action] ? ' is-empty' : ''}`, label);
-    button.dataset.touchAction = action;
-    bind(button, action);
-    skills.appendChild(button);
-  }
-
-  layer.append(pad, actions, skills);
   root.appendChild(layer);
 
   return () => {

@@ -57,7 +57,7 @@ export const ENHANCEABLE_SLOTS: readonly SlotFamily[] = ['weapon', 'top', 'shoul
 /** 70 版本可附魔的部位（formulas §5.1；魔法石无附魔） */
 export const ENCHANTABLE_SLOTS: readonly SlotFamily[] = ['weapon', 'top', 'shoulder', 'bottom', 'shoes', 'belt', 'necklace', 'bracelet', 'ring', 'support'];
 
-/** 品级：白(普通) < 蓝(高级) < 紫(稀有) < 粉(神器) < SS(史诗)；传承（紫，套装）、勇者（异界，带抗魔值） */
+/** 品级：白(普通) < 蓝(高级) < 紫(稀有) < 粉(神器) < 红(远古) < 黄(史诗)；传承（紫，套装） */
 export type Rarity = 'white' | 'blue' | 'purple' | 'pink' | 'ss' | 'inherit' | 'brave';
 
 export const RARITY_ORDER: readonly Rarity[] = ['white', 'blue', 'purple', 'inherit', 'brave', 'pink', 'ss'];
@@ -69,18 +69,18 @@ export const RARITY_LABELS: Readonly<Record<Rarity, string>> = Object.freeze({
   pink: '神器',
   ss: '史诗',
   inherit: '传承',
-  brave: '勇者',
+  brave: '远古',
 });
 
-/** 品级颜色（0xRRGGBB，灰盒 UI 用）：白 / 蓝 / 紫 / 粉 / SS 橙；传承紫、勇者（异界）青 */
+/** 品级颜色（0xRRGGBB）：白 / 蓝 / 紫(含传承) / 粉 / 红(远古) / 黄(史诗) */
 export const RARITY_COLORS: Readonly<Record<Rarity, number>> = Object.freeze({
-  white: 0xc8c8c8,
-  blue: 0x4f8cff,
-  purple: 0xb06bff,
-  pink: 0xff7fd0,
-  ss: 0xff9a2e,
-  inherit: 0x9a7bff,
-  brave: 0x3fd0c9,
+  white: 0xe2e8f0,
+  blue: 0x4da3ff,
+  purple: 0xb66dff,
+  pink: 0xff6ec7,
+  ss: 0xffd43b,
+  inherit: 0xb66dff,
+  brave: 0xff4d4f,
 });
 
 /** 强化 / 增幅金币费用的稀有度系数（formulas §3.4 ※：蓝 1.0 / 紫 1.5 / 粉 2.0 / SS 2.5 / 传承 2.2；白 0.8、勇者 1.5 为设计值） */

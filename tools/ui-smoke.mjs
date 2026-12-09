@@ -342,12 +342,12 @@ await step('选角：→ 切职业 / 起名 / 创建', async () => {
   const name = await evaluate(`document.querySelector('[data-field="character-name"]').value`);
   check('角色名输入', name === '灰盒剑士', name);
   await click('[data-action="confirm-character"]');
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '城镇页');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '城镇页');
   const snap = await snapshot();
   check('进入城镇（狂战士 / 灰盒剑士）', snap?.screen === 'town' && snap?.characterId === 'berserker' && snap?.characterName === '灰盒剑士', JSON.stringify(snap));
-  const npcButtons = await evaluate(`[...document.querySelectorAll('.dock-npc')].map((b) => b.getAttribute('data-npc'))`);
-  check('城镇 NPC 入口：赛丽亚 / 凯丽 / 克伦特', npcButtons.join(',') === 'selia,kiri,krent', npcButtons.join(','));
-  const fatigue = await evaluate(`document.querySelector('.town-player .fatigue-text')?.textContent`);
+  const npcIds = snap.npcs.map(({ id }) => id);
+  check('城镇 NPC：赛丽亚 / 凯丽 / 克伦特', ['selia', 'kiri', 'krent'].every((id) => npcIds.includes(id)), npcIds.join(','));
+  const fatigue = await evaluate(`document.querySelector('[data-resource="stamina"]')?.getAttribute('aria-valuetext')`);
   check('城镇疲劳显示', !!fatigue, fatigue);
   await shot('1280-03-town');
   await checkNoOverflow('城镇');
@@ -364,25 +364,26 @@ await step('城镇：I 背包 / 装备栏（选物品 → 穿戴 → 脱下）�
     weapon: document.querySelector('.inv-slot[data-slot="weapon"] .inv-slot-name')?.textContent,
     gold: document.querySelector('.inv-gold')?.textContent,
     totals: document.querySelectorAll('.inv-totals-list li').length,
-    materials: document.querySelectorAll('.inv-material').length,
-    dockButtons: [...document.querySelectorAll('.dock-right [data-action]')].map((b) => b.getAttribute('data-action')),
+    materials: document.querySelectorAll('.inv-cell[data-material]').length,
+    shortcuts: [...document.querySelectorAll('.town-top [data-action]')].map((b) => b.getAttribute('data-action')),
   })`);
-  check('背包：14 部位 + 演示物品 + 金币 + 穿戴汇总 + 材料 + 城镇入口按钮', inv.slots === 14 && inv.items >= 6 && inv.weapon === '万仞圣光剑' && !!inv.gold && inv.totals > 0 && inv.materials >= 3 && inv.dockButtons.includes('open-inventory') && inv.dockButtons.includes('open-skill-window'), JSON.stringify(inv));
+  check('背包：14 部位 + 演示物品 + 金币 + 穿戴汇总 + 材料 + 城镇入口按钮', inv.slots === 14 && inv.items >= 6 && inv.weapon === '万仞圣光剑' && !!inv.gold && inv.totals > 0 && inv.materials >= 3 && inv.shortcuts.includes('open-inventory') && inv.shortcuts.includes('open-skill-window'), JSON.stringify(inv));
   await shot('1280-03b-inventory-town');
   await checkNoOverflow('背包（城镇）');
-  const tuluUid = await evaluate(`[...document.querySelectorAll('.inv-cell[data-uid]')].find((c) => c.textContent.includes('屠戮之刃'))?.dataset.uid ?? ''`);
+  const tuluUid = await evaluate(`document.querySelector('.inv-cell[aria-label="屠戮之刃"]')?.dataset.uid ?? ''`);
   await click(`.inv-cell[data-uid="${tuluUid}"]`);
   await waitFor(`!!document.querySelector('[data-action="equip"]')`, '穿戴按钮');
   const detail = await evaluate(`({ name: document.querySelector('.inv-card-name')?.textContent, lines: document.querySelectorAll('.inv-card-lines li').length, rarity: document.querySelector('.inv-card-name')?.dataset.rarity })`);
   check('点击物品 → 详情卡（名称 / 品级 / 属性）', detail.name === '屠戮之刃' && detail.rarity === 'pink' && detail.lines > 0, JSON.stringify(detail));
   await click('[data-action="equip"]');
   await waitFor(`(document.querySelector('.inv-slot[data-slot="weapon"] .inv-slot-name')?.textContent ?? '').startsWith('屠戮之刃')`, '穿上屠戮之刃');
-  check('穿戴 → 武器槽更新、原武器换回背包', await evaluate(`[...document.querySelectorAll('.inv-cell')].some((c) => c.textContent.includes('万仞圣光剑'))`));
+  check('穿戴 → 武器槽更新、原武器换回背包', await evaluate(`!!document.querySelector('.inv-cell[aria-label="万仞圣光剑"]')`));
+  await click('.inv-equipped summary');
   await click('.inv-slot[data-slot="weapon"]');
   await waitFor(`!!document.querySelector('[data-action="unequip"]')`, '脱下按钮');
   await click('[data-action="unequip"]');
   await waitFor(`document.querySelector('.inv-slot[data-slot="weapon"] .inv-slot-name')?.textContent === '—'`, '脱下');
-  check('脱下 → 武器槽空、物品回背包', await evaluate(`[...document.querySelectorAll('.inv-cell')].some((c) => c.textContent.includes('屠戮之刃'))`));
+  check('脱下 → 武器槽空、物品回背包', await evaluate(`!!document.querySelector('.inv-cell[aria-label="屠戮之刃"]')`));
   await press(letter('i'));
   await waitFor(`!document.querySelector('.inv-panel')`, 'I 关闭背包');
   check('再按 I 关闭背包（城镇不回标题）', (await snapshot())?.screen === 'town' && (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === undefined);
@@ -404,19 +405,22 @@ await step('城镇：I 背包 / 装备栏（选物品 → 穿戴 → 脱下）�
   check('Esc 关闭技能窗口（城镇不回标题）', (await snapshot())?.screen === 'town');
 });
 
-await step('城镇：NPC 入口（DOM dock + 画布方块）', async () => {
-  await click('[data-npc="kiri"]');
+await step('城镇：点击画布里的 NPC', async () => {
+  const { npcs, view, scrollX } = await snapshot();
+  const clickNpc = (id) => {
+    const npc = npcs.find((entry) => entry.id === id);
+    return clickAt(npc.x - scrollX, view.groundY + npc.y - 52);
+  };
+  await clickNpc('kiri');
   await waitFor(`!!document.querySelector('.dialog-panel')`, '凯丽对话');
   const text = await evaluate(`document.querySelector('.dialog-panel').textContent`);
-  check('凯丽对话打开（dock 按钮）', text.includes('凯丽') && text.includes('强化'));
+  check('凯丽对话打开', text.includes('凯丽') && text.includes('修理装备'));
   await shot('1280-04-town-npc');
   await checkNoOverflow('NPC 对话');
   await press(KEYS.Escape);
   await waitFor(`!document.querySelector('.dialog-panel')`, 'Esc 关闭对话');
   check('Esc 关闭 NPC 对话', true);
-  // 画布上的 NPC 方块（TownScene 交互区中心 = (400 + i×240, groundY + y - 32)，赛丽亚 y = 60）
-  const view = (await snapshot()).view;
-  await clickAt(400, view.groundY + 60 - 32);
+  await clickNpc('selia');
   const opened = await waitFor(`document.querySelector('.dialog-panel')?.textContent ?? ''`, '赛丽亚对话', 3000);
   check('赛丽亚对话打开（画布方块点击）', opened.includes('赛丽亚'), opened.slice(0, 40));
   await press(KEYS.Escape);
@@ -600,7 +604,7 @@ await step('暂停 → 结束并结算 → 结算面板 → 回城', async () =>
   await shot('1280-10-result');
   await checkNoOverflow('结算面板');
   await click('[data-action="town"]');
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '回城');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '回城');
   const town = await snapshot();
   check('回城（角色与疲劳保留）', town?.screen === 'town' && town?.characterId === 'berserker' && town?.fatigue === 156, JSON.stringify(town));
 });
@@ -623,10 +627,10 @@ await step('进地下城（幽灵列车）→ 疲劳扣除 → 暂停 → 回城
   await press(KEYS.Escape);
   await waitFor(`!!document.querySelector('[data-action="town"]') && !!document.querySelector('[data-action="resume"]')`, '暂停菜单');
   await click('[data-action="town"]');
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '回城');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '回城');
   const town = await snapshot();
   check('暂停菜单回城：疲劳已扣', town?.screen === 'town' && town?.fatigue === 156 - cost, `fatigue=${town?.fatigue}`);
-  const fatigueText = await evaluate(`document.querySelector('.town-player .fatigue-text')?.textContent`);
+  const fatigueText = await evaluate(`document.querySelector('[data-resource="stamina"]')?.getAttribute('aria-valuetext')`);
   check('城镇疲劳条同步', fatigueText?.startsWith(`${156 - cost}`), fatigueText);
 });
 
@@ -651,7 +655,7 @@ await step('900×600 · 标题 → 选角 → 城镇', async () => {
   await click('[data-character="asura"]');
   await waitFor(`document.querySelector('[data-character="asura"]').getAttribute('aria-pressed') === 'true'`, '选中阿修罗');
   await click('[data-action="confirm-character"]');
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '城镇页');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '城镇页');
   check('点击开始 → 选角（阿修罗）→ 城镇', (await snapshot())?.characterId === 'asura');
   await shot('900-02-town');
   await checkNoOverflow('城镇');
@@ -733,7 +737,7 @@ await step('900×600 · 结算 → 回城 → 返回标题', async () => {
   await shot('900-06-result');
   await checkNoOverflow('结算面板');
   await press(KEYS.Enter);
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '回城');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '回城');
   check('Enter 回城', (await snapshot())?.screen === 'town');
   await click('[data-action="back-title"]');
   await waitFor(`!!document.querySelector('[data-action="start"]')`, '标题页');

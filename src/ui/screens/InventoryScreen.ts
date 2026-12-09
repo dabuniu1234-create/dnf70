@@ -9,10 +9,12 @@
  */
 
 import type { CharacterId } from '../../data/characters';
-import type { EquipmentBag } from '../../sim/equipment';
+import { RARITY_COLORS, RARITY_LABELS, type EquipmentBag } from '../../sim/equipment';
+import { EQUIPMENT_REGISTRY, MATERIAL } from '../../data/equipment';
 import { button, el, isEscapeKey } from '../dom';
 import { buildInventoryView, equipFromBagSafely, formatNumber, unequipSafely, type InventoryView, type ItemView } from '../inventory-data';
 import { actionKeys, keybindsHave, type Keybinds } from '../keys';
+import { panelIcon } from '../panel-art';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
 
@@ -35,28 +37,32 @@ export interface InventoryScreenHandle extends ScreenHandle {
 
 export function showInventoryScreen(options: InventoryScreenOptions): InventoryScreenHandle {
   const keybinds = options.keybinds;
-  const mount = mountScreen({ parent: options.parent, className: `gamepanel inv-screen${options.keyMode === 'scene' ? ' is-in-game' : ''}`, panelClassName: 'inv-panel' });
+  const mount = mountScreen({ parent: options.parent, className: `gamepanel inv-screen ${options.keyMode === 'scene' ? 'is-in-game' : 'is-modal'}`, panelClassName: 'inv-panel' });
   const { panel } = mount;
+  panel.setAttribute('aria-label', '背包');
   const closeKeys = actionKeys('inventory', keybinds);
 
   const head = el('div', 'gamepanel-head inv-head');
   const headLeft = el('div');
-  headLeft.appendChild(el('p', 'gamepanel-kicker', `${options.character.name} · 装备 / 背包`));
+  headLeft.appendChild(el('p', 'gamepanel-kicker', options.character.name));
   headLeft.appendChild(el('h2', 'gamepanel-title', '背包'));
-  headLeft.appendChild(el('p', 'gamepanel-sub', '名称 / 品级 / 部位 / 数值来自装备数据表；穿脱走规则层 EquipmentBag。一期无存档，背包为演示配装（t14 接存档后替换）。'));
   const hints = el('div', 'gamepanel-hints');
   hints.appendChild(keyHintRow(closeKeys, '关闭'));
-  hints.appendChild(keyHintRow(['Esc'], '关闭'));
+  const closeButton = button('关闭', 'btn btn-ghost btn-sm');
+  closeButton.addEventListener('click', () => close());
+  hints.appendChild(closeButton);
   head.append(headLeft, hints);
 
+  const equippedGroup = el('details', 'inv-equipped');
   const doll = el('div', 'inv-doll');
-  doll.setAttribute('role', 'list');
   const totals = el('div', 'inv-totals');
+  equippedGroup.append(el('summary', '', '当前装备'), doll, totals);
   const bagColumn = el('div', 'inv-bag');
   const detail = el('div', 'inv-detail');
-  panel.append(head, doll, totals, bagColumn, detail);
+  panel.append(head, bagColumn, detail, equippedGroup);
 
   let selectedUid: string | null = null;
+  let selectedMaterial: string | null = null;
   let notice = '';
   let disposed = false;
 
@@ -71,17 +77,14 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
     // —— 装备栏 ——
     doll.replaceChildren();
     for (const slotView of view.equipment) {
-      const node = button('', `inv-slot${slotView.item?.uid === selectedUid ? ' is-selected' : ''}`);
+      const isSelected = !!slotView.item && slotView.item.uid === selectedUid;
+      const node = button('', `inv-slot${isSelected ? ' is-selected' : ''}`);
       node.dataset.slot = slotView.slot;
-      node.setAttribute('role', 'listitem');
+      node.setAttribute('aria-pressed', String(isSelected));
       node.setAttribute('aria-label', `${slotView.label}：${slotView.item?.name ?? '空'}`);
       node.appendChild(el('span', 'inv-slot-label', slotView.label));
       node.appendChild(nameNode(slotView.item, true));
-      node.addEventListener('click', () => {
-        selectedUid = slotView.item?.uid ?? null;
-        notice = '';
-        render(buildInventoryView(options.bag));
-      });
+      node.addEventListener('click', () => selectItem(slotView.item?.uid ?? null, null));
       doll.appendChild(node);
     }
 
@@ -102,21 +105,12 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
     bagColumn.appendChild(toolbar);
 
     const grid = el('div', 'inv-grid');
-    grid.setAttribute('role', 'list');
     for (const item of view.bag) {
       const cell = itemCell(item);
-      if (item.uid === selectedUid) cell.classList.add('is-selected');
-      cell.addEventListener('click', () => {
-        selectedUid = item.uid;
-        notice = '';
-        render(buildInventoryView(options.bag));
-      });
+      cell.addEventListener('click', () => selectItem(item.uid, null));
       grid.appendChild(cell);
     }
-    // 空格子补到整行、至少一行、最多 36 格（1280×720 下面板不用内部滚动；容量仍按 48 显示）
-    const perRow = Math.max(1, Math.floor((bagColumn.clientWidth + 6) / 72));
-    const rows = Math.max(1, Math.ceil(view.bag.length / perRow));
-    const fillers = Math.max(0, Math.min(36, rows * perRow) - view.bag.length);
+    const fillers = Math.max(0, 12 - view.bag.length);
     for (let i = 0; i < fillers; i++) {
       const empty = el('div', 'inv-cell is-empty');
       empty.setAttribute('aria-hidden', 'true');
@@ -125,12 +119,19 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
     bagColumn.appendChild(grid);
 
     if (view.materials.length > 0) {
-      const materials = el('div', 'inv-materials');
+      bagColumn.appendChild(el('h3', 'inv-materials-title', '材料'));
+      const materials = el('div', 'inv-grid');
       for (const material of view.materials) {
-        const chip = el('span', `inv-material inv-rarity inv-rarity-${material.rarity}`);
+        const isSelected = selectedMaterial === material.id;
+        const chip = button('', `inv-cell inv-rarity${isSelected ? ' is-selected' : ''}`);
         chip.dataset.rarity = material.rarity;
-        chip.appendChild(el('span', '', material.name));
-        chip.appendChild(el('span', 'inv-material-count', `×${formatNumber(material.count)}`));
+        chip.dataset.material = material.id;
+        chip.title = material.name;
+        chip.setAttribute('aria-label', material.name);
+        chip.setAttribute('aria-pressed', String(isSelected));
+        const icon = material.id === MATERIAL.luyan ? 'ore' : 'crystal';
+        chip.append(panelIcon(icon, RARITY_COLORS[material.rarity]), el('span', 'inv-cell-badge', `×${formatNumber(material.count)}`));
+        chip.addEventListener('click', () => selectItem(null, material.id));
         materials.appendChild(chip);
       }
       bagColumn.appendChild(materials);
@@ -141,14 +142,36 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
     mount.stagger();
   };
 
+  function selectItem(uid: string | null, materialId: string | null): void {
+    selectedUid = uid;
+    selectedMaterial = materialId;
+    notice = '';
+    render(buildInventoryView(options.bag));
+    panel.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    detail.scrollIntoView({ block: 'nearest' });
+  }
+
   const renderDetail = (view: InventoryView): void => {
     detail.replaceChildren();
     const card = el('div', 'inv-card');
+    const material = view.materials.find(({ id }) => id === selectedMaterial);
+    if (material) {
+      const def = EQUIPMENT_REGISTRY.items.get(material.id);
+      const name = el('h3', 'inv-card-name inv-rarity', material.name);
+      name.dataset.rarity = material.rarity;
+      card.append(name, el('p', 'inv-card-meta', `${RARITY_LABELS[material.rarity]} · 材料`));
+      const lines = el('ul', 'inv-card-lines');
+      lines.appendChild(el('li', '', `持有数量 ${formatNumber(material.count)}`));
+      if (def?.maxStack) lines.appendChild(el('li', '', `每格上限 ${formatNumber(def.maxStack)}`));
+      card.appendChild(lines);
+      detail.appendChild(card);
+      return;
+    }
     const equipped = view.equipment.find((entry) => entry.item?.uid === selectedUid);
     const inBag = view.bag.find((item) => item.uid === selectedUid) ?? null;
     const item: ItemView | null = equipped?.item ?? inBag;
     if (!item) {
-      card.appendChild(el('div', 'gamepanel-empty', '点击装备栏或背包里的物品查看详情；背包里的装备可以「穿戴」，身上的可以「脱下」。'));
+      card.appendChild(el('div', 'gamepanel-empty', '选择物品查看属性'));
       detail.appendChild(card);
       return;
     }
@@ -234,15 +257,16 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
   }
 
   function itemCell(item: ItemView): HTMLButtonElement {
-    const cell = button('', `inv-cell inv-rarity inv-rarity-${item.rarity}`);
+    const isSelected = item.uid === selectedUid;
+    const cell = button('', `inv-cell inv-rarity${isSelected ? ' is-selected' : ''}`);
     cell.dataset.rarity = item.rarity;
     cell.dataset.uid = item.uid;
-    cell.setAttribute('role', 'listitem');
-    cell.setAttribute('aria-label', `${item.name}${item.enhance > 0 ? ` +${item.enhance}` : ''}`);
+    cell.title = item.name;
+    cell.setAttribute('aria-label', item.name);
+    cell.setAttribute('aria-pressed', String(isSelected));
+    cell.appendChild(panelIcon(item.slot ?? 'stone', RARITY_COLORS[item.rarity]));
     if (item.enhance > 0) cell.appendChild(el('span', 'inv-plus inv-cell-badge', `+${item.enhance}`));
     else if (item.amplify > 0) cell.appendChild(el('span', 'inv-plus is-amplify inv-cell-badge', `+${item.amplify}`));
-    cell.appendChild(el('span', 'inv-cell-name', item.name));
-    cell.appendChild(el('span', 'inv-cell-level', item.category === 'material' ? `×${item.count}` : `Lv ${item.level}`));
     return cell;
   }
 
@@ -257,6 +281,7 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
   }
 
   render(buildInventoryView(options.bag));
+  if (options.keyMode === 'dom') closeButton.focus({ preventScroll: true });
 
   return {
     refresh(): void {

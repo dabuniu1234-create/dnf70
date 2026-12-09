@@ -9,6 +9,10 @@ import {
   SWORDMASTER_SHEET_KEY,
   SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS,
+  TOWN_PORTAL_KEY,
+  TOWN_PORTAL_PATH,
+  TOWN_SKY_KEY,
+  TOWN_SKY_PATH,
   heroIdleSheetKey,
   heroIdleSheetPath,
   heroMoveSheetKey,
@@ -85,6 +89,8 @@ export class PreloadScene extends Phaser.Scene {
         this.load.image(fKey, stageFloorPath(themeId));
       }
     }
+    if (!this.textures.exists(TOWN_SKY_KEY)) this.load.image(TOWN_SKY_KEY, TOWN_SKY_PATH);
+    if (!this.textures.exists(TOWN_PORTAL_KEY)) this.load.image(TOWN_PORTAL_KEY, TOWN_PORTAL_PATH);
   }
 
   create(): void {

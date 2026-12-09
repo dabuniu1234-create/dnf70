@@ -46,7 +46,7 @@ boot ─► title ─► select ─► town ─► game ⇄ pause ⇄ keybinds
 |---|---|---|---|
 | `title` | MenuScene `create()` → `flow.showTitle()` | TitleScreen（Enter / Space / 点击开始） | Menu（灰盒房间背景） |
 | `select` | 标题「开始」 | CharacterScreen（三职业卡 + 角色名） | Menu |
-| `town` | `enterTown` → `driver.start('Town', { characterId, characterName })` | TownScreen（角色 / 疲劳 / NPC dock / 选图 / NPC 对话） | Town（NPC 可点、站街气泡） |
+| `town` | `enterTown` → `driver.start('Town', { characterId, characterName })` | TownScreen（角色 / 疲劳 / 快捷图标 / 选图 / NPC 对话） | Town（NPC 可点、站街气泡） |
 | `game` | 城镇选图 → `driver.start('Game', GameLaunch)` | HUD（`createHud`） | Game（`flow.bindGame`） |
 | `pause` | HUD 暂停按钮 / 规则步里 `pressed.has('pause')` → `session.requestPause()` | PauseScreen | Game 已 `scene.pause()` |
 | `keybinds` | 暂停菜单「键盘设置」 | KeybindScreen | Game 仍暂停 |
@@ -185,7 +185,7 @@ keyHintRow(keys, label)                                            // 「键 + �
 | 状态窗口 / 选图 | `map`（M） | `showMapWindowScreen` → `.mapwin-panel` | `buildMapWindowData({ entries: listDungeonEntries(), current })`：当前地下城（房间进度 / 目标来自 session）+ 全部条目（当前高亮） | 进本中只能看 + 「回城」（`onTown`）；城镇里 M 仍是 TownScreen 自己的选图列表（能进本） |
 
 - **战斗中不暂停**（DNF 口径）：面板是 `.screen.gamepanel` 非模态层，战斗画面继续跑；键盘动作由 GameScene 的规则步转发到 `session.requestPanel()`（和 `pause` 一样只认动作名，改键后跟着变）。再按一次开关键 = 关闭；面板开着时 Esc / 菜单键 = 先关面板（`openPause` 里判断），不进暂停菜单。
-- **城镇里**（`keyMode: 'dom'`）：TownScreen 把 `inventory` / `skillPanel` 动作键和 dock 上的「背包」「技能」按钮接到 `flow.togglePanel(kind, { keyMode: 'dom' })`；面板自己监听开关键 / Esc，期间 TownScreen 通过 `overlayOpen()` 让出键盘（Esc 不会回标题）。流程切换页面（`show()`）会先 `closePanel()`。
+- **城镇里**（`keyMode: 'dom'`）：TownScreen 把 `inventory` / `skillPanel` 动作键和 右上角的「背包」「技能」按钮接到 `flow.togglePanel(kind, { keyMode: 'dom' })`；面板自己监听开关键 / Esc，期间 TownScreen 通过 `overlayOpen()` 让出键盘（Esc 不会回标题）。流程切换页面（`show()`）会先 `closePanel()`。
 - **背包存取**：`flow.bagFor(characterId)` 第一次调用时 `createStarterBag()`（blue60 预设穿在身上 + 几件数据表物品 + 材料 + 金币，全部 `※` 演示值），之后穿脱只改这份内存里的 `EquipmentBag`；t14 落地 `SaveData` 后换 backing，面板接口不变。穿脱后战斗实体的面板重算（`heroStatsFor` → 重新 spawn）由表现层 / 副本框架接，一期未接。
 - **样式**：`panels.css`，前缀 `.inv-` / `.skillwin-` / `.mapwin-` / `.gamepanel` / `.touch-skills`；面板根规则写成 `.screen-panel.inv-panel` 等两级选择器（该文件可能先于 `style.css` 打包，不能靠顺序压过 `.screen-panel` 的 560px）；响应式 ≤ 900px 背包改单列、技能栏 7 格一行。
 - **触屏**：`mountTouchControls(root, handlers, { labels, empty })` 在跳 / 攻上方加一行 7 个技能键（`TOUCH_SKILL_ACTIONS` = skill7–12 + command，与 HUD 上行同一批技能），键面 = `touchSkillLabels(slots, nameOf)` 给的技能名前 2 字，空槽变淡；表现层在 `mountTouch()` 里传入。
@@ -257,7 +257,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 ### 12.1 站街气泡（`src/phaser/scenes/town/TownScene.ts`）
 
 - 每个 NPC 一份 `BarkState`（Graphics 圆角底 + Text + 独立倒计时），**每 6–10 秒随机一句** `barks`（不与上一句重复；初始倒计时按 NPC 下标错开），**显示 2.5 秒后 0.6 秒渐隐**；配色与名牌一致（底 `#10141c` 0.86、描边 `#d8bf8c`、字 `#e9edf3`），带指向头顶的小尾巴，压在名牌上方。
-- **玩家进入交互范围**（`nearbyTarget` = 该 NPC）时隐藏气泡，由 `[Space] 与 xx 对话` 提示替代，走开后至少 6 秒再说；**NPC 离开视口**（按相机 scrollX ± 160px）时收起并冻结倒计时。气泡随机是纯视觉随机（`Math.random`），不走种子 Rng。
+- **玩家进入交互范围**（`nearbyTarget` = 该 NPC）时隐藏气泡，显示可点击的对话气泡图标，仍可按 Space 开启对话，走开后至少 6 秒再说；**NPC 离开视口**（按相机 scrollX ± 160px）时收起并冻结倒计时。气泡随机是纯视觉随机（`Math.random`），不走种子 Rng。
 - 试玩桥：`snapshot().npcs[i].bark` = 该 NPC 此刻正在显示的台词（`null` = 没显示），截图脚本靠它等气泡出现。
 
 ### 12.2 对话框（`src/ui/screens/NpcDialogScreen.ts`）
@@ -297,7 +297,7 @@ NPC 对话专用：`node tools/npc-shots.mjs <dist 地址> [截图目录]`（§1
 
 ### 12.5 验证
 
-`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → dock 点凯丽（装备修理商）→ `02-kiri-dialog.png` → 按 1 进修理面板 → `03-kiri-repair-panel.png` → dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 再点克伦特 → 1 增幅列表 → Enter 进增幅炉：`06-amplify-furnace-idle.png` → `setSeed(7)`（首 draw < 0.22）Enter → `06b-amplify-furnace-heating.png` → `07-amplify-furnace-success.png`（飘字「增幅成功！+1」、金币 -110,000）→ `setSeed(1)` Enter → `08-amplify-furnace-fail.png`（飘字「增幅失败…−1」、+1 → +0）→ 自动增幅到 +5（材料 / 金币耗尽自动停并给原因）→ Esc 回对话列表 → 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 36/36 通过（成功 / 失败靠试玩桥 `setSeed` 定死：`flow.seedRng` 换序列后页面通过 `flow.rngView` 拿到的是新序列）。
+`node tools/npc-shots.mjs <dist 地址> out/npc`（本机 Chrome 无头 + CDP，与 `ui-smoke.mjs` 同一套做法）：标题 → 进城 → 等任意 NPC 气泡（`snapshot().npcs[].bark`）→ 截 `01-town-barks.png` → 点击凯丽（装备修理商）→ `02-kiri-dialog.png` → 按 1 进修理面板 → `03-kiri-repair-panel.png` → 点击克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ `05-krent-assign-red.png` → Enter 赋予（飘字「已赋予 异次元智力」、金币 -200,000 / 矛盾 -2、列表少一件）→ 再点克伦特 → 1 增幅列表 → Enter 进增幅炉：`06-amplify-furnace-idle.png` → `setSeed(7)`（首 draw < 0.22）Enter → `06b-amplify-furnace-heating.png` → `07-amplify-furnace-success.png`（飘字「增幅成功！+1」、金币 -110,000）→ `setSeed(1)` Enter → `08-amplify-furnace-fail.png`（飘字「增幅失败…−1」、+1 → +0）→ 自动增幅到 +5（材料 / 金币耗尽自动停并给原因）→ Esc 回对话列表 → 走到赛丽亚旁（默认键位 WASD）按 Space 开对话、再按 Space 不重复 → 3 进出售面板 → `04-selia-sell-panel.png` → Enter 出售（`+3,000 金币`、列表 6→5）→ Esc 关闭；每步量 `#ui-root` 溢出。2026-12-08 本机 36/36 通过（成功 / 失败靠试玩桥 `setSeed` 定死：`flow.seedRng` 换序列后页面通过 `flow.rngView` 拿到的是新序列）。
 
 ### 12.6 克伦特增幅炉（`src/ui/screens/AmplifyFurnaceScreen.ts`，`docs/design/amplify-rework-spec.md` §3）
 

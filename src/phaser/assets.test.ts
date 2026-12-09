@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  TOWN_PORTAL_KEY,
+  TOWN_PORTAL_PATH,
   baseSkillId,
   hasHeroIdleArt,
   hasHeroMoveArt,
@@ -87,5 +89,10 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     }
     expect(hasHeroIdleArt('swordmaster')).toBe(false);
     expect(hasHeroMoveArt('swordmaster')).toBe(false);
+  });
+
+  it('城镇传送阵像素资源键与相对路径配置正确', () => {
+    expect(TOWN_PORTAL_KEY).toBe('artstage:portal:town');
+    expect(TOWN_PORTAL_PATH).toBe('./assets/stages/town/portal.png');
   });
 });

@@ -72,6 +72,8 @@ export interface NpcDialogOptions extends ScreenOptions {
   dialogue: NpcDialogue;
   /** 当前角色背包（flow.bagFor）；交易后直接写回它 */
   bag: EquipmentBag;
+  /** 城镇商城快捷入口直接显示装备货架。 */
+  shopOnly?: boolean;
   /** 增幅的随机（流程层提供，带种子） */
   rng: Rng;
   /** 购买到背包的新实例 uid（与背包自己的序列不冲突） */
@@ -115,7 +117,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   let opening = pickOpeningLine(dialogue, options.rng);
   let notice = '';
   let optionIndex = 0;
-  let view: View = { kind: 'options' };
+  let view: View = options.shopOnly ? { kind: 'list', panel: 'buy', index: 0 } : { kind: 'options' };
   let rows: Row[] = [];
   let listEl: HTMLElement | null = null;
   let detailEl: HTMLElement | null = null;
@@ -550,6 +552,10 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   // ---------------------------------------------------------------- 视图
 
   const back = (): void => {
+    if (options.shopOnly) {
+      close();
+      return;
+    }
     notice = '';
     if (view.kind === 'list' && view.panel === 'enchant-items') {
       view = { kind: 'list', panel: 'enchant-cards', index: 0 };
@@ -621,7 +627,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         return { title: LIST_PANEL_TITLE[view.panel] ?? '附魔', note: view.panel === 'enchant-items' ? '这张卡能附的装备如下；新附魔覆盖旧附魔。' : NPC_ACTION_DEFS.enchant.note };
       }
       const def = NPC_ACTION_DEFS[view.panel];
-      return { title: def.title, note: def.note };
+      return options.shopOnly ? { title: '商城 · 装备', note: '使用金币购买，装备将放入背包。' } : { title: def.title, note: def.note };
     }
     if (view.kind === 'stat') {
       const def = NPC_ACTION_DEFS.assignRed;
@@ -679,7 +685,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     } else {
       const { title, note } = actionTitleOf();
       const sub = el('div', 'npcdlg-sub');
-      const backBtn = button('← 返回', 'btn btn-ghost btn-sm npcdlg-back');
+      const backBtn = button(options.shopOnly ? '关闭' : '← 返回', 'btn btn-ghost btn-sm npcdlg-back');
       backBtn.setAttribute('data-action', 'npcdlg-back');
       backBtn.addEventListener('click', () => back());
       const text = el('div', 'npcdlg-who-text');
@@ -697,7 +703,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (view.kind === 'options') {
       foot.append(keyHintRow(['↑', '↓'], '选择'), keyHintRow(['1–9'], '快捷'), keyHintRow(['Enter'], '确认'), keyHintRow(['Esc'], '关闭'));
     } else if (view.kind === 'list') {
-      foot.append(keyHintRow(['↑', '↓'], '选择'), keyHintRow(['Enter'], '确认'), keyHintRow(['Esc'], '返回选项'));
+      foot.append(keyHintRow(['↑', '↓'], '选择'), keyHintRow(['Enter'], '确认'), keyHintRow(['Esc'], options.shopOnly ? '关闭' : '返回选项'));
     } else if (view.kind === 'stat') {
       foot.append(keyHintRow(['←', '→'], '选择'), keyHintRow(['Enter'], '确认'), keyHintRow(['Esc'], '返回'));
     } else if (view.kind === 'repair') {

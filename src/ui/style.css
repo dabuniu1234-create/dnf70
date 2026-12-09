@@ -29,6 +29,9 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-back: cubic-bezier(0.34, 1.56, 0.64, 1);
   --font: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --town-name-font: "STSong", "Songti SC", "SimSun", "Noto Serif CJK SC", serif;
+  --npc-name-font: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
+  --npc-dialogue-font: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif;
 }
 
 #ui-root,
@@ -892,12 +895,11 @@ kbd {
 }
 
 /* ---------- 城镇 ---------- */
-.town-ui {
+.screen.town-ui {
   display: block;
-  padding: 12px;
 }
 
-/* 城镇元素用只动透明度的入场（dock 靠 transform 居中，不能被动画覆盖） */
+/* 城镇 HUD 淡入。 */
 .town-ui > * {
   animation: fade-in 0.42s var(--ease-out) both;
   animation-delay: calc(var(--i, 0) * 55ms);
@@ -912,16 +914,137 @@ kbd {
   }
 }
 
-.town-player {
+.town-hud {
   position: absolute;
-  left: 12px;
-  top: 12px;
-  padding: 12px 16px;
-  min-width: 220px;
-  max-width: calc(100vw - 180px);
+  inset-block-start: 12px;
+  inset-inline: 12px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+}
+
+.town-player {
+  --town-avatar-size: 54px;
+  display: grid;
+  grid-template-columns: var(--town-avatar-size) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+}
+
+.town-avatar-stack {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: var(--town-avatar-size);
+}
+
+.town-player-identity {
+  --town-resource-width: 88px;
+  display: grid;
+  min-width: min(100%, var(--town-resource-width));
+  max-width: 100%;
+  justify-self: start;
+  gap: 2px;
+  margin-top: 5px;
+  text-shadow: 0 1px 2px #15101b, 0 0 3px #15101b;
+}
+
+.town-player-labels {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  translate: 0 -3px;
+}
+
+.town-player-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #fff2d2;
+  font-family: var(--town-name-font);
+  font-size: clamp(16px, 2vw, 18px);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.town-player-title {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  color: #e4bb7a;
+  font-size: 10px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.town-avatar {
+  display: grid;
+  place-items: end center;
+  width: var(--town-avatar-size);
+  height: var(--town-avatar-size);
+  padding: 0;
+  border: 2px solid #b99661;
+  border-radius: 50%;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 76%, #6c5231, #211b25 80%);
+  box-shadow: 0 0 0 3px #18151dda, 0 4px 13px #07070caa;
+  cursor: pointer;
   pointer-events: auto;
 }
 
+.town-avatar .character-art {
+  width: 100%;
+  height: 100%;
+}
+
+.town-player-level {
+  padding: 1px 6px;
+  border: 1px solid #846a44;
+  border-radius: 99px;
+  background: #201a1c;
+  color: #f4dba3;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+}
+
+.town-resources {
+  display: grid;
+  gap: 3px;
+  width: min(100%, var(--town-resource-width));
+  margin-top: 2px;
+}
+
+.town-resource {
+  --resource-color: #e6bc73;
+  height: 4px;
+  overflow: hidden;
+  border: 1px solid #332938;
+  border-radius: 4px;
+  background: #211e2a;
+  box-shadow: 0 1px 2px #0e0b11aa;
+  pointer-events: auto;
+}
+
+.town-resource[data-resource='health'] { --resource-color: #ed7773; }
+.town-resource[data-resource='mana'] { --resource-color: #7db8ec; }
+.town-resource[data-resource='stamina'] { --resource-color: #a0ce86; }
+
+.town-resource::before {
+  content: '';
+  display: block;
+  width: var(--fill, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--resource-color);
+}
 .hud-name-row {
   display: flex;
   align-items: baseline;
@@ -932,17 +1055,6 @@ kbd {
   font-size: 14px;
   letter-spacing: 0.08em;
   color: var(--gold);
-}
-
-.town-player-class {
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.town-player-note {
-  margin: 8px 0 0;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
 }
 
 .fatigue-row {
@@ -984,96 +1096,70 @@ kbd {
 }
 
 .town-top {
-  position: absolute;
-  right: 12px;
-  top: 12px;
+  --town-shortcut-size: 46px;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
+  align-items: start;
+  justify-self: end;
+  gap: clamp(3px, 0.8vw, 9px);
 }
 
-.town-dock {
-  position: absolute;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 14px;
-  max-width: calc(100vw - 24px);
-  border-radius: 999px;
+.town-shortcut {
+  display: grid;
+  justify-items: center;
+  width: var(--town-shortcut-size);
+  gap: 3px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #fff2d2;
+  font: inherit;
+  cursor: pointer;
   pointer-events: auto;
 }
 
-.dock-label {
+.town-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: var(--town-shortcut-size);
+  height: var(--town-shortcut-size);
+  border-radius: 10px;
+}
+
+.town-shortcut[data-action='back-title'] { min-width: 40px; }
+
+.town-shortcut-label {
   font-size: 11px;
-  letter-spacing: 0.2em;
-  color: rgba(255, 255, 255, 0.55);
-  padding: 0 4px;
-}
-
-.dock-npc-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  max-width: min(560px, calc(100vw - 360px));
-  scrollbar-width: none;
-}
-
-.dock-npc-strip::-webkit-scrollbar {
-  display: none;
-}
-
-.dock-npc {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 11px;
-  min-height: 0;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  letter-spacing: 0.04em;
+  font-weight: 600;
+  line-height: 1.25;
   white-space: nowrap;
+  text-shadow: 0 1px 2px #15101b, 0 0 3px #15101b;
 }
 
-.dock-npc-name {
-  font-size: 12.5px;
-  color: var(--text);
+.town-shortcut-art { width: 34px; height: 34px; object-fit: contain; }
+
+.town-avatar:is(:hover, :focus-visible),
+.town-shortcut:is(:hover, :focus-visible) .town-shortcut-icon {
+  border-color: var(--gold);
+  outline: 1px solid var(--gold);
+  outline-offset: 2px;
 }
 
-.dock-npc-role {
-  font-size: 10px;
-  color: var(--muted);
-}
-
-@media (max-width: 900px) {
-  .town-dock {
-    border-radius: 18px;
-    padding: 8px 10px;
+@media (max-width: 520px) {
+  .town-hud { inset-inline: 8px; }
+  .town-player {
+    --town-avatar-size: 46px;
+    column-gap: 6px;
   }
-  .dock-npc-strip {
-    max-width: calc(100vw - 92px);
-  }
+  .town-top { --town-shortcut-size: 34px; }
+  .town-shortcut-label { font-size: 10px; }
+  .town-shortcut-art { width: 25px; height: 25px; }
 }
 
-.dock-divider {
-  width: 1px;
-  height: 28px;
-  margin: 0 4px;
-  background: rgba(255, 255, 255, 0.14);
+@media (max-width: 350px) {
+  .town-hud { grid-template-columns: minmax(0, 1fr); }
+  .town-top { flex-wrap: wrap; justify-content: end; }
 }
 
-.dock-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
 
 .dialog-panel {
   width: min(420px, 100%);
@@ -2051,14 +2137,6 @@ kbd {
 }
 
 @media (max-width: 720px) {
-  .town-player {
-    min-width: 0;
-    max-width: calc(100vw - 140px);
-    padding: 10px 12px;
-  }
-  .town-player-note {
-    display: none;
-  }
   .hud-stage {
     top: 64px;
     max-width: calc(100vw - 24px);
@@ -2084,13 +2162,6 @@ kbd {
   }
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .town-dock {
-    border-radius: var(--radius-lg);
-    padding: 8px 10px;
-  }
-  .dock-divider {
-    display: none;
   }
 }
 

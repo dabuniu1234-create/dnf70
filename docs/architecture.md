@@ -196,12 +196,13 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
   （当前角色 / 疲劳 / 上局结果），不含游戏规则。切场景通过 `SceneDriver`（场景 `create()` 里 `flow.attach({ start })`），
   战斗场景通过 `flow.bindGame({ events, heroId, launch, slots, controls })` 拿到 `GameSession`（`setTick / requestPause / requestPanel / setRoom / dispose`）。
 - 面板（t13）：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）由 `flow.openPanel / togglePanel` 挂成非模态层——战斗中不暂停，动作由战斗场景的规则步
-  转发到 `session.requestPanel()`（面板开着时 Esc = 先关面板）；城镇里 TownScreen 把动作键 / dock 按钮接到 `flow.togglePanel`。数据经纯模块整理
+  转发到 `session.requestPanel()`（面板开着时 Esc = 先关面板）；城镇里 TownScreen 把动作键 / 顶栏按钮接到 `flow.togglePanel`。数据经纯模块整理
   （`inventory-data` 读 `EquipmentBag` + 装备注册表、`skill-window-data` 读 `SKILL_REGISTRY` + 角色被动表、`map-window-data` 读地下城表 + session），
   背包按角色存内存（一期演示配装，t14 换 SaveData）。样式在 `panels.css`，独立前缀，不碰 HUD 皮肤。
 - NPC 对话（docs/api/ui.md §12）：`src/data/npcs.ts` 给选项 kind，`src/ui/npc-dialog-data.ts` 把 kind 翻成动作并整理列表 / 修理策略 / 交易写回，
   `screens/NpcDialogScreen.ts` 承接出售 / 购买 / 增幅 / 红字 / 分解 / 修理 / 附魔面板（强化面板已按 amplify-rework-spec §3 删除，规则层 `enhance.ts` 保留不接线）（直接改 `flow.bagFor` 的 EquipmentBag，随机用流程的带种子 townRng）；
-  TownScene 画站街气泡（每 NPC 独立计时，每 6–10 秒一句 `TOWN_NPCS[].barks`），Space 走近 NPC → `flow.openNpcDialog(id)`，对话期间 `isTownModalOpen` 让场景停响应按键。
+  TownScene 画站街气泡（每 NPC 独立计时，每 6–10 秒一句 `TOWN_NPCS[].barks`），靠近 NPC 显示对话图标，点击图标或按 Space → `flow.openNpcDialog(id)`，对话期间 `isTownModalOpen` 让场景停响应按键。
+- 城镇头像固定在左上角，点击打开 `CharacterStatusScreen`（窗口固定尺寸；顶部支持 `角色 / 装扮 / 宠物` 三分页切换；`角色` 页以人物为中心环绕排布武器、头盔、上衣、腰带、下装、鞋子、项链、手镯、戒指 9 部位高精像素装备槽并按白/蓝/紫/粉/红远古/黄史诗六阶品级显示外框色；右侧上方展示角色名称、称号、经验值与战斗力，下方分 `基础属性` 与 `高级属性` 满宽两分页且逐项附带语义图标），装备部位读当前角色的 `EquipmentBag`，属性用 `heroStatsFor` / `computePanel` 计算。头像下显示等级，头像右侧显示角色名，名字右上角显示装备称号，下面显示四条状态条，称号槽为空时显示职业称号，状态条具体数值可悬停查看。右上角入口打开背包、技能窗口、现有金币装备商店、角色键盘设置或标题页，图标使用 `public/assets/ui/town-*.png`。背包装备与材料点击后显示对应详情。头像、角色图与装备图标由 UI 层的 `panel-art.ts`（9 部位使用 `public/assets/ui/equip/*.png`）与 `stat-icons.ts` 绘制。
 - 页面 = `mountScreen()` 挂出的深色玻璃面板（`.plate.screen-panel`，限宽 `calc(100vw - 24px)`，内部滚动，不横向溢出）；
   场景暂停期间 Phaser 收不到键盘事件，页面在 `window` 捕获阶段用 `event.code` 接管 Enter / Esc / 菜单键。
 - HUD（`overlay.ts`）只读 `HudSnapshot`（表现层 ~10Hz 刷新），不持有游戏状态；技能槽按 `SLOT_COUNT` 画满（普攻 + 两排快捷栏 + 指令，两行各 7 格），
@@ -225,7 +226,7 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 | `pixel/mid.ts` | 中景建筑（站台 / 车厢 / 道场 / 残屋 / 异界石壁 / 森林 / 店面 / 城门），底边贴地面后缘 |
 | `pixel/floor.ts` | 地面：7 行伪透视砖石 / 木板 / 钢板 / 泥地 + 后缘遮蔽暗带 + 前沿高光 + 裙边 |
 | `pixel/fog.ts` | 前景雾带（角色之上漂移）与暗角遮罩 |
-| `pixel/stage.ts` | `PixelStage`：优先挂载 `public/assets/stages/<id>/{backdrop,floor}.png` 高精无缝视差层（backdrop 0.35 · floor 1.0，保留程序化天空顶衬与雾带 / 暗角），其余主题无缝回退程序化 5 层视差 |
+| `pixel/stage.ts` | `PixelStage`：优先挂载 `public/assets/stages/<id>/{backdrop,floor}.png` 高精无缝层。城镇铁匠街与集市街的插画共宽 3100px，房屋用原始像素高度，`town/sky.png` 补上高视口露出的区域，城镇天空、房屋和石板路面共用横向偏移，禁用抖动暗角；城镇最右端（`x = 2990`）挂载高精像素地下城传送阵 `town/portal.png`。其他主题仍按原系数滚动，缺素材时回退程序化舞台。 |
 | `pixel/actor-view.ts` | `ActorSprite` / `IdleActor`：剑魂优先使用 `actor:swordmaster-c` 高精精灵表，狂战士 / 阿修罗使用 `actor:<id>-idle` 与 `actor:<id>-move` 4 帧精灵表，8 位城镇 NPC 使用 `actor:npc-<id>` 4 帧待机精灵表，其余怪物保持 `ActorLibrary` 回退 |
 | `fx/{palettes,library,swordmaster-fx}.ts` | 像素技能特效引擎：将 `painters.ts` 三层帧缓冲刀光、直线拖尾、新月剑气、旋转法阵、飞剑与爆炸盘按规格键缓存并驱动剑魂 24 招表现、暴击火花及觉醒背景压暗 |
 | `combat-view/effects.ts` | 战斗特效视图：订阅 `combat:hit` / `projectile:spawn` / `area:spawn` 等事件，统一调度 `SwordmasterFxController`、旋转像素法阵、飞行剑气精灵与暴击弹跳飘字 |

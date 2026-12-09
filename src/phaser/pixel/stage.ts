@@ -10,7 +10,7 @@
 
 import Phaser from 'phaser';
 import { DEFAULT_BOUNDS, ROOM } from '../../sim/player';
-import { hasStageArt, stageBackdropKey, stageFloorKey } from '../assets';
+import { hasStageArt, stageBackdropKey, stageFloorKey, TOWN_SKY_KEY } from '../assets';
 import { FLOOR_TEXTURE_HEIGHT, FLOOR_TILE_WIDTH, paintFloor } from './floor';
 import { FOG_TILE_HEIGHT, FOG_TILE_WIDTH, paintFog, paintVignette } from './fog';
 import { MID_TILE_WIDTH, paintMid } from './mid';
@@ -61,9 +61,10 @@ export class PixelStage {
   private readonly floor: Phaser.GameObjects.TileSprite;
   private readonly artBackdrop?: Phaser.GameObjects.TileSprite;
   private readonly artFloor?: Phaser.GameObjects.TileSprite;
+  private readonly townSky?: Phaser.GameObjects.TileSprite;
   private readonly floorFill: Phaser.GameObjects.Rectangle;
   private readonly fog?: Phaser.GameObjects.TileSprite;
-  private readonly vignette: Phaser.GameObjects.Image;
+  private readonly vignette?: Phaser.GameObjects.Image;
   private fogDrift = 0;
   private skyBucket = 0;
 
@@ -81,7 +82,6 @@ export class PixelStage {
     uploadTexture(scene, this.midKey, this.paintMid());
     uploadTexture(scene, this.floorKey, this.paintFloor());
     if (theme.fog) uploadTexture(scene, this.fogKey, this.paintFog());
-    this.ensureVignette();
 
     const fixed = (key: string, depth: number): Phaser.GameObjects.TileSprite => scene.add.tileSprite(0, 0, 1, 1, key).setOrigin(0, 0).setScrollFactor(0).setDepth(depth);
     this.sky = fixed(this.skyKey(), STAGE_DEPTH.sky);
@@ -94,14 +94,20 @@ export class PixelStage {
     if (hasStageArt(theme.id) && scene.textures.exists(bKey) && scene.textures.exists(fKey)) {
       this.artBackdrop = fixed(bKey, STAGE_DEPTH.mid + 2);
       this.artFloor = fixed(fKey, STAGE_DEPTH.floor + 2);
+      if (theme.id === 'town' && scene.textures.exists(TOWN_SKY_KEY)) {
+        this.townSky = fixed(TOWN_SKY_KEY, STAGE_DEPTH.mid + 1);
+      }
       this.far.setVisible(false);
       this.mid.setVisible(false);
       this.floor.setVisible(false);
     }
 
-    this.floorFill = scene.add.rectangle(0, 0, 1, 1, this.theme.floor.apron, 1).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.floorFill);
+    this.floorFill = scene.add.rectangle(0, 0, 1, 1, theme.floor.apron, 1).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.floorFill);
     this.fog = theme.fog ? fixed(this.fogKey, STAGE_DEPTH.fog).setAlpha(theme.fog.alpha) : undefined;
-    this.vignette = scene.add.image(0, 0, this.vignetteKey).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.vignette);
+    if (theme.id !== 'town') {
+      this.ensureVignette();
+      this.vignette = scene.add.image(0, 0, this.vignetteKey).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.vignette);
+    }
     scene.cameras.main.setBackgroundColor(theme.sky.top);
     this.layout();
   }
@@ -203,10 +209,25 @@ export class PixelStage {
     if (this.artBackdrop && this.artFloor) {
       const backdropH = this.scene.textures.get(stageBackdropKey(this.theme.id)).getSourceImage().height;
       const floorSrcH = this.scene.textures.get(stageFloorKey(this.theme.id)).getSourceImage().height;
-      this.artBackdrop.setSize(width, backdropH).setPosition(0, groundY - backdropH);
-      const floorHeight = Math.min(height - groundY, floorSrcH);
-      this.artFloor.setSize(width, floorHeight).setPosition(0, groundY);
-      const fillHeight = height - groundY - floorHeight;
+      const town = this.theme.id === 'town';
+      const backdropTop = groundY - backdropH;
+      const visibleFloor = Math.max(0, height - groundY);
+      const floorHeight = town ? visibleFloor : Math.min(visibleFloor, floorSrcH);
+      this.artBackdrop.setSize(width, backdropH).setPosition(0, backdropTop);
+      if (this.townSky) {
+        const sourceHeight = this.scene.textures.get(TOWN_SKY_KEY).getSourceImage().height;
+        const skyHeight = Math.max(backdropTop, sourceHeight);
+        this.townSky
+          .setTileScale(1, skyHeight / sourceHeight)
+          .setSize(width, skyHeight)
+          .setPosition(0, backdropTop - skyHeight)
+          .setVisible(backdropTop > 0);
+      }
+      this.artFloor
+        .setTileScale(1, Math.max(1, floorHeight / floorSrcH))
+        .setSize(width, floorHeight)
+        .setPosition(0, groundY);
+      const fillHeight = visibleFloor - floorHeight;
       this.floorFill.setSize(width, fillHeight).setPosition(0, groundY + floorHeight).setVisible(fillHeight > 0);
     } else {
       const farTextureHeight = this.scene.textures.get(this.farKey).getSourceImage().height;
@@ -219,16 +240,21 @@ export class PixelStage {
       this.floorFill.setSize(width, fillHeight).setPosition(0, groundY + floorHeight).setVisible(fillHeight > 0);
     }
     this.fog?.setSize(width, 150).setPosition(0, groundY + 46);
-    this.ensureVignette();
-    this.vignette.setTexture(this.vignetteKey).setPosition(0, 0);
+    if (this.vignette) {
+      this.ensureVignette();
+      this.vignette.setTexture(this.vignetteKey).setPosition(0, 0);
+    }
   }
 
   /** 每帧：按镜头横向滚动做视差；deltaMs 用于雾带自漂移 */
   sync(scrollX: number, deltaMs = 0): void {
     this.sky.setTilePosition(Math.round(scrollX * PARALLAX.sky), 0);
     if (this.artBackdrop && this.artFloor) {
-      this.artBackdrop.setTilePosition(Math.round(scrollX * 0.35), 0);
-      this.artFloor.setTilePosition(Math.round(scrollX * PARALLAX.floor), 0);
+      const floorOffset = Math.round(scrollX * PARALLAX.floor);
+      const backdropOffset = this.theme.id === 'town' ? floorOffset : Math.round(scrollX * 0.35);
+      this.artBackdrop.setTilePosition(backdropOffset, 0);
+      this.artFloor.setTilePosition(floorOffset, 0);
+      this.townSky?.setTilePosition(backdropOffset, 0);
     } else {
       this.far.setTilePosition(Math.round(scrollX * PARALLAX.far), 0);
       this.mid.setTilePosition(Math.round(scrollX * PARALLAX.mid), 0);
@@ -248,8 +274,9 @@ export class PixelStage {
     this.floor.destroy();
     this.artBackdrop?.destroy();
     this.artFloor?.destroy();
+    this.townSky?.destroy();
     this.floorFill.destroy();
     this.fog?.destroy();
-    this.vignette.destroy();
+    this.vignette?.destroy();
   }
 }

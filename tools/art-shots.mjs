@@ -229,7 +229,7 @@ const backToTown = async () => {
   await press(KEYS.Escape);
   await waitFor(`!!document.querySelector('[data-action="town"]') && !!document.querySelector('[data-action="resume"]')`, '暂停菜单');
   await click('[data-action="town"]');
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '回城');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '回城');
 };
 
 const results = [];
@@ -268,7 +268,7 @@ try {
     await click(`[data-character="${character}"]`);
     await waitFor(`document.querySelector('[data-character="${character}"]').getAttribute('aria-pressed') === 'true'`, `选中 ${character}`);
     await click('[data-action="confirm-character"]');
-    await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '城镇页');
+    await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '城镇页');
     await sleep(900);
     await shot(`${VIEW_W}-03-town`);
   });

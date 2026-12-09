@@ -11,7 +11,7 @@ import type { CharacterId } from '../../data/characters';
 import type { SkillSlots } from '../../sim/combat/skills';
 import { SLOT_ACTIONS } from '../../sim/combat/skills';
 import { DEFAULT_KEYMAP } from '../../sim/input';
-import { el, isEscapeKey, kbd } from '../dom';
+import { button, el, isEscapeKey, kbd } from '../dom';
 import { actionKeys, keybindsHave, slotKeyLabel, type Keybinds } from '../keys';
 import { buildSkillWindowData, cooldownText, type PassiveRow, type SkillRow, type SkillWindowData } from '../skill-window-data';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
@@ -34,7 +34,7 @@ export interface SkillWindowScreenHandle extends ScreenHandle {
 
 export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillWindowScreenHandle {
   const keybinds = options.keybinds;
-  const mount = mountScreen({ parent: options.parent, className: `gamepanel skillwin-screen${options.keyMode === 'scene' ? ' is-in-game' : ''}`, panelClassName: 'skillwin-panel' });
+  const mount = mountScreen({ parent: options.parent, className: `gamepanel skillwin-screen ${options.keyMode === 'scene' ? 'is-in-game' : 'is-modal'}`, panelClassName: 'skillwin-panel' });
   const { panel } = mount;
   let disposed = false;
 
@@ -56,7 +56,9 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
     headLeft.appendChild(el('p', 'gamepanel-sub', data.note));
     const hints = el('div', 'gamepanel-hints');
     hints.appendChild(keyHintRow(actionKeys('skillPanel', keybinds), '关闭'));
-    hints.appendChild(keyHintRow(['Esc'], '关闭'));
+    const closeButton = button('关闭', 'btn btn-ghost btn-sm');
+    closeButton.addEventListener('click', close);
+    hints.appendChild(closeButton);
     head.append(headLeft, hints);
     panel.appendChild(head);
 

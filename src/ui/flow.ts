@@ -28,6 +28,7 @@ import { createKeybindStore, type KeybindStore } from './keybind-store';
 import type { CurrentRun, RoomState } from './map-window-data';
 import { createRunTracker, type RunStats } from './run-stats';
 import { showCharacterScreen, type CharacterChoice } from './screens/CharacterScreen';
+import { showCharacterStatusScreen } from './screens/CharacterStatusScreen';
 import { showInventoryScreen } from './screens/InventoryScreen';
 import { showKeybindScreen } from './screens/KeybindScreen';
 import { showMapWindowScreen } from './screens/MapWindowScreen';
@@ -39,6 +40,7 @@ import { defaultSlotsFor } from './skill-window-data';
 import { showTitleScreen } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { browserStorage } from './storage';
+import type { TouchHandlers } from './touch';
 
 export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'keybinds' | 'result';
 
@@ -46,10 +48,12 @@ export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause'
 export type { RoomState };
 
 /** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口（动作名与 src/sim/input 一致） */
-export type PanelKind = 'inventory' | 'skillPanel' | 'map';
+type GamePanelKind = 'inventory' | 'skillPanel' | 'map';
+export type PanelKind = GamePanelKind | 'character' | 'settings';
 
 /** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
 export interface SceneDriver {
+  townMovement?: TouchHandlers;
   start(key: FlowSceneKey, data?: object): void;
   setMenuMode?(mode: 'title' | 'select', id?: CharacterId): void;
   previewCharacter?(id: CharacterId): void;
@@ -88,7 +92,7 @@ export interface GameSession {
   /** Esc：暂停场景并弹出菜单（面板开着时 = 先关面板） */
   requestPause(): void;
   /** I / K / M：开 / 关背包、技能窗口、状态窗口（战斗不暂停；再按一次或 Esc 关闭） */
-  requestPanel(kind: PanelKind): void;
+  requestPanel(kind: GamePanelKind): void;
   /** 关卡推进（副本框架用）：更新小地图与目标文案 */
   setRoom(index: number, rooms: readonly RoomState[], objective?: string): void;
   dispose(): void;
@@ -216,7 +220,19 @@ class FlowController {
     };
     const common = { parent, keybinds, keyMode: options.keyMode, onClose } as const;
     if (kind === 'inventory') {
-      this.panel = showInventoryScreen({ ...common, character: { name: characterName, characterId }, bag: this.bagFor(characterId) });
+      this.panel = showInventoryScreen({
+        ...common, character: { name: characterName, characterId }, bag: this.bagFor(characterId),
+        onChange: () => this.townHandle?.refreshPlayerStats(),
+      });
+    } else if (kind === 'character') {
+      this.panel = showCharacterStatusScreen({
+        parent, characterId, name: characterName, bag: this.bagFor(characterId),
+        fatigue: { value: this.state.fatigue, max: MAX_FATIGUE }, onClose: () => this.closePanel(),
+      });
+    } else if (kind === 'settings') {
+      this.panel = showKeybindScreen({
+        parent, characterId, characterName, store: this.keybindStore, onBack: () => this.showTown(),
+      });
     } else if (kind === 'skillPanel') {
       // 战斗中用场景当前的技能栏；城镇里用该角色的默认技能栏（与训练场一致）
       this.panel = showSkillWindowScreen({ ...common, characterId, slots: this.session?.slots ?? defaultSlotsFor(characterId) });
@@ -284,13 +300,16 @@ class FlowController {
           parent: this.container(),
           player: { name: this.state.characterName, characterId: this.state.characterId },
           fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
+          movement: this.driver?.townMovement,
           keybinds,
           bag: this.bagFor(this.state.characterId),
           rng: this.rngView,
           onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
           onBackTitle: () => this.toTitle(),
+          onOpenCharacter: () => this.togglePanel('character', { keyMode: 'dom' }),
           onOpenInventory: () => this.togglePanel('inventory', { keyMode: 'dom' }),
           onOpenSkillWindow: () => this.togglePanel('skillPanel', { keyMode: 'dom' }),
+          onOpenSettings: () => this.togglePanel('settings', { keyMode: 'dom' }),
           overlayOpen: () => this.panelKind !== null,
         }),
     );
@@ -308,9 +327,9 @@ class FlowController {
     this.townHandle?.openDungeonList();
   }
 
-  /** 城镇是否正开着 NPC 对话或地下城列表弹层 */
+  /** 城镇弹层和流程面板均屏蔽场景移动。 */
   get isTownModalOpen(): boolean {
-    return this.townHandle?.isModalOpen() ?? false;
+    return this.state.screen === 'town' && (this.panelKind !== null || (this.townHandle?.isModalOpen() ?? false));
   }
 
   // ---------------------------------------------------------------- 进本 / 回城

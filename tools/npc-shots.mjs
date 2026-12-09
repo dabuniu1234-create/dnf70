@@ -4,8 +4,8 @@
  * 做法与 tools/ui-smoke.mjs 一致（CDP 客户端 / 真实按键 / 元素矩形量溢出），只走城镇这一段。
  *
  * 流程：标题 → Enter 选角 → Enter 进城 → 等任意 NPC 说出站街台词（试玩桥 snapshot().npcs[].bark）→ 截「城镇气泡」
- *      → dock 点凯丽（装备修理商）→ 截「凯丽对话框」→ 按 1 进修理面板
- *      → Esc 退回选项 → Esc 关闭 → dock 点克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ 截「赋予红字」→ Enter 赋予（飘字 + 扣费）
+ *      → 点击凯丽（装备修理商）→ 截「凯丽对话框」→ 按 1 进修理面板
+ *      → Esc 退回选项 → Esc 关闭 → 点击克伦特 → 2 赋予红字（费用 200,000 金币 · ×2 矛盾）→ 截「赋予红字」→ Enter 赋予（飘字 + 扣费）
  *      → 走到赛丽亚旁按 Space 开对话 → 再按 Space 不重复打开 → 3 进出售面板 → Enter 出售（飘字 +N 金币）
  *      → Esc 关闭。每一步检查 #ui-root 内没有元素超出视口。
  *
@@ -188,13 +188,24 @@ const rectOf = (selector) =>
     return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, w: rect.width, h: rect.height };
   })()`);
 
+const clickAt = async (x, y) => {
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+};
+
 const click = async (selector) => {
   const rect = await rectOf(selector);
   if (!rect) throw new Error(`找不到元素 ${selector}`);
   if (rect.w === 0 || rect.h === 0) throw new Error(`元素不可见 ${selector}`);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rect.x, y: rect.y });
-  await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
-  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: rect.x, y: rect.y, button: 'left', clickCount: 1 });
+  await clickAt(rect.x, rect.y);
+};
+
+const clickTownNpc = async (id) => {
+  const { npcs, view, scrollX } = await snapshot();
+  const npc = npcs.find((entry) => entry.id === id);
+  if (!npc) throw new Error(`找不到 NPC ${id}`);
+  await clickAt(npc.x - scrollX, view.groundY + npc.y - 52);
 };
 
 const settle = () => sleep(700);
@@ -286,7 +297,7 @@ await step('标题 → Enter 选角 → Enter 进城', async () => {
   await press(KEYS.Enter);
   await waitFor(`!!document.querySelector('[data-action="confirm-character"]')`, '选角页');
   await press(KEYS.Enter);
-  await waitFor(`!!document.querySelector('[data-action="open-dungeon-list"]')`, '城镇页');
+  await waitFor(`!!document.querySelector('[data-action="open-character"]')`, '城镇页');
   const snap = await snapshot();
   check('进入城镇（默认剑魂）', snap?.screen === 'town' && snap?.npcs?.length === 8, JSON.stringify({ screen: snap?.screen, npcs: snap?.npcs?.length }));
   check('试玩桥快照带每位 NPC 的 bark 字段', snap?.npcs?.every((n) => 'bark' in n), JSON.stringify(snap?.npcs?.[0]));
@@ -304,8 +315,8 @@ await step('城镇：等 NPC 说出站街台词 → 截图', async () => {
   await checkNoOverflow('城镇气泡');
 });
 
-await step('凯丽：dock 打开对话 → 截图', async () => {
-  await click('[data-npc="kiri"]');
+await step('凯丽：点击人物打开对话 → 截图', async () => {
+  await clickTownNpc('kiri');
   await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.npc === 'kiri'`, '凯丽对话框');
   await settle();
   const d = await dialogState();
@@ -338,7 +349,7 @@ await step('凯丽：按 1 进修理面板 → 截图', async () => {
 });
 
 await step('克伦特：赋予红字（扣 20 万金币 + 2 矛盾）→ 截图', async () => {
-  await click('[data-npc="krent"]');
+  await clickTownNpc('krent');
   await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.npc === 'krent'`, '克伦特对话框');
   await settle();
   const d = await dialogState();
@@ -401,7 +412,7 @@ const firstDraw = (seed) => {
 };
 
 await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰暗 / 自动增幅）→ 截图', async () => {
-  await click('[data-npc="krent"]');
+  await clickTownNpc('krent');
   await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.npc === 'krent'`, '克伦特对话框');
   await settle(); // 对话框打开后 150ms 内忽略数字 / Enter（防误触），等一下再按
   await press(digit(1));
