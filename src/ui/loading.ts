@@ -1,13 +1,15 @@
 export function showLoading(message: string): (progress: number) => void {
   const screen = document.getElementById('loading-screen');
-  const label = document.getElementById('loading-message');
-  const progress = document.querySelector<HTMLProgressElement>('#loading-progress');
-  if (label) label.textContent = message;
+  const progress = document.getElementById('loading-progress');
+  progress?.setAttribute('aria-label', message);
+  progress?.removeAttribute('aria-valuenow');
+  progress?.style.removeProperty('--loading-fill');
   if (screen) screen.hidden = false;
-  if (progress) progress.value = 0;
 
   return (value) => {
-    if (progress) progress.value = value;
+    if (!progress || value <= 0) return;
+    progress.setAttribute('aria-valuenow', String(Math.round(value * 100)));
+    progress.style.setProperty('--loading-fill', String(value));
   };
 }
 
