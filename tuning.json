@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "values": [
+    { "id": "player.moveSpeed", "label": "横向移速（像素/秒）", "value": 320, "min": 100, "max": 700, "step": 10 },
+    { "id": "player.depthSpeed", "label": "纵深移速（像素/秒）", "value": 200, "min": 80, "max": 500, "step": 10 },
+    { "id": "player.jumpHeight", "label": "跳跃高度（像素）", "value": 160, "min": 60, "max": 400, "step": 10 },
+    { "id": "world.gravity", "label": "重力（像素/秒²）", "value": 2200, "min": 600, "max": 6000, "step": 100 },
+    { "id": "player.accel", "label": "起步加速度（像素/秒²）", "value": 2600, "min": 400, "max": 12000, "step": 100 },
+    { "id": "combat.hitStopMs", "label": "命中顿帧（毫秒，预留）", "value": 60, "min": 0, "max": 200, "step": 5 },
+    { "id": "combat.knockbackDistance", "label": "击退距离（像素，预留）", "value": 120, "min": 0, "max": 400, "step": 10 },
+    { "id": "camera.followLerp", "label": "镜头跟随平滑（0.02~0.5）", "value": 0.12, "min": 0.02, "max": 0.5, "step": 0.01 },
+    { "id": "debug.showReadout", "label": "显示调试读数", "value": true }
+  ]
+}
