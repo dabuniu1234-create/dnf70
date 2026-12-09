@@ -36,13 +36,40 @@
         overflow: hidden;
         pointer-events: none;
       }
+      #loading-screen:not([hidden]) {
+        position: fixed;
+        inset: 0;
+        z-index: 10000;
+        display: grid;
+        place-items: center;
+        background: #0b0d12;
+        color: #eee4cd;
+        font: 600 16px/1.5 system-ui, sans-serif;
+      }
+      .loading-panel {
+        display: grid;
+        gap: 0.75rem;
+        width: min(18rem, calc(100vw - 2rem));
+        text-align: center;
+      }
+      #loading-progress {
+        width: 100%;
+        height: 0.5rem;
+        accent-color: #d0ab66;
+      }
     </style>
-    <script type="module" crossorigin src="./assets/index-Dw78pz8v.js"></script>
+    <script type="module" crossorigin src="./assets/index-B1E631AM.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/phaser-DXXWZowi.js">
     <link rel="stylesheet" crossorigin href="./assets/index-B7shGXS1.css">
   </head>
   <body>
     <div id="game-root" role="application" aria-label="游戏画面"></div>
     <div id="ui-root"></div>
+    <div id="loading-screen">
+      <div class="loading-panel">
+        <span id="loading-message" role="status">正在启动游戏…</span>
+        <progress id="loading-progress" max="1" aria-label="资源加载进度"></progress>
+      </div>
+    </div>
   </body>
 </html>
