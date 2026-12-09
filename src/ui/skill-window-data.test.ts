@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ASURA_SKILL_IDS, ASURA_SKILL_META } from '../data/characters/asura';
 import { BERSERKER_SKILL_META, BERSERKER_SKILL_IDS } from '../data/characters/berserker';
-import { BERSERKER_SLOTS, getSkill } from '../data/skills';
+import { ASURA_SLOTS, BERSERKER_SLOTS, getSkill } from '../data/skills';
 import { DEFAULT_KEYMAP } from '../sim/input';
 import { rebind } from '../sim/keybinds';
 import { SWORDMASTER_ACTIVE_SKILL_IDS, SWORDMASTER_SLOTS } from '../sim/skills/swordmaster';
@@ -49,22 +50,23 @@ describe('skill-window-data · 技能窗口（只读）', () => {
     expect(damage.others.some((row) => bloodOnly.some((unique) => unique.id === row.id))).toBe(true);
   });
 
-  it('阿修罗：技能表未接入 → 城镇默认栏为空 + 空态说明，不写假数据；战斗中借来的剑魂栏只做预览、不算进阿修罗的主动列表', () => {
+  it('阿修罗：完整技能栏（14 格）与被动来自 asura 数据表且带技能图标', () => {
     const data = buildSkillWindowData('asura', defaultSlotsFor('asura'));
-    expect(data.bar).toEqual([]);
-    expect(data.others).toEqual([]);
-    expect(data.passives).toEqual([]);
+    expect(data.bar.length).toBe(14);
+    expect(data.passives.length).toBeGreaterThan(0);
     expect(data.character.awakening2).toBe('天帝');
-    expect(data.note).toContain('待');
-    const borrowed = buildSkillWindowData('asura', SWORDMASTER_SLOTS);
-    expect(borrowed.bar.length).toBeGreaterThan(0);
-    expect(borrowed.others).toEqual([]);
+    for (const row of data.bar) {
+      expect(ASURA_SKILL_IDS, row.id).toContain(row.id);
+      expect(row.icon).toContain('./assets/icons/skills/as_');
+    }
+    const wave = data.bar.find((row) => row.id === 'as_wave');
+    expect(wave?.learnLv).toBe(ASURA_SKILL_META.as_wave?.learnLv);
   });
 
-  it('defaultSlotsFor：城镇里没有战斗会话时的预览栏（剑魂 / 狂战士用自己的默认栏，阿修罗空栏）', () => {
+  it('defaultSlotsFor：三职业各有自己的默认技能栏', () => {
     expect(defaultSlotsFor('berserker')).toBe(BERSERKER_SLOTS);
     expect(defaultSlotsFor('swordmaster')).toBe(SWORDMASTER_SLOTS);
-    expect(defaultSlotsFor('asura')).toEqual([]);
+    expect(defaultSlotsFor('asura')).toBe(ASURA_SLOTS);
   });
 
   it('skillRowOf：形态 / 属性 / 蓄力 / 空中标记来自 SkillDef', () => {

@@ -225,20 +225,22 @@ export interface ItemInstance {
 export type Loadout = Readonly<Partial<Record<EquipSlot, ItemInstance>>>;
 
 /**
- * 装备显示名（背包 / 对话框 / 掉落 / 飘字统一用它）：增幅 > 0 时追加「 +N」，如「无影剑 +13」「寒光幻影剑 +12」。
- * 强化已下线，不看 enhance；红色角标 / 香槟金发光是 CSS 的事（inv-plus / inv-plus-glow），这里只给文字。
+ * 装备显示名（背包 / 对话框 / 掉落 / 飘字统一用它）：增幅或强化 > 0 时追加「 +N」，如「无影剑 +13」「千年之光 +12」。
+ * 红色/金色角标 / 香槟金发光是 CSS 的事（inv-plus / inv-plus-glow），这里只给文字。
  */
-export function itemDisplayName(instance: Pick<ItemInstance, 'amplify'>, def: Pick<ItemDef, 'name'>): string {
-  const level = Math.max(0, Math.floor(instance.amplify));
+export function itemDisplayName(instance: Pick<ItemInstance, 'amplify'> & Partial<Pick<ItemInstance, 'enhance'>>, def: Pick<ItemDef, 'name'>): string {
+  const raw = instance.amplify > 0 ? instance.amplify : (instance.enhance ?? 0);
+  const level = Math.max(0, Math.floor(raw));
   return level > 0 ? `${def.name} +${level}` : def.name;
 }
 
-/** 增幅 ≥ 该等级的装备名加发光（inv-plus-glow）；0 / 未增幅 = '' */
+/** 增幅 / 强化 ≥ 该等级的装备名加发光（inv-plus-glow）；0 = '' */
 export const PLUS_GLOW_MIN_AMPLIFY = 10;
 
-/** 装备名节点的 class：amplify ≥ 10 → 'inv-plus-glow'，否则 '' */
-export function itemDisplayNameClass(instance: Pick<ItemInstance, 'amplify'>): string {
-  return Math.max(0, Math.floor(instance.amplify)) >= PLUS_GLOW_MIN_AMPLIFY ? 'inv-plus-glow' : '';
+/** 装备名节点的 class：amplify 或 enhance ≥ 10 → 'inv-plus-glow'，否则 '' */
+export function itemDisplayNameClass(instance: Pick<ItemInstance, 'amplify'> & Partial<Pick<ItemInstance, 'enhance'>>): string {
+  const raw = instance.amplify > 0 ? instance.amplify : (instance.enhance ?? 0);
+  return Math.max(0, Math.floor(raw)) >= PLUS_GLOW_MIN_AMPLIFY ? 'inv-plus-glow' : '';
 }
 
 /** 金币与材料（无色小晶块 / 炉岩碳 / 矛盾的结晶体 …，key = 材料 ItemDef id） */

@@ -269,6 +269,7 @@ export interface MaterialView {
 
 export interface InventoryView {
   gold: number;
+  /** 背包容量 */
   capacity: { used: number; max: number };
   equipment: EquipSlotView[];
   bag: ItemView[];
@@ -372,6 +373,162 @@ export function createStarterBag(characterId: CharacterId): EquipmentBag {
   }
   for (const itemId of STARTER_BAG_ITEMS) bag.add(itemId);
   return bag;
+}
+
+/** +12 全身史诗毕业背包（用于个人信息 + 物品栏 / 强化界面默认配装） */
+export const EPIC12_GOLD = 50_000_000;
+export const EPIC12_MATERIALS: Readonly<Record<string, number>> = Object.freeze({
+  [MATERIAL.luyan]: 500,
+  [MATERIAL.wuse]: 1000,
+  [MATERIAL.maodun]: 30,
+  [MATERIAL.enhanceGuard]: 5,
+});
+
+const EPIC12_WEAPON_BY_CLASS: Readonly<Record<CharacterId, { itemId: string; enchantId: string }>> = Object.freeze({
+  swordmaster: { itemId: 'ss_qiannian', enchantId: 'ench_weapon_light' },
+  berserker: { itemId: 'ss_duanhun', enchantId: 'ench_weapon_str_30' },
+  asura: { itemId: 'ss_wuying', enchantId: 'ench_weapon_light' },
+});
+
+const EPIC12_ARMOR_SLOTS: readonly { slot: EquipSlot; itemId: string; enchantId?: string }[] = [
+  { slot: 'shoulder', itemId: 'ss_dawn_shoulder', enchantId: 'ench_shoulder_pcrit_5' },
+  { slot: 'top', itemId: 'ss_dawn_top', enchantId: 'ench_top_str_38' },
+  { slot: 'bottom', itemId: 'ss_dawn_bottom', enchantId: 'ench_top_int_38' },
+  { slot: 'belt', itemId: 'ss_dawn_belt', enchantId: 'ench_belt_pcrit_5' },
+  { slot: 'shoes', itemId: 'ss_dawn_shoes', enchantId: 'ench_shoes_pcrit_5' },
+];
+
+const EPIC12_EXTRA_SLOTS: readonly { slot: EquipSlot; itemId: string; enhance: number; enchantId?: string }[] = [
+  { slot: 'necklace', itemId: 'ss_star_necklace', enhance: 12, enchantId: 'ench_acc_light_12' },
+  { slot: 'bracelet1', itemId: 'ss_star_bracelet', enhance: 12, enchantId: 'ench_acc_light_12' },
+  { slot: 'ring1', itemId: 'ss_star_ring', enhance: 12, enchantId: 'ench_acc_light_12' },
+  { slot: 'support', itemId: 'ss_dawn_support', enhance: 12, enchantId: 'ench_support_ind_60' },
+  { slot: 'stone', itemId: 'ss_dawn_stone', enhance: 12 },
+  { slot: 'title', itemId: 'ss_dawn_title', enhance: 0 },
+];
+
+export const EPIC12_BAG_EXTRAS: readonly { itemId: string; enhance?: number; redStat?: ItemInstance['redStat']; amplify?: number }[] = [
+  { itemId: 'ss_yueguang', enhance: 11 },
+  { itemId: 'wp_hanguang', enhance: 10 },
+  { itemId: 'wp_tulu', enhance: 12 },
+  { itemId: 'wp_kelaier', redStat: 'str', amplify: 10 },
+  { itemId: 'inh_mojie_light_top', enhance: 7 },
+  { itemId: 'ar_purple60_light_top', enhance: 0 },
+  { itemId: 'ar_blue60_heavy_top', enhance: 0 },
+  { itemId: 'set_sm_genzhiyuan_necklace', enhance: 0 },
+  { itemId: 'acc_blue60_ring', enhance: 0 },
+  { itemId: 'stone_purple65', enhance: 0 },
+];
+
+export function createEpic12Bag(characterId: CharacterId): EquipmentBag {
+  const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 70 }, {
+    gold: EPIC12_GOLD,
+    materials: { ...EPIC12_MATERIALS },
+    uidPrefix: `ep12_${characterId}`,
+  });
+  const wp = EPIC12_WEAPON_BY_CLASS[characterId] ?? EPIC12_WEAPON_BY_CLASS.swordmaster;
+  const weaponInst = bag.add(wp.itemId, { enhance: 12, enchantId: wp.enchantId, bound: true });
+  bag.equipFromBag(weaponInst.uid, 'weapon');
+
+  for (const entry of EPIC12_ARMOR_SLOTS) {
+    const enchantId = characterId === 'asura' && entry.slot === 'top' ? 'ench_top_int_38' : entry.enchantId;
+    const inst = bag.add(entry.itemId, { enhance: 12, enchantId, bound: true });
+    bag.equipFromBag(inst.uid, entry.slot);
+  }
+  for (const entry of EPIC12_EXTRA_SLOTS) {
+    const inst = bag.add(entry.itemId, { enhance: entry.enhance, enchantId: entry.enchantId, bound: true });
+    bag.equipFromBag(inst.uid, entry.slot);
+  }
+  for (const extra of EPIC12_BAG_EXTRAS) {
+    bag.add(extra.itemId, extra);
+  }
+  return bag;
+}
+
+export interface ItemComparison {
+  readonly verdict: 'better' | 'worse' | 'equal' | 'none';
+  readonly equippedName?: string;
+  readonly scoreDelta: number;
+  readonly diffs: readonly { label: string; delta: number; unit: string }[];
+}
+
+const COMPARE_KEYS: readonly StatKey[] = [
+  'weaponPhys',
+  'weaponMag',
+  'independent',
+  'ignoreAtk',
+  'str',
+  'int',
+  'pcrit',
+  'mcrit',
+  'aspd',
+  'cast',
+  'mspd',
+  'damagePct',
+  'additionalPct',
+  'lightStrong',
+  'fireStrong',
+  'iceStrong',
+  'darkStrong',
+  'pdef',
+  'hp',
+];
+
+function quickItemScore(layer: StatLayer): number {
+  return (
+    (layer.weaponPhys ?? 0) * 2.4 +
+    (layer.weaponMag ?? 0) * 2.4 +
+    (layer.independent ?? 0) * 2.0 +
+    (layer.ignoreAtk ?? 0) * 2.6 +
+    (layer.str ?? 0) * 3.0 +
+    (layer.int ?? 0) * 3.0 +
+    (layer.damagePct ?? 0) * 35 +
+    (layer.additionalPct ?? 0) * 35 +
+    ((layer.pcrit ?? 0) + (layer.mcrit ?? 0)) * 24 +
+    ((layer.lightStrong ?? 0) + (layer.fireStrong ?? 0) + (layer.iceStrong ?? 0) + (layer.darkStrong ?? 0)) * 12 +
+    (layer.pdef ?? 0) * 0.12 +
+    (layer.hp ?? 0) * 0.1
+  );
+}
+
+/** 将背包里的某件装备与当前同部位已穿戴装备进行对比（返回升降标识与关键属性差值） */
+export function compareItemWithEquipped(instance: ItemInstance, bag: EquipmentBag): ItemComparison {
+  const def = EQUIPMENT_REGISTRY.items.get(instance.itemId);
+  if (!def || def.category !== 'equipment' || !def.slot) return { verdict: 'none', scoreDelta: 0, diffs: [] };
+  if (bag.whereIs(instance.uid) !== 'bag') return { verdict: 'none', scoreDelta: 0, diffs: [] };
+
+  const targetSlot = EQUIP_SLOTS.find((slot) => SLOT_FAMILY[slot] === def.slot);
+  const equipped = targetSlot ? bag.loadout[targetSlot] : undefined;
+  const candLayer = itemLayer(instance, def, EQUIPMENT_REGISTRY);
+  if (!equipped) {
+    const scoreDelta = Math.round(quickItemScore(candLayer));
+    return {
+      verdict: scoreDelta > 0 ? 'better' : 'none',
+      scoreDelta,
+      diffs: COMPARE_KEYS.filter((k) => (candLayer[k] ?? 0) !== 0).slice(0, 6).map((k) => ({
+        label: STAT_LABELS[k] ?? k,
+        delta: candLayer[k] ?? 0,
+        unit: PERCENT_KEYS.has(k) ? '%' : '',
+      })),
+    };
+  }
+  const eqDef = getItem(EQUIPMENT_REGISTRY, equipped.itemId);
+  const eqLayer = itemLayer(equipped, eqDef, EQUIPMENT_REGISTRY);
+  const diffs: { label: string; delta: number; unit: string }[] = [];
+  for (const k of COMPARE_KEYS) {
+    const delta = (candLayer[k] ?? 0) - (eqLayer[k] ?? 0);
+    if (Math.abs(delta) >= 0.01) {
+      diffs.push({ label: STAT_LABELS[k] ?? k, delta: Number.isInteger(delta) ? delta : Number(delta.toFixed(1)), unit: PERCENT_KEYS.has(k) ? '%' : '' });
+    }
+  }
+  const scoreDelta = Math.round(quickItemScore(candLayer) - quickItemScore(eqLayer));
+  const verdict = scoreDelta > 15 ? 'better' : scoreDelta < -15 ? 'worse' : 'equal';
+  return {
+    verdict,
+    equippedName: itemDisplayName(equipped, eqDef),
+    scoreDelta,
+    diffs: diffs.slice(0, 6),
+  };
 }
 
 /** 背包键帽（提示用；默认 I） */

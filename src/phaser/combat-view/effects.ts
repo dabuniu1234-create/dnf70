@@ -8,7 +8,8 @@ import Phaser from 'phaser';
 import type { SimEventBus, SimEvents } from '../../sim/events';
 import type { CombatWorld } from '../../sim/combat/combat';
 import { SLOT_KEYS } from '../../sim/combat/skills';
-import { baseSkillId } from '../assets';
+import { baseSkillId, combatFxKey } from '../assets';
+import { DawnbreakFxController } from '../fx/dawnbreak-fx';
 import { FxTextureLibrary } from '../fx/library';
 import { FX_PALETTES, paletteForWeapon } from '../fx/palettes';
 import { SwordmasterFxController } from '../fx/swordmaster-fx';
@@ -38,6 +39,7 @@ export class CombatEffects {
   private readonly lastCastKey = new Map<number, string>();
   private readonly lib: FxTextureLibrary;
   private readonly swordFx: SwordmasterFxController;
+  private readonly dbFx: DawnbreakFxController;
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -47,12 +49,15 @@ export class CombatEffects {
   ) {
     this.lib = new FxTextureLibrary(scene);
     this.swordFx = new SwordmasterFxController(scene, groundY);
+    this.dbFx = new DawnbreakFxController(scene, groundY);
 
     this.unsub.push(
       events.on('combat:hit', (hit) => {
         hooks.onHit(hit.targetId);
         this.damageText(hit);
+        const facing: 1 | -1 = hit.attackerId <= hit.targetId ? 1 : -1;
         this.swordFx.playHitSpark(hit.x, hit.y, hit.z, hit.crit, hooks.weaponOf?.(hit.attackerId));
+        this.dbFx.playHitSpark(hit.x, hit.y, hit.z, facing, hit.crit);
         this.scene.cameras.main.shake(60, hit.crit ? 0.0032 : 0.0014);
       }),
     );
@@ -64,13 +69,23 @@ export class CombatEffects {
         const ownerWeapon = hooks.weaponOf?.(spawn.ownerId);
         const isBigDabadao = base === 'sm_dabadao';
         const c = base === 'sm_ghostslash' ? FX_PALETTES.ghost : paletteForWeapon(ownerWeapon);
-        const key = isBigDabadao ? this.lib.crescent(96, 112, true, c) : this.lib.crescent(52, 60, true, c);
+        const dbKey = base === 'as_orb' ? combatFxKey('darkorb') : base.startsWith('as_') ? combatFxKey('wave') : '';
+        const key = dbKey && this.scene.textures.exists(dbKey)
+          ? dbKey
+          : isBigDabadao
+            ? this.lib.crescent(96, 112, true, c)
+            : this.lib.crescent(52, 60, true, c);
         const img = this.scene.add
           .image(spawn.x, this.groundY() + spawn.y - spawn.z - 28, key)
           .setOrigin(0.5, 0.5)
           .setFlipX(spawn.vx < 0)
           .setDepth(Math.round(spawn.y) + 0.9)
           .setBlendMode(Phaser.BlendModes.ADD);
+        if (dbKey && this.scene.textures.exists(dbKey)) {
+          img.setScale(base === 'as_evil' ? 0.65 : base === 'as_orb' ? 0.36 : 0.45);
+          if (base === 'as_orb') img.setTint(0xb896ff);
+          else img.setTint(0xa892ff);
+        }
         this.projectiles.set(spawn.id, img);
       }),
     );
@@ -129,9 +144,37 @@ export class CombatEffects {
     );
   }
 
-  /** 起手瞬间（skill:cast）通知剑魂特效层做预警/觉醒压暗 */
+  /** 起手瞬间（skill:cast）通知剑魂与 Dawnbreak 特效层 */
   playSkillCast(skillId: string, x: number, y: number, z: number, facing: 1 | -1, weapon?: string, _reach = 64): void {
     this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
+    this.dbFx.playSkillStart(skillId, x, y, z, facing);
+  }
+
+  playPotionHeal(x: number, y: number, z: number, kind: 'hp' | 'mp', amount: number): void {
+    this.dbFx.playHealEffect(x, y, z, kind === 'hp');
+    const color = kind === 'hp' ? '#6af79d' : '#6cc6ff';
+    const label = `${kind === 'hp' ? 'HP' : 'MP'} +${Math.round(amount)}`;
+    const text = this.scene.add
+      .text(x, this.groundY() + y - z - 56, label, {
+        fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color,
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(10000);
+    this.scene.tweens.add({
+      targets: text,
+      y: text.y - 40,
+      alpha: 0,
+      duration: 680,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (text.scene) text.destroy();
+      },
+    });
   }
 
   /** 切武器瞬闪提示 */
@@ -228,6 +271,7 @@ export class CombatEffects {
     this.unsub.length = 0;
     this.lastCastKey.clear();
     this.swordFx.destroy();
+    this.dbFx.destroy();
     for (const img of this.projectiles.values()) {
       if (img.scene) img.destroy();
     }

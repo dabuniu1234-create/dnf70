@@ -8,6 +8,7 @@
 import { getCharacter, type CharacterId } from '../../data/characters';
 import { heroStatsFor } from '../../data/equipment';
 import { getNpcDialogue } from '../../data/npcs';
+import type { QuestState } from '../../data/quests';
 import type { EquipmentBag } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
 import type { Rng } from '../../sim/rng';
@@ -20,7 +21,7 @@ import { nextShopUid } from '../npc-dialog-data';
 import { characterArt } from '../panel-art';
 import { mountTouchControls, type TouchHandlers } from '../touch';
 import { showNpcDialogScreen, type NpcDialogHandle } from './NpcDialogScreen';
-import { keyHintRow, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
+import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
 
 export interface TownScreenOptions extends ScreenOptions {
   player: { name: string; characterId: CharacterId };
@@ -30,15 +31,19 @@ export interface TownScreenOptions extends ScreenOptions {
   keybinds?: Keybinds;
   /** 当前角色背包（NPC 对话里的出售 / 购买 / 强化 … 直接写回它） */
   bag: EquipmentBag;
+  /** 当前角色城镇任务进度 */
+  questState: QuestState;
   /** 强化 / 增幅的随机（流程层提供，带种子） */
   rng: Rng;
   onEnterDungeon: (entry: DungeonEntry) => void;
   onBackTitle: () => void;
   onOpenCharacter: () => void;
   onOpenSettings: () => void;
-  /** t13：背包（I）/ 技能窗口（K）由流程的面板承接（城镇里页面自己监听开关键） */
+  /** t13：背包（I）/ 技能窗口（K）/ 强化 / 商城由流程的面板承接（城镇里页面自己监听开关键） */
   onOpenInventory?: () => void;
   onOpenSkillWindow?: () => void;
+  onOpenEnhance?: () => void;
+  onOpenCashShop?: () => void;
   /** 流程面板（背包 / 技能窗）开着时为 true：城镇不再响应 Esc / Enter，交给面板 */
   overlayOpen?: () => boolean;
 }
@@ -116,24 +121,25 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   const topActions = el('nav', 'town-top');
   topActions.setAttribute('aria-label', '城镇快捷菜单');
-  const actions = [
-    ['bag', '背包', 'open-inventory', options.onOpenInventory],
-    ['skills', '技能', 'open-skill-window', options.onOpenSkillWindow],
-    ['shop', '商城', 'open-shop', () => openNpcDialog('linus', true)],
-    ['settings', '设置', 'open-settings', options.onOpenSettings],
-    ['exit', '返回标题', 'back-title', () => finish(options.onBackTitle)],
-  ] as const;
-  for (const [icon, label, action, activate] of actions) {
-    if (!activate) continue;
+  const actions: readonly { id: string; label: string; action: string; activate?: () => void; iconSrc: string }[] = [
+    { id: 'bag', label: '背包', action: 'open-inventory', activate: options.onOpenInventory, iconSrc: './assets/ui/town-bag.png' },
+    { id: 'skills', label: '技能', action: 'open-skill-window', activate: options.onOpenSkillWindow, iconSrc: './assets/ui/town-skills.png' },
+    { id: 'enhance', label: '强化', action: 'open-enhance', activate: options.onOpenEnhance, iconSrc: './assets/cash/tk_enh10.webp' },
+    { id: 'shop', label: '商城', action: 'open-shop', activate: options.onOpenCashShop ?? (() => openNpcDialog('linus', true)), iconSrc: './assets/ui/town-shop.png' },
+    { id: 'settings', label: '设置', action: 'open-settings', activate: options.onOpenSettings, iconSrc: './assets/ui/town-settings.png' },
+    { id: 'exit', label: '返回标题', action: 'back-title', activate: () => finish(options.onBackTitle), iconSrc: './assets/ui/town-exit.png' },
+  ];
+  for (const item of actions) {
+    if (!item.activate) continue;
     const control = button('', 'town-shortcut');
-    control.dataset.action = action;
+    control.dataset.action = item.action;
     const iconFrame = el('span', 'plate town-shortcut-icon');
     const image = el('img', 'town-shortcut-art');
-    image.src = `./assets/ui/town-${icon}.png`;
+    image.src = item.iconSrc;
     image.alt = '';
     iconFrame.appendChild(image);
-    control.append(iconFrame, el('span', 'town-shortcut-label', label));
-    control.addEventListener('click', activate);
+    control.append(iconFrame, el('span', 'town-shortcut-label', item.label));
+    control.addEventListener('click', item.activate);
     topActions.appendChild(control);
   }
 
@@ -171,8 +177,10 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
       npc,
       dialogue,
       bag: options.bag,
+      questState: options.questState,
       shopOnly,
       rng: options.rng,
+      playerCharacterId: options.player.characterId,
       nextShopUid: () => nextShopUid(options.player.characterId),
       onClose: () => {
         npcDialog = null;
@@ -183,6 +191,18 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
         closeNpcDialog();
         if (options.onOpenSkillWindow) options.onOpenSkillWindow();
       },
+      onOpenEnhance: options.onOpenEnhance
+        ? () => {
+            closeNpcDialog();
+            options.onOpenEnhance?.();
+          }
+        : undefined,
+      onOpenCashShop: options.onOpenCashShop
+        ? () => {
+            closeNpcDialog();
+            options.onOpenCashShop?.();
+          }
+        : undefined,
       // 修炼场：复用城镇「选图 → 进入」的同一条路（进训练场、扣 0 疲劳）
       onEnterTraining: () => {
         closeNpcDialog();
@@ -200,10 +220,10 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     modalOpenedAt = performance.now();
     modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dungeon-panel' });
     const { panel: list } = modal;
+    const closeBtn = createCloseCircleButton(closeModal);
     const head = el('div', 'screen-head');
     head.appendChild(el('h2', 'screen-title', '选择地下城'));
-    head.appendChild(el('p', 'screen-sub', '名称 / 等级 / 疲劳 / Boss 来自数据表；房间流程与通关条件为占位（副本任务接入）'));
-    list.appendChild(head);
+    list.append(closeBtn, head);
 
     const rows = new Map<string, HTMLButtonElement>();
     const listEl = el('div', 'dungeon-list');
@@ -235,10 +255,8 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     const enterButton = button('进入', 'btn btn-primary');
     enterButton.setAttribute('data-action', 'enter-dungeon');
     enterButton.addEventListener('click', () => enter(selectedEntry));
-    const cancelButton = button('关闭', 'btn btn-ghost');
-    cancelButton.addEventListener('click', closeModal);
     const actions = el('div', 'btn-row');
-    actions.append(enterButton, cancelButton, keyHintRow(['Enter'], '进入'), keyHintRow(['Esc'], '关闭'));
+    actions.append(enterButton);
     list.appendChild(actions);
     modal.stagger();
     sync();

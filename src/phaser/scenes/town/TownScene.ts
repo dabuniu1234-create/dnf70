@@ -1,7 +1,21 @@
 import Phaser from 'phaser';
 import { getCharacter, isCharacterId } from '../../../data/characters';
+import type { NpcQuestMarker } from '../../../data/quests';
 import { setPlaytestTarget } from '../../../playtest';
-import { createInputState, endStep, pressAction, pressCode, readFrame, releaseAction, releaseAll, releaseCode } from '../../../sim';
+import {
+  createGaitTracker,
+  createInputState,
+  effectiveMoveX,
+  endStep,
+  pressAction,
+  pressCode,
+  readFrame,
+  releaseAction,
+  releaseAll,
+  releaseCode,
+  resetGaitTracker,
+  stepGait,
+} from '../../../sim';
 import { flow } from '../../../ui/flow';
 import { TOWN_NPCS, type TownNpc } from '../../../ui/flow-data';
 import { SCENE_KEYS } from '../../config';
@@ -59,8 +73,10 @@ const HERO_MIN_X = 60;
 const HERO_MAX_X = TOWN_WORLD_WIDTH - 70;
 const HERO_MIN_Y = 26;
 const HERO_MAX_Y = 126;
-const WALK_SPEED_X = 205;
-const WALK_SPEED_Y = 135;
+const WALK_SPEED_X = 165;
+const RUN_SPEED_X = 295;
+const WALK_SPEED_Y = 120;
+const RUN_SPEED_Y = 165;
 const CAMERA_FOLLOW_RATE = 6.5;
 const NPC_INTERACT_DX = 95;
 const NPC_INTERACT_DY = 88;
@@ -94,6 +110,11 @@ interface NpcPlacement {
   label: Phaser.GameObjects.Text;
   artNpc: boolean;
   bark: BarkState;
+  questBadge: {
+    gfx: Phaser.GameObjects.Graphics;
+    text: Phaser.GameObjects.Text;
+    kind: NpcQuestMarker;
+  };
 }
 
 interface PortalView {
@@ -130,6 +151,7 @@ export class TownScene extends Phaser.Scene {
   private readonly actors: { destroy(): void }[] = [];
   private readonly cleanups: (() => void)[] = [];
   private readonly keys = createInputState();
+  private readonly heroGait = createGaitTracker();
   private heroSprite?: ActorSprite;
   private heroPos = { ...HERO_SPAWN };
   private heroFacing: 1 | -1 = 1;
@@ -160,6 +182,7 @@ export class TownScene extends Phaser.Scene {
     this.nearbyTarget = null;
     this.portalTimeMs = 0;
     releaseAll(this.keys);
+    resetGaitTracker(this.heroGait);
     this.heroPos = { ...HERO_SPAWN };
     this.heroFacing = 1;
     this.heroAnimMs = 0;
@@ -193,13 +216,14 @@ export class TownScene extends Phaser.Scene {
         characterId: this.characterId,
         characterName: this.characterName,
         heroPos: { ...this.heroPos },
+        gait: this.heroGait.gait,
         scrollX: Math.round(this.cameras.main.scrollX),
         worldWidth: TOWN_WORLD_WIDTH,
         portal: { x: PORTAL_X, y: PORTAL_Y },
         nearbyTarget: this.nearbyTarget,
         fatigue: flow.state.fatigue,
         /** bark = 该 NPC 此刻正在显示的站街台词（null = 没显示） */
-        npcs: this.npcs.map((entry) => ({ id: entry.npc.id, x: entry.x, y: entry.y, bark: entry.bark.current })),
+        npcs: this.npcs.map((entry) => ({ id: entry.npc.id, x: entry.x, y: entry.y, bark: entry.bark.current, questMarker: entry.questBadge.kind })),
         view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0 },
       }),
       reset: () => this.scene.restart(),
@@ -256,8 +280,30 @@ export class TownScene extends Phaser.Scene {
     // 站街气泡：文字 + 圆角底（Graphics），压在名牌上方；初始倒计时按 NPC 错开（6–10 秒内均匀散开）
     const gfx = this.add.graphics().setDepth(1001).setVisible(false);
     const text = this.add.text(0, 0, '', BARK_STYLE).setOrigin(0.5, 1).setDepth(1002).setVisible(false);
+    // 头顶任务角标（黄色 ! / 黄色 ? / 进行中银灰 ?）
+    const qGfx = this.add.graphics().setDepth(1004).setVisible(false);
+    const qText = this.add
+      .text(0, 0, '', {
+        fontFamily: UI_FONT_FAMILY,
+        fontSize: '15px',
+        fontStyle: 'bold',
+        color: '#231606',
+      })
+      .setOrigin(0.5, 0.5)
+      .setDepth(1005)
+      .setVisible(false);
     const countdown = BARK_MIN_MS + ((index * 437) % (BARK_MAX_MS - BARK_MIN_MS)) + Math.random() * 600;
-    this.npcs.push({ npc, actor, x, y: NPC_ROW_Y, zone, label, artNpc, bark: { gfx, text, countdown, showLeft: 0, fade: 0, last: '', current: null } });
+    this.npcs.push({
+      npc,
+      actor,
+      x,
+      y: NPC_ROW_Y,
+      zone,
+      label,
+      artNpc,
+      bark: { gfx, text, countdown, showLeft: 0, fade: 0, last: '', current: null },
+      questBadge: { gfx: qGfx, text: qText, kind: null },
+    });
   }
 
   private placePortal(): void {
@@ -434,12 +480,13 @@ export class TownScene extends Phaser.Scene {
     entry.bark.text.setVisible(true);
   }
 
-  /** 按名牌位置摆放气泡（名牌上方），暖象牙羊皮纸底 + 双层金褐描边 + 指向小尾巴 */
+  /** 按名牌位置摆放气泡（名牌与任务角标上方），暖象牙羊皮纸底 + 双层金褐描边 + 指向小尾巴 */
   private positionBark(entry: NpcPlacement): void {
     const bark = entry.bark;
     if (!bark.current) return;
     const labelTop = entry.label.getBounds().top;
-    const bottom = Math.round(labelTop - NPC_LABEL_CLEARANCE - BARK_TAIL_HEIGHT);
+    const badgeGap = entry.questBadge.kind ? 32 : 0;
+    const bottom = Math.round(labelTop - NPC_LABEL_CLEARANCE - BARK_TAIL_HEIGHT - badgeGap);
     bark.text.setPosition(entry.x, bottom);
     const w = Math.ceil(bark.text.width);
     const h = Math.ceil(bark.text.height);
@@ -487,6 +534,7 @@ export class TownScene extends Phaser.Scene {
         if (event.code === 'Space' && !event.repeat && this.nearbyTarget) {
           event.preventDefault();
           releaseAll(this.keys);
+          resetGaitTracker(this.heroGait);
           if (this.nearbyTarget.kind === 'npc') flow.openNpcDialog(this.nearbyTarget.id);
           else flow.openDungeonList();
           return;
@@ -503,7 +551,10 @@ export class TownScene extends Phaser.Scene {
         keyboard.off('keyup', onKeyUp);
       });
     }
-    const onBlur = (): void => releaseAll(this.keys);
+    const onBlur = (): void => {
+      releaseAll(this.keys);
+      resetGaitTracker(this.heroGait);
+    };
     this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
     this.cleanups.push(() => {
       this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
@@ -514,26 +565,39 @@ export class TownScene extends Phaser.Scene {
     if (!this.heroSprite || !this.room) return;
     if (flow.currentScreen !== 'town' || flow.currentPanel !== null || flow.isTownModalOpen) {
       releaseAll(this.keys);
+      resetGaitTracker(this.heroGait);
     }
 
     const frame = readFrame(this.keys);
     const dt = Math.min(delta, 50) / 1000;
-    const moving = frame.moveX !== 0 || frame.moveY !== 0;
+    const gait = stepGait(this.heroGait, frame.moveX, frame.moveY, Math.min(delta, 50));
+    const moveX = effectiveMoveX(this.heroGait, frame.moveX);
+    const moving = gait !== 'idle';
 
     if (moving) {
-      this.heroPos.x = Phaser.Math.Clamp(this.heroPos.x + frame.moveX * WALK_SPEED_X * dt, HERO_MIN_X, HERO_MAX_X);
-      this.heroPos.y = Phaser.Math.Clamp(this.heroPos.y + frame.moveY * WALK_SPEED_Y * dt, HERO_MIN_Y, HERO_MAX_Y);
-      if (frame.moveX !== 0) this.heroFacing = frame.moveX;
+      const sx = gait === 'run' ? RUN_SPEED_X : WALK_SPEED_X;
+      const sy = gait === 'run' ? RUN_SPEED_Y : WALK_SPEED_Y;
+      this.heroPos.x = Phaser.Math.Clamp(this.heroPos.x + moveX * sx * dt, HERO_MIN_X, HERO_MAX_X);
+      this.heroPos.y = Phaser.Math.Clamp(this.heroPos.y + frame.moveY * sy * dt, HERO_MIN_Y, HERO_MAX_Y);
+      if (moveX !== 0) this.heroFacing = moveX;
+      if (
+        (this.heroGait.autoRunDir === -1 && this.heroPos.x <= HERO_MIN_X + 0.5) ||
+        (this.heroGait.autoRunDir === 1 && this.heroPos.x >= HERO_MAX_X - 0.5)
+      ) {
+        resetGaitTracker(this.heroGait);
+      }
     }
     endStep(this.keys);
 
     this.heroAnimMs += delta;
     this.portalTimeMs += delta;
     this.heroSprite.body.setFlipX(this.heroFacing === -1);
-    if (moving) {
-      this.heroSprite.setFrame('move', Math.floor(this.heroAnimMs / 100) % 4);
+    if (gait === 'run') {
+      this.heroSprite.setFrame('move', Math.floor(this.heroAnimMs / 90) % 4);
+    } else if (gait === 'walk') {
+      this.heroSprite.setFrame('walk', Math.floor(this.heroAnimMs / 155) % 4);
     } else {
-      this.heroSprite.setFrame('idle', Math.floor(this.heroAnimMs / 180) % 4);
+      this.heroSprite.setFrame('idle', Math.floor(this.heroAnimMs / 240) % 4);
     }
     this.syncHeroPlacement();
 
@@ -544,8 +608,43 @@ export class TownScene extends Phaser.Scene {
     this.room.sync(cam.scrollX, delta);
 
     this.updateNearbyTarget();
+    this.updateQuestMarkers(this.portalTimeMs);
     this.updateBarks(delta);
     this.drawPortal(this.portalTimeMs, this.nearbyTarget?.kind === 'portal');
+  }
+
+  /** 更新城镇每位 NPC 头顶的浮动任务标记（可接 ! / 可交 ? / 进行中 ?） */
+  private updateQuestMarkers(timeMs: number): void {
+    for (const entry of this.npcs) {
+      const kind = flow.npcQuestMarkerFor(entry.npc.id);
+      const badge = entry.questBadge;
+      badge.kind = kind;
+      if (!kind) {
+        badge.gfx.setVisible(false);
+        badge.text.setVisible(false);
+        continue;
+      }
+      const labelTop = entry.label.getBounds().top;
+      const bob = Math.round(Math.sin(timeMs * 0.005 + entry.x * 0.01) * 3);
+      const cy = Math.round(labelTop - 19 + bob);
+      const cx = Math.round(entry.x);
+      const isGold = kind === 'avail' || kind === 'ready';
+      const fill = isGold ? 0xffcb3c : 0x6b7280;
+      const rim = isGold ? 0x3b2408 : 0x1e293b;
+      const inner = isGold ? 0xfff3b0 : 0xcbd5e1;
+
+      badge.gfx.clear();
+      badge.gfx.fillStyle(0x0a0a10, 0.55).fillCircle(cx, cy + 2, 13);
+      badge.gfx.fillStyle(fill, 0.98).fillCircle(cx, cy, 12);
+      badge.gfx.lineStyle(2, rim, 0.98).strokeCircle(cx, cy, 12);
+      badge.gfx.lineStyle(1, inner, 0.88).strokeCircle(cx, cy, 9.5);
+      badge.gfx.setVisible(true);
+
+      badge.text.setText(kind === 'avail' ? '!' : '?');
+      badge.text.setColor(isGold ? '#231606' : '#f1f5f9');
+      badge.text.setPosition(cx, cy);
+      badge.text.setVisible(true);
+    }
   }
 
   private targetScrollXFor(heroX: number): number {
@@ -587,7 +686,8 @@ export class TownScene extends Phaser.Scene {
     const npcEntry = this.npcs.find((n) => n.npc.id === target.id);
     if (npcEntry) {
       const labelTop = npcEntry.label.getBounds().top;
-      this.npcPrompt.setPosition(npcEntry.x, Math.round(labelTop - NPC_LABEL_CLEARANCE + bob));
+      const badgeGap = npcEntry.questBadge.kind ? 32 : 0;
+      this.npcPrompt.setPosition(npcEntry.x, Math.round(labelTop - NPC_LABEL_CLEARANCE - badgeGap + bob));
     }
   }
 
@@ -648,6 +748,7 @@ export class TownScene extends Phaser.Scene {
     this.room?.sync(cam.scrollX, 0);
 
     this.updateNearbyTarget();
+    this.updateQuestMarkers(this.portalTimeMs);
     this.projection?.apply();
   }
 
@@ -655,6 +756,7 @@ export class TownScene extends Phaser.Scene {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
     for (const cleanup of this.cleanups.splice(0)) cleanup();
     releaseAll(this.keys);
+    resetGaitTracker(this.heroGait);
     for (const actor of this.actors.splice(0)) actor.destroy();
     this.heroSprite = undefined;
     this.library = undefined;
@@ -669,6 +771,8 @@ export class TownScene extends Phaser.Scene {
     for (const entry of this.npcs) {
       entry.bark.gfx.destroy();
       entry.bark.text.destroy();
+      entry.questBadge.gfx.destroy();
+      entry.questBadge.text.destroy();
     }
     this.room?.destroy();
     this.room = undefined;

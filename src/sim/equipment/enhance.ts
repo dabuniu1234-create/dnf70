@@ -76,6 +76,13 @@ export interface EnhancePreview {
 
 /** 炉岩碳材料 id（数据表 src/data/equipment/materials.ts） */
 export const MATERIAL_LUYAN = 'mat_luyan';
+/** 装备强化保护券材料 id（+11 及以上强化失败防破碎） */
+export const MATERIAL_ENHANCE_GUARD = 'mat_enhance_guard';
+
+export interface EnhanceOptions {
+  /** 是否使用装备强化保护券（仅当 failure === 'break' 且持有 ≥ 1 时生效） */
+  useProtection?: boolean;
+}
 
 /** 能否强化：部位可强化、非红字、未到上限、材料与金币足够 */
 export function previewEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet): EnhancePreview {
@@ -92,23 +99,35 @@ export function previewEnhance(instance: ItemInstance, def: ItemDef, wallet: Wal
 
 export interface EnhanceResult {
   readonly preview: EnhancePreview;
-  readonly outcome: 'success' | EnhanceFailureRule | 'rejected';
+  readonly outcome: 'success' | EnhanceFailureRule | 'protected' | 'rejected';
   /** 成功 / 不变 / 归 0 后的新实例；破碎为 undefined；被拒绝时为原实例 */
   readonly instance: ItemInstance | undefined;
-  readonly spent: { luyan: number; gold: number };
+  readonly spent: { readonly luyan: number; readonly gold: number; readonly guard?: number };
 }
 
 /**
  * 执行一次强化。材料与金币先扣（失败不退，§3）；rng 决定成功与否。
+ * 若失败本应破碎（+11 及以上）且勾选了 useProtection 并持有保护券，则消耗 1 张保护券保底保留装备（等级归 0）。
  * 调用方拿到 result 后应把 spent 应用到钱包（见 inventory.ts 的 applyCost）。
  */
-export function tryEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet, rng: Rng): EnhanceResult {
+export function tryEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet, rng: Rng, options?: EnhanceOptions): EnhanceResult {
   const preview = previewEnhance(instance, def, wallet);
   if (!preview.ok) return { preview, outcome: 'rejected', instance, spent: { luyan: 0, gold: 0 } };
   const spent = preview.cost;
   const success = rng.chance(preview.rate / 100);
   if (success) return { preview, outcome: 'success', instance: withInstance(instance, { enhance: preview.target }), spent };
   if (preview.failure === 'reset') return { preview, outcome: 'reset', instance: withInstance(instance, { enhance: 0 }), spent };
-  if (preview.failure === 'break') return { preview, outcome: 'break', instance: undefined, spent };
+  if (preview.failure === 'break') {
+    const hasGuard = (wallet.materials[MATERIAL_ENHANCE_GUARD] ?? 0) >= 1;
+    if (options?.useProtection && hasGuard) {
+      return {
+        preview,
+        outcome: 'protected',
+        instance: withInstance(instance, { enhance: 0 }),
+        spent: { ...spent, guard: 1 },
+      };
+    }
+    return { preview, outcome: 'break', instance: undefined, spent };
+  }
   return { preview, outcome: 'keep', instance, spent };
 }

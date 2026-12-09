@@ -12,7 +12,7 @@ export const CHARACTER_NAME_POOLS: Readonly<Record<CharacterId, readonly string[
     '极光剑心',
     '流风斩月',
     '白衣剑圣',
-    '寒芒破晓',
+    '寒芒裂空',
     '银光落刃',
     '无痕剑客',
     '御风剑尊',

@@ -27,7 +27,7 @@ describe('注册表', () => {
     }
     expect(getCharacter('swordmaster')?.stub).toBe(false);
     expect(getCharacter('berserker')?.stub).toBe(false);
-    expect(getCharacter('asura')?.stub).toBe(true);
+    expect(getCharacter('asura')?.stub).toBe(false);
     for (const d of DUNGEON_LIST) expect(d.stub).toBe(true);
   });
 

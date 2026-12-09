@@ -6,12 +6,16 @@
 
 import Phaser from 'phaser';
 import type { CombatEntity } from '../../sim/core/entity';
+import type { MoveGait } from '../../sim/locomotion';
+import type { MonsterRole } from '../../sim/monster-ai';
 import { ActorSprite, type CastPose } from '../pixel/actor-view';
 import type { ActorLibrary } from '../pixel/actor-library';
 import type { ActorSkin } from '../pixel/actor';
 import { DUMMY_FEET_X, DUMMY_FEET_Y, DUMMY_HEIGHT, DUMMY_WIDTH, ensurePropTextures } from '../pixel/props';
 import { ensureShadowTextures } from '../pixel/actor-view';
 import type { StageProjection, Placed } from '../ysort';
+
+export { skinFromGreybox } from '../pixel/actor';
 
 export class HeroView {
   readonly body: Phaser.GameObjects.Image;
@@ -29,8 +33,8 @@ export class HeroView {
   }
 
   /** 每帧同步：位置、朝向、动画、施放姿势、白闪 */
-  sync(entity: CombatEntity, cast: CastPose | undefined, projection: StageProjection): void {
-    this.sprite.sync(entity, cast);
+  sync(entity: CombatEntity, cast: CastPose | undefined, projection: StageProjection, gait?: MoveGait): void {
+    this.sprite.sync(entity, cast, gait);
     void projection;
   }
 
@@ -115,5 +119,104 @@ export class DummyView {
     this.body.destroy();
     this.shadow.destroy();
     this.hpBar.destroy();
+  }
+}
+
+const UI_FONT = '"Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", sans-serif';
+
+export class MonsterView {
+  readonly entity: CombatEntity;
+  readonly role: MonsterRole;
+  private readonly projection: StageProjection;
+  private readonly sprite: ActorSprite;
+  private readonly hpBar: Phaser.GameObjects.Graphics;
+  private readonly nameText: Phaser.GameObjects.Text;
+  private readonly windupRing: Phaser.GameObjects.Graphics;
+  private readonly hpPlaced: Placed;
+  private readonly namePlaced: Placed;
+  private readonly ringPlaced: Placed;
+  private readonly scaleFactor: number;
+
+  constructor(
+    scene: Phaser.Scene,
+    library: ActorLibrary,
+    skin: ActorSkin,
+    projection: StageProjection,
+    entity: CombatEntity,
+    role: MonsterRole,
+  ) {
+    this.entity = entity;
+    this.role = role;
+    this.projection = projection;
+    this.scaleFactor = skin.scale;
+    library.preload(skin.id, skin.palette);
+    this.sprite = new ActorSprite(scene, library, skin, projection, entity, role === 'boss' ? 'pxshadow-lg' : 'pxshadow');
+    this.hpBar = scene.add.graphics();
+    const color = role === 'boss' ? '#ffd27a' : role === 'elite' ? '#c89cff' : '#e9edf3';
+    this.nameText = scene.add
+      .text(0, 0, entity.name, {
+        fontFamily: UI_FONT,
+        fontSize: role === 'boss' ? '12px' : '11px',
+        fontStyle: 'bold',
+        color,
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1);
+    this.windupRing = scene.add.graphics();
+
+    const zTop = Math.round(68 * this.scaleFactor) + 8;
+    this.ringPlaced = { object: this.windupRing, y: entity.pos.y, z: 0, depthOffset: -0.35 };
+    this.hpPlaced = { object: this.hpBar, y: entity.pos.y, z: zTop, depthOffset: 0.75 };
+    this.namePlaced = { object: this.nameText, y: entity.pos.y, z: zTop + 10, depthOffset: 0.8 };
+    projection.add(this.ringPlaced);
+    projection.add(this.hpPlaced);
+    projection.add(this.namePlaced);
+  }
+
+  sync(projection: StageProjection, isWindingUp: boolean): void {
+    this.sprite.sync(this.entity, undefined);
+    void projection;
+    const e = this.entity;
+    const alive = e.state !== 'dead';
+    const zTop = e.pos.z + Math.round(68 * this.scaleFactor) + 8;
+    this.hpBar.x = e.pos.x;
+    this.nameText.x = e.pos.x;
+    this.windupRing.x = e.pos.x;
+    this.hpPlaced.y = e.pos.y;
+    this.hpPlaced.z = zTop;
+    this.namePlaced.y = e.pos.y;
+    this.namePlaced.z = zTop + 8;
+    this.ringPlaced.y = e.pos.y;
+
+    this.hpBar.setVisible(alive);
+    this.nameText.setVisible(alive);
+    this.windupRing.clear();
+    if (!alive) return;
+
+    const width = Math.round(46 * Math.min(1.5, this.scaleFactor));
+    const ratio = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;
+    this.hpBar.clear();
+    this.hpBar.fillStyle(0x000000, 0.55).fillRect(-width / 2 - 1, -4, width + 2, 6);
+    const barCol = this.role === 'boss' ? 0xff4655 : this.role === 'elite' ? 0xc06bff : 0xe5484d;
+    this.hpBar.fillStyle(barCol, 1).fillRect(-width / 2, -3, width * ratio, 4);
+    if (e.superArmor) this.hpBar.lineStyle(1, 0xffd27a, 1).strokeRect(-width / 2 - 2, -5, width + 4, 8);
+
+    if (isWindingUp) {
+      const rx = 38 * Math.min(1.4, this.scaleFactor);
+      const ry = 14 * Math.min(1.4, this.scaleFactor);
+      this.windupRing.lineStyle(2, 0xff3b52, 0.85).strokeEllipse(0, 0, rx * 2, ry * 2);
+      this.windupRing.fillStyle(0xff3b52, 0.16).fillEllipse(0, 0, rx * 2, ry * 2);
+    }
+  }
+
+  destroy(): void {
+    this.projection.remove(this.ringPlaced);
+    this.projection.remove(this.hpPlaced);
+    this.projection.remove(this.namePlaced);
+    this.sprite.destroy();
+    this.hpBar.destroy();
+    this.nameText.destroy();
+    this.windupRing.destroy();
   }
 }

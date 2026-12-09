@@ -1,25 +1,60 @@
+/**
+ * 个人信息 + 物品栏联动界面（I / 点击左上角色头像打开）：
+ * - 左栏（角色穿戴纸娃娃）：头盔置顶、左右 4+4 装备位（武器/项链/手镯/戒指 & 上衣/腰带/下装/鞋子）、6 级品级框与 +12 金色角标；
+ *   顶部框内切换「角色 / 装扮 / 宠物」，实时同步商城已购穿戴的时装、光环与动态 4 帧宠物。
+ * - 中栏（角色面板信息）：角色名、Lv.70、称号、实时计算战斗力、经验条 + 满宽「基础属性 / 高级属性」切换 + 图标化属性格。
+ * - 右栏（物品栏，参考 Dawnbreak inv.js）：「装备 / 材料」页签、6×5 背包网格（品级边框、+N 角标、▲/▼ 强弱对比标识）、
+ *   金币/点券栏、整理/穿戴/脱下/去强化快捷操作，右键或双击直接穿脱并即时刷新左侧属性与战力。
+ * - 悬浮提示（Tooltip）：鼠标悬停身上或背包内任意装备/材料时，弹出完整 DNF 装备提示卡与同部位属性对比。
+ */
+
 import { getCharacter, type CharacterId } from '../../data/characters';
-import { heroStatsFor } from '../../data/equipment';
-import { SLOT_FAMILY, type EquipmentBag, type EquipSlot, type Rarity } from '../../sim/equipment';
+import { AVATAR_SET_THEMES, AVATAR_SLOT_LABELS, findCashGoods, type AvatarSlotKey, type CashWardrobeState } from '../../data/cash-shop';
+import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
+import { itemIconFor, materialIconFor } from '../../data/icons';
+import { ENHANCEABLE_SLOTS, SLOT_FAMILY, type EquipmentBag, type EquipSlot, type Rarity } from '../../sim/equipment';
+import type { Keybinds } from '../../sim/keybinds';
 import { computePanel } from '../../sim/stats/panel';
 import { LEVEL_CAP, type StatPanel } from '../../sim/stats/types';
 import { button, el, isEscapeKey } from '../dom';
-import { buildInventoryView, ELEMENT_LABELS, formatNumber, itemViewOf, type ItemView } from '../inventory-data';
+import {
+  buildInventoryView,
+  compareItemWithEquipped,
+  ELEMENT_LABELS,
+  equipFromBagSafely,
+  formatNumber,
+  itemViewOf,
+  unequipSafely,
+  type ItemView,
+} from '../inventory-data';
+import { attachItemTooltip, hideItemTooltip } from '../item-tooltip';
+import { keybindsHave } from '../keys';
 import { characterArt, panelIcon } from '../panel-art';
 import { statIcon, type StatIconKind } from '../stat-icons';
-import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
+import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
 
-interface CharacterStatusOptions extends ScreenOptions {
+export interface CharacterStatusOptions extends ScreenOptions {
   characterId: CharacterId;
   name: string;
   bag: EquipmentBag;
   fatigue: { value: number; max: number };
+  wardrobe?: CashWardrobeState;
+  keybinds?: Keybinds;
+  keyMode?: 'dom' | 'scene';
+  onChange?: () => void;
+  onOpenEnhance?: (uid: string) => void;
+  onOpenCashShop?: () => void;
   onClose: () => void;
+}
+
+export interface CharacterStatusHandle extends ScreenHandle {
+  refresh(): void;
 }
 
 type PaperTab = 'character' | 'avatar' | 'pet';
 type StatTab = 'basic' | 'advanced';
+type BagTab = 'equip' | 'material';
 
 interface SlotDisplaySpec {
   slot: EquipSlot;
@@ -42,21 +77,10 @@ const RIGHT_SLOTS: readonly SlotDisplaySpec[] = [
   { slot: 'ring1', label: '戒指' },
 ];
 
-const AVATAR_LEFT = ['帽子', '头部', '脸部', '胸部'] as const;
-const AVATAR_RIGHT = ['上衣', '腰部', '下装', '鞋子'] as const;
+const AVATAR_LEFT: readonly AvatarSlotKey[] = ['hat', 'hair', 'face', 'chest'];
+const AVATAR_RIGHT: readonly AvatarSlotKey[] = ['top', 'belt', 'bottom', 'shoes'];
 const PET_GEAR_SLOTS = ['红色宠物装备', '蓝色宠物装备', '绿色宠物装备'] as const;
 
-const RARITY_TIER_NOTE: Readonly<Record<Rarity, string>> = {
-  white: '白装 · 普通',
-  blue: '蓝装 · 高级',
-  purple: '紫装 · 稀有',
-  inherit: '紫装 · 传承',
-  brave: '红装 · 远古',
-  pink: '粉装 · 神器',
-  ss: '黄装 · 史诗',
-};
-
-/** 基于面板属性计算确定性战斗力展示值（换装 / 增幅后自动重算） */
 function computeCombatPower(stats: StatPanel): number {
   const atkPower = Math.max(stats.physicalAtk, stats.magicalAtk) * 2.2 + stats.independent * 1.9 + stats.ignoreAtk * 2.6;
   const baseStat = (stats.str + stats.int) * 2.4 + (stats.vit + stats.spr) * 0.9;
@@ -67,30 +91,61 @@ function computeCombatPower(stats: StatPanel): number {
   return Math.max(100, Math.round((atkPower + baseStat) * critFactor * dmgFactor + survival));
 }
 
-export function showCharacterStatusScreen(options: CharacterStatusOptions): ScreenHandle {
-  const mount = mountScreen({ parent: options.parent, className: 'is-modal gamepanel', panelClassName: 'character-status-panel' });
+export function showCharacterStatusScreen(options: CharacterStatusOptions): CharacterStatusHandle {
+  const mount = mountScreen({
+    parent: options.parent,
+    className: `${options.keyMode === 'scene' ? 'is-in-game' : 'is-modal'} gamepanel`,
+    panelClassName: 'character-status-panel is-linked-inv',
+  });
   const { panel } = mount;
-  const { equipment } = buildInventoryView(options.bag);
-  const stats = computePanel(heroStatsFor(options.characterId, options.bag.loadout).block);
   const charDef = getCharacter(options.characterId);
-  const equippedTitle = options.bag.loadout.title;
-  const titleText = equippedTitle ? itemViewOf(equippedTitle).name : (charDef?.title ?? '');
-  const combatPower = computeCombatPower(stats);
 
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-modal', 'true');
-  panel.setAttribute('aria-label', '角色面板');
+  panel.setAttribute('aria-label', '个人信息与物品栏');
 
   let activePaperTab: PaperTab = 'character';
   let activeStatTab: StatTab = 'basic';
-  let pinnedSlot: EquipSlot | null = null;
+  let activeBagTab: BagTab = 'equip';
+  let selectedUid: string | null = null;
+  let selectedMaterialId: string | null = null;
+  let notice = '';
+  let disposed = false;
 
-  // —— 顶部 Tab（角色 / 装扮 / 宠物）+ 关闭 ——
-  const head = el('header', 'gamepanel-head character-status-head');
+  // 宠物帧动画定时器（仅在宠物页或穿戴宠物时驱动）
+  let petFrame = 0;
+  const petTimer = window.setInterval(() => {
+    if (disposed) return;
+    petFrame = (petFrame + 1) % 4;
+    const petImgs = panel.querySelectorAll<HTMLImageElement>('img[data-pet-anim]');
+    for (const img of petImgs) {
+      const petId = img.dataset.petAnim;
+      if (petId) img.src = `./assets/pet/${petId}_${petFrame}.webp`;
+    }
+  }, 240);
+
+  mount.addCleanup(() => {
+    window.clearInterval(petTimer);
+    hideItemTooltip();
+  });
+
+  const close = (): void => {
+    if (disposed) return;
+    disposed = true;
+    hideItemTooltip();
+    mount.dispose();
+    options.onClose();
+  };
+
+  // —— 右上角悬浮小圆叉关闭按钮 ——
+  const closeBtn = createCloseCircleButton(close);
+
+  // —— 左栏：纸娃娃（角色 / 装扮 / 宠物） ——
+  const paper = el('section', 'character-paper');
+  paper.setAttribute('aria-label', '角色穿戴与外观');
+
   const paperTabsNav = el('nav', 'character-tabs');
   paperTabsNav.setAttribute('role', 'tablist');
-  paperTabsNav.setAttribute('aria-label', '角色视图');
-
   const paperTabDefs: readonly { id: PaperTab; label: string }[] = [
     { id: 'character', label: '角色' },
     { id: 'avatar', label: '装扮' },
@@ -105,208 +160,23 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Scre
     tabBtn.addEventListener('click', () => {
       if (activePaperTab === def.id) return;
       activePaperTab = def.id;
-      pinnedSlot = null;
-      syncPaperTabs();
+      syncTabs();
       renderPaper();
     });
     paperTabButtons.set(def.id, tabBtn);
     paperTabsNav.appendChild(tabBtn);
   }
+  const paperContent = el('div', 'character-paper-content');
+  paper.append(paperTabsNav, paperContent);
 
-  const close = button('关闭', 'btn btn-ghost btn-sm');
-  close.addEventListener('click', options.onClose);
-  head.append(paperTabsNav, close);
-
-  // —— 左侧人物与装备展示区（不放名称/称号） ——
-  const paper = el('section', 'character-paper');
-  paper.setAttribute('aria-label', '角色穿戴与外观');
-
-  const popover = el('div', 'character-slot-popover is-hidden');
-  popover.setAttribute('role', 'status');
-  popover.setAttribute('aria-live', 'polite');
-
-  function showSlotPopover(label: string, item?: ItemView): void {
-    popover.replaceChildren();
-    const header = el('div', 'character-popover-head');
-    const titleSpan = el('strong', item ? `inv-rarity ${item.nameClass}` : 'character-popover-empty', item ? item.name : `${label} · 未装备`);
-    if (item) titleSpan.dataset.rarity = item.rarity;
-    header.append(titleSpan, el('span', 'character-popover-slot', label));
-    popover.appendChild(header);
-    if (item) {
-      const metaParts = [RARITY_TIER_NOTE[item.rarity] ?? item.rarityLabel];
-      if (item.enhance > 0) metaParts.push(`强化 +${item.enhance}`);
-      if (item.amplify > 0) metaParts.push(`增幅 +${item.amplify}`);
-      if (item.enchantName) metaParts.push(`附魔 ${item.enchantName}`);
-      const metaEl = el('div', 'character-popover-meta inv-rarity', metaParts.join(' · '));
-      metaEl.dataset.rarity = item.rarity;
-      popover.appendChild(metaEl);
-      if (item.lines.length > 0) {
-        const list = el('ul', 'character-popover-lines');
-        for (const line of item.lines.slice(0, 5)) list.appendChild(el('li', '', line));
-        popover.appendChild(list);
-      }
-    }
-    popover.classList.remove('is-hidden');
-  }
-
-  function hideSlotPopover(): void {
-    popover.classList.add('is-hidden');
-  }
-
-  function buildEquipSlot(spec: SlotDisplaySpec, extraClass = ''): HTMLButtonElement {
-    const entry = equipment.find((candidate) => candidate.slot === spec.slot);
-    const item = entry?.item ?? undefined;
-    const control = button('', `character-slot${item ? ' has-item' : ''}${extraClass ? ` ${extraClass}` : ''}`);
-    const aria = `${spec.label} · ${item?.name ?? '未装备'}`;
-    control.title = aria;
-    control.setAttribute('aria-label', aria);
-    control.setAttribute('aria-pressed', String(pinnedSlot === spec.slot));
-    if (item) control.dataset.rarity = item.rarity;
-
-    const iconBox = el('span', 'character-slot-icon');
-    iconBox.appendChild(panelIcon(SLOT_FAMILY[spec.slot], item ? undefined : 0x827d77));
-    if (item && (item.enhance > 0 || item.amplify > 0)) {
-      const plusVal = item.amplify > 0 ? `+${item.amplify}` : `+${item.enhance}`;
-      const badge = el('span', `character-slot-plus${item.amplify > 0 ? ' is-amplify' : ''}`, plusVal);
-      iconBox.appendChild(badge);
-    }
-    control.append(iconBox, el('span', 'character-slot-label', spec.label));
-
-    control.addEventListener('mouseenter', () => {
-      if (!pinnedSlot) showSlotPopover(spec.label, item);
-    });
-    control.addEventListener('mouseleave', () => {
-      if (!pinnedSlot) hideSlotPopover();
-    });
-    control.addEventListener('click', () => {
-      if (pinnedSlot === spec.slot) {
-        pinnedSlot = null;
-        control.setAttribute('aria-pressed', 'false');
-        hideSlotPopover();
-      } else {
-        paper.querySelectorAll<HTMLButtonElement>('.character-slot[aria-pressed="true"]').forEach((node) => node.setAttribute('aria-pressed', 'false'));
-        pinnedSlot = spec.slot;
-        control.setAttribute('aria-pressed', 'true');
-        showSlotPopover(spec.label, item);
-      }
-    });
-    return control;
-  }
-
-  function renderPaper(): void {
-    paper.replaceChildren();
-    hideSlotPopover();
-
-    if (activePaperTab === 'character') {
-      const topRow = el('div', 'character-paper-top');
-      topRow.appendChild(buildEquipSlot(TOP_SLOT, 'is-top-slot'));
-
-      const middle = el('div', 'character-paper-middle');
-      const leftRail = el('div', 'character-slot-rail');
-      for (const spec of LEFT_SLOTS) leftRail.appendChild(buildEquipSlot(spec));
-
-      const stage = el('div', 'character-stage');
-      stage.appendChild(characterArt(options.characterId));
-
-      const rightRail = el('div', 'character-slot-rail');
-      for (const spec of RIGHT_SLOTS) rightRail.appendChild(buildEquipSlot(spec));
-
-      middle.append(leftRail, stage, rightRail);
-      paper.append(topRow, middle, popover);
-      return;
-    }
-
-    if (activePaperTab === 'avatar') {
-      const middle = el('div', 'character-paper-middle is-avatar-mode');
-      const leftRail = el('div', 'character-slot-rail');
-      for (const name of AVATAR_LEFT) {
-        const slot = el('div', 'character-cosmetic-slot');
-        slot.append(el('span', 'character-cosmetic-glyph', '衣'), el('span', 'character-slot-label', name));
-        leftRail.appendChild(slot);
-      }
-      const stage = el('div', 'character-stage');
-      stage.append(characterArt(options.characterId), el('span', 'character-placeholder-badge', '装扮外观系统敬请期待'));
-      const rightRail = el('div', 'character-slot-rail');
-      for (const name of AVATAR_RIGHT) {
-        const slot = el('div', 'character-cosmetic-slot');
-        slot.append(el('span', 'character-cosmetic-glyph', '饰'), el('span', 'character-slot-label', name));
-        rightRail.appendChild(slot);
-      }
-      middle.append(leftRail, stage, rightRail);
-      paper.append(middle);
-      return;
-    }
-
-    // 宠物分页
-    const petWrap = el('div', 'character-pet-stage');
-    const altar = el('div', 'character-pet-altar');
-    altar.append(el('div', 'character-pet-ring'), el('div', 'character-pet-silhouette', '宠'), el('p', 'character-pet-empty-title', '暂未携带宠物'), el('p', 'character-pet-empty-note', '宠物系统与辅助装备将在后续版本开放'));
-    const gearRow = el('div', 'character-pet-gears');
-    for (const gearName of PET_GEAR_SLOTS) {
-      const gear = el('div', 'character-cosmetic-slot is-pet-gear');
-      gear.append(el('span', 'character-cosmetic-glyph', '◇'), el('span', 'character-slot-label', gearName));
-      gearRow.appendChild(gear);
-    }
-    petWrap.append(altar, gearRow);
-    paper.append(petWrap);
-  }
-
-  function syncPaperTabs(): void {
-    for (const [id, btn] of paperTabButtons) {
-      const selected = id === activePaperTab;
-      btn.setAttribute('aria-selected', String(selected));
-      btn.classList.toggle('is-active', selected);
-    }
-  }
-
-  // —— 右侧：角色信息卡（名称/称号/经验值/战斗力） + 满宽属性 Tab + 属性列表 ——
+  // —— 中栏：角色名/称号/战斗力/经验条 + 基础/高级属性 ——
   const summary = el('section', 'character-stats');
-
   const overview = el('div', 'character-overview');
-  const overviewTop = el('div', 'character-overview-top');
-  const nameGroup = el('div', 'character-overview-namegroup');
-  nameGroup.append(
-    el('span', 'character-overview-name', options.name),
-    el('span', 'character-overview-level', `Lv.${stats.level}`),
-  );
-  if (titleText) nameGroup.appendChild(el('span', 'character-overview-title', titleText));
-
-  const powerBox = el('div', 'character-overview-power');
-  powerBox.append(
-    el('span', 'character-overview-power-label', '战斗力'),
-    el('strong', 'character-overview-power-value', formatNumber(combatPower)),
-  );
-  overviewTop.append(nameGroup, powerBox);
-
-  const capped = stats.level >= LEVEL_CAP;
-  const expPct = capped ? 100 : Math.max(0, Math.min(100, Math.round((stats.level / LEVEL_CAP) * 100)));
-  const expText = capped ? 'MAX (100%)' : `${expPct}%`;
-  const overviewExp = el('div', 'character-overview-exp');
-  const expMeta = el('div', 'character-overview-exp-meta');
-  expMeta.append(el('span', '', '经验值'), el('span', 'character-overview-exp-val', expText));
-  const expBar = el('div', 'character-overview-exp-bar');
-  expBar.setAttribute('role', 'progressbar');
-  expBar.setAttribute('aria-valuemin', '0');
-  expBar.setAttribute('aria-valuemax', '100');
-  expBar.setAttribute('aria-valuenow', String(expPct));
-  const expFill = el('span', 'character-overview-exp-fill');
-  expFill.style.width = `${expPct}%`;
-  expBar.appendChild(expFill);
-  overviewExp.append(expMeta, expBar);
-
-  overview.append(overviewTop, overviewExp);
-
   const statHeader = el('div', 'character-stats-head');
   const statTabsNav = el('nav', 'character-stat-tabs');
   statTabsNav.setAttribute('role', 'tablist');
-  statTabsNav.setAttribute('aria-label', '属性分类');
-
   const statTabButtons = new Map<StatTab, HTMLButtonElement>();
-  const statTabDefs: readonly { id: StatTab; label: string }[] = [
-    { id: 'basic', label: '基础属性' },
-    { id: 'advanced', label: '高级属性' },
-  ];
-  for (const def of statTabDefs) {
+  for (const def of [{ id: 'basic', label: '基础属性' }, { id: 'advanced', label: '高级属性' }] as const) {
     const tabBtn = button(def.label, 'character-stat-tab');
     tabBtn.type = 'button';
     tabBtn.setAttribute('role', 'tab');
@@ -314,54 +184,297 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Scre
     tabBtn.addEventListener('click', () => {
       if (activeStatTab === def.id) return;
       activeStatTab = def.id;
-      syncStatTabs();
+      syncTabs();
       renderStats();
     });
     statTabButtons.set(def.id, tabBtn);
     statTabsNav.appendChild(tabBtn);
   }
   statHeader.appendChild(statTabsNav);
-
   const values = el('dl', 'character-stat-grid');
-  const number = formatNumber;
-  const percentage = (value: number): string => `${Number(value.toFixed(1))}%`;
+  summary.append(overview, statHeader, values);
 
-  const basicRows: readonly [StatIconKind, string, string][] = [
-    ['hp', '生命上限', number(stats.hp)],
-    ['mp', '魔力上限', number(stats.mp)],
-    ['str', '力量', number(stats.str)],
-    ['int', '智力', number(stats.int)],
-    ['vit', '体力', number(stats.vit)],
-    ['spr', '精神', number(stats.spr)],
-    ['physicalAtk', '物理攻击', number(stats.physicalAtk)],
-    ['magicalAtk', '魔法攻击', number(stats.magicalAtk)],
-    ['independent', '独立攻击', number(stats.independent)],
-    ['pdef', '物理防御', number(stats.pdef)],
-    ['mdef', '魔法防御', number(stats.mdef)],
-    ['fatigue', '疲劳值', `${options.fatigue.value} / ${options.fatigue.max}`],
-  ];
+  // —— 右栏：物品栏（装备 / 材料、对比标记、金币/点券、操作栏） ——
+  const bagSection = el('section', 'character-bag');
+  bagSection.setAttribute('aria-label', '物品栏');
 
-  const advancedRows: readonly [StatIconKind, string, string][] = [
-    ['pcrit', '物理暴击', percentage(stats.pcrit * 100)],
-    ['mcrit', '魔法暴击', percentage(stats.mcrit * 100)],
-    ['aspd', '攻击速度', percentage(stats.aspd)],
-    ['cast', '施放速度', percentage(stats.cast)],
-    ['mspd', '移动速度', percentage(stats.mspd)],
-    ['hit', '命中率加成', percentage(stats.hitPct)],
-    ['evade', '回避率', percentage(stats.evadePct)],
-    ['antiMagic', '抗魔值', number(stats.antiMagic)],
-    ['weaponElement', '武器属性', stats.weaponElement ? ELEMENT_LABELS[stats.weaponElement] : '无'],
-    ['ignoreAtk', '无视攻击', number(stats.ignoreAtk)],
-    ['damagePct', '黄字增伤', percentage(stats.damagePct)],
-    ['additionalPct', '白字附加', percentage(stats.additionalPct)],
-    ['fire', '火强 / 火抗', `${number(stats.elStrong.fire)} / ${number(stats.elResist.fire)}`],
-    ['ice', '冰强 / 冰抗', `${number(stats.elStrong.ice)} / ${number(stats.elResist.ice)}`],
-    ['light', '光强 / 光抗', `${number(stats.elStrong.light)} / ${number(stats.elResist.light)}`],
-    ['dark', '暗强 / 暗抗', `${number(stats.elStrong.dark)} / ${number(stats.elResist.dark)}`],
-  ];
+  const body = el('div', 'character-status-body');
+  body.append(paper, summary, bagSection);
+  panel.append(closeBtn, body);
+
+  function syncTabs(): void {
+    for (const [id, btn] of paperTabButtons) {
+      const selected = id === activePaperTab;
+      btn.setAttribute('aria-selected', String(selected));
+      btn.classList.toggle('is-active', selected);
+    }
+    for (const [id, btn] of statTabButtons) {
+      const selected = id === activeStatTab;
+      btn.setAttribute('aria-selected', String(selected));
+      btn.classList.toggle('is-active', selected);
+    }
+  }
+
+  function buildEquipSlot(spec: SlotDisplaySpec, item: ItemView | null, extraClass = ''): HTMLButtonElement {
+    const isSelected = !!item && selectedUid === item.uid;
+    const control = button('', `character-slot${item ? ' has-item' : ''}${isSelected ? ' is-selected' : ''}${extraClass ? ` ${extraClass}` : ''}`);
+    control.dataset.slot = spec.slot;
+    control.setAttribute('aria-label', `${spec.label} · ${item?.name ?? '未装备'}`);
+    control.setAttribute('aria-pressed', String(isSelected));
+    if (item) control.dataset.rarity = item.rarity;
+
+    const iconBox = el('span', 'character-slot-icon');
+    if (item) {
+      const def = EQUIPMENT_REGISTRY.items.get(item.itemId);
+      const img = el('img', 'character-item-icon');
+      img.src = itemIconFor({ id: item.itemId, slot: item.slot, weaponType: def?.weaponType, armorType: def?.armorType, rarity: item.rarity });
+      img.alt = '';
+      img.draggable = false;
+      iconBox.appendChild(img);
+    } else {
+      iconBox.appendChild(panelIcon(SLOT_FAMILY[spec.slot], 0x827d77));
+    }
+    if (item && (item.enhance > 0 || item.amplify > 0)) {
+      const plusVal = item.amplify > 0 ? `+${item.amplify}` : `+${item.enhance}`;
+      const badge = el('span', `character-slot-plus${item.amplify > 0 ? ' is-amplify' : ''}`, plusVal);
+      iconBox.appendChild(badge);
+    }
+    control.append(iconBox, el('span', 'character-slot-label', spec.label));
+
+    if (item) {
+      attachItemTooltip(control, () => ({
+        bag: options.bag,
+        item,
+        equippedSlotLabel: spec.label,
+      }));
+    }
+
+    control.addEventListener('click', () => {
+      selectedUid = item ? item.uid : null;
+      selectedMaterialId = null;
+      notice = '';
+      renderAll();
+    });
+
+    const handleUnequip = (ev: Event) => {
+      ev.preventDefault();
+      if (!item) return;
+      const res = unequipSafely(options.bag, spec.slot);
+      notice = res.message;
+      if (res.ok) selectedUid = null;
+      options.onChange?.();
+      renderAll();
+    };
+    control.addEventListener('contextmenu', handleUnequip);
+    control.addEventListener('dblclick', handleUnequip);
+
+    return control;
+  }
+
+  function renderStageVisual(stage: HTMLElement): void {
+    const wardrobe = options.wardrobe;
+    const auraId = wardrobe?.equippedAuraId;
+    if (auraId) {
+      const auraImg = el('img', 'character-stage-aura');
+      auraImg.src = `./assets/aura/${auraId}.webp`;
+      auraImg.alt = '';
+      stage.appendChild(auraImg);
+    }
+    const art = characterArt(options.characterId);
+    if (wardrobe?.equippedAvatarSet) {
+      const theme = AVATAR_SET_THEMES[wardrobe.equippedAvatarSet];
+      art.style.filter = theme.filterCss;
+    }
+    stage.appendChild(art);
+
+    if (wardrobe?.equippedPetId) {
+      const petImg = el('img', 'character-stage-pet');
+      petImg.src = `./assets/pet/${wardrobe.equippedPetId}_0.webp`;
+      petImg.dataset.petAnim = wardrobe.equippedPetId;
+      petImg.alt = '';
+      stage.appendChild(petImg);
+    }
+    if (wardrobe?.equippedWeaponCosmetic) {
+      stage.appendChild(el('span', 'character-cosmetic-tag', `武器装扮：${wardrobe.equippedWeaponCosmetic}`));
+    }
+  }
+
+  function renderPaper(): void {
+    hideItemTooltip();
+    paperContent.replaceChildren();
+    const view = buildInventoryView(options.bag);
+    const bySlot = new Map(view.equipment.map((entry) => [entry.slot, entry.item]));
+    const wardrobe = options.wardrobe;
+
+    if (activePaperTab === 'character') {
+      const topRow = el('div', 'character-paper-top');
+      topRow.appendChild(buildEquipSlot(TOP_SLOT, bySlot.get(TOP_SLOT.slot) ?? null, 'is-top-slot'));
+
+      const middle = el('div', 'character-paper-middle');
+      const leftRail = el('div', 'character-slot-rail');
+      for (const spec of LEFT_SLOTS) leftRail.appendChild(buildEquipSlot(spec, bySlot.get(spec.slot) ?? null));
+
+      const stage = el('div', 'character-stage');
+      renderStageVisual(stage);
+
+      const rightRail = el('div', 'character-slot-rail');
+      for (const spec of RIGHT_SLOTS) rightRail.appendChild(buildEquipSlot(spec, bySlot.get(spec.slot) ?? null));
+
+      middle.append(leftRail, stage, rightRail);
+      paperContent.append(topRow, middle);
+      return;
+    }
+
+    if (activePaperTab === 'avatar') {
+      const middle = el('div', 'character-paper-middle is-avatar-mode');
+      const makeAvatarSlot = (slotKey: AvatarSlotKey, fallbackGlyph: string): HTMLElement => {
+        const setId = wardrobe?.equippedSlots[slotKey];
+        const slot = el('div', `character-cosmetic-slot${setId ? ' is-equipped' : ''}`);
+        if (setId) {
+          const img = el('img', 'character-cosmetic-img');
+          img.src = `./assets/cash/av_${slotKey}_${setId}.webp`;
+          img.alt = AVATAR_SLOT_LABELS[slotKey];
+          slot.appendChild(img);
+        } else {
+          slot.appendChild(el('span', 'character-cosmetic-glyph', fallbackGlyph));
+        }
+        slot.appendChild(el('span', 'character-slot-label', AVATAR_SLOT_LABELS[slotKey]));
+        return slot;
+      };
+      const leftRail = el('div', 'character-slot-rail');
+      for (const key of AVATAR_LEFT) leftRail.appendChild(makeAvatarSlot(key, '衣'));
+      const stage = el('div', 'character-stage');
+      if (wardrobe?.equippedAvatarSet) {
+        const theme = AVATAR_SET_THEMES[wardrobe.equippedAvatarSet];
+        stage.appendChild(el('span', 'character-placeholder-badge is-active is-top', theme.name));
+      }
+      renderStageVisual(stage);
+      const rightRail = el('div', 'character-slot-rail');
+      for (const key of AVATAR_RIGHT) rightRail.appendChild(makeAvatarSlot(key, '饰'));
+      middle.append(leftRail, stage, rightRail);
+      paperContent.append(middle);
+      return;
+    }
+
+    // 宠物 / 光环分页
+    const petWrap = el('div', 'character-pet-stage');
+    const altar = el('div', 'character-pet-altar');
+    const petGoods = wardrobe?.equippedPetId ? findCashGoods(`pet_${wardrobe.equippedPetId}`) : undefined;
+    const auraGoods = wardrobe?.equippedAuraId ? findCashGoods(`aura_${wardrobe.equippedAuraId}`) : undefined;
+
+    if (petGoods || auraGoods) {
+      const previewBox = el('div', 'character-pet-preview-box');
+      if (auraGoods?.auraId) {
+        const aura = el('img', 'character-pet-aura-img');
+        aura.src = `./assets/aura/${auraGoods.auraId}.webp`;
+        aura.alt = auraGoods.name;
+        previewBox.appendChild(aura);
+      }
+      if (petGoods?.petId) {
+        const pet = el('img', 'character-pet-sprite');
+        pet.src = `./assets/pet/${petGoods.petId}_0.webp`;
+        pet.dataset.petAnim = petGoods.petId;
+        pet.alt = petGoods.name;
+        previewBox.appendChild(pet);
+      }
+      altar.append(
+        previewBox,
+        el('p', 'character-pet-empty-title', petGoods ? petGoods.name : '未携带宠物'),
+        ...(auraGoods ? [el('p', 'character-pet-empty-note', auraGoods.name)] : []),
+      );
+    } else {
+      altar.append(
+        el('div', 'character-pet-ring'),
+        el('div', 'character-pet-silhouette', '宠'),
+        el('p', 'character-pet-empty-title', '暂未携带宠物'),
+      );
+    }
+
+    const gearRow = el('div', 'character-pet-gears');
+    for (const gearName of PET_GEAR_SLOTS) {
+      const gear = el('div', 'character-cosmetic-slot is-pet-gear');
+      gear.append(el('span', 'character-cosmetic-glyph', '◇'), el('span', 'character-slot-label', gearName));
+      gearRow.appendChild(gear);
+    }
+    petWrap.append(altar, gearRow);
+    paperContent.append(petWrap);
+  }
 
   function renderStats(): void {
+    const stats = computePanel(heroStatsFor(options.characterId, options.bag.loadout).block);
+    const equippedTitle = options.bag.loadout.title;
+    const titleText = equippedTitle ? itemViewOf(equippedTitle).name : (charDef?.title ?? '');
+    const combatPower = computeCombatPower(stats);
+
+    overview.replaceChildren();
+    const overviewTop = el('div', 'character-overview-top');
+    const nameGroup = el('div', 'character-overview-namegroup');
+    nameGroup.append(
+      el('span', 'character-overview-name', options.name),
+      el('span', 'character-overview-level', `Lv.${stats.level}`),
+    );
+    if (titleText) nameGroup.appendChild(el('span', 'character-overview-title', titleText));
+
+    const powerBox = el('div', 'character-overview-power');
+    powerBox.append(
+      el('span', 'character-overview-power-label', '战斗力'),
+      el('strong', 'character-overview-power-value', formatNumber(combatPower)),
+    );
+    overviewTop.append(nameGroup, powerBox);
+
+    const capped = stats.level >= LEVEL_CAP;
+    const expPct = capped ? 100 : Math.max(0, Math.min(100, Math.round((stats.level / LEVEL_CAP) * 100)));
+    const expText = capped ? 'MAX (100%)' : `${expPct}%`;
+    const overviewExp = el('div', 'character-overview-exp');
+    const expMeta = el('div', 'character-overview-exp-meta');
+    expMeta.append(el('span', '', '经验值'), el('span', 'character-overview-exp-val', expText));
+    const expBar = el('div', 'character-overview-exp-bar');
+    expBar.setAttribute('role', 'progressbar');
+    expBar.setAttribute('aria-valuemin', '0');
+    expBar.setAttribute('aria-valuemax', '100');
+    expBar.setAttribute('aria-valuenow', String(expPct));
+    const expFill = el('span', 'character-overview-exp-fill');
+    expFill.style.width = `${expPct}%`;
+    expBar.appendChild(expFill);
+    overviewExp.append(expMeta, expBar);
+    overview.append(overviewTop, overviewExp);
+
     values.replaceChildren();
+    const number = formatNumber;
+    const percentage = (value: number): string => `${Number(value.toFixed(1))}%`;
+    const basicRows: readonly [StatIconKind, string, string][] = [
+      ['hp', '生命上限', number(stats.hp)],
+      ['mp', '魔力上限', number(stats.mp)],
+      ['str', '力量', number(stats.str)],
+      ['int', '智力', number(stats.int)],
+      ['vit', '体力', number(stats.vit)],
+      ['spr', '精神', number(stats.spr)],
+      ['physicalAtk', '物理攻击', number(stats.physicalAtk)],
+      ['magicalAtk', '魔法攻击', number(stats.magicalAtk)],
+      ['independent', '独立攻击', number(stats.independent)],
+      ['pdef', '物理防御', number(stats.pdef)],
+      ['mdef', '魔法防御', number(stats.mdef)],
+      ['fatigue', '疲劳值', `${options.fatigue.value} / ${options.fatigue.max}`],
+    ];
+    const advancedRows: readonly [StatIconKind, string, string][] = [
+      ['pcrit', '物理暴击', percentage(stats.pcrit * 100)],
+      ['mcrit', '魔法暴击', percentage(stats.mcrit * 100)],
+      ['aspd', '攻击速度', percentage(stats.aspd)],
+      ['cast', '施放速度', percentage(stats.cast)],
+      ['mspd', '移动速度', percentage(stats.mspd)],
+      ['hit', '命中率加成', percentage(stats.hitPct)],
+      ['evade', '回避率', percentage(stats.evadePct)],
+      ['antiMagic', '抗魔值', number(stats.antiMagic)],
+      ['weaponElement', '武器属性', stats.weaponElement ? ELEMENT_LABELS[stats.weaponElement] : '无'],
+      ['ignoreAtk', '无视攻击', number(stats.ignoreAtk)],
+      ['damagePct', '黄字增伤', percentage(stats.damagePct)],
+      ['additionalPct', '白字附加', percentage(stats.additionalPct)],
+      ['fire', '火强 / 火抗', `${number(stats.elStrong.fire)} / ${number(stats.elResist.fire)}`],
+      ['ice', '冰强 / 冰抗', `${number(stats.elStrong.ice)} / ${number(stats.elResist.ice)}`],
+      ['light', '光强 / 光抗', `${number(stats.elStrong.light)} / ${number(stats.elResist.light)}`],
+      ['dark', '暗强 / 暗抗', `${number(stats.elStrong.dark)} / ${number(stats.elResist.dark)}`],
+    ];
+
     const list = activeStatTab === 'basic' ? basicRows : advancedRows;
     for (const [iconKind, label, value] of list) {
       const row = el('div', 'character-stat-row');
@@ -372,36 +485,245 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Scre
     }
   }
 
-  function syncStatTabs(): void {
-    for (const [id, btn] of statTabButtons) {
-      const selected = id === activeStatTab;
-      btn.setAttribute('aria-selected', String(selected));
-      btn.classList.toggle('is-active', selected);
+  function sortBagItems(): void {
+    const order: Readonly<Record<Rarity, number>> = { ss: 0, pink: 1, brave: 2, inherit: 3, purple: 4, blue: 5, white: 6 };
+    options.bag.state.items.sort((a, b) => {
+      const da = EQUIPMENT_REGISTRY.items.get(a.itemId);
+      const db = EQUIPMENT_REGISTRY.items.get(b.itemId);
+      const ra = order[da?.rarity ?? 'white'] ?? 9;
+      const rb = order[db?.rarity ?? 'white'] ?? 9;
+      if (ra !== rb) return ra - rb;
+      return (b.enhance || b.amplify) - (a.enhance || a.amplify);
+    });
+    notice = '已按品级与强化等级整理物品栏';
+    renderBag();
+  }
+
+  function renderBag(): void {
+    bagSection.replaceChildren();
+    const view = buildInventoryView(options.bag);
+
+    // 顶栏：物品栏标题 + 页签（装备 / 材料）+ 容量
+    const headRow = el('div', 'bag-head');
+    headRow.appendChild(el('span', 'bag-title', '物品栏'));
+    const tabNav = el('div', 'bag-tabs');
+    for (const [id, label, count] of [
+      ['equip', '装备', view.bag.length],
+      ['material', '材料', view.materials.length],
+    ] as const) {
+      const btn = button(`${label} (${count})`, `bag-tab${activeBagTab === id ? ' is-active' : ''}`);
+      btn.addEventListener('click', () => {
+        activeBagTab = id;
+        renderBag();
+      });
+      tabNav.appendChild(btn);
+    }
+    headRow.append(tabNav, el('span', 'bag-cap', `${view.capacity.used}/${view.capacity.max}`));
+    bagSection.appendChild(headRow);
+
+    // 格子网格（Dawnbreak 风格 6 列网格 + 品级外框 + +N + ▲/▼）
+    const grid = el('div', 'bag-grid');
+    if (activeBagTab === 'equip') {
+      const cells = Math.max(30, Math.ceil((view.bag.length + 1) / 6) * 6);
+      for (let i = 0; i < cells; i++) {
+        const item = view.bag[i];
+        if (!item) {
+          const empty = el('div', 'inv-cell is-empty bag-cell');
+          empty.setAttribute('aria-hidden', 'true');
+          grid.appendChild(empty);
+          continue;
+        }
+        const isSel = selectedUid === item.uid;
+        const cell = button('', `inv-cell inv-rarity bag-cell${isSel ? ' is-selected' : ''}`);
+        cell.dataset.rarity = item.rarity;
+        cell.dataset.uid = item.uid;
+        cell.setAttribute('aria-pressed', String(isSel));
+
+        const def = EQUIPMENT_REGISTRY.items.get(item.itemId);
+        const img = el('img', 'inv-item-icon');
+        img.src = itemIconFor({ id: item.itemId, slot: item.slot, weaponType: def?.weaponType, armorType: def?.armorType, rarity: item.rarity });
+        img.alt = item.name;
+        img.draggable = false;
+        cell.appendChild(img);
+
+        if (item.enhance > 0) cell.appendChild(el('span', 'inv-cell-badge is-gold', `+${item.enhance}`));
+        else if (item.amplify > 0) cell.appendChild(el('span', 'inv-cell-badge is-amplify', `+${item.amplify}`));
+
+        const inst = options.bag.find(item.uid);
+        if (inst) {
+          const cmp = compareItemWithEquipped(inst, options.bag);
+          if (cmp.verdict === 'better') cell.appendChild(el('span', 'bag-cmp is-better', '▲'));
+          else if (cmp.verdict === 'worse') cell.appendChild(el('span', 'bag-cmp is-worse', '▼'));
+        }
+
+        attachItemTooltip(cell, () => ({
+          bag: options.bag,
+          item,
+          instance: inst,
+        }));
+
+        cell.addEventListener('click', () => {
+          selectedUid = item.uid;
+          selectedMaterialId = null;
+          notice = '';
+          renderAll();
+        });
+        const handleEquip = (ev: Event) => {
+          ev.preventDefault();
+          const res = equipFromBagSafely(options.bag, item.uid);
+          notice = res.message;
+          if (res.ok) selectedUid = item.uid;
+          options.onChange?.();
+          renderAll();
+        };
+        cell.addEventListener('contextmenu', handleEquip);
+        cell.addEventListener('dblclick', handleEquip);
+        grid.appendChild(cell);
+      }
+    } else {
+      const cells = Math.max(24, Math.ceil((view.materials.length + 1) / 6) * 6);
+      for (let i = 0; i < cells; i++) {
+        const mat = view.materials[i];
+        if (!mat) {
+          const empty = el('div', 'inv-cell is-empty bag-cell');
+          empty.setAttribute('aria-hidden', 'true');
+          grid.appendChild(empty);
+          continue;
+        }
+        const isSel = selectedMaterialId === mat.id;
+        const cell = button('', `inv-cell inv-rarity bag-cell${isSel ? ' is-selected' : ''}`);
+        cell.dataset.rarity = mat.rarity;
+        cell.dataset.material = mat.id;
+
+        const img = el('img', 'inv-item-icon');
+        img.src = materialIconFor(mat.id);
+        img.alt = mat.name;
+        img.draggable = false;
+        cell.append(img, el('span', 'inv-cell-badge', `×${formatNumber(mat.count)}`));
+
+        attachItemTooltip(cell, () => ({
+          bag: options.bag,
+          material: {
+            id: mat.id,
+            name: mat.name,
+            count: mat.count,
+            rarity: mat.rarity,
+            desc: mat.id === 'mat_enhance_guard' ? '+11 以上强化失败时自动抵消破碎风险（强化等级归零保留装备）' : undefined,
+          },
+        }));
+
+        cell.addEventListener('click', () => {
+          selectedMaterialId = mat.id;
+          selectedUid = null;
+          notice = `${mat.name} ×${formatNumber(mat.count)}`;
+          renderBag();
+        });
+        grid.appendChild(cell);
+      }
+    }
+    bagSection.appendChild(grid);
+
+    // 底部货币栏（金币 + 点券 + 整理）
+    const walletBar = el('div', 'bag-wallet-bar');
+    const goldSpan = el('span', 'bag-currency is-gold');
+    goldSpan.append(el('span', 'bag-cur-dot'), `金币 ${formatNumber(view.gold)} G`);
+    walletBar.appendChild(goldSpan);
+    if (options.wardrobe) {
+      const ceraSpan = el('span', 'bag-currency is-cera');
+      const ceraIcon = el('img', 'bag-cur-icon');
+      ceraIcon.src = './assets/cash/cera.webp';
+      ceraIcon.alt = '';
+      ceraSpan.append(ceraIcon, `${formatNumber(options.wardrobe.cera)} 点券`);
+      walletBar.appendChild(ceraSpan);
+    }
+    const sortBtn = button('整理', 'btn btn-ghost btn-sm');
+    sortBtn.addEventListener('click', sortBagItems);
+    walletBar.appendChild(sortBtn);
+    bagSection.appendChild(walletBar);
+
+    // 选中操作栏（只在选中装备时显示快捷按钮）
+    const selectedInst = selectedUid ? options.bag.find(selectedUid) : undefined;
+    if (selectedInst) {
+      const actionBar = el('div', 'bag-action-bar');
+      const item = itemViewOf(selectedInst);
+      const where = options.bag.whereIs(selectedInst.uid);
+      const def = EQUIPMENT_REGISTRY.items.get(selectedInst.itemId);
+      const nameSpan = el('span', `bag-sel-name inv-rarity ${item.nameClass}`, item.name);
+      nameSpan.dataset.rarity = item.rarity;
+      actionBar.appendChild(nameSpan);
+
+      const btns = el('div', 'bag-sel-btns');
+      if (where === 'bag') {
+        const equipBtn = button('穿戴', 'btn btn-primary btn-sm');
+        equipBtn.dataset.action = 'equip';
+        equipBtn.addEventListener('click', () => {
+          const res = equipFromBagSafely(options.bag, selectedInst.uid);
+          notice = res.message;
+          options.onChange?.();
+          renderAll();
+        });
+        btns.appendChild(equipBtn);
+      } else if (where) {
+        const unequipBtn = button('脱下', 'btn btn-ghost btn-sm');
+        unequipBtn.dataset.action = 'unequip';
+        unequipBtn.addEventListener('click', () => {
+          const res = unequipSafely(options.bag, where);
+          notice = res.message;
+          if (res.ok) selectedUid = selectedInst.uid;
+          options.onChange?.();
+          renderAll();
+        });
+        btns.appendChild(unequipBtn);
+      }
+      if (options.onOpenEnhance && def?.slot && ENHANCEABLE_SLOTS.includes(def.slot) && !selectedInst.redStat) {
+        const enhBtn = button('去强化', 'btn btn-ghost btn-sm');
+        enhBtn.addEventListener('click', () => {
+          const uid = selectedInst.uid;
+          close();
+          options.onOpenEnhance?.(uid);
+        });
+        btns.appendChild(enhBtn);
+      }
+      actionBar.appendChild(btns);
+      bagSection.appendChild(actionBar);
+    }
+
+    if (notice) {
+      bagSection.appendChild(el('p', 'bag-notice', notice));
     }
   }
 
-  summary.append(overview, statHeader, values);
+  function renderAll(): void {
+    syncTabs();
+    renderPaper();
+    renderStats();
+    renderBag();
+  }
 
-  syncPaperTabs();
-  syncStatTabs();
-  renderPaper();
-  renderStats();
-
-  const body = el('div', 'character-status-body');
-  body.append(paper, summary);
-  panel.append(head, body);
+  renderAll();
   mount.stagger();
-  mount.addKeyHandler((event) => {
-    if (!isEscapeKey(event)) return;
-    event.preventDefault();
-    if (pinnedSlot) {
-      pinnedSlot = null;
-      paper.querySelectorAll<HTMLButtonElement>('.character-slot[aria-pressed="true"]').forEach((node) => node.setAttribute('aria-pressed', 'false'));
-      hideSlotPopover();
-      return;
-    }
-    options.onClose();
-  });
-  close.focus({ preventScroll: true });
-  return mount;
+
+  if (options.keyMode !== 'scene') {
+    mount.addKeyHandler((event) => {
+      if (event.target instanceof HTMLInputElement) return;
+      if (isEscapeKey(event) || (options.keybinds && keybindsHave(options.keybinds, 'inventory', event.code))) {
+        event.preventDefault();
+        close();
+      }
+    });
+  }
+  closeBtn.focus({ preventScroll: true });
+
+  return {
+    refresh(): void {
+      if (disposed) return;
+      renderAll();
+    },
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      hideItemTooltip();
+      mount.dispose();
+    },
+  };
 }

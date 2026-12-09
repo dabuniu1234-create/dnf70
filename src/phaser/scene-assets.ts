@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
-  HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, NPC_FRAME,
+  COMBAT_FX_NAMES,
+  HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
   SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
-  hasHeroIdleArt, hasHeroMoveArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
-  heroMoveSheetKey, heroMoveSheetPath, npcSheetKey, npcSheetPath,
+  combatFxKey, combatFxPath,
+  hasHeroIdleArt, hasHeroMoveArt, hasHeroWalkArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
+  heroMoveSheetKey, heroMoveSheetPath, heroWalkSheetKey, heroWalkSheetPath, npcSheetKey, npcSheetPath,
   stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
 } from './assets';
 
@@ -31,6 +33,16 @@ export function queueHeroArt(scene: Phaser.Scene, characterId: string, moving = 
   if (moving && hasHeroMoveArt(characterId)) {
     queueSheet(scene, heroMoveSheetKey(characterId), heroMoveSheetPath(characterId), HERO_IDLE_FRAME);
   }
+  if (moving && hasHeroWalkArt(characterId)) {
+    const frame = characterId === 'swordmaster' ? SWORDMASTER_FRAME : HERO_IDLE_FRAME;
+    queueSheet(scene, heroWalkSheetKey(characterId), heroWalkSheetPath(characterId), frame);
+  }
+}
+
+export function queueCombatFx(scene: Phaser.Scene): void {
+  for (const name of COMBAT_FX_NAMES) {
+    queueImage(scene, combatFxKey(name), combatFxPath(name));
+  }
 }
 
 export function queueTownArt(scene: Phaser.Scene, characterId: string): void {
@@ -55,7 +67,11 @@ export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: ()
     hideLoading();
   };
   const complete = (): void => {
-    for (const key of [...HERO_IDLE_ART_IDS.map(heroIdleSheetKey), ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey)]) {
+    for (const key of [
+      ...HERO_IDLE_ART_IDS.map(heroIdleSheetKey),
+      ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey),
+      ...HERO_WALK_ART_IDS.filter((id) => id !== 'swordmaster').map(heroWalkSheetKey),
+    ]) {
       if (textures.exists(key)) textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
     cleanup();

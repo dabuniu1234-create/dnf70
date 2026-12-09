@@ -9,6 +9,7 @@
 
 import { SWORDMASTER } from './swordmaster';
 import { BERSERKER } from './berserker';
+import { ASURA } from './asura';
 
 export type CharacterId = 'swordmaster' | 'berserker' | 'asura';
 
@@ -56,20 +57,7 @@ export interface CharacterDef {
 const CHARACTERS: Record<CharacterId, CharacterDef> = {
   swordmaster: SWORDMASTER,
   berserker: BERSERKER,
-  asura: {
-    id: 'asura',
-    name: '阿修罗',
-    title: '鬼剑士（阿修罗）',
-    awakening1Name: '大暗黑天',
-    awakening2Name: '天帝',
-    weapons: ['短剑', '太刀', '巨剑', '钝器', '光剑'],
-    armorType: '板甲',
-    greybox: { body: 0x8b7cf6, dark: 0x3d3578, accent: 0xd4b46a },
-    baseStats: { hp: 1000, mp: 520, strength: 50, intellect: 75, vitality: 55, spirit: 60 },
-    skillIds: [],
-    stub: true,
-    notes: '数值与技能为占位，等待角色成员按 docs/design/70/characters/asura.md 替换。',
-  },
+  asura: ASURA,
 };
 
 export const CHARACTER_LIST: readonly CharacterDef[] = [CHARACTERS.swordmaster, CHARACTERS.berserker, CHARACTERS.asura];

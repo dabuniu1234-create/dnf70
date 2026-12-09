@@ -5,11 +5,14 @@ import {
   baseSkillId,
   hasHeroIdleArt,
   hasHeroMoveArt,
+  hasHeroWalkArt,
   hasNpcArt,
   heroIdleSheetKey,
   heroIdleSheetPath,
   heroMoveSheetKey,
   heroMoveSheetPath,
+  heroWalkSheetKey,
+  heroWalkSheetPath,
   npcSheetKey,
   npcSheetPath,
   swordmasterFrameFor,
@@ -89,6 +92,15 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     }
     expect(hasHeroIdleArt('swordmaster')).toBe(false);
     expect(hasHeroMoveArt('swordmaster')).toBe(false);
+  });
+
+  it('三职业 4 帧走动资源清单配置完整且路径合规', () => {
+    for (const id of ['swordmaster', 'berserker', 'asura']) {
+      expect(hasHeroWalkArt(id)).toBe(true);
+      expect(heroWalkSheetKey(id)).toBe(`actor:${id}-walk`);
+      expect(heroWalkSheetPath(id)).toBe(`./assets/actors/${id}-walk.png`);
+    }
+    expect(hasHeroWalkArt('unknown')).toBe(false);
   });
 
   it('城镇传送阵像素资源键与相对路径配置正确', () => {

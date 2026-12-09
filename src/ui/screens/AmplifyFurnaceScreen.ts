@@ -35,7 +35,7 @@ import {
   type NpcItemEntry,
   type OutcomeTone,
 } from '../npc-dialog-data';
-import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
+import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
 
 export interface AmplifyFurnaceOptions extends ScreenOptions {
@@ -196,16 +196,11 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
   autoButton.setAttribute('data-action', 'amplf-auto');
   autoButton.addEventListener('click', () => toggleAuto());
   autoGroup.append(targetSelect, autoButton);
-  const cancelButton = button('取消', 'btn btn-ghost');
-  cancelButton.setAttribute('data-action', 'amplf-cancel');
-  cancelButton.addEventListener('click', () => close());
   const notice = el('p', 'amplf-notice');
-  actions.append(go, autoGroup, cancelButton, notice);
+  actions.append(go, autoGroup, notice);
 
-  const foot = el('div', 'amplf-foot');
-  foot.append(keyHintRow(['Enter'], '增幅'), keyHintRow(['A'], '自动开始 / 停止'), keyHintRow(['Esc'], '取消'));
-
-  panel.append(head, grid, actions, foot);
+  const closeBtn = createCloseCircleButton(close);
+  panel.append(closeBtn, head, grid, actions);
 
   // ---------------------------------------------------------------- 刷新
 

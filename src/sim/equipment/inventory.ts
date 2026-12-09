@@ -10,7 +10,7 @@
 import type { Rng } from '../rng';
 import { tryAssignRedStat, tryAmplify, MATERIAL_MAODUN } from './amplify';
 import { applyEnchant, removeEnchant as removeEnchantRule } from './enchant';
-import { MATERIAL_LUYAN, tryEnhance, type EnhanceResult } from './enhance';
+import { MATERIAL_ENHANCE_GUARD, MATERIAL_LUYAN, tryEnhance, type EnhanceOptions, type EnhanceResult } from './enhance';
 import { computeLoadout, equip as equipTo, unequip as unequipFrom, type LoadoutDeps, type LoadoutResult } from './loadout';
 import { createInstance, getItem, getEnchant, withInstance, type EquipmentRegistry } from './registry';
 import { EQUIP_SLOTS, SLOT_FAMILY } from './types';
@@ -162,11 +162,13 @@ export class EquipmentBag {
 
   // ---------- 养成（扣费 + 替换实例） ----------
 
-  enhance(uid: string, rng: Rng): EnhanceResult {
+  enhance(uid: string, rng: Rng, options?: EnhanceOptions): EnhanceResult {
     const instance = this.require(uid);
     const def = getItem(this.registry, instance.itemId);
-    const result = tryEnhance(instance, def, this.wallet, rng);
-    this.applyCost({ gold: result.spent.gold }, { [MATERIAL_LUYAN]: result.spent.luyan });
+    const result = tryEnhance(instance, def, this.wallet, rng, options);
+    const mats: Record<string, number> = { [MATERIAL_LUYAN]: result.spent.luyan };
+    if (result.spent.guard) mats[MATERIAL_ENHANCE_GUARD] = result.spent.guard;
+    this.applyCost({ gold: result.spent.gold }, mats);
     if (result.outcome !== 'rejected') this.commit(uid, result.instance);
     return result;
   }

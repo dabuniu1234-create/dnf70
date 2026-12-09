@@ -15,7 +15,9 @@
  *   对话里的出售 / 购买 / 强化 / 增幅等直接改 bagFor(characterId)，强化 / 增幅的随机用流程持有的带种子 townRng。
  */
 
+import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
 import type { CharacterId } from '../data/characters';
+import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
 import type { SkillSlots } from '../sim/combat/skills';
 import type { EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
@@ -23,12 +25,14 @@ import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
 import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollDrops, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
-import { createStarterBag } from './inventory-data';
+import { createEpic12Bag } from './inventory-data';
 import { createKeybindStore, type KeybindStore } from './keybind-store';
 import type { CurrentRun, RoomState } from './map-window-data';
 import { createRunTracker, type RunStats } from './run-stats';
+import { showCashShopScreen } from './screens/CashShopScreen';
 import { showCharacterScreen, type CharacterChoice } from './screens/CharacterScreen';
 import { showCharacterStatusScreen } from './screens/CharacterStatusScreen';
+import { showEnhanceScreen } from './screens/EnhanceScreen';
 import { showInventoryScreen } from './screens/InventoryScreen';
 import { showKeybindScreen } from './screens/KeybindScreen';
 import { showMapWindowScreen } from './screens/MapWindowScreen';
@@ -36,7 +40,7 @@ import { showPauseScreen } from './screens/PauseScreen';
 import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
 import type { ScreenHandle } from './screens/screen';
 import { showSkillWindowScreen } from './screens/SkillWindowScreen';
-import { defaultSlotsFor } from './skill-window-data';
+import { createInitialSkillTree, type SkillTreeState } from './skill-tree-data';
 import { showTitleScreen } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { browserStorage } from './storage';
@@ -47,9 +51,9 @@ export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause'
 /** 小地图房间状态（HUD 与状态窗口共用；副本框架 setRoom 推进） */
 export type { RoomState };
 
-/** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口（动作名与 src/sim/input 一致） */
+/** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口 / 强化 / 商城 */
 type GamePanelKind = 'inventory' | 'skillPanel' | 'map';
-export type PanelKind = GamePanelKind | 'character' | 'settings';
+export type PanelKind = GamePanelKind | 'character' | 'settings' | 'enhance' | 'cashShop';
 
 /** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
 export interface SceneDriver {
@@ -96,6 +100,8 @@ export interface GameSession {
   requestPanel(kind: GamePanelKind): void;
   /** 关卡推进（副本框架用）：更新小地图与目标文案 */
   setRoom(index: number, rooms: readonly RoomState[], objective?: string): void;
+  /** 通关地下城 */
+  requestClear(): void;
   dispose(): void;
 }
 
@@ -128,8 +134,14 @@ class FlowController {
   /** t13 面板（背包 / 技能窗口 / 状态窗口）：同一时间只开一个；战斗中不暂停，城镇里也不挡场景 */
   private panel: (ScreenHandle & { refresh?: () => void }) | null = null;
   private panelKind: PanelKind | null = null;
-  /** 背包按角色存内存（一期无存档，第一次打开发演示配装；t14 接 SaveData 后换 backing，面板接口不变） */
+  /** 背包按角色存内存（默认配装为 +12 史诗全身） */
   private readonly bags = new Map<CharacterId, EquipmentBag>();
+  /** 技能加点与快捷栏状态（按角色存储） */
+  private readonly skillTrees = new Map<CharacterId, SkillTreeState>();
+  /** 商城点券与穿戴衣柜状态（按角色存储） */
+  private readonly wardrobes = new Map<CharacterId, CashWardrobeState>();
+  /** 城镇任务状态（按角色存储） */
+  private readonly questStates = new Map<CharacterId, QuestState>();
   /** 键位表按角色持久化（localStorage 不可用时退回内存：本局有效） */
   private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage() });
   /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
@@ -188,14 +200,49 @@ class FlowController {
 
   // ---------------------------------------------------------------- 背包 / 面板
 
-  /** 某角色的背包（第一次取时发一套演示配装；穿脱直接改它） */
+  /** 某角色的背包（第一次取时发一套 +12 史诗全身毕业配装；穿脱/强化直接改它） */
   bagFor(characterId: string): EquipmentBag {
     let bag = this.bags.get(characterId as CharacterId);
     if (!bag) {
-      bag = createStarterBag(characterId as CharacterId);
+      bag = createEpic12Bag(characterId as CharacterId);
       this.bags.set(characterId as CharacterId, bag);
     }
     return bag;
+  }
+
+  /** 某角色的城镇任务进度 */
+  questStateFor(characterId: string): QuestState {
+    let qs = this.questStates.get(characterId as CharacterId);
+    if (!qs) {
+      qs = createInitialQuestState();
+      this.questStates.set(characterId as CharacterId, qs);
+    }
+    return qs;
+  }
+
+  /** 查询当前角色视角的 NPC 头顶任务标记（! / ? / 进行中） */
+  npcQuestMarkerFor(npcId: string): NpcQuestMarker {
+    return npcQuestMarker(this.questStateFor(this.state.characterId), npcId);
+  }
+
+  /** 某角色的技能树状态（SP 加点 / 指令锁 / 技能栏配置） */
+  skillTreeFor(characterId: string): SkillTreeState {
+    let tree = this.skillTrees.get(characterId as CharacterId);
+    if (!tree) {
+      tree = createInitialSkillTree(characterId as CharacterId);
+      this.skillTrees.set(characterId as CharacterId, tree);
+    }
+    return tree;
+  }
+
+  /** 某角色的商城衣柜状态（点券 / 时装 / 宠物 / 光环） */
+  wardrobeFor(characterId: string): CashWardrobeState {
+    let wardrobe = this.wardrobes.get(characterId as CharacterId);
+    if (!wardrobe) {
+      wardrobe = createInitialWardrobeState();
+      this.wardrobes.set(characterId as CharacterId, wardrobe);
+    }
+    return wardrobe;
   }
 
   /** 当前开着的面板（null = 没开） */
@@ -207,7 +254,7 @@ class FlowController {
    * 开面板（已开着别的面板就先关）；战斗与城镇共用。
    * keyMode：'scene' = 键盘动作由战斗场景转发（页面不监听）；'dom' = 页面自己监听开关键 / Esc（城镇）。
    */
-  openPanel(kind: PanelKind, options: { keyMode: 'dom' | 'scene'; current?: CurrentRun | null; onTown?: () => void }): void {
+  openPanel(kind: PanelKind, options: { keyMode: 'dom' | 'scene'; current?: CurrentRun | null; onTown?: () => void; enhanceUid?: string }): void {
     this.closePanel();
     const parent = this.container();
     const keybinds = this.currentKeybinds;
@@ -222,21 +269,65 @@ class FlowController {
     const common = { parent, keybinds, keyMode: options.keyMode, onClose } as const;
     if (kind === 'inventory') {
       this.panel = showInventoryScreen({
-        ...common, character: { name: characterName, characterId }, bag: this.bagFor(characterId),
+        ...common,
+        character: { name: characterName, characterId },
+        bag: this.bagFor(characterId),
+        fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
+        wardrobe: this.wardrobeFor(characterId),
         onChange: () => this.townHandle?.refreshPlayerStats(),
+        onOpenEnhance: (uid) => this.openPanel('enhance', { keyMode: 'dom', enhanceUid: uid }),
       });
     } else if (kind === 'character') {
       this.panel = showCharacterStatusScreen({
-        parent, characterId, name: characterName, bag: this.bagFor(characterId),
-        fatigue: { value: this.state.fatigue, max: MAX_FATIGUE }, onClose: () => this.closePanel(),
+        parent,
+        characterId,
+        name: characterName,
+        bag: this.bagFor(characterId),
+        fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
+        wardrobe: this.wardrobeFor(characterId),
+        keybinds,
+        keyMode: options.keyMode,
+        onChange: () => this.townHandle?.refreshPlayerStats(),
+        onOpenEnhance: (uid) => this.openPanel('enhance', { keyMode: 'dom', enhanceUid: uid }),
+        onClose: () => this.closePanel(),
       });
     } else if (kind === 'settings') {
       this.panel = showKeybindScreen({
         parent, characterId, characterName, store: this.keybindStore, onBack: () => this.showTown(),
       });
     } else if (kind === 'skillPanel') {
-      // 战斗中用场景当前的技能栏；城镇里用该角色的默认技能栏（与训练场一致）
-      this.panel = showSkillWindowScreen({ ...common, characterId, slots: this.session?.slots ?? defaultSlotsFor(characterId) });
+      const tree = this.skillTreeFor(characterId);
+      this.panel = showSkillWindowScreen({
+        ...common,
+        characterId,
+        tree,
+        onChange: () => {
+          if (this.session && Array.isArray(this.session.slots)) {
+            const target = this.session.slots as (string | null)[];
+            for (let i = 0; i < target.length && i < tree.slots.length; i++) {
+              target[i] = tree.slots[i] || null;
+            }
+          }
+        },
+      });
+    } else if (kind === 'enhance') {
+      this.panel = showEnhanceScreen({
+        parent,
+        bag: this.bagFor(characterId),
+        rng: this.rngView,
+        initialUid: options.enhanceUid,
+        onChange: () => this.townHandle?.refreshPlayerStats(),
+        onClose,
+      });
+    } else if (kind === 'cashShop') {
+      this.panel = showCashShopScreen({
+        parent,
+        characterId,
+        bag: this.bagFor(characterId),
+        wardrobe: this.wardrobeFor(characterId),
+        onChange: () => this.townHandle?.refreshPlayerStats(),
+        onClose,
+      });
     } else {
       this.panel = showMapWindowScreen({ ...common, entries: listDungeonEntries(), current: options.current ?? null, onTown: options.onTown });
     }
@@ -308,12 +399,15 @@ class FlowController {
           movement: this.driver?.townMovement,
           keybinds,
           bag: this.bagFor(this.state.characterId),
+          questState: this.questStateFor(this.state.characterId),
           rng: this.rngView,
           onEnterDungeon: (entry: DungeonEntry) => this.enterDungeon(entry),
           onBackTitle: () => this.toTitle(),
           onOpenCharacter: () => this.togglePanel('character', { keyMode: 'dom' }),
           onOpenInventory: () => this.togglePanel('inventory', { keyMode: 'dom' }),
           onOpenSkillWindow: () => this.togglePanel('skillPanel', { keyMode: 'dom' }),
+          onOpenEnhance: () => this.togglePanel('enhance', { keyMode: 'dom' }),
+          onOpenCashShop: () => this.togglePanel('cashShop', { keyMode: 'dom' }),
           onOpenSettings: () => this.togglePanel('settings', { keyMode: 'dom' }),
           overlayOpen: () => this.panelKind !== null,
         }),
@@ -392,6 +486,7 @@ class FlowController {
         if (objective) session.objective = objective;
         if (this.panelKind === 'map') this.panel?.refresh?.();
       },
+      requestClear: () => this.finishRun(session, 'clear'),
       dispose: () => {
         tracker.dispose();
         if (this.session === session) {

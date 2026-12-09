@@ -1,7 +1,9 @@
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
-import { SKILL_REGISTRY } from '../../data/skills';
+import { skillIconFor } from '../../data/icons';
+import { GRADUATION_STATS } from '../../data/panels';
+import { ASURA_SLOTS, BERSERKER_SLOTS, SKILL_REGISTRY } from '../../data/skills';
 import { DUMMY_RESPAWN_TICKS, TRAINING_DUMMY_SPAWNS, TRAINING_DUMMY_STATS, TRAINING_HERO } from '../../data/training';
 import { setPlaytestTarget, type PlaytestTarget } from '../../playtest';
 import {
@@ -12,12 +14,21 @@ import {
   SLOT_COUNT,
   SkillRuntime,
   CombatWorld,
+  advanceDungeonRoom,
   canAct,
+  collectNearbyDrops,
+  createDungeonRun,
+  createBlock,
   createEventBus,
   createFixedStepper,
+  createGaitTracker,
   createInputState,
+  createMonsterAi,
   createRng,
+  currentRoomPlan,
+  effectiveMoveX,
   endStep,
+  isAlive,
   isStunned,
   phaseAt,
   pressAction,
@@ -26,13 +37,24 @@ import {
   releaseAction,
   releaseAll,
   releaseCode,
+  resetGaitTracker,
+  rollMonsterDrops,
+  roomStatesOf,
   setState,
+  stepGait,
+  stepGroundDrops,
+  stepMonsterAi,
   stepPlayer,
   weaponAmplifyOf,
   type CombatEntity,
+  type DungeonRunState,
+  type GroundDrop,
+  type MonsterAiState,
+  type MonsterSpawnSpec,
   type SimEvents,
   type Vec3,
 } from '../../sim';
+import { RARITY_COLORS, type Rarity } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
 import {
   createSwordmasterWorld,
@@ -59,9 +81,9 @@ import { ActorLibrary } from '../pixel/actor-library';
 import { skinForCharacter, type ActorSkin } from '../pixel/actor';
 import type { CastPose } from '../pixel/actor-view';
 import { requireTuning } from '../runtime';
-import { queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
-import { StageProjection } from '../ysort';
-import { DummyView, HeroView } from '../combat-view/actors';
+import { queueCombatFx, queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
+import { StageProjection, type Placed } from '../ysort';
+import { DummyView, HeroView, MonsterView, skinFromGreybox } from '../combat-view/actors';
 import { CombatEffects } from '../combat-view/effects';
 
 const DEFAULT_SEED = 70;
@@ -75,6 +97,31 @@ interface Respawn {
   pos: Vec3;
   deadId: number;
 }
+
+interface ActiveMonster {
+  entity: CombatEntity;
+  ai: MonsterAiState;
+  view: MonsterView;
+  spec: MonsterSpawnSpec;
+}
+
+interface DropViewEntry {
+  drop: GroundDrop;
+  gfx: Phaser.GameObjects.Graphics;
+  label: Phaser.GameObjects.Text;
+  gfxPlaced: Placed;
+  labelPlaced: Placed;
+}
+
+const RARITY_HEX_COLOR: Readonly<Record<Rarity, string>> = {
+  white: '#e2e8f0',
+  blue: '#4da3ff',
+  purple: '#c58cff',
+  inherit: '#c58cff',
+  brave: '#ff6668',
+  pink: '#ff8ad4',
+  ss: '#ffd43b',
+};
 
 /**
  * 战斗场景（一期：训练场 + stub 副本入口）：灰盒房间里打木桩，能看到顿帧 / 击退 / 飘字 / 冷却。
@@ -94,6 +141,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly simEvents = createEventBus<SimEvents>();
   private readonly stepper = createFixedStepper();
   private readonly keys = createInputState();
+  private readonly heroGait = createGaitTracker();
   private world!: CombatWorld;
   /** 剑魂专用世界（其它角色为 undefined） */
   private swordmaster?: SwordmasterCombatWorld;
@@ -110,6 +158,18 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private projection?: StageProjection;
   private heroView?: HeroView;
   private readonly dummies = new Map<number, DummyView>();
+  private readonly monsters = new Map<number, ActiveMonster>();
+  private groundDrops: GroundDrop[] = [];
+  private readonly dropViews = new Map<number, DropViewEntry>();
+  private dungeonRun: DungeonRunState | null = null;
+  private roomGateOpen = false;
+  private roomGateGfx?: Phaser.GameObjects.Graphics;
+  private roomGateLabel?: Phaser.GameObjects.Text;
+  private clearDelayTicks = -1;
+  private dropSeq = 1;
+  private lootRng = createRng(DEFAULT_SEED + 7);
+  private hpPotions = 5;
+  private mpPotions = 5;
   private respawnQueue: Respawn[] = [];
   private effects?: CombatEffects;
   private debugBoxes?: Phaser.GameObjects.Graphics;
@@ -128,6 +188,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const launch = readGameLaunch(this.scene.settings.data);
     queueStageArt(this, themeForDungeon(launch.dungeonId).id);
     queueHeroArt(this, launch.characterId, true);
+    queueCombatFx(this);
     trackSceneLoading(this, '正在加载地下城…');
   }
 
@@ -143,6 +204,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     // 场景实例会跨 restart 复用：InputState 是成员变量，上一局按着没松开的键（例如暂停用的 Esc）必须清掉，
     // 否则下一次按下会被当成系统重复 keydown 而不产生边沿
     releaseAll(this.keys);
+    resetGaitTracker(this.heroGait);
     endStep(this.keys);
     this.seed = DEFAULT_SEED;
 
@@ -159,13 +221,26 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.pendingLoadoutIndex = undefined;
     this.pendingWeapon = undefined;
     this.hintsKeybinds = null;
+    this.hpPotions = 5;
+    this.mpPotions = 5;
+    this.clearDelayTicks = -1;
+    this.roomGateOpen = false;
+    this.lootRng = createRng(this.seed + 13);
+    this.dropSeq = 1;
+    const baseSlots =
+      launch.characterId === 'berserker'
+        ? BERSERKER_SLOTS
+        : launch.characterId === 'asura'
+          ? ASURA_SLOTS
+          : TRAINING_HERO.slots;
+    const baseHeroStats = GRADUATION_STATS[launch.characterId] ?? TRAINING_HERO.stats;
     this.hero = this.world.spawn({
       kind: 'player',
       name: heroName,
       pos: { x: 200, y: 70 },
-      // 武器增幅伤害乘区：从流程层背包的武器部位读增幅等级（amplify-rework-spec §2；面板本身仍是训练场预设）
-      stats: { ...TRAINING_HERO.stats, weaponAmplify: weaponAmplifyOf(flow.bagFor(launch.characterId).loadout, EQUIPMENT_REGISTRY) },
-      skills: new SkillRuntime(TRAINING_HERO.slots),
+      // 武器增幅伤害乘区：从流程层背包的武器部位读增幅等级（amplify-rework-spec §2）
+      stats: { ...baseHeroStats, weaponAmplify: weaponAmplifyOf(flow.bagFor(launch.characterId).loadout, EQUIPMENT_REGISTRY) },
+      skills: new SkillRuntime(baseSlots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
     if (this.swordmaster) {
@@ -181,14 +256,21 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.debugBoxes = this.add.graphics().setDepth(-500);
     this.heroView = new HeroView(this, this.actors, this.skin, this.projection, this.hero);
-    for (const spawn of TRAINING_DUMMY_SPAWNS) this.spawnDummy(spawn.pos.x, spawn.pos.y);
     this.effects = new CombatEffects(this, () => this.room?.groundY ?? 0, this.simEvents, {
-      onHit: (targetId) => this.dummies.get(targetId)?.hitFlash(),
+      onHit: (targetId) => {
+        this.dummies.get(targetId)?.hitFlash();
+      },
       onDied: (id, kind) => {
-        if (kind !== 'dummy') return;
-        const view = this.dummies.get(id);
-        if (!view) return;
-        this.respawnQueue.push({ ticks: DUMMY_RESPAWN_TICKS, pos: { x: view.entity.pos.x, y: view.entity.pos.y, z: 0 }, deadId: id });
+        if (kind === 'dummy') {
+          const view = this.dummies.get(id);
+          if (!view) return;
+          this.respawnQueue.push({ ticks: DUMMY_RESPAWN_TICKS, pos: { x: view.entity.pos.x, y: view.entity.pos.y, z: 0 }, deadId: id });
+          return;
+        }
+        const m = this.monsters.get(id);
+        if (m) {
+          this.onMonsterDied(m);
+        }
       },
       weaponOf: (entityId) => (entityId === this.hero.id ? this.swordmaster?.rules.weaponOf(this.hero) : undefined),
     });
@@ -219,6 +301,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         resume: () => {
           // 暂停期间 Phaser 收不到 keyup，先清空按键状态再恢复，避免「粘键」
           releaseAll(this.keys);
+          resetGaitTracker(this.heroGait);
           endStep(this.keys);
           this.scene.resume();
         },
@@ -234,6 +317,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     );
     this.scale.on(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.teardown, this);
+    if (launch.dungeonId === 'training') {
+      this.dungeonRun = null;
+      for (const spawn of TRAINING_DUMMY_SPAWNS) this.spawnDummy(spawn.pos.x, spawn.pos.y);
+    } else {
+      this.dungeonRun = createDungeonRun(launch.dungeonId);
+      this.spawnRoomMonsters();
+    }
     setPlaytestTarget(this);
     this.syncView(0, true);
   }
@@ -285,9 +375,27 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     }
     const acting = canAct(this.hero) && !this.world.casts.has(this.hero.id);
     if (acting) {
-      stepPlayer(this.hero, frame, this.resolved, dt, DEFAULT_BOUNDS, this.simEvents);
-      this.reflectLocomotion(frame.moveX, frame.moveY);
+      if (
+        frame.pressed.has('attack') ||
+        frame.pressed.has('jump') ||
+        SLOT_ACTIONS.some((action) => frame.pressed.has(action))
+      ) {
+        resetGaitTracker(this.heroGait);
+      }
+      const gait = stepGait(this.heroGait, frame.moveX, frame.moveY, this.stepper.stepMs);
+      const moveX = effectiveMoveX(this.heroGait, frame.moveX);
+      const speedScale = gait === 'run' ? 1.15 : gait === 'walk' ? 0.72 : 1;
+      const moveFrame = moveX === frame.moveX ? frame : { ...frame, moveX };
+      stepPlayer(this.hero, moveFrame, this.resolved, dt, DEFAULT_BOUNDS, this.simEvents, speedScale);
+      if (
+        (this.heroGait.autoRunDir === -1 && this.hero.pos.x <= DEFAULT_BOUNDS.minX + 0.5) ||
+        (this.heroGait.autoRunDir === 1 && this.hero.pos.x >= DEFAULT_BOUNDS.maxX - 0.5)
+      ) {
+        resetGaitTracker(this.heroGait);
+      }
+      this.reflectLocomotion(moveX, frame.moveY);
     } else {
+      resetGaitTracker(this.heroGait);
       this.world.stepBody(this.hero, dt, isStunned(this.hero.state) ? KNOCKBACK_FRICTION : undefined);
     }
     if (frame.pressed.has('attack')) this.world.tryCast(this.hero.id, 0);
@@ -296,7 +404,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     }
     endStep(this.keys);
     this.tickRespawns();
+    this.stepMonsters(dt);
+    this.stepDrops(dt);
     this.world.step(dt, frame.held);
+    this.tickDungeonProgress();
   }
 
   /** 把受控移动映射到 idle / move / jump 状态（HUD 与试玩桥可读） */
@@ -378,6 +489,237 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     }
   }
 
+  // ---------- 多房间地下城 / 怪物 AI / 地面掉落 ----------
+
+  private spawnRoomMonsters(): void {
+    const run = this.dungeonRun;
+    if (!run || !this.actors || !this.projection) return;
+    this.clearMonstersAndGate();
+    const plan = currentRoomPlan(run);
+    for (let i = 0; i < plan.spawns.length; i++) {
+      const spec = plan.spawns[i]!;
+      const block = createBlock({ level: 70, base: { hp: spec.hp, pdef: spec.pdef, mdef: spec.mdef } });
+      const entity = this.world.spawn({
+        kind: 'enemy',
+        name: spec.name,
+        team: 'enemy',
+        motion: 'world',
+        facing: -1,
+        pos: { x: spec.x, y: spec.y },
+        stats: { hp: spec.hp, maxHp: spec.hp, level: 70, physicalAtk: spec.attackDamage, defense: spec.pdef, block },
+        body: { hw: Math.round(16 * spec.scale), hd: Math.round(9 * spec.scale), z0: 0, z1: Math.round(58 * spec.scale) },
+      });
+      const ai = createMonsterAi(spec.role, { attackDamage: spec.attackDamage });
+      const skin = skinFromGreybox(`m_${run.roomIndex}_${i}`, {
+        width: Math.round(44 * spec.scale),
+        height: Math.round(64 * spec.scale),
+        body: spec.palette.body,
+        dark: spec.palette.dark,
+        accent: spec.palette.accent,
+        shape: spec.role === 'boss' && run.dungeonId === 'ghost-train' ? 'ghost' : 'humanoid',
+      });
+      const view = new MonsterView(this, this.actors, skin, this.projection, entity, spec.role);
+      this.monsters.set(entity.id, { entity, ai, view, spec });
+    }
+    const obj = plan.isBoss ? `击败领主：${plan.name}` : `清空房间：${plan.name}`;
+    this.session?.setRoom(run.roomIndex, roomStatesOf(run), obj);
+  }
+
+  private clearMonstersAndGate(): void {
+    for (const active of this.monsters.values()) {
+      active.view.destroy();
+      this.world.remove(active.entity.id);
+    }
+    this.monsters.clear();
+    this.clearDrops();
+    this.roomGateOpen = false;
+    this.roomGateGfx?.destroy();
+    this.roomGateGfx = undefined;
+    this.roomGateLabel?.destroy();
+    this.roomGateLabel = undefined;
+  }
+
+  private stepMonsters(dt: number): void {
+    if (!this.dungeonRun) return;
+    for (const active of this.monsters.values()) {
+      stepMonsterAi(this.world, active.entity, this.hero, active.ai, dt);
+    }
+  }
+
+  private onMonsterDied(active: ActiveMonster): void {
+    if (!this.projection) return;
+    const drops = rollMonsterDrops(
+      this.lootRng,
+      active.ai.role,
+      active.entity.pos.x,
+      active.entity.pos.y,
+      EQUIPMENT_REGISTRY,
+      () => this.dropSeq++,
+    );
+    for (const drop of drops) {
+      this.groundDrops.push(drop);
+      const gfx = this.add.graphics();
+      const color = RARITY_COLORS[drop.rarity];
+      const glowBeam = drop.rarity === 'pink' || drop.rarity === 'brave' || drop.rarity === 'ss';
+      if (glowBeam) {
+        gfx.fillStyle(color, 0.2).fillRect(-4, -90, 8, 90);
+        gfx.fillStyle(0xffffff, 0.35).fillRect(-1, -85, 2, 85);
+      }
+      gfx.fillStyle(0x000000, 0.55).fillEllipse(0, 0, 18, 8);
+      gfx.fillStyle(color, 0.95).fillCircle(0, -6, 6);
+      gfx.lineStyle(1.5, 0xffffff, 0.9).strokeCircle(0, -6, 6);
+      const label = this.add
+        .text(drop.x, 0, drop.label, {
+          fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+          fontSize: '11px',
+          fontStyle: 'bold',
+          color: RARITY_HEX_COLOR[drop.rarity],
+          stroke: '#000000',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5, 1);
+      const gfxPlaced = this.projection.add({ object: gfx, y: drop.y, z: drop.z, depthOffset: 0.15 });
+      const labelPlaced = this.projection.add({ object: label, y: drop.y, z: drop.z + 16, depthOffset: 0.45 });
+      this.dropViews.set(drop.id, { drop, gfx, label, gfxPlaced, labelPlaced });
+    }
+  }
+
+  private stepDrops(dt: number): void {
+    if (this.groundDrops.length === 0) return;
+    stepGroundDrops(this.groundDrops, dt);
+    const picked = collectNearbyDrops(this.groundDrops, this.hero.pos.x, this.hero.pos.y, 64);
+    for (const drop of picked) {
+      const entry = this.dropViews.get(drop.id);
+      if (entry) {
+        this.projection?.remove(entry.gfxPlaced);
+        this.projection?.remove(entry.labelPlaced);
+        entry.gfx.destroy();
+        entry.label.destroy();
+        this.dropViews.delete(drop.id);
+      }
+      this.applyDropReward(drop);
+    }
+    if (picked.length > 0) this.groundDrops = this.groundDrops.filter((d) => !d.collected);
+  }
+
+  private applyDropReward(drop: GroundDrop): void {
+    const bag = flow.bagFor(this.characterId);
+    if (drop.kind === 'gold') bag.addGold(drop.amount);
+    else if (drop.kind === 'hp_potion') this.hpPotions += drop.amount;
+    else if (drop.kind === 'mp_potion') this.mpPotions += drop.amount;
+    else if (drop.kind === 'material' && drop.itemId) bag.addMaterial(drop.itemId, drop.amount);
+    else if (drop.kind === 'equipment' && drop.itemId) bag.add(drop.itemId);
+
+    const gy = this.room?.groundY ?? 0;
+    const text = this.add
+      .text(this.hero.pos.x, gy + this.hero.pos.y - this.hero.pos.z - 68, `拾取：${drop.label}`, {
+        fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: RARITY_HEX_COLOR[drop.rarity],
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(10000);
+    this.tweens.add({
+      targets: text,
+      y: text.y - 34,
+      alpha: 0,
+      duration: 750,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (text.scene) text.destroy();
+      },
+    });
+  }
+
+  private clearDrops(): void {
+    for (const entry of this.dropViews.values()) {
+      this.projection?.remove(entry.gfxPlaced);
+      this.projection?.remove(entry.labelPlaced);
+      entry.gfx.destroy();
+      entry.label.destroy();
+    }
+    this.dropViews.clear();
+    this.groundDrops = [];
+  }
+
+  private tickDungeonProgress(): void {
+    const run = this.dungeonRun;
+    if (!run || run.cleared) return;
+    if (this.clearDelayTicks > 0) {
+      this.clearDelayTicks--;
+      if (this.clearDelayTicks === 0) {
+        run.cleared = true;
+        this.session?.requestClear();
+      }
+      return;
+    }
+
+    const anyAlive = [...this.monsters.values()].some((m) => isAlive(m.entity));
+    if (anyAlive) return;
+
+    const hasNext = run.roomIndex + 1 < run.rooms.length;
+    if (!hasNext) {
+      if (this.clearDelayTicks < 0) {
+        this.clearDelayTicks = 75;
+        this.session?.setRoom(run.roomIndex, roomStatesOf(run), '领主已击败！拾取战利品…');
+      }
+      return;
+    }
+
+    if (!this.roomGateOpen) {
+      this.roomGateOpen = true;
+      const gy = this.room?.groundY ?? 0;
+      const gx = ROOM.width - 76;
+      const g = this.add.graphics().setDepth(9000);
+      g.fillStyle(0x5ce1ff, 0.22).fillEllipse(gx, gy + 70, 68, 120);
+      g.lineStyle(2, 0x9fe8ff, 0.9).strokeEllipse(gx, gy + 70, 56, 108);
+      this.roomGateGfx = g;
+      this.roomGateLabel = this.add
+        .text(gx, gy - 6, '进入下一房间 →', {
+          fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#cfefff',
+          stroke: '#000000',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(9001);
+      this.session?.setRoom(run.roomIndex, roomStatesOf(run), '房间已清空 · 前往右侧光门进入下一间');
+    }
+
+    if (this.hero.pos.x >= ROOM.width - 108) {
+      advanceDungeonRoom(run);
+      this.hero.pos.x = 130;
+      this.hero.pos.y = 70;
+      this.hero.vel.x = 0;
+      this.hero.vel.y = 0;
+      resetGaitTracker(this.heroGait);
+      this.spawnRoomMonsters();
+    }
+  }
+
+  private usePotion(kind: 'hp' | 'mp'): boolean {
+    if (!isAlive(this.hero) || flow.currentScreen !== 'game') return false;
+    if (kind === 'hp') {
+      if (this.hpPotions <= 0 || this.hero.hp >= this.hero.maxHp) return false;
+      this.hpPotions--;
+      const heal = Math.round(this.hero.maxHp * 0.35);
+      this.hero.hp = Math.min(this.hero.maxHp, this.hero.hp + heal);
+      this.effects?.playPotionHeal(this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, 'hp', heal);
+      return true;
+    }
+    if (this.mpPotions <= 0 || this.hero.mp >= this.hero.maxMp) return false;
+    this.mpPotions--;
+    const restore = Math.round(this.hero.maxMp * 0.35);
+    this.hero.mp = Math.min(this.hero.maxMp, this.hero.mp + restore);
+    this.effects?.playPotionHeal(this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, 'mp', restore);
+    return true;
+  }
+
   // ---------- 表现 ----------
 
   private bindKeyboard(): void {
@@ -386,6 +728,14 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       // Tab（焦点切换）与 F1–F5（浏览器帮助等）只给切页 / 换武器用，不让浏览器处理
       keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT,TAB,F1,F2,F3,F4,F5');
       const onKeyDown = (event: KeyboardEvent): void => {
+        if (!event.repeat && event.code === 'KeyQ') {
+          this.usePotion('hp');
+          return;
+        }
+        if (!event.repeat && event.code === 'KeyE') {
+          this.usePotion('mp');
+          return;
+        }
         if (this.handleSwordmasterKey(event)) return;
         // 按当前角色的键位表分发（改键后立即生效；规则层只认动作名）
         pressCode(this.keys, event.code, this.keybinds);
@@ -400,7 +750,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         keyboard.off('keyup', onKeyUp);
       });
     }
-    const onBlur = (): void => releaseAll(this.keys);
+    const onBlur = (): void => {
+      releaseAll(this.keys);
+      resetGaitTracker(this.heroGait);
+    };
     this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
     this.cleanups.push(() => {
       this.game.events.off(Phaser.Core.Events.BLUR, onBlur);
@@ -446,8 +799,17 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     camera.scrollX += (target - camera.scrollX) * blend;
     this.room?.sync(camera.scrollX, delta);
 
-    if (this.heroView && this.projection) this.heroView.sync(this.hero, this.heroCastPose(), this.projection);
+    if (this.heroView && this.projection) this.heroView.sync(this.hero, this.heroCastPose(), this.projection, this.heroGait.gait);
     for (const view of this.dummies.values()) view.sync(false);
+    for (const m of this.monsters.values()) m.view.sync(this.projection!, m.ai.isWindingUp);
+    for (const entry of this.dropViews.values()) {
+      entry.gfx.x = entry.drop.x;
+      entry.label.x = entry.drop.x;
+      entry.gfxPlaced.y = entry.drop.y;
+      entry.gfxPlaced.z = entry.drop.z;
+      entry.labelPlaced.y = entry.drop.y;
+      entry.labelPlaced.z = entry.drop.z + 16;
+    }
     this.projection?.apply();
     this.effects?.sync(this.world);
     this.drawDebugBoxes();
@@ -465,6 +827,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       const cooldownTicks = id ? (this.hero.skills?.remaining(id) ?? 0) : 0;
       skills.push({
         name: def?.name ?? '—',
+        icon: def ? skillIconFor(def.id, def.type) : undefined,
         assigned: !!def,
         cooldownTicks,
         cooldownMaxTicks: def?.cooldownTicks ?? 0,
@@ -481,6 +844,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const stats = session?.stats;
     const launch = session?.launch;
     const loadout = this.loadoutState();
+    const bossMonster = [...this.monsters.values()].find((m) => m.ai.role === 'boss' && isAlive(m.entity));
     this.hud?.update({
       name: this.hero.name,
       hp: this.hero.hp,
@@ -501,6 +865,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       stage: launch ? { name: launch.dungeonName, subtitle: launch.subtitle, objective: session?.objective ?? launch.objective } : undefined,
       fatigue: { value: flow.state.fatigue, max: MAX_FATIGUE },
       buffs,
+      boss: bossMonster ? { name: bossMonster.entity.name, hp: bossMonster.entity.hp, maxHp: bossMonster.entity.maxHp } : undefined,
+      potions: { hp: this.hpPotions, mp: this.mpPotions },
       combo: stats ? { count: stats.combo, idleTicks: stats.comboIdleTicks, windowTicks: COMBO_WINDOW_TICKS } : undefined,
       map: session ? { rooms: session.rooms, index: session.roomIndex } : undefined,
       keybinds: this.keybinds,
@@ -542,6 +908,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.heroView = undefined;
     for (const view of this.dummies.values()) view.destroy();
     this.dummies.clear();
+    this.clearMonstersAndGate();
+    this.dungeonRun = null;
     this.respawnQueue = [];
     this.simEvents.clear();
     this.room?.destroy();
@@ -584,6 +952,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         facing: this.hero.facing,
         onGround: this.hero.onGround,
         state: this.hero.state,
+        gait: this.heroGait.gait,
         hp: this.hero.hp,
         maxHp: this.hero.maxHp,
         mp: this.hero.mp,
@@ -601,6 +970,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         areas: this.world.areas.length,
       },
       dummies: [...this.dummies.values()].map((view) => ({ id: view.entity.id, x: view.entity.pos.x, y: view.entity.pos.y, z: view.entity.pos.z, hp: view.entity.hp, maxHp: view.entity.maxHp, state: view.entity.state, hitstunTicks: view.entity.hitstunTicks })),
+      monsters: [...this.monsters.values()].map((m) => ({ id: m.entity.id, name: m.entity.name, role: m.ai.role, x: m.entity.pos.x, y: m.entity.pos.y, hp: m.entity.hp, maxHp: m.entity.maxHp, state: m.entity.state })),
+      drops: this.groundDrops.map((d) => ({ id: d.id, kind: d.kind, label: d.label, rarity: d.rarity, x: d.x, y: d.y, z: d.z })),
+      potions: { hp: this.hpPotions, mp: this.mpPotions },
+      roomGateOpen: this.roomGateOpen,
       room: { width: ROOM.width, depth: ROOM.depth, bounds: DEFAULT_BOUNDS },
       view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0, scrollX: this.cameras.main.scrollX, damageTexts: this.countDamageTexts() },
       tuning: this.resolved,

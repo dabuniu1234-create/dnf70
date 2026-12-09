@@ -57,6 +57,7 @@ export function swordmasterIndexFor(anim: ActorAnim, frame: number): number {
   switch (anim) {
     case 'idle':
       return FRAMES.idle[mod(FRAMES.idle.length)]!;
+    case 'walk':
     case 'move':
       return FRAMES.move[mod(FRAMES.move.length)]!;
     case 'jump':
@@ -96,7 +97,7 @@ export function swordmasterFrameFor(entity: CombatEntity, cast?: CastPose): numb
     case 'skill':
       return castFrameFor(cast, t);
     default:
-      return FRAMES.idle[Math.floor(t / 10) % FRAMES.idle.length]!;
+      return FRAMES.idle[Math.floor(t / 14) % FRAMES.idle.length]!;
   }
 }
 
@@ -282,7 +283,12 @@ export const HERO_MOVE_ART_IDS = ['berserker', 'asura'] as const;
 
 const HERO_MOVE_SET = new Set<string>(HERO_MOVE_ART_IDS);
 
-/** 狂战士 / 阿修罗 2× 高清 4 帧待机/奔跑图集规格（4 列 × 1 行 = 1536×288，与剑魂同显示身高） */
+/** 已接入高精 4 帧走动精灵表的鬼剑士职业 ID */
+export const HERO_WALK_ART_IDS = ['swordmaster', 'berserker', 'asura'] as const;
+
+const HERO_WALK_SET = new Set<string>(HERO_WALK_ART_IDS);
+
+/** 狂战士 / 阿修罗 2× 高清 4 帧待机/奔跑/走动图集规格（4 列 × 1 行 = 1536×288，与剑魂同显示身高） */
 export const HERO_IDLE_FRAME = {
   width: 384,
   height: 288,
@@ -313,4 +319,66 @@ export function heroMoveSheetKey(characterId: string): string {
 
 export function heroMoveSheetPath(characterId: string): string {
   return `./assets/actors/${characterId}-move.png`;
+}
+
+export function hasHeroWalkArt(characterId: string): boolean {
+  return HERO_WALK_SET.has(characterId);
+}
+
+export function heroWalkSheetKey(characterId: string): string {
+  return `actor:${characterId}-walk`;
+}
+
+export function heroWalkSheetPath(characterId: string): string {
+  return `./assets/actors/${characterId}-walk.png`;
+}
+
+/** 搬运自 dawnbreak/art/final/fx 的战斗 / 技能特效精灵清单（public/assets/fx/*.webp） */
+export const COMBAT_FX_NAMES = [
+  'slash',
+  'slashx',
+  'thrust',
+  'swordrain',
+  'tornado',
+  'vortex',
+  'wave',
+  'burst',
+  'crit',
+  'spark',
+  'dust',
+  'shock',
+  'aura',
+  'crossx',
+  'rune',
+  'hexagram',
+  'pillar',
+  'bloodhand',
+  'bloodpillar',
+  'bloodwave',
+  'bz_bloodsword',
+  'bz_demon',
+  'explosion',
+  'lava',
+  'as_raijin',
+  'as_vajra',
+  'fudo',
+  'lightning',
+  'thunderbolt',
+  'frost',
+  'icespike',
+  'icewall',
+  'flame',
+  'fireball',
+  'darkorb',
+  'orb',
+] as const;
+
+export type CombatFxName = (typeof COMBAT_FX_NAMES)[number];
+
+export function combatFxKey(name: string): string {
+  return `fx:${name}`;
+}
+
+export function combatFxPath(name: string): string {
+  return `./assets/fx/${name}.webp`;
 }

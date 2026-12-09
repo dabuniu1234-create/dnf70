@@ -78,3 +78,26 @@ export function buttonRow(...buttons: HTMLElement[]): HTMLElement {
   row.append(...buttons);
   return row;
 }
+
+/** 统一右上角悬浮圆圈叉叉关闭按钮 */
+export function createCloseCircleButton(onClose: () => void): HTMLButtonElement {
+  const btn = el('button', 'character-close-btn') as HTMLButtonElement;
+  btn.type = 'button';
+  btn.setAttribute('aria-label', '关闭');
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 14 14');
+  svg.setAttribute('width', '12');
+  svg.setAttribute('height', '12');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path');
+  path.setAttribute('d', 'M3 3l8 8M11 3l-8 8');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '1.9');
+  path.setAttribute('stroke-linecap', 'round');
+  svg.appendChild(path);
+  btn.appendChild(svg);
+  btn.addEventListener('click', onClose);
+  return btn;
+}

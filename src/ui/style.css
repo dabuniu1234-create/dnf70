@@ -1987,6 +1987,104 @@ kbd {
   font-size: 13px;
   color: var(--gold);
   font-variant-numeric: tabular-nums;
+  z-index: 3;
+}
+
+.slot-icon {
+  position: absolute;
+  inset: 3px;
+  width: calc(100% - 6px);
+  height: calc(100% - 6px);
+  object-fit: cover;
+  border-radius: 7px;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.slot-icon.is-hidden {
+  display: none;
+}
+
+.slot.has-icon .key {
+  z-index: 2;
+  left: 3px;
+  right: auto;
+  top: 2px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(8, 10, 16, 0.78);
+  font-weight: 700;
+}
+
+.slot.has-icon .name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin-top: 0;
+  padding: 2px 2px 2px;
+  font-size: 9px;
+  background: linear-gradient(180deg, transparent, rgba(8, 10, 16, 0.88) 45%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 2;
+}
+
+.potionbar {
+  position: absolute;
+  left: calc(50% + 195px);
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.potionbar.is-hidden {
+  display: none;
+}
+
+.potion-slot {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: var(--glass);
+  border: 1px solid rgba(216, 191, 140, 0.42);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+
+.potion-slot.is-empty {
+  opacity: 0.42;
+}
+
+.potion-icon {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+}
+
+.potion-key {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--gold);
+  text-shadow: 0 1px 2px #000;
+}
+
+.potion-count {
+  position: absolute;
+  right: 4px;
+  bottom: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
 }
 
 .slot.cooling .cd {

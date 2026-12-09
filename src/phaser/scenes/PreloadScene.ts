@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { hideLoading } from '../../ui/loading';
 import { SCENE_KEYS } from '../config';
-import { queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
+import { queueCombatFx, queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
 
 export class PreloadScene extends Phaser.Scene {
   constructor() {
@@ -17,6 +17,7 @@ export class PreloadScene extends Phaser.Scene {
     }
     queueStageArt(this, 'training');
     queueHeroArt(this, 'swordmaster');
+    queueCombatFx(this);
     trackSceneLoading(this, '正在加载标题画面…');
   }
 

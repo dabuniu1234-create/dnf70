@@ -13,10 +13,13 @@ export const MATERIAL = Object.freeze({
   luyan: 'mat_luyan',
   /** 矛盾的结晶体（克伦特增幅；分解红字装备获得） */
   maodun: 'mat_maodun',
+  /** 装备强化保护券（+11 以上强化失败时不破碎，归零保留装备） */
+  enhanceGuard: 'mat_enhance_guard',
 });
 
 export const MATERIALS: readonly ItemDef[] = [
   { id: MATERIAL.wuse, name: '无色小晶块', category: 'material', slot: undefined, rarity: 'white', level: 0, layer: {}, maxStack: 999, source: 'main-design §7.1', confidence: 'high' },
   { id: MATERIAL.luyan, name: '炉岩碳', category: 'material', slot: undefined, rarity: 'white', level: 0, layer: {}, maxStack: 999, source: 'formulas §3.4（S22 中）', confidence: 'mid' },
   { id: MATERIAL.maodun, name: '矛盾的结晶体', category: 'material', slot: undefined, rarity: 'blue', level: 0, layer: {}, maxStack: 999, source: 'formulas §4.1（S22 中）', confidence: 'mid' },
+  { id: MATERIAL.enhanceGuard, name: '装备强化保护券', category: 'material', slot: undefined, rarity: 'pink', level: 0, layer: {}, maxStack: 99, source: '商城 / 强化保护设计', confidence: 'design' },
 ];

@@ -8,8 +8,10 @@
  */
 
 import { getCharacter, type CharacterId } from '../data/characters';
+import { ASURA_PASSIVES, ASURA_SKILL_META, ASURA_SKILL_IDS } from '../data/characters/asura';
 import { BERSERKER_PASSIVES, BERSERKER_SKILL_IDS, BERSERKER_SKILL_META } from '../data/characters/berserker';
-import { BERSERKER_SLOTS, getSkill, SWORDMASTER_SLOTS } from '../data/skills';
+import { skillIconFor } from '../data/icons';
+import { ASURA_SLOTS, BERSERKER_SLOTS, getSkill, SWORDMASTER_SLOTS } from '../data/skills';
 import { SLOT_ACTIONS, type SkillDef, type SkillSlots, type SkillType } from '../sim/combat/skills';
 import { DEFAULT_KEYMAP } from '../sim/input';
 import { keyLabel, type Keybinds } from '../sim/keybinds';
@@ -32,6 +34,7 @@ export const ELEMENT_LABELS: Readonly<Record<Element, string>> = Object.freeze({
 export interface SkillRow {
   id: string;
   name: string;
+  icon: string;
   type: SkillType;
   typeLabel: string;
   /** 冷却秒（0 = 无冷却） */
@@ -53,6 +56,7 @@ export interface SkillRow {
 export interface PassiveRow {
   id: string;
   name: string;
+  icon: string;
   learnLv: number | null;
   level: number | null;
   maxLevel: number | null;
@@ -81,15 +85,19 @@ interface SkillSource {
 const SOURCES: Readonly<Record<CharacterId, () => SkillSource>> = Object.freeze({
   swordmaster: () => ({
     ids: SWORDMASTER_ACTIVE_SKILL_IDS,
-    passives: SWORDMASTER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, learnLv: null, level: passive.presetLevel, maxLevel: passive.maxLevel, effect: passive.effect, implemented: passive.implemented })),
+    passives: SWORDMASTER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: null, level: passive.presetLevel, maxLevel: passive.maxLevel, effect: passive.effect, implemented: passive.implemented })),
     note: '技能表：src/sim/skills/swordmaster（数值取 swordmaster.md 满级 / 契约列；MP 与帧数据为 ※ 设计值）',
   }),
   berserker: () => ({
     ids: BERSERKER_SKILL_IDS,
-    passives: BERSERKER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, learnLv: passive.learnLv, level: null, maxLevel: passive.maxLv, effect: '', implemented: null })),
+    passives: BERSERKER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: passive.learnLv, level: null, maxLevel: passive.maxLv, effect: '', implemented: null })),
     note: '技能表：src/data/characters/berserker（S02 高；帧数据 / MP / 标 ※ 的 CD 为设计值）',
   }),
-  asura: () => ({ ids: [], passives: [], note: '阿修罗技能表待角色成员接入（src/data/skills）——窗口先空着，不写假数据' }),
+  asura: () => ({
+    ids: ASURA_SKILL_IDS,
+    passives: ASURA_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: passive.learnLv, level: passive.maxLv, maxLevel: passive.maxLv, effect: passive.effect, implemented: true })),
+    note: '技能表：src/data/characters/asura（参考 dawnbreak sword_asura 技能体系）',
+  }),
 });
 
 /** 冷却 tick → 秒（保留 1 位；整秒不带小数） */
@@ -99,9 +107,10 @@ export function cooldownText(ticks: number): string {
   return `${Number.isInteger(seconds) ? seconds : seconds.toFixed(1)}s`;
 }
 
-/** 城镇里（没有战斗会话）技能窗口预览用：剑魂 / 狂战士用自己的默认栏；技能表未接入的角色（阿修罗）给空栏 + 空态说明 */
+/** 城镇里（没有战斗会话）技能窗口预览用：三职业各自用自己的默认栏 */
 export function defaultSlotsFor(characterId: CharacterId): SkillSlots {
   if (characterId === 'berserker') return BERSERKER_SLOTS;
+  if (characterId === 'asura') return ASURA_SLOTS;
   if (characterId === 'swordmaster') return SWORDMASTER_SLOTS;
   return [];
 }
@@ -110,10 +119,11 @@ export function skillRowOf(def: SkillDef, slot: number | null, keybinds: Keybind
   const action = slot !== null ? SLOT_ACTIONS[slot] : undefined;
   const code = action ? keybinds[action][0] : undefined;
   const element = def.hit?.element;
-  const learnLv = BERSERKER_SKILL_META[def.id]?.learnLv ?? null;
+  const learnLv = BERSERKER_SKILL_META[def.id]?.learnLv ?? ASURA_SKILL_META[def.id]?.learnLv ?? null;
   return {
     id: def.id,
     name: def.name,
+    icon: skillIconFor(def.id, def.type),
     type: def.type,
     typeLabel: SKILL_TYPE_LABELS[def.type] ?? def.type,
     cooldownSeconds: def.cooldownTicks / 60,

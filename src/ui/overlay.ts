@@ -9,6 +9,7 @@
  * 槽位角标 / 按键提示 / 暂停键都从 snapshot.keybinds（当前角色键位表）算，改键后下一次刷新即生效。
  */
 
+import { POTION_ICONS } from '../data/icons';
 import { DEFAULT_KEYMAP } from '../sim/input';
 import type { Keybinds } from '../sim/keybinds';
 import { SLOT_COUNT } from '../sim/combat/skills';
@@ -17,6 +18,7 @@ import { actionKey, battleHints, slotKeyLabel, type KeyHint } from './keys';
 
 export interface HudSkill {
   name: string;
+  icon?: string;
   /** 这个槽里是否放了技能（false = 空槽：角标照常显示键位，格子变淡） */
   assigned?: boolean;
   cooldownTicks: number;
@@ -63,6 +65,8 @@ export interface HudSnapshot {
   boss?: { name: string; hp: number; maxHp: number };
   /** 小地图：每个房间的状态与当前房间下标 */
   map?: { rooms: readonly ('done' | 'current' | 'next')[]; index: number };
+  /** 消耗品快捷栏（1 红药 / 2 蓝药） */
+  potions?: { hp: number; mp: number };
   /**
    * 当前角色键位表（技能槽角标 / 按键提示 / 暂停键都从这里算）；缺省 DEFAULT_KEYMAP。
    * HUD 只在对象引用变化时重画这些文字，所以调用方请传稳定引用（flow.keybindsFor 已缓存）。
@@ -83,9 +87,11 @@ export interface Hud {
 
 interface SlotElements {
   root: HTMLElement;
+  icon: HTMLImageElement;
   key: HTMLElement;
   cd: HTMLElement;
   name: HTMLElement;
+  lastIcon: string;
 }
 
 interface BuffElements {
@@ -174,16 +180,37 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   for (let i = 0; i < SLOT_COUNT; i++) {
     const slot = el('div', `slot ${slotGroupClass(i)}`);
     slot.setAttribute('data-slot', String(i));
+    const icon = el('img', 'slot-icon is-hidden');
+    icon.alt = '';
+    icon.draggable = false;
     const key = el('span', 'key', '');
     const skillName = el('span', 'name', '');
     const cd = el('span', 'cd', '');
-    slot.append(key, skillName, cd);
+    slot.append(icon, key, skillName, cd);
     skillbar.appendChild(slot);
-    slots.push({ root: slot, key, cd, name: skillName });
+    slots.push({ root: slot, icon, key, cd, name: skillName, lastIcon: '' });
   }
 
+  // —— 底部药水快捷栏（1 HP / 2 MP） ——
+  const potions = el('div', 'potionbar');
+  const makePotionSlot = (keyText: string, iconSrc: string, title: string): { root: HTMLElement; count: HTMLElement } => {
+    const pSlot = el('div', 'potion-slot');
+    pSlot.title = title;
+    const img = el('img', 'potion-icon');
+    img.src = iconSrc;
+    img.alt = '';
+    img.draggable = false;
+    const k = el('span', 'potion-key', keyText);
+    const cnt = el('span', 'potion-count', '5');
+    pSlot.append(img, k, cnt);
+    potions.appendChild(pSlot);
+    return { root: pSlot, count: cnt };
+  };
+  const hpPotion = makePotionSlot('Q', POTION_ICONS.hp, '生命药剂（按 Q 恢复 35% HP）');
+  const mpPotion = makePotionSlot('E', POTION_ICONS.mp, '魔力药剂（按 E 恢复 35% MP）');
+
   wrap.append(left, stage, right, combo);
-  wrap.appendChild(skillbar);
+  wrap.append(skillbar, potions);
   wrap.appendChild(hint);
   root.appendChild(wrap);
 
@@ -339,12 +366,34 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         const extra = snapshot.extraLine ? `\n${snapshot.extraLine}` : '';
         readout.textContent = `x ${Math.round(snapshot.x)}  y ${Math.round(snapshot.y)}  z ${Math.round(snapshot.z)}  ${snapshot.onGround ? '地面' : '空中'}\ntick ${snapshot.tick}  fps ${Math.round(snapshot.fps)}  mp ${Math.round(snapshot.mp)}${extra}`;
       }
+      if (snapshot.potions) {
+        potions.classList.remove('is-hidden');
+        hpPotion.count.textContent = String(snapshot.potions.hp);
+        mpPotion.count.textContent = String(snapshot.potions.mp);
+        hpPotion.root.classList.toggle('is-empty', snapshot.potions.hp <= 0);
+        mpPotion.root.classList.toggle('is-empty', snapshot.potions.mp <= 0);
+      } else {
+        potions.classList.add('is-hidden');
+      }
+
       for (let i = 0; i < slots.length; i++) {
         const slot = slots[i];
         if (!slot) continue;
         const skill = snapshot.skills[i];
         const cooldownTicks = skill?.cooldownTicks ?? 0;
         const cooling = cooldownTicks > 0;
+        const iconSrc = skill?.assigned && skill.icon ? skill.icon : '';
+        if (iconSrc !== slot.lastIcon) {
+          slot.lastIcon = iconSrc;
+          if (iconSrc) {
+            slot.icon.src = iconSrc;
+            slot.icon.classList.remove('is-hidden');
+          } else {
+            slot.icon.removeAttribute('src');
+            slot.icon.classList.add('is-hidden');
+          }
+        }
+        slot.root.classList.toggle('has-icon', !!iconSrc);
         slot.name.textContent = skill?.name ?? '—';
         slot.root.classList.toggle('cooling', cooling);
         slot.root.classList.toggle('no-mp', !!skill && skill.assigned && !skill.affordable && !cooling);

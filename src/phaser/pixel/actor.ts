@@ -191,9 +191,9 @@ const standing = (over: Partial<Pose>): Pose => ({
   ...over,
 });
 
-export type ActorAnim = 'idle' | 'move' | 'jump' | 'fall' | 'attack' | 'skill' | 'hit' | 'airborne' | 'down' | 'cast';
+export type ActorAnim = 'idle' | 'walk' | 'move' | 'jump' | 'fall' | 'attack' | 'skill' | 'hit' | 'airborne' | 'down' | 'cast';
 
-export const ACTOR_ANIMS: readonly ActorAnim[] = ['idle', 'move', 'jump', 'fall', 'attack', 'skill', 'hit', 'airborne', 'down', 'cast'];
+export const ACTOR_ANIMS: readonly ActorAnim[] = ['idle', 'walk', 'move', 'jump', 'fall', 'attack', 'skill', 'hit', 'airborne', 'down', 'cast'];
 
 /** 每个动画的关键帧（帧数 = 数组长度） */
 export const POSES: Readonly<Record<ActorAnim, readonly Pose[]>> = {
@@ -203,6 +203,13 @@ export const POSES: Readonly<Record<ActorAnim, readonly Pose[]>> = {
     standing({ hipY: -1, armFront: [13, 20], armBack: [-10, -6], weapon: 42, headY: -1 }),
     standing({ hipY: -1, armFront: [14, 22], armBack: [-11, -6], weapon: 43 }),
     standing({ armFront: [12, 18], armBack: [-9, -5], weapon: 40 }),
+  ],
+  // 走动 4 帧：上身挺直迈步 + 轻微摆臂
+  walk: [
+    standing({ hipY: -1, legFront: [22, 6], legBack: [-20, -28], armFront: [-12, -16], armBack: [14, 10], weapon: 30, leanX: 1 }),
+    standing({ hipY: 0, legFront: [6, -2], legBack: [8, 16], armFront: [0, 4], armBack: [-4, 0], weapon: 38 }),
+    standing({ hipY: -1, legFront: [-20, -28], legBack: [22, 6], armFront: [14, 10], armBack: [-12, -16], weapon: 42, leanX: 1 }),
+    standing({ hipY: 0, legFront: [8, 16], legBack: [6, -2], armFront: [-4, 0], armBack: [0, 4], weapon: 38 }),
   ],
   // 跑动 4 帧：迈腿 + 摆臂
   move: [

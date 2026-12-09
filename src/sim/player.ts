@@ -49,13 +49,15 @@ export function stepPlayer(
   dt: number,
   bounds: Bounds = DEFAULT_BOUNDS,
   events?: SimEventBus,
+  speedScale = 1,
 ): void {
   if (!(dt > 0)) return;
   const control = state.onGround ? 1 : AIR_CONTROL;
 
   // —— 横向 / 纵深：朝目标速度加速，无输入时刹车 ——
-  const targetVx = frame.moveX * tuning.moveSpeed;
-  const targetVy = frame.moveY * tuning.depthSpeed;
+  const depthScale = speedScale > 1 ? 1 + (speedScale - 1) * 0.5 : speedScale;
+  const targetVx = frame.moveX * tuning.moveSpeed * speedScale;
+  const targetVy = frame.moveY * tuning.depthSpeed * depthScale;
   const accelX = (frame.moveX === 0 ? tuning.accel * BRAKE_FACTOR : tuning.accel) * control;
   const accelY = (frame.moveY === 0 ? tuning.accel * BRAKE_FACTOR : tuning.accel * DEPTH_ACCEL_FACTOR) * control;
   state.vel.x = approach(state.vel.x, targetVx, accelX * dt);

@@ -9,6 +9,7 @@
 
 import Phaser from 'phaser';
 import type { CombatEntity } from '../../sim/core/entity';
+import type { MoveGait } from '../../sim/locomotion';
 import {
   HERO_IDLE_FRAME,
   NPC_FRAME,
@@ -17,9 +18,11 @@ import {
   baseSkillId,
   hasHeroIdleArt,
   hasHeroMoveArt,
+  hasHeroWalkArt,
   hasNpcArt,
   heroIdleSheetKey,
   heroMoveSheetKey,
+  heroWalkSheetKey,
   npcSheetKey,
   swordmasterFrameFor,
   swordmasterIndexFor,
@@ -121,6 +124,7 @@ export class ActorSprite {
   private readonly afterimages = new Set<Phaser.GameObjects.Image>();
   private readonly sheetMode: boolean;
   private readonly idleSheetKey?: string;
+  private readonly walkSheetKey?: string;
   private readonly moveSheetKey?: string;
   private currentSheetKey = '';
   private readonly library: ActorLibrary;
@@ -149,6 +153,10 @@ export class ActorSprite {
           ? { key: heroKey, frame: HERO_IDLE_FRAME, shadowFactor: 1.28 }
           : undefined;
     this.idleSheetKey = idleSpec?.key;
+    const walkKey = hasHeroWalkArt(skin.id) ? heroWalkSheetKey(skin.id) : '';
+    if (walkKey && scene.textures.exists(walkKey)) {
+      this.walkSheetKey = walkKey;
+    }
     const moveKey = hasHeroMoveArt(skin.id) ? heroMoveSheetKey(skin.id) : '';
     if (this.idleSheetKey && moveKey && scene.textures.exists(moveKey)) {
       this.moveSheetKey = moveKey;
@@ -195,15 +203,22 @@ export class ActorSprite {
 
   setFrame(anim: ActorAnim, frame: number): void {
     if (this.sheetMode) {
+      if (anim === 'walk' && this.walkSheetKey) {
+        this.setSheetTextureAndFrame(this.walkSheetKey, mod(frame, 4));
+        return;
+      }
       const next = swordmasterIndexFor(anim, frame);
-      if (next === this.currentSheetFrame) return;
-      this.currentSheetFrame = next;
-      this.body.setFrame(next);
+      this.setSheetTextureAndFrame(SWORDMASTER_SHEET_KEY, next);
       return;
     }
     if (this.idleSheetKey) {
       const next = mod(frame, 4);
-      const targetKey = anim === 'move' && this.moveSheetKey ? this.moveSheetKey : this.idleSheetKey;
+      const targetKey =
+        anim === 'walk' && this.walkSheetKey
+          ? this.walkSheetKey
+          : anim === 'move' && this.moveSheetKey
+            ? this.moveSheetKey
+            : this.idleSheetKey;
       this.setSheetTextureAndFrame(targetKey, next);
       return;
     }
@@ -212,12 +227,6 @@ export class ActorSprite {
     this.currentKey = key;
     this.body.setTexture(key);
     this.body.setOrigin(ACTOR_FEET_X / ACTOR_FRAME_WIDTH, ACTOR_FEET_Y / ACTOR_FRAME_HEIGHT);
-  }
-
-  private setSheetFrame(index: number): void {
-    if (index === this.currentSheetFrame) return;
-    this.currentSheetFrame = index;
-    this.body.setFrame(index);
   }
 
   private setSheetTextureAndFrame(key: string, index: number): void {
@@ -284,7 +293,7 @@ export class ActorSprite {
   }
 
   /** 每帧：位置 / 朝向 / 动画 / 动作微表现 / 残影 / 状态光效 / 白闪 / 无敌闪烁 */
-  sync(entity: CombatEntity, cast?: CastPose): void {
+  sync(entity: CombatEntity, cast?: CastPose, gait?: MoveGait): void {
     const baseId = cast?.skillId ? baseSkillId(cast.skillId) : '';
     const f = cast?.frame ?? entity.stateTicks;
     const isWindup = cast?.phase === 'startup' || (cast?.chargedTicks ?? 0) > 0;
@@ -318,7 +327,11 @@ export class ActorSprite {
     this.body.setFlipX(entity.facing === -1);
 
     if (this.sheetMode) {
-      this.setSheetFrame(swordmasterFrameFor(entity, cast));
+      if (entity.state === 'move' && gait === 'walk' && this.walkSheetKey) {
+        this.setSheetTextureAndFrame(this.walkSheetKey, mod(Math.floor(entity.stateTicks / 9), 4));
+      } else {
+        this.setSheetTextureAndFrame(SWORDMASTER_SHEET_KEY, swordmasterFrameFor(entity, cast));
+      }
       const tickKey = cast ? f : entity.stateTicks;
       if (baseId === 'sm_jianwu' && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
         this.lastAfterimageTick = tickKey;
@@ -333,7 +346,7 @@ export class ActorSprite {
           baseId === 'sm_baofeng' ||
           baseId === 'sm_shenkong';
         const dashOrSkill =
-          (entity.state === 'move' && entity.stateTicks % 7 === 0) ||
+          (entity.state === 'move' && gait === 'run' && entity.stateTicks % 7 === 0) ||
           (fastSkill && tickKey % 3 === 0) ||
           (cast?.phase === 'active' && !fastSkill && tickKey % 4 === 0);
         if (dashOrSkill && tickKey !== this.lastAfterimageTick) {
@@ -343,14 +356,21 @@ export class ActorSprite {
         }
       }
     } else if (this.idleSheetKey) {
-      if (entity.state === 'move' && this.moveSheetKey) {
-        this.setSheetTextureAndFrame(this.moveSheetKey, mod(Math.floor(entity.stateTicks / 6), 4));
+      if (entity.state === 'move') {
+        if (gait === 'walk' && this.walkSheetKey) {
+          this.setSheetTextureAndFrame(this.walkSheetKey, mod(Math.floor(entity.stateTicks / 9), 4));
+        } else if (this.moveSheetKey) {
+          this.setSheetTextureAndFrame(this.moveSheetKey, mod(Math.floor(entity.stateTicks / 6), 4));
+        } else {
+          this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 14), 4));
+        }
       } else {
-        this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 10), 4));
+        this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 14), 4));
       }
     } else {
       const pose = poseFor(entity, cast);
-      this.setFrame(pose.anim, pose.frame);
+      const anim = pose.anim === 'move' && gait === 'walk' ? 'walk' : pose.anim;
+      this.setFrame(anim, pose.frame);
     }
 
     this.drawStatusAura(entity, cast, visualZOffset);
@@ -418,7 +438,7 @@ export class IdleActor extends ActorSprite {
     this.body.x = x;
     this.shadow.x = x;
     this.shadow.setScale(this.shadowScale);
-    this.timer = scene.time.addEvent({ delay: 180, loop: true, callback: () => this.tick() });
+    this.timer = scene.time.addEvent({ delay: 240, loop: true, callback: () => this.tick() });
   }
 
   private tick(): void {

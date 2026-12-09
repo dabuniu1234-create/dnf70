@@ -220,7 +220,7 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 
 | 文件 | 职责 |
 |---|---|
-| `src/phaser/assets.ts` | 外部高精像素资源清单：剑魂方案 C 图集（`public/assets/actors/swordmaster-c.png`，192×144 × 20 帧，底中锚点 `(96, 134)`，按技能 ID 映射到上挑 / 突刺 / 拔刀大横斩 / 施法 / 4 段普攻）、狂战士/阿修罗 2× 高清 4 帧待机与奔跑图集（`public/assets/actors/{berserker,asura}-{idle,move}.png`，384×288 × 4 帧，底中锚点 `(192, 268)`）、城镇 8 位 NPC 4 帧待机图集（`public/assets/actors/npc-{selia,kiri,krent,linus,gsd,lorien,daphne,grandis}.png`，128×144 × 4 帧，底中锚点 `(64, 134)`）及三大核心场景图层（`training` / `ghost-train` / `town`） |
+| `src/phaser/assets.ts` | 外部高精像素资源清单：剑魂方案 C 图集（`public/assets/actors/swordmaster-c.png`，192×144 × 20 帧，底中锚点 `(96, 134)`，光剑已加长并按技能 ID 映射到上挑 / 突刺 / 拔刀大横斩 / 施法 / 4 段普攻）、狂战士/阿修罗 2× 高清 4 帧待机、走动与奔跑图集（`public/assets/actors/{berserker,asura}-{idle,walk,move}.png`，384×288 × 4 帧，底中锚点 `(192, 268)`，狂战士采用肩扛巨剑站姿与走姿；剑魂走动图集 `swordmaster-walk.png`，192×144 × 4 帧；城镇/副本支持单击走动、双击跑动步态切换）、城镇 8 位 NPC 4 帧待机图集（`public/assets/actors/npc-{selia,kiri,krent,linus,gsd,lorien,daphne,grandis}.png`，128×144 × 4 帧，底中锚点 `(64, 134)`）及三大核心场景图层（`training` / `ghost-train` / `town`） |
 | `pixel/px.ts` | 像素画笔 `Px`：整数帧缓冲（Uint32 ABGR）上的 rect / line（Bresenham 方形笔刷，不用 canvas rotate 以免抗锯齿）/ circle / Bayer 抖动 / 竖向渐变 / 光晕 / 撒点 / 横向无缝 `wrapX`；带 alpha 的落笔在缓冲内做非预乘源 over |
 | `pixel/themes.ts` | 每副本一套 `StageTheme`（天空 / 远景 / 中景 / 地面 / 前景雾 / 种子）：训练场 · 幽灵列车 · 海上列车 · 真野猪 · 蠕动之城 · 哥布林王国 · 城镇 · 标题；`themeForDungeon(dungeonId)` |
 | `pixel/sky.ts` | 天空（抖动渐变 + 星 / 月 / 云）与远景剪影（山脊 / 城市 / 森林 / 桅杆 / 丘陵废墟 / 尖塔），周期函数按纹理宽度取整保证无缝 |

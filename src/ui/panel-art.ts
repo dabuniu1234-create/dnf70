@@ -74,8 +74,8 @@ export function panelIcon(kind: Icon, tone = 0xe7c58b): HTMLElement {
 
 // Source rectangles refer to the idle frame in the existing character sheets.
 const art = {
-  swordmaster: ['swordmaster-c', [46, 8, 100, 132], [78, 19, 35, 35]],
-  berserker: ['berserker-idle', [85, 42, 220, 232], [145, 52, 67, 67]],
+  swordmaster: ['swordmaster-c', [56, 4, 102, 134], [78, 19, 35, 35]],
+  berserker: ['berserker-idle', [92, 48, 194, 224], [176, 54, 68, 68]],
   asura: ['asura-idle', [83, 38, 220, 236], [169, 51, 68, 68]],
 } as const;
 
@@ -90,5 +90,23 @@ export function characterArt(id: CharacterId, portrait = false): HTMLCanvasEleme
   const image = new Image();
   image.onload = () => context?.drawImage(image, x, y, width, height, 0, 0, width, height);
   image.src = `./assets/actors/${file}.png`;
+  return canvas;
+}
+
+/** 裁剪城镇 NPC 4 帧精灵表（512×144）首帧用于对话立绘展示 */
+export function npcArt(npcId: string): HTMLCanvasElement {
+  const canvas = el('canvas', 'npcdlg-portrait-canvas');
+  canvas.width = 128;
+  canvas.height = 144;
+  canvas.setAttribute('aria-hidden', 'true');
+  const context = canvas.getContext('2d');
+  const image = new Image();
+  image.onload = () => {
+    if (!context) return;
+    context.imageSmoothingEnabled = false;
+    context.clearRect(0, 0, 128, 144);
+    context.drawImage(image, 0, 0, 128, 144, 0, 0, 128, 144);
+  };
+  image.src = `./assets/actors/npc-${npcId}.png`;
   return canvas;
 }
