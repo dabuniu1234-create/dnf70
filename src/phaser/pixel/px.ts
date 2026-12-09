@@ -51,16 +51,21 @@ export type DitherPattern = 'bayer4' | 'bayer2' | 'checker' | 'noise';
 
 /** 帧缓冲画笔：所有坐标取整，越界自动裁剪 */
 export class Px {
+  readonly width: number;
+  readonly height: number;
   readonly data: Uint8ClampedArray;
   readonly buf: Uint32Array;
   readonly rng: Rng;
 
   constructor(
-    readonly width: number,
-    readonly height: number,
+    width: number,
+    height: number,
     seed = 1,
   ) {
-    this.data = new Uint8ClampedArray(width * height * 4);
+    // Phaser 视口可能有小数尺寸，帧缓冲与 ImageData 必须使用同一组整数宽高。
+    this.width = Math.max(1, Math.ceil(width));
+    this.height = Math.max(1, Math.ceil(height));
+    this.data = new Uint8ClampedArray(this.width * this.height * 4);
     this.buf = new Uint32Array(this.data.buffer);
     this.rng = createRng(seed >>> 0);
   }
