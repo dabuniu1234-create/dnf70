@@ -40,6 +40,8 @@ jobs:
           fi
 
           printf '%s\n' "$GITHUB_SHA" > dist/version.txt
+          (cd dist && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$RUNNER_TEMP/dnf70-manifest.sha256"
+          mv "$RUNNER_TEMP/dnf70-manifest.sha256" dist/manifest.sha256
           parent=()
           if [[ -n "$(git ls-remote origin "$target")" ]]; then
             git fetch --no-tags --depth=1 origin "$target"
