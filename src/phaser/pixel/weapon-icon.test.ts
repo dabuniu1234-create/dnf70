@@ -19,12 +19,12 @@ const PNG_PREFIX = 'data:image/png;base64,';
 /** Px 帧缓冲是小端 ABGR（高位 alpha）：按同样的布局拼出「不透明的某个 0xRRGGBB」 */
 const packed = (hex: number): number => (0xff000000 | ((hex & 0xff) << 16) | (hex & 0xff00) | ((hex >> 16) & 0xff)) >>> 0;
 
-function analyze(spec: WeaponIconSpec, size: number) {
+function analyze(spec: WeaponIconSpec, size: WeaponIconSize) {
   const px = paintWeaponIcon(spec, size);
   const colors = new Set<number>();
   let opaque = 0;
-  let minX = size;
-  let minY = size;
+  let minX: number = size;
+  let minY: number = size;
   let maxX = -1;
   let maxY = -1;
   let tipX = 0;

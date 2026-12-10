@@ -6,11 +6,13 @@
  * - 不 import phaser：切场景通过 SceneDriver（表现层场景在 create() 里 attach）；
  * - 战斗场景通过 bindGame() 挂钩：Esc → requestPause()（场景自行 pause），HUD 刷新 → setTick()，
  *   通关 / 死亡由 run-stats 订阅规则事件判定，结算面板的数据全部来自统计与评分函数；
- * - 键位表按角色存在 keybindStore（localStorage，重启不丢）；keybindsFor() 给页面提示与战斗场景（输入映射 / HUD 角标）
- *   同一份引用，改键后缓存失效、下一次调用拿到新表；
+ * - 键位表按角色存在 keybindStore；t19 起键位 / 技能槽与背包 / 疲劳 / 通关记录一起进版本化存档（SaveStore，src/ui/storage.ts），
+ *   keybindsFor() 给页面提示与战斗场景（输入映射 / HUD 角标）同一份引用，改键后缓存失效、下一次调用拿到新表；
+ * - 存档写入时机（main-design §7.3）：任何改动后由 SaveStore 标脏，切页 / 关面板 / 进本 / 结算 / 每 3 秒 / 关闭页面时写盘
+ *   （先备份后写主档）；主档损坏或来自更新版本时 flow.saveNotice 给出提示且不覆盖原档（persistent = false）；
  * - t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）、武器图鉴（J）在战斗与城镇都能开；战斗中不暂停（DNF 口径），
- *   键盘动作由战斗场景转发到 session.requestPanel()；面板开着时 Esc / 菜单键 = 先关面板。背包按角色存内存
- *   （一期无存档，t14 接 SaveData 后换 backing，面板接口不变）。
+ *   键盘动作由战斗场景转发到 session.requestPanel()；面板开着时 Esc / 菜单键 = 先关面板。背包按角色存在存档里
+ *   （第一次取用时发一套演示配装作为新角色的初始装备，之后退出重进不丢）。
  * - NPC 对话（NpcDialogScreen）：openNpcDialog(id) 由表现层 Space 走近 NPC / 点击 NPC 调用，isTownModalOpen 期间表现层不响应按键；
  *   对话里的出售 / 购买 / 强化 / 增幅等直接改 bagFor(characterId)，强化 / 增幅的随机用流程持有的带种子 townRng。
  */
@@ -19,15 +21,17 @@ import { resolveAppearance, type ResolvedAppearance } from '../data/appearance';
 import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
 import type { CharacterId } from '../data/characters';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
+import { EQUIPMENT_REGISTRY } from '../data/equipment';
 import type { SkillSlots } from '../sim/combat/skills';
 import type { EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
 import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
+import { spendFatigue } from '../save';
 import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollDrops, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
 import { createEpic12Bag } from './inventory-data';
-import { createKeybindStore, type KeybindStore } from './keybind-store';
+import { createKeybindStore, KEYBIND_STORAGE_KEY, type KeybindStore } from './keybind-store';
 import type { CurrentRun, RoomState } from './map-window-data';
 import { createRunTracker, type RunStats } from './run-stats';
 import { showCashShopScreen } from './screens/CashShopScreen';
@@ -45,8 +49,9 @@ import { createInitialSkillTree, type SkillTreeState } from './skill-tree-data';
 import { showTitleScreen } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { showWeaponCodexScreen } from './screens/WeaponCodexScreen';
-import { browserStorage } from './storage';
+import { SaveStore, browserStorage } from './storage';
 import type { TouchHandlers } from './touch';
+import { defaultSlotsFor } from './skill-window-data';
 
 export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'keybinds' | 'result';
 
@@ -118,6 +123,9 @@ export interface FlowState {
 
 export const GAME_TITLE = '地下城与勇士 70级版';
 
+/** 自动存档间隔（毫秒）：切页 / 关面板 / 进本 / 结算之外的兜底，面板开着时改了背包也会在这个时间内落盘 */
+export const AUTOSAVE_INTERVAL_MS = 3000;
+
 class FlowController {
   readonly state: FlowState = {
     screen: 'boot',
@@ -136,16 +144,30 @@ class FlowController {
   /** t13 面板（背包 / 技能窗口 / 状态窗口 / 武器图鉴）：同一时间只开一个；战斗中不暂停，城镇里也不挡场景 */
   private panel: (ScreenHandle & { refresh?: () => void }) | null = null;
   private panelKind: PanelKind | null = null;
-  /** 背包按角色存内存（默认配装为 +12 史诗全身） */
-  private readonly bags = new Map<CharacterId, EquipmentBag>();
   /** 技能加点与快捷栏状态（按角色存储） */
   private readonly skillTrees = new Map<CharacterId, SkillTreeState>();
   /** 商城点券与穿戴衣柜状态（按角色存储） */
   private readonly wardrobes = new Map<CharacterId, CashWardrobeState>();
   /** 城镇任务状态（按角色存储） */
   private readonly questStates = new Map<CharacterId, QuestState>();
-  /** 键位表按角色持久化（localStorage 不可用时退回内存：本局有效） */
-  private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage() });
+  /** 存档（t19）：背包 / 键位 / 疲劳 / 通关记录的唯一来源；标题页 / 设置页可直接读它（load 提示、settings） */
+  readonly save: SaveStore = new SaveStore({
+    storage: browserStorage(),
+    registry: EQUIPMENT_REGISTRY,
+    bagDeps: { characterLevel: 70 },
+    newCharacter: (characterId) => ({ id: characterId, bag: createEpic12Bag(characterId as CharacterId).toJSON() }),
+    defaultSlots: (characterId) => defaultSlotsFor(characterId as CharacterId),
+    legacyKeybindsKey: KEYBIND_STORAGE_KEY,
+  });
+  /**
+   * 读档提示（null = 正常）：主档损坏 / 来自更新版本 / 浏览器禁用本地存储。前两种情况进度只在内存里、不覆盖原档
+   * （SaveStore.persistent = false），标题页应把它显示给玩家；玩家确认后调 flow.save.startNewGame() 重开。
+   */
+  readonly saveNotice: string | null;
+  /** 键位表按角色持久化（进版本化存档；浏览器禁用存储时退回内存：本局有效） */
+  private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage(), backing: this.save, defaultSlots: (characterId) => defaultSlotsFor(characterId as CharacterId) });
+  /** 定时写盘（切页 / 关面板之外的兜底：面板开着时改了背包也会在 3 秒内落盘）；attach() 时才启动，node 测试不受影响 */
+  private autosaveTimer: ReturnType<typeof setInterval> | undefined;
   /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
   private readonly keybindCache = new Map<string, Keybinds>();
   /** 城镇里的规则随机（NPC 强化 / 增幅）：带种子的 Rng；试玩桥 setSeed 可重置，保证同种子可复现 */
@@ -157,6 +179,18 @@ class FlowController {
   private readonly rngView: Rng;
 
   constructor() {
+    const load = this.save.load;
+    this.saveNotice =
+      load.status === 'corrupt'
+        ? `本地存档已损坏（${load.reason ?? '原因未知'}）。为避免覆盖坏档，本局进度暂时不会保存；确认不要旧档后可点「重新开始」新建存档。`
+        : load.status === 'newer-version'
+          ? `${load.reason ?? '存档来自更新版本'}。为避免降级损坏，本局进度暂时不会保存。`
+            : load.status === 'unavailable'
+              ? '浏览器禁用了本地存储：本局进度只在内存里，关闭页面会丢失。'
+              : null;
+    // 选角页的名字输入框预填存档里的角色名（已有角色不被随机名覆盖）
+    const savedName = this.save.progressOf(this.state.characterId)?.name;
+    if (savedName) this.state.characterName = savedName;
     this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
     const self = this;
     this.rngView = {
@@ -171,9 +205,23 @@ class FlowController {
     };
   }
 
-  /** 场景 create() 调用：告诉流程怎么切场景 */
+  /** 场景 create() 调用：告诉流程怎么切场景；同时启动自动存档（定时 + 关闭页面） */
   attach(driver: SceneDriver): void {
     this.driver = driver;
+    this.startAutosave();
+  }
+
+  /** 定时写盘 + 关闭 / 隐藏页面时写盘（只在浏览器里启动一次） */
+  private startAutosave(): void {
+    if (this.autosaveTimer !== undefined) return;
+    if (typeof globalThis.addEventListener === 'function') {
+      const flush = (): void => {
+        this.save.flushIfDirty();
+      };
+      globalThis.addEventListener('pagehide', flush);
+      globalThis.addEventListener('visibilitychange', flush);
+      this.autosaveTimer = setInterval(flush, AUTOSAVE_INTERVAL_MS);
+    }
   }
 
   /** 重置城镇随机（试玩桥 setSeed）：之后 NPC 强化 / 增幅的结果按该种子可复现 */
@@ -202,14 +250,9 @@ class FlowController {
 
   // ---------------------------------------------------------------- 背包 / 面板
 
-  /** 某角色的背包（第一次取时发一套 +12 史诗全身毕业配装；穿脱/强化直接改它） */
+  /** 某角色的背包（存档里没有这个角色时发一套 +12 史诗全身毕业配装作为初始装备；穿脱直接改它） */
   bagFor(characterId: string): EquipmentBag {
-    let bag = this.bags.get(characterId as CharacterId);
-    if (!bag) {
-      bag = createEpic12Bag(characterId as CharacterId);
-      this.bags.set(characterId as CharacterId, bag);
-    }
-    return bag;
+    return this.save.bagFor(characterId);
   }
 
   /** 某角色的城镇任务进度 */
@@ -272,6 +315,8 @@ class FlowController {
       this.panel = null;
       this.panelKind = null;
       delete this.root?.dataset.panel;
+      // 页面自己关掉自己（再按一次开关键 / 页内 Esc）：面板里改了背包 / 键位，同样立即写盘
+      this.save.flushIfDirty();
     };
     const common = { parent, keybinds, keyMode: options.keyMode, onClose } as const;
     if (kind === 'inventory') {
@@ -351,6 +396,8 @@ class FlowController {
     this.panelKind = null;
     delete this.root?.dataset.panel;
     panel?.dispose();
+    // 面板里改了背包 / 键位：关面板即写盘（main-design §7.3）
+    this.save.flushIfDirty();
   }
 
   /** 再按一次开关键 = 关闭 */
@@ -445,13 +492,19 @@ class FlowController {
   // ---------------------------------------------------------------- 进本 / 回城
 
   private enterTown(choice: CharacterChoice): void {
+    // 已有角色保留存档里的名字（选角页的随机名只给新角色）；角色记录 / 等级 / 疲劳随存档走，没有这个角色 = 新建
+    const name = this.save.progressOf(choice.characterId)?.name || choice.name;
     this.state.characterId = choice.characterId;
-    this.state.characterName = choice.name;
+    this.state.characterName = name;
+    this.state.fatigue = this.save.ensureCharacter(choice.characterId, name).fatigue;
+    this.save.flushIfDirty();
     this.driver?.start(FLOW_SCENE.town, { characterId: choice.characterId, characterName: choice.name });
   }
 
   private enterDungeon(entry: DungeonEntry): void {
-    this.state.fatigue = Math.max(0, this.state.fatigue - entry.fatigue);
+    this.state.fatigue = spendFatigue(this.state.fatigue, entry.fatigue);
+    this.save.setFatigue(this.state.characterId, this.state.fatigue);
+    this.save.flush();
     const launch = launchFor(entry, this.state.characterId, this.state.characterName);
     this.driver?.start(FLOW_SCENE.game, launch);
   }
@@ -607,6 +660,11 @@ class FlowController {
       drops: cleared ? rollDrops(launch.category, score.grade) : [],
     };
     this.state.lastResult = result;
+    // 通关记录进存档（训练场不算地下城记录）；结算即写盘
+    if (launch.category !== 'training') {
+      this.save.recordDungeonRun(launch.characterId, { dungeonId: launch.dungeonId, difficulty: 'normal', ticks: stats.elapsedTicks, cleared });
+    }
+    this.save.flushIfDirty();
     this.setScreen('result');
     this.show(
       () =>
@@ -648,6 +706,8 @@ class FlowController {
   }
 
   private setScreen(screen: FlowScreen): void {
+    // 切页前把改动写盘（背包 / 键位 / 疲劳 / 通关记录；main-design §7.3「改变后立即写」）
+    this.save.flushIfDirty();
     this.state.screen = screen;
     this.container().dataset.screen = screen;
   }

@@ -3,8 +3,11 @@
  *
  * - 数据结构复用存档层的 CharacterKeybindsSnapshot（角色 → keybinds + slots），读入一律经过 normalize；
  * - 改键冲突由规则层 rebind() 处理（与占用者交换），这里只负责持久化与通知；
- * - 持久化：一期单独一个 key（KEYBIND_STORAGE_KEY，localStorage 适配器 src/ui/storage.ts），
- *   存档任务落地完整 SaveData 后，把 backing 换成 SaveData.character[id].keybinds 即可，接口不变。
+ * - 持久化两种 backing（二选一，接口不变）：
+ *   · backing（t19 起推荐）：键位 / 技能槽进版本化存档 SaveData.characters[].keybinds / slots（src/ui/storage.ts 的 SaveStore），
+ *     与背包 / 通关记录同一个档，一起迁移；
+ *   · 旧 key（KEYBIND_STORAGE_KEY）：没有传 backing 时沿用，兼容仍在单独读写键位的调用方；
+ *     首次进入主档时由 loadSave 把它并入主档（只导一次，见 docs/api/save.md）。
  * 本文件不碰 DOM：存储通过 StorageLike 注入，可在 node 里用 MemoryStorage 单测。
  */
 
@@ -33,11 +36,19 @@ export interface KeybindStore {
   subscribe(listener: (characterId: string, snapshot: CharacterKeybindsSnapshot) => void): () => void;
 }
 
+/** 键位的替身存储（版本化存档 SaveStore 实现它）：有记录才返回，没有 = 让存储按默认值建 */
+export interface KeybindBacking {
+  get(characterId: string): CharacterKeybindsSnapshot | undefined;
+  set(characterId: string, snapshot: CharacterKeybindsSnapshot): void;
+}
+
 export interface KeybindStoreOptions {
-  /** null = 只在内存里（本局有效） */
+  /** 旧 key 的存储（null = 只在内存里，本局有效）；传了 backing 时不再使用 */
   storage: StorageLike | null;
   /** 新建角色 / 无记录时的默认技能槽（缺省全空） */
   defaultSlots?: (characterId: string) => readonly (string | null)[];
+  /** 版本化存档（t19）：有它时键位 / 技能槽进主档而不是旧 key */
+  backing?: KeybindBacking;
 }
 
 interface StoredFile {
@@ -47,25 +58,28 @@ interface StoredFile {
 
 export function createKeybindStore(options: KeybindStoreOptions): KeybindStore {
   const storage = options.storage;
-  const file = loadFile(storage);
+  const backing = options.backing;
+  const file: StoredFile = backing ? { schemaVersion: 1, characters: {} } : loadFile(storage);
   const listeners = new Set<(characterId: string, snapshot: CharacterKeybindsSnapshot) => void>();
 
   const defaultsFor = (characterId: string): CharacterKeybindsSnapshot =>
     defaultCharacterKeybinds(characterId, options.defaultSlots?.(characterId) ?? []);
 
   const persist = (): void => {
+    if (backing) return;
     writeJson(storage, KEYBIND_STORAGE_KEY, { schemaVersion: 1, characters: file.characters } satisfies StoredFile);
   };
 
   const commit = (characterId: string, snapshot: CharacterKeybindsSnapshot): CharacterKeybindsSnapshot => {
-    file.characters[characterId] = { characterId, keybinds: snapshot.keybinds, slots: snapshot.slots };
+    if (backing) backing.set(characterId, snapshot);
+    else file.characters[characterId] = { characterId, keybinds: snapshot.keybinds, slots: snapshot.slots };
     persist();
     for (const listener of [...listeners]) listener(characterId, snapshot);
     return snapshot;
   };
 
   const get = (characterId: string): CharacterKeybindsSnapshot => {
-    const raw = file.characters[characterId];
+    const raw = backing ? backing.get(characterId) : file.characters[characterId];
     if (raw === undefined) return defaultsFor(characterId);
     const snapshot = normalizeCharacterKeybinds(raw);
     // 旧记录没有 slots（全空）：补默认技能槽
