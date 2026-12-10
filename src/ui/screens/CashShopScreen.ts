@@ -8,22 +8,26 @@
 import type { CharacterId } from '../../data/characters';
 import {
   AVATAR_SET_THEMES,
+  AVATAR_SLOT_LABELS,
   buyCashGoods,
   CASH_CATALOG,
   CASH_TAB_DEFS,
+  dominantAvatarSet,
   equipCashGoods,
   findCashGoods,
   isCashItemEquipped,
   isEquipableCashGoods,
   type AvatarSetId,
+  type AvatarSlotKey,
   type CashGoods,
   type CashTab,
   type CashWardrobeState,
 } from '../../data/cash-shop';
+import { resolveAppearance } from '../../data/appearance';
 import type { EquipmentBag } from '../../sim/equipment';
 import { button, el, isEscapeKey } from '../dom';
+import { renderHeroPreview, type HeroPreviewHandle } from '../hero-preview';
 import { formatNumber } from '../inventory-data';
-import { characterArt } from '../panel-art';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
 
@@ -38,7 +42,7 @@ export interface CashShopOptions extends ScreenOptions {
 export type CashShopHandle = ScreenHandle;
 
 interface TryOnState {
-  avatarSet: AvatarSetId | null;
+  slots: Partial<Record<AvatarSlotKey, AvatarSetId>>;
   petId: string | null;
   auraId: string | null;
   weaponCosmetic: string | null;
@@ -72,9 +76,20 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
   let notice = '';
   let petFrame = 0;
   let disposed = false;
+  let previewHandle: HeroPreviewHandle | null = null;
+
+  const cloneWardrobeSlots = (): Partial<Record<AvatarSlotKey, AvatarSetId>> => {
+    const out: Partial<Record<AvatarSlotKey, AvatarSetId>> = { ...wardrobe.equippedSlots };
+    if (wardrobe.equippedAvatarSet) {
+      for (const k of Object.keys(AVATAR_SLOT_LABELS) as AvatarSlotKey[]) {
+        if (!out[k]) out[k] = wardrobe.equippedAvatarSet;
+      }
+    }
+    return out;
+  };
 
   const tryOn: TryOnState = {
-    avatarSet: wardrobe.equippedAvatarSet,
+    slots: cloneWardrobeSlots(),
     petId: wardrobe.equippedPetId,
     auraId: wardrobe.equippedAuraId,
     weaponCosmetic: wardrobe.equippedWeaponCosmetic,
@@ -83,10 +98,7 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
   const petTimer = window.setInterval(() => {
     if (disposed) return;
     petFrame = (petFrame + 1) % 4;
-    const petImg = panel.querySelector<HTMLImageElement>('.cash-try-pet');
-    if (petImg && tryOn.petId) {
-      petImg.src = `./assets/pet/${tryOn.petId}_${petFrame}.webp`;
-    }
+    previewHandle?.setPetFrame(petFrame);
   }, 240);
 
   mount.addCleanup(() => window.clearInterval(petTimer));
@@ -98,23 +110,35 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
     options.onClose();
   };
 
+  function fillTryOnAllSlots(setId: AvatarSetId): void {
+    for (const k of Object.keys(AVATAR_SLOT_LABELS) as AvatarSlotKey[]) {
+      tryOn.slots[k] = setId;
+    }
+  }
+
   function applyTryOnFromItem(item: CashGoods): void {
     if (item.bundleSet) {
-      tryOn.avatarSet = item.bundleSet;
+      fillTryOnAllSlots(item.bundleSet);
       if (item.bundlePetId) tryOn.petId = item.bundlePetId;
       if (item.bundleAuraId) tryOn.auraId = item.bundleAuraId;
       if (item.bundleWeapon) tryOn.weaponCosmetic = item.bundleWeapon;
       return;
     }
-    if (item.wholeSet) tryOn.avatarSet = item.wholeSet;
-    else if (item.avatarSet) tryOn.avatarSet = item.avatarSet;
-    else if (item.weaponCosmetic) tryOn.weaponCosmetic = item.weaponCosmetic;
+    if (item.wholeSet) {
+      fillTryOnAllSlots(item.wholeSet);
+      return;
+    }
+    if (item.avatarSlot && item.avatarSet) {
+      tryOn.slots[item.avatarSlot] = item.avatarSet;
+      return;
+    }
+    if (item.weaponCosmetic) tryOn.weaponCosmetic = item.weaponCosmetic;
     else if (item.petId) tryOn.petId = item.petId;
     else if (item.auraId) tryOn.auraId = item.auraId;
   }
 
   function resetTryOn(): void {
-    tryOn.avatarSet = wardrobe.equippedAvatarSet;
+    tryOn.slots = cloneWardrobeSlots();
     tryOn.petId = wardrobe.equippedPetId;
     tryOn.auraId = wardrobe.equippedAuraId;
     tryOn.weaponCosmetic = wardrobe.equippedWeaponCosmetic;
@@ -267,30 +291,25 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
     const sel = findCashGoods(selectedId) ?? visibleGoods()[0];
 
     const stage = el('div', 'cash-tryon-stage');
-    if (tryOn.avatarSet) {
-      stage.style.setProperty('--try-glow', AVATAR_SET_THEMES[tryOn.avatarSet].glowColor);
+    const tryApp = resolveAppearance(options.characterId, bag, wardrobe, tryOn.slots, {
+      weaponCosmetic: tryOn.weaponCosmetic,
+      auraId: tryOn.auraId,
+      petId: tryOn.petId,
+    });
+    const domSet = dominantAvatarSet(tryOn.slots);
+    if (domSet) {
+      stage.style.setProperty('--try-glow', AVATAR_SET_THEMES[domSet].glowColor);
     }
-    if (tryOn.auraId) {
-      const auraImg = el('img', 'cash-try-aura');
-      auraImg.src = `./assets/aura/${tryOn.auraId}.webp`;
-      auraImg.alt = '';
-      stage.appendChild(auraImg);
-    }
-    const hero = characterArt(options.characterId);
-    hero.classList.add('cash-try-hero');
-    if (tryOn.avatarSet) {
-      hero.style.filter = AVATAR_SET_THEMES[tryOn.avatarSet].filterCss;
-    }
-    stage.appendChild(hero);
-    if (tryOn.petId) {
-      const petImg = el('img', 'cash-try-pet');
-      petImg.src = `./assets/pet/${tryOn.petId}_${petFrame}.webp`;
-      petImg.alt = '';
-      stage.appendChild(petImg);
-    }
+    previewHandle = renderHeroPreview({
+      characterId: options.characterId,
+      appearance: tryApp,
+      compact: true,
+    });
+    previewHandle.setPetFrame(petFrame);
+    stage.appendChild(previewHandle.root);
 
     const stageLabels = el('div', 'cash-try-labels');
-    if (tryOn.avatarSet) stageLabels.appendChild(el('span', 'cash-try-pill', AVATAR_SET_THEMES[tryOn.avatarSet].badge));
+    if (domSet) stageLabels.appendChild(el('span', 'cash-try-pill', AVATAR_SET_THEMES[domSet].badge));
     if (tryOn.weaponCosmetic) stageLabels.appendChild(el('span', 'cash-try-pill', tryOn.weaponCosmetic));
     if (tryOn.auraId) stageLabels.appendChild(el('span', 'cash-try-pill', findCashGoods(`aura_${tryOn.auraId}`)?.name ?? tryOn.auraId));
     if (tryOn.petId) stageLabels.appendChild(el('span', 'cash-try-pill', findCashGoods(`pet_${tryOn.petId}`)?.name ?? tryOn.petId));

@@ -21,6 +21,7 @@ import { TOWN_NPCS, type TownNpc } from '../../../ui/flow-data';
 import { SCENE_KEYS } from '../../config';
 import { TOWN_PORTAL_KEY, hasHeroIdleArt, hasNpcArt } from '../../assets';
 import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
+import { HeroAppearanceOverlay } from '../../pixel/actor-appearance';
 import { ActorSprite, IdleActor } from '../../pixel/actor-view';
 import { ActorLibrary } from '../../pixel/actor-library';
 import { PixelStage } from '../../pixel/stage';
@@ -153,6 +154,7 @@ export class TownScene extends Phaser.Scene {
   private readonly keys = createInputState();
   private readonly heroGait = createGaitTracker();
   private heroSprite?: ActorSprite;
+  private heroAppearance?: HeroAppearanceOverlay;
   private heroPos = { ...HERO_SPAWN };
   private heroFacing: 1 | -1 = 1;
   private heroAnimMs = 0;
@@ -222,6 +224,7 @@ export class TownScene extends Phaser.Scene {
         portal: { x: PORTAL_X, y: PORTAL_Y },
         nearbyTarget: this.nearbyTarget,
         fatigue: flow.state.fatigue,
+        appearanceKey: flow.appearanceFor(this.characterId as never).cacheKey,
         /** bark = 该 NPC 此刻正在显示的站街台词（null = 没显示） */
         npcs: this.npcs.map((entry) => ({ id: entry.npc.id, x: entry.x, y: entry.y, bark: entry.bark.current, questMarker: entry.questBadge.kind })),
         view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0 },
@@ -243,6 +246,7 @@ export class TownScene extends Phaser.Scene {
       facing: this.heroFacing,
     });
     this.actors.push(this.heroSprite);
+    this.heroAppearance = new HeroAppearanceOverlay(this, this.heroSprite, this.projection, this.heroPos);
     this.heroLabel = this.add.text(0, 0, this.characterName || def?.name || '', {
       ...LABEL_STYLE,
       fontFamily: '"STSong", "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
@@ -707,6 +711,7 @@ export class TownScene extends Phaser.Scene {
     const hx = Math.round(this.heroPos.x);
     const hy = Math.round(this.heroPos.y);
     this.heroSprite.placeAt(hx, hy, 0);
+    this.heroAppearance?.sync(flow.appearanceFor(this.characterId as never), hx, hy, 0, this.heroFacing, this.portalTimeMs);
     if (!this.heroLabel) return;
     const heroLabelOffset = this.characterId === 'swordmaster' || hasHeroIdleArt(this.characterId) ? 104 : 74;
     this.heroLabel.setPosition(hx, this.room.groundY + hy - heroLabelOffset);
@@ -758,6 +763,8 @@ export class TownScene extends Phaser.Scene {
     releaseAll(this.keys);
     resetGaitTracker(this.heroGait);
     for (const actor of this.actors.splice(0)) actor.destroy();
+    this.heroAppearance?.destroy();
+    this.heroAppearance = undefined;
     this.heroSprite = undefined;
     this.library = undefined;
     this.portal?.groundGfx.destroy();

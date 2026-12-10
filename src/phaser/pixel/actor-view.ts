@@ -127,6 +127,8 @@ export class ActorSprite {
   private readonly walkSheetKey?: string;
   private readonly moveSheetKey?: string;
   private currentSheetKey = '';
+  private currentBaseSheetKey = '';
+  private sheetOverrides: Record<string, string> = {};
   private readonly library: ActorLibrary;
   private readonly skin: ActorSkin;
 
@@ -191,6 +193,7 @@ export class ActorSprite {
       this.currentKey = idleKey;
     }
     this.currentSheetKey = this.currentKey;
+    this.currentBaseSheetKey = this.currentKey;
     this.shadow.setScale(this.shadowScale);
     this.body.setFlipX(entity.facing === -1);
     this.shadowPlaced = { object: this.shadow, y: entity.pos.y, z: 0, depthOffset: -0.5 };
@@ -199,6 +202,18 @@ export class ActorSprite {
     projection.add(this.shadowPlaced);
     projection.add(this.auraPlaced);
     projection.add(this.bodyPlaced);
+  }
+
+  setSheetOverrides(overrides: Record<string, string>): void {
+    this.sheetOverrides = overrides;
+    if (this.currentBaseSheetKey && (this.sheetMode || this.idleSheetKey)) {
+      this.setSheetTextureAndFrame(this.currentBaseSheetKey, this.currentSheetFrame);
+    }
+  }
+
+  private resolveSheetKey(baseKey: string): string {
+    const mapped = this.sheetOverrides[baseKey];
+    return mapped && this.scene.textures.exists(mapped) ? mapped : baseKey;
   }
 
   setFrame(anim: ActorAnim, frame: number): void {
@@ -229,7 +244,9 @@ export class ActorSprite {
     this.body.setOrigin(ACTOR_FEET_X / ACTOR_FRAME_WIDTH, ACTOR_FEET_Y / ACTOR_FRAME_HEIGHT);
   }
 
-  private setSheetTextureAndFrame(key: string, index: number): void {
+  private setSheetTextureAndFrame(baseKey: string, index: number): void {
+    this.currentBaseSheetKey = baseKey;
+    const key = this.resolveSheetKey(baseKey);
     if (key !== this.currentSheetKey) {
       this.currentSheetKey = key;
       this.currentSheetFrame = index;
@@ -245,7 +262,7 @@ export class ActorSprite {
   private spawnAfterimage(offsetX = 0, tint = 0x5ce1ff, alpha = 0.34, frame = this.currentSheetFrame): void {
     if (!this.sheetMode || !this.scene.sys?.isActive()) return;
     const ghost = this.scene.add
-      .image(this.body.x + offsetX, this.body.y, SWORDMASTER_SHEET_KEY, frame)
+      .image(this.body.x + offsetX, this.body.y, this.resolveSheetKey(SWORDMASTER_SHEET_KEY), frame)
       .setOrigin(this.body.originX, this.body.originY)
       .setScale(this.body.scaleX, this.body.scaleY)
       .setFlipX(this.body.flipX)

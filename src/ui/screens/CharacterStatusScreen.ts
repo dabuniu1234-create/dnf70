@@ -9,7 +9,18 @@
  */
 
 import { getCharacter, type CharacterId } from '../../data/characters';
-import { AVATAR_SET_THEMES, AVATAR_SLOT_LABELS, findCashGoods, type AvatarSlotKey, type CashWardrobeState } from '../../data/cash-shop';
+import {
+  AVATAR_SET_THEMES,
+  AVATAR_SLOT_LABELS,
+  equipCashGoods,
+  findCashGoods,
+  unequipAvatarSlot,
+  unequipCashCosmetic,
+  type AvatarSetId,
+  type AvatarSlotKey,
+  type CashWardrobeState,
+} from '../../data/cash-shop';
+import { resolveAppearance } from '../../data/appearance';
 import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { itemIconFor, materialIconFor } from '../../data/icons';
 import { ENHANCEABLE_SLOTS, SLOT_FAMILY, type EquipmentBag, type EquipSlot, type Rarity } from '../../sim/equipment';
@@ -17,6 +28,7 @@ import type { Keybinds } from '../../sim/keybinds';
 import { computePanel } from '../../sim/stats/panel';
 import { LEVEL_CAP, type StatPanel } from '../../sim/stats/types';
 import { button, el, isEscapeKey } from '../dom';
+import { renderHeroPreview, type HeroPreviewHandle } from '../hero-preview';
 import {
   buildInventoryView,
   compareItemWithEquipped,
@@ -29,7 +41,7 @@ import {
 } from '../inventory-data';
 import { attachItemTooltip, hideItemTooltip } from '../item-tooltip';
 import { keybindsHave } from '../keys';
-import { characterArt, panelIcon } from '../panel-art';
+import { panelIcon } from '../panel-art';
 import { statIcon, type StatIconKind } from '../stat-icons';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
@@ -114,9 +126,11 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
 
   // 宠物帧动画定时器（仅在宠物页或穿戴宠物时驱动）
   let petFrame = 0;
+  let previewHandle: HeroPreviewHandle | null = null;
   const petTimer = window.setInterval(() => {
     if (disposed) return;
     petFrame = (petFrame + 1) % 4;
+    previewHandle?.setPetFrame(petFrame);
     const petImgs = panel.querySelectorAll<HTMLImageElement>('img[data-pet-anim]');
     for (const img of petImgs) {
       const petId = img.dataset.petAnim;
@@ -272,35 +286,27 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
 
   function renderStageVisual(stage: HTMLElement): void {
-    const wardrobe = options.wardrobe;
-    const auraId = wardrobe?.equippedAuraId;
-    if (auraId) {
-      const auraImg = el('img', 'character-stage-aura');
-      auraImg.src = `./assets/aura/${auraId}.webp`;
-      auraImg.alt = '';
-      stage.appendChild(auraImg);
+    const appearance = resolveAppearance(options.characterId, options.bag, options.wardrobe);
+    previewHandle = renderHeroPreview({
+      characterId: options.characterId,
+      appearance,
+    });
+    previewHandle.setPetFrame(petFrame);
+    stage.appendChild(previewHandle.root);
+    if (appearance.weaponCosmetic) {
+      stage.appendChild(el('span', 'character-cosmetic-tag', `武器装扮：${appearance.weaponCosmetic}`));
     }
-    const art = characterArt(options.characterId);
-    if (wardrobe?.equippedAvatarSet) {
-      const theme = AVATAR_SET_THEMES[wardrobe.equippedAvatarSet];
-      art.style.filter = theme.filterCss;
-    }
-    stage.appendChild(art);
+  }
 
-    if (wardrobe?.equippedPetId) {
-      const petImg = el('img', 'character-stage-pet');
-      petImg.src = `./assets/pet/${wardrobe.equippedPetId}_0.webp`;
-      petImg.dataset.petAnim = wardrobe.equippedPetId;
-      petImg.alt = '';
-      stage.appendChild(petImg);
-    }
-    if (wardrobe?.equippedWeaponCosmetic) {
-      stage.appendChild(el('span', 'character-cosmetic-tag', `武器装扮：${wardrobe.equippedWeaponCosmetic}`));
-    }
+  function ownedSetsForSlot(wardrobe: CashWardrobeState | undefined, slotKey: AvatarSlotKey): AvatarSetId[] {
+    if (!wardrobe) return [];
+    const order: readonly AvatarSetId[] = ['spring', 'summer', 'academy', 'sky1', 'sky2'];
+    return order.filter((setId) => wardrobe.ownedIds.includes(`av_${slotKey}_${setId}`) || wardrobe.equippedSlots[slotKey] === setId);
   }
 
   function renderPaper(): void {
     hideItemTooltip();
+    previewHandle = null;
     paperContent.replaceChildren();
     const view = buildInventoryView(options.bag);
     const bySlot = new Map(view.equipment.map((entry) => [entry.slot, entry.item]));
@@ -329,7 +335,10 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       const middle = el('div', 'character-paper-middle is-avatar-mode');
       const makeAvatarSlot = (slotKey: AvatarSlotKey, fallbackGlyph: string): HTMLElement => {
         const setId = wardrobe?.equippedSlots[slotKey];
-        const slot = el('div', `character-cosmetic-slot${setId ? ' is-equipped' : ''}`);
+        const ownedSets = ownedSetsForSlot(wardrobe, slotKey);
+        const slot = button('', `character-cosmetic-slot${setId ? ' is-equipped' : ''}`);
+        slot.dataset.avatarSlot = slotKey;
+        slot.title = setId ? '点击切换已拥有装扮，右键卸下' : (ownedSets.length > 0 ? '点击穿戴已拥有装扮' : '商城购买后可在此穿脱');
         if (setId) {
           const img = el('img', 'character-cosmetic-img');
           img.src = `./assets/cash/av_${slotKey}_${setId}.webp`;
@@ -339,6 +348,28 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
           slot.appendChild(el('span', 'character-cosmetic-glyph', fallbackGlyph));
         }
         slot.appendChild(el('span', 'character-slot-label', AVATAR_SLOT_LABELS[slotKey]));
+        slot.addEventListener('click', () => {
+          if (!wardrobe || ownedSets.length === 0) return;
+          const curIdx = setId ? ownedSets.indexOf(setId) : -1;
+          const nextSet = ownedSets[curIdx + 1];
+          if (nextSet) {
+            const goods = findCashGoods(`av_${slotKey}_${nextSet}`);
+            if (goods) notice = equipCashGoods(wardrobe, goods);
+          } else {
+            notice = unequipAvatarSlot(wardrobe, slotKey);
+          }
+          options.onChange?.();
+          renderAll();
+        });
+        const onRemove = (ev: Event) => {
+          ev.preventDefault();
+          if (!wardrobe || !setId) return;
+          notice = unequipAvatarSlot(wardrobe, slotKey);
+          options.onChange?.();
+          renderAll();
+        };
+        slot.addEventListener('contextmenu', onRemove);
+        slot.addEventListener('dblclick', onRemove);
         return slot;
       };
       const leftRail = el('div', 'character-slot-rail');
@@ -346,9 +377,20 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       const stage = el('div', 'character-stage');
       if (wardrobe?.equippedAvatarSet) {
         const theme = AVATAR_SET_THEMES[wardrobe.equippedAvatarSet];
-        stage.appendChild(el('span', 'character-placeholder-badge is-active is-top', theme.name));
+        const badge = el('span', 'character-placeholder-badge is-active is-top', theme.name);
+        stage.appendChild(badge);
       }
       renderStageVisual(stage);
+      if (wardrobe && (wardrobe.equippedAvatarSet || Object.keys(wardrobe.equippedSlots).length > 0)) {
+        const stripBtn = button('卸下时装', 'btn btn-ghost btn-sm character-avatar-strip');
+        stripBtn.dataset.action = 'unequip-avatar-all';
+        stripBtn.addEventListener('click', () => {
+          notice = unequipCashCosmetic(wardrobe, 'avatar');
+          options.onChange?.();
+          renderAll();
+        });
+        stage.appendChild(stripBtn);
+      }
       const rightRail = el('div', 'character-slot-rail');
       for (const key of AVATAR_RIGHT) rightRail.appendChild(makeAvatarSlot(key, '饰'));
       middle.append(leftRail, stage, rightRail);
@@ -382,6 +424,28 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         el('p', 'character-pet-empty-title', petGoods ? petGoods.name : '未携带宠物'),
         ...(auraGoods ? [el('p', 'character-pet-empty-note', auraGoods.name)] : []),
       );
+      if (wardrobe && (petGoods || auraGoods)) {
+        const btnRow = el('div', 'character-pet-actions');
+        if (petGoods) {
+          const btn = button('卸下宠物', 'btn btn-ghost btn-sm');
+          btn.addEventListener('click', () => {
+            notice = unequipCashCosmetic(wardrobe, 'pet');
+            options.onChange?.();
+            renderAll();
+          });
+          btnRow.appendChild(btn);
+        }
+        if (auraGoods) {
+          const btn = button('卸下光环', 'btn btn-ghost btn-sm');
+          btn.addEventListener('click', () => {
+            notice = unequipCashCosmetic(wardrobe, 'aura');
+            options.onChange?.();
+            renderAll();
+          });
+          btnRow.appendChild(btn);
+        }
+        altar.appendChild(btnRow);
+      }
     } else {
       altar.append(
         el('div', 'character-pet-ring'),

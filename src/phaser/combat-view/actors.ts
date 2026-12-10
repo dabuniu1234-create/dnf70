@@ -32,6 +32,10 @@ export class HeroView {
     this.body = this.sprite.body;
   }
 
+  get actorSprite(): ActorSprite {
+    return this.sprite;
+  }
+
   /** 每帧同步：位置、朝向、动画、施放姿势、白闪 */
   sync(entity: CombatEntity, cast: CastPose | undefined, projection: StageProjection, gait?: MoveGait): void {
     this.sprite.sync(entity, cast, gait);

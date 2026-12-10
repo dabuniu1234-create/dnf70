@@ -77,11 +77,12 @@ import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
 import { PixelStage } from '../pixel/stage';
 import { themeForDungeon } from '../pixel/themes';
+import { HeroAppearanceOverlay } from '../pixel/actor-appearance';
 import { ActorLibrary } from '../pixel/actor-library';
 import { skinForCharacter, type ActorSkin } from '../pixel/actor';
 import type { CastPose } from '../pixel/actor-view';
 import { requireTuning } from '../runtime';
-import { queueCombatFx, queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
+import { queueAppearanceArt, queueCombatFx, queueHeroArt, queueStageArt, trackSceneLoading } from '../scene-assets';
 import { StageProjection, type Placed } from '../ysort';
 import { DummyView, HeroView, MonsterView, skinFromGreybox } from '../combat-view/actors';
 import { CombatEffects } from '../combat-view/effects';
@@ -157,6 +158,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private room?: PixelStage;
   private projection?: StageProjection;
   private heroView?: HeroView;
+  private heroAppearance?: HeroAppearanceOverlay;
   private readonly dummies = new Map<number, DummyView>();
   private readonly monsters = new Map<number, ActiveMonster>();
   private groundDrops: GroundDrop[] = [];
@@ -188,6 +190,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const launch = readGameLaunch(this.scene.settings.data);
     queueStageArt(this, themeForDungeon(launch.dungeonId).id);
     queueHeroArt(this, launch.characterId, true);
+    queueAppearanceArt(this);
     queueCombatFx(this);
     trackSceneLoading(this, '正在加载地下城…');
   }
@@ -256,6 +259,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.debugBoxes = this.add.graphics().setDepth(-500);
     this.heroView = new HeroView(this, this.actors, this.skin, this.projection, this.hero);
+    this.heroAppearance = new HeroAppearanceOverlay(this, this.heroView.actorSprite, this.projection, this.hero.pos);
     this.effects = new CombatEffects(this, () => this.room?.groundY ?? 0, this.simEvents, {
       onHit: (targetId) => {
         this.dummies.get(targetId)?.hitFlash();
@@ -799,7 +803,18 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     camera.scrollX += (target - camera.scrollX) * blend;
     this.room?.sync(camera.scrollX, delta);
 
-    if (this.heroView && this.projection) this.heroView.sync(this.hero, this.heroCastPose(), this.projection, this.heroGait.gait);
+    if (this.heroView && this.projection) {
+      this.heroView.sync(this.hero, this.heroCastPose(), this.projection, this.heroGait.gait);
+      this.heroAppearance?.sync(
+        flow.appearanceFor(this.characterId),
+        this.hero.pos.x,
+        this.hero.pos.y,
+        this.hero.pos.z,
+        this.hero.facing,
+        this.time.now,
+        this.hero.state === 'dead',
+      );
+    }
     for (const view of this.dummies.values()) view.sync(false);
     for (const m of this.monsters.values()) m.view.sync(this.projection!, m.ai.isWindingUp);
     for (const entry of this.dropViews.values()) {
@@ -904,6 +919,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.effects = undefined;
     this.hud?.destroy();
     this.hud = undefined;
+    this.heroAppearance?.destroy();
+    this.heroAppearance = undefined;
     this.heroView?.destroy();
     this.heroView = undefined;
     for (const view of this.dummies.values()) view.destroy();
@@ -927,6 +944,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       screen: flow.currentScreen,
       tick: this.world.tick,
       seed: this.seed,
+      appearanceKey: flow.appearanceFor(this.characterId).cacheKey,
       launch: this.session?.launch,
       run: this.session
         ? {

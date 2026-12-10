@@ -15,6 +15,7 @@
  *   对话里的出售 / 购买 / 强化 / 增幅等直接改 bagFor(characterId)，强化 / 增幅的随机用流程持有的带种子 townRng。
  */
 
+import { resolveAppearance, type ResolvedAppearance } from '../data/appearance';
 import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
 import type { CharacterId } from '../data/characters';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
@@ -243,6 +244,11 @@ class FlowController {
       this.wardrobes.set(characterId as CharacterId, wardrobe);
     }
     return wardrobe;
+  }
+
+  /** 解析指定角色当前的统一外观（装备品级 / 武器装扮 / 强化流光 / 时装 / 光环 / 宠物） */
+  appearanceFor(characterId: CharacterId = this.state.characterId): ResolvedAppearance {
+    return resolveAppearance(characterId, this.bagFor(characterId), this.wardrobeFor(characterId));
   }
 
   /** 当前开着的面板（null = 没开） */

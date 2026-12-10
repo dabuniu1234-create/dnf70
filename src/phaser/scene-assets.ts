@@ -1,14 +1,16 @@
 import Phaser from 'phaser';
+import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
-  COMBAT_FX_NAMES,
+  AURA_ART_IDS, AVATAR_ACC_KEYS, COMBAT_FX_NAMES,
   HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
-  SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
+  PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
-  combatFxKey, combatFxPath,
+  auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, combatFxKey, combatFxPath,
   hasHeroIdleArt, hasHeroMoveArt, hasHeroWalkArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
   heroMoveSheetKey, heroMoveSheetPath, heroWalkSheetKey, heroWalkSheetPath, npcSheetKey, npcSheetPath,
-  stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
+  petFrameKey, petFramePath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
+  weaponArtKey,
 } from './assets';
 
 function queueImage(scene: Phaser.Scene, key: string, path: string): void {
@@ -45,11 +47,29 @@ export function queueCombatFx(scene: Phaser.Scene): void {
   }
 }
 
+export function queueAppearanceArt(scene: Phaser.Scene): void {
+  for (const acc of AVATAR_ACC_KEYS) {
+    queueImage(scene, avatarAccKey(acc), avatarAccPath(acc));
+  }
+  for (const aura of AURA_ART_IDS) {
+    queueImage(scene, auraArtKey(aura), auraArtPath(aura));
+  }
+  for (const pet of PET_ART_IDS) {
+    for (let f = 0; f < 4; f++) {
+      queueImage(scene, petFrameKey(pet, f), petFramePath(pet, f));
+    }
+  }
+  for (const wKey of WEAPON_ART_KEYS) {
+    queueImage(scene, weaponArtKey(wKey), weaponArtPath(wKey));
+  }
+}
+
 export function queueTownArt(scene: Phaser.Scene, characterId: string): void {
   queueStageArt(scene, 'town');
   queueImage(scene, TOWN_SKY_KEY, TOWN_SKY_PATH);
   queueImage(scene, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH);
   queueHeroArt(scene, characterId, true);
+  queueAppearanceArt(scene);
   for (const npc of TOWN_NPC_ART_IDS) queueSheet(scene, npcSheetKey(npc), npcSheetPath(npc), NPC_FRAME);
 }
 

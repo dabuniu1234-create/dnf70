@@ -905,6 +905,47 @@ export function isCashItemEquipped(state: CashWardrobeState, item: CashGoods): b
   return false;
 }
 
+export function dominantAvatarSet(slots: Partial<Record<AvatarSlotKey, AvatarSetId>>): AvatarSetId | null {
+  const counts = new Map<AvatarSetId, number>();
+  const bodyOrder: readonly AvatarSlotKey[] = ['top', 'bottom', 'shoes', 'chest', 'belt', 'hat', 'hair', 'face'];
+  for (const key of bodyOrder) {
+    const setId = slots[key];
+    if (!setId) continue;
+    const weight = key === 'top' ? 3 : key === 'bottom' ? 2 : 1;
+    counts.set(setId, (counts.get(setId) ?? 0) + weight);
+  }
+  let best: AvatarSetId | null = null;
+  let bestScore = 0;
+  for (const [id, score] of counts) {
+    if (score > bestScore) {
+      best = id;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+export function unequipAvatarSlot(state: CashWardrobeState, slot: AvatarSlotKey): string {
+  delete state.equippedSlots[slot];
+  state.equippedAvatarSet = dominantAvatarSet(state.equippedSlots);
+  return `已卸下「${AVATAR_SLOT_LABELS[slot]}」装扮`;
+}
+
+export function unequipCashCosmetic(
+  state: CashWardrobeState,
+  kind: 'weapon' | 'pet' | 'aura' | 'avatar' | 'all',
+): string {
+  if (kind === 'weapon' || kind === 'all') state.equippedWeaponCosmetic = null;
+  if (kind === 'pet' || kind === 'all') state.equippedPetId = null;
+  if (kind === 'aura' || kind === 'all') state.equippedAuraId = null;
+  if (kind === 'avatar' || kind === 'all') {
+    state.equippedSlots = {};
+    state.equippedAvatarSet = null;
+  }
+  const labels = { weapon: '武器装扮', pet: '宠物', aura: '光环', avatar: '全部时装', all: '全部装扮与随行' } as const;
+  return `已卸下${labels[kind]}`;
+}
+
 export function equipCashGoods(state: CashWardrobeState, item: CashGoods, option?: string): string {
   if (option) state.selectedOptions[item.id] = option;
   if (item.bundleSet) {
@@ -926,7 +967,7 @@ export function equipCashGoods(state: CashWardrobeState, item: CashGoods, option
   }
   if (item.avatarSlot && item.avatarSet) {
     state.equippedSlots[item.avatarSlot] = item.avatarSet;
-    state.equippedAvatarSet = item.avatarSet;
+    state.equippedAvatarSet = dominantAvatarSet(state.equippedSlots);
     return `已穿戴「${item.name}」`;
   }
   if (item.weaponCosmetic) {

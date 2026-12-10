@@ -382,3 +382,51 @@ export function combatFxKey(name: string): string {
 export function combatFxPath(name: string): string {
   return `./assets/fx/${name}.webp`;
 }
+
+/** 角色换装挂载配件 / 光环 / 宠物纹理清单 */
+export const AVATAR_ACC_KEYS = [
+  'spring_hat',
+  'spring_hair',
+  'spring_face',
+  'summer_hat',
+  'summer_hair',
+  'summer_face',
+  'academy_hat',
+  'academy_hair',
+  'academy_face',
+  'sky1_hat',
+  'sky1_hair',
+  'sky2_hat',
+  'sky2_hair',
+] as const;
+
+export const AURA_ART_IDS = ['spring', 'summer', 'academy', 'supreme', 'box'] as const;
+export const PET_ART_IDS = ['fox', 'lion', 'owl', 'panda', 'pegasus', 'seal'] as const;
+
+export function avatarAccKey(key: string): string {
+  return `avatar-acc:${key}`;
+}
+
+export function avatarAccPath(key: string): string {
+  return `./assets/avatar/${key}.webp`;
+}
+
+export function auraArtKey(id: string): string {
+  return `aura-art:${id}`;
+}
+
+export function auraArtPath(id: string): string {
+  return `./assets/aura/${id}.webp`;
+}
+
+export function petFrameKey(id: string, frame: number): string {
+  return `pet-art:${id}:${frame % 4}`;
+}
+
+export function petFramePath(id: string, frame: number): string {
+  return `./assets/pet/${id}_${frame % 4}.webp`;
+}
+
+export function weaponArtKey(key: string): string {
+  return `weapon-art:${key}`;
+}
