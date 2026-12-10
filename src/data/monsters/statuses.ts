@@ -57,7 +57,7 @@ export const STATUS_BUFFS: readonly BuffDef[] = [
     stackMode: 'refresh',
     effects: { speedPct: -10 },
     dotIntervalTicks: 40,
-    dotDamage: 350,
-    source: '※ 设计值：8s 内 12 跳 + 轻微减速',
+    dotDamage: 220,
+    source: '※ 设计值：8s 内 12 跳（共 2640 ≈ 15% 训练场 HP）+ 轻微减速；食灵者吐息必中中毒，战斗拉长后按新口径下调（原 350/跳）',
   },
 ];

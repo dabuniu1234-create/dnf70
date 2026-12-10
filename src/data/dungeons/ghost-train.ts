@@ -2,11 +2,15 @@
  * 幽灵列车 · 副本数据（副本框架 schema：src/sim/dungeon/schema.ts）。
  *
  * 依据 docs/design/70/dungeons.md §6（S13/S14，高）：房间流程 / 怪物 / 机制照搬；
- * 标 ※ 的为设计值（雾 20s 推完、呼吸容量、窒息掉血、刷怪坐标、Boss 阶段阈值以外的冷却、评分阈值）。
- * 怪物定义见 src/data/monsters/ghost-train.ts；机制实现见 src/sim/dungeon/mechanics/ghost-train.ts。
+ * 标 ※ 的为设计值（雾起雾 / 推雾时长、呼吸容量、窒息掉血、刷怪坐标、Boss 阶段阈值以外的冷却、评分阈值）。
+ * 怪物定义见 src/data/monsters/ghost-train.ts；机制实现见 src/sim/dungeon/mechanics/ghost-train.ts；
+ * 接口文档 docs/api/dungeon.md。
  *
- * ⚠ 本文件尚未接入 src/data/dungeons/index.ts（存档注册表仍为 stub，由队长 / 注册表负责人合并）。
- *   合并时：把 rooms / bossName / greybox / recommendedLevel / fatigue 换成这里的内容并把 stub 改 false。
+ * 登记方式：本文件不改上面的选图占位注册表，而是在 src/data/dungeons/index.ts 的 PLAYABLE_DUNGEONS 里按 id 'ghost-train'
+ * 另行登记（getPlayableDungeon）；两边名称 / 等级 / 疲劳 / Boss 保持一致（ghost-train.test.ts 守护）。
+ *
+ * 校准口径（2026-12-10，按「Boss 10 000 血 / 毕业面板一套 = Boss 40%」）：自动试玩 8 个种子全部通关，整本 2.9~3.7 分钟，
+ * 车头 1.3~1.8 分钟、必进二阶段（src/sim/dungeon/debug.test.ts）。各房雾时长 = 清房时长 × 约 1.5 的余量。
  */
 
 import type { DungeonDef } from '../../sim/dungeon/schema';
@@ -48,7 +52,7 @@ export const GHOST_TRAIN: DungeonDef = {
           ],
         },
       ],
-      hazard: { type: 'fog', pushTicks: 30 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 150 },
+      hazard: { type: 'fog', pushTicks: 45 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 150 },
       mechanic: '恶灵迷雾从左侧推进：进入雾中呼吸条下降，归零后窒息快速掉血；清完怪开门向右走',
     },
     {
@@ -77,7 +81,7 @@ export const GHOST_TRAIN: DungeonDef = {
           ],
         },
       ],
-      hazard: { type: 'fog', pushTicks: 60 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 120 },
+      hazard: { type: 'fog', pushTicks: 90 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 120 },
       mechanic: '四个石棺人形怪：气功（罩子 / 金刚碎 / 死后莲花爆炸）、鬼泣（冰阵 / 假死再站起）、魔法师（吸附 / 死后龙卷风）；先清干扰的小怪',
       telegraph: '尸体爆炸 / 龙卷 / 冰阵都是红框预警，走开或跳起',
     },
@@ -103,7 +107,7 @@ export const GHOST_TRAIN: DungeonDef = {
           ],
         },
       ],
-      hazard: { type: 'fog', pushTicks: 70 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 120 },
+      hazard: { type: 'fog', pushTicks: 105 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 120 },
       mechanic: '前半黑暗恶灵瞬移附身（长起手 = 预警，走开即可；被附身必流血）；后半船长拉宾特：安全地带跟随船长，地带外快速掉血；船长周期无敌并召唤自爆恶灵 1→3→6（跳起 / 离开红框）',
       telegraph: '附身起手 40 tick；自爆引信 30 tick 红框；船长无敌时身上有金框',
     },
@@ -126,7 +130,7 @@ export const GHOST_TRAIN: DungeonDef = {
           spawns: [{ monsterId: 'gt_spirit_eater', x: 1200, y: 70, elite: true }],
         },
       ],
-      hazard: { type: 'fog', pushTicks: 50 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 120 },
+      hazard: { type: 'fog', pushTicks: 75 * S, breathTicks: 180, suffocateHpPctPerSec: 3, startAfterTicks: 120 },
       mechanic: '※ 食灵者车厢（dungeons.md §6 第 4 房「待确认」）：远程吐息带中毒，二波一只霸体精英',
     },
     {
@@ -136,7 +140,9 @@ export const GHOST_TRAIN: DungeonDef = {
       grid: { col: 4, row: 0 },
       doors: [],
       waves: [{ spawns: [{ monsterId: 'gt_bru', x: 1250, y: 70, facing: -1 }] }],
-      hazard: { type: 'fog', pushTicks: 210 * S, breathTicks: 240, suffocateHpPctPerSec: 3, startAfterTicks: 750 },
+      // 软狂暴计时（※）：25s 起雾、240s 推满——按「一套 = Boss 40%、Boss 房约 1.5~2 分钟」的新口径定，
+      // 2 分钟时雾才推到房间中段；站在雾里 4s 后开始窒息
+      hazard: { type: 'fog', pushTicks: 240 * S, breathTicks: 240, suffocateHpPctPerSec: 3, startAfterTicks: 25 * S },
       mechanic: '阶段 1（HP>50%）：封印柱 ×3 持续给布鲁回血（可打掉，清掉后一段时间再召唤）+ 追踪拳头（脚下红框）；阶段 2（HP≤50%）：全屏冲击波（预警 45 tick，跳起可躲；预警期打中 4 次破招）；全程：无色技 → 潜地 → 追踪撕咬',
       telegraph: '冲击波预警 = Boss 周身红色扩散圈；拳头 / 撕咬 = 脚下红框；潜地时 Boss 半透明且无敌',
     },

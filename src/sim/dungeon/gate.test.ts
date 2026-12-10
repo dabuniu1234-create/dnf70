@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GHOST_TRAIN } from '../../data/dungeons/ghost-train';
+import { getMonster } from '../../data/monsters';
 import { antiMagicFactor as panelAntiMagicFactor } from '../stats/panel';
 import { antiMagicFactor, checkGate, gateOf, isAntiMagicPenalized } from './gate';
 import { DIFFICULTY_NAMES, DIFFICULTY_TABLE, type DungeonDef } from './schema';
@@ -174,11 +175,15 @@ describe('入场门槛 · DungeonRun 接线', () => {
       drive(run, 1);
     }
     const soldier = (run: ReturnType<typeof makeRun>) => run.monsters[0]!.entity;
+    // 表里的基准值（幽灵士兵：HP 430 / 物攻 = 700 × 怪物攻击缩放）
+    const base = getMonster('gt_ghost_soldier')!.stats;
+    expect(base.hp).toBe(430);
     expect(soldier(normal).maxHp).toBe(430);
     expect(soldier(normal).level).toBe(MINI_DUNGEON.dungeonLevel);
+    expect(soldier(normal).physicalAtk).toBe(base.physicalAtk);
     expect(soldier(adventure).maxHp).toBe(Math.round(430 * 1.25));
-    expect(soldier(adventure).physicalAtk).toBeCloseTo(700 * 1.15, 9);
+    expect(soldier(adventure).physicalAtk).toBeCloseTo(base.physicalAtk! * 1.15, 9);
     expect(soldier(hero).maxHp).toBe(Math.round(430 * 2.8));
-    expect(soldier(hero).physicalAtk).toBeCloseTo(700 * 1.9, 9);
+    expect(soldier(hero).physicalAtk).toBeCloseTo(base.physicalAtk! * 1.9, 9);
   });
 });

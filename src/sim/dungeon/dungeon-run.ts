@@ -67,7 +67,7 @@ export const ELITE_BREAK_STUN_TICKS = 60;
 export const ELITE_ARMOR_REARM_TICKS = 240;
 export const BOSS_BREAK_STUN_TICKS = 90;
 export const BOSS_ARMOR_REARM_TICKS = 300;
-/** 清房回复最大 HP 的百分比（※ 一期无药水、面板暂无防具防御：清房回复 30%；装备 / 药水系统落地后回调） */
+/** 清房回复最大 HP 的百分比（※ 一期没有药水系统：清房回 30% HP、MP 回满；药水系统落地后回调） */
 export const ROOM_CLEAR_HEAL_PCT = 30;
 
 export interface DungeonRunOptions {
@@ -698,7 +698,7 @@ export class DungeonRun implements BrainHost, BossHost {
     this.boss?.release();
     this.despawnSummons();
     const room = this.room;
-    // 清房喘息（※ 一期没有药水系统）：回复 20% HP、MP 全满、清异常
+    // 清房喘息（※ 一期没有药水系统）：回复 ROOM_CLEAR_HEAL_PCT（30%）HP、MP 全满、清异常
     const hero = this.hero;
     if (hero.state !== 'dead') {
       const heal = Math.round(hero.maxHp * ROOM_CLEAR_HEAL_PCT / 100);

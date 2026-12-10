@@ -4,9 +4,13 @@
  * ⚠ 五个条目目前都是脚手架占位（stub: true）：房间流程 / 怪物 / 机制由地下城成员按
  *    docs/design/70/dungeons.md 替换，**不要改 id**。
  *    名称 / 等级 / 疲劳 / Boss 已按 dungeons.md §1 总表填写（来源编号见该文件）。
+ *    实装后的完整定义在文件下方的 PLAYABLE_DUNGEONS 另行登记（幽灵列车已实装），两边 id 一致。
  *
  * 本目录是纯数据：不得 import Phaser，也不得访问浏览器 API（有测试守护）。
  */
+
+import { GHOST_TRAIN } from './ghost-train';
+import type { DungeonDef as PlayableDungeonDef } from '../../sim/dungeon/schema';
 
 export type DungeonId = 'ghost-train' | 'pirates-train' | 'painful-village' | 'creeping-city' | 'goblin-kingdom';
 
@@ -127,4 +131,20 @@ export function isDungeonId(value: unknown): value is DungeonId {
 
 export function getDungeon(id: string): DungeonDef | undefined {
   return isDungeonId(id) ? DUNGEONS[id] : undefined;
+}
+
+// ———————————————————————————————— 可玩副本（副本框架） ————————————————————————————————
+// 上面的 DUNGEONS 是城镇「选图列表」的占位注册表（stub: true，只有名字 / 等级 / 疲劳 / Boss）。
+// 已经按副本框架实装（src/sim/dungeon/schema.ts 的 DungeonDef：房间 / 波次 / 门 / 门槛 / 难度 / Boss 计划 / 机制）的副本，
+// 在这里按同一个 id 另外登记：战斗场景 / 选图窗口用 getPlayableDungeon(launch.dungeonId) 取定义去建 DungeonRun。
+// 没实装的副本不在这里（返回 undefined → 场景按占位处理）。id 与上面一致，永不改。
+
+/** 可玩副本登记表（id → 副本框架定义）。新增一本：数据文件写好后在这里加一行 */
+export const PLAYABLE_DUNGEONS: Readonly<Record<string, PlayableDungeonDef>> = {
+  'ghost-train': GHOST_TRAIN,
+};
+
+/** 取可玩副本的完整定义；没实装的返回 undefined */
+export function getPlayableDungeon(id: string): PlayableDungeonDef | undefined {
+  return PLAYABLE_DUNGEONS[id];
 }

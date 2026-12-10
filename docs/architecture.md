@@ -2,7 +2,7 @@
 
 > DNF 70 版本风格横版动作游戏 · Web 期（Phaser 3 + TypeScript + Vite）。
 > 本文件是工程结构的唯一依据；数值与机制的依据是 `docs/design/70/*.md`。
-> 最后更新：流程 UI（t12）。改动结构时同步更新本文件。
+> 最后更新：副本框架（t9）。改动结构时同步更新本文件。
 
 ---
 
@@ -24,6 +24,7 @@ D:\DNF
 ├─ docs/
 │  ├─ architecture.md      # 本文件
 │  ├─ api/combat.md        # 战斗接口文档（战斗任务产出）
+│  ├─ api/dungeon.md        # 副本框架接口（房间 / 门槛 / AI / Boss / 机制 / 自动试玩 / 接线指南）
 │  ├─ api/stats.md         # 属性 / 伤害公式接口
 │  ├─ api/keybinds.md      # 键位 / 技能槽规则层接口 + UI 接线清单
 │  ├─ api/ui.md            # UI 流程 / HUD / 键位存取接口
@@ -239,6 +240,20 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 - 渲染配置 `render.pixelArt: true`（最近邻采样 + 整数像素），生成的纹理 1 texel = 1 屏幕像素。
 - 场景只做两件事：`new PixelStage(scene, themeId)` 与每帧 `stage.sync(camera.scrollX, delta)`；视口 resize 时 `stage.layout()`。
 - 旧的灰盒工具 `greybox.ts` / `room.ts` 保留给尚未迁移的调用方（怪物视图等），新代码不要再引用。
+
+---
+
+## 7.9 副本框架（src/sim/dungeon · src/data/dungeons · src/data/monsters）
+
+接口文档见 **docs/api/dungeon.md**。要点：
+
+- `DungeonDef`（数据）= 门槛 / 难度 / 房间（门 + 波次 + 环境危害）/ Boss 计划 / 评分阈值 / 机制 id；`MonsterDef` = AI 原型 + 技能槽 + 行为标签 + 异常概率 / 抗性。
+- `DungeonRun`（dungeon-run.ts）是一次挑战的完整规则：门槛 → 建世界（`CombatWorld` 子类 / 实例）→ 房间流转（刷波次 / 清空开门 / 进门换房）→ 每步推进（玩家 / 怪物大脑 / Boss 控制器 / 区域 / 迷雾 / 副本机制 / 战斗世界）→ 连击 / 被击 / 死亡 / 复活 → 评分 + 掉落接口 → `RunResult`。可无头运行（自动试玩 `testing/autopilot.ts`）。
+- 通用与专属分离：房间流转 / AI / Boss 阶段·预警·破招·潜地 / 异常 / 区域 / 雾是通用规则；每本副本「不按机制就过不去」的部分实现 `DungeonMechanic`（`mechanics/index.ts` 登记表），只通过 `DungeonRun` 的公开方法影响世界。
+- 掉落只通过 `LootProvider` 回调（掉落 / 存档成员实现），副本框架不写掉落表。
+- 登记：选图列表 `src/data/dungeons/index.ts` 的 `DUNGEON_LIST` 仍是 stub 占位；实装的完整定义在同文件 `PLAYABLE_DUNGEONS`（`getPlayableDungeon(id)`）另行登记，id 一致。已实装：幽灵列车（5 房 + 巨灵布鲁）。
+- 校准口径：Boss 10 000 血 / 毕业面板一套 = 40%；怪物表攻击 = 旧基准 × 0.8；自动试玩 8 种子整本 3~4 分钟全部通关（`src/sim/dungeon/debug.test.ts` 守护）。
+- Phaser `DungeonScene` 尚未接线（`GameScene` / `flow` 归 UI 成员），接线步骤见 docs/api/dungeon.md §12。
 
 ---
 

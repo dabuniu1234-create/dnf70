@@ -320,10 +320,11 @@ export class BossController {
     const def = runtime?.def;
     this.active = null;
     if (!runtime || !def) return;
-    runtime.state = 'fire';
+    runtime.state = 'cooldown';
     runtime.remainingTicks = 0;
-    this.nextAt[active.index] = runTick + def.cooldownTicks;
     runtime.cooldownTicks = def.cooldownTicks;
+    this.nextAt[active.index] = runTick + def.cooldownTicks;
+    // 「释放」只存在于事件里（boss:special state = fire）；运行时状态释放后即回到冷却
     host.emit('boss:special', { id: this.entity.id, specialId: def.id, specialName: def.name, state: 'fire', ticks: 0 });
     if (def.skillId) {
       const slot = this.entity.skills?.slots.indexOf(def.skillId) ?? -1;

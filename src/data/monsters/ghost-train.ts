@@ -1,9 +1,15 @@
 /**
  * 幽灵列车 · 怪物表（含副本专属技能）· 数据表。
  *
- * 机制依据 docs/design/70/dungeons.md §6（S13/S14，高）；怪物 HP / 攻击 / 防御 / 帧数据原版未公开，
- * 全部是 ※ 设计值，按训练场面板（HP 18000 · 物攻 5904）与机器人无头试玩校准：
- * 普通怪 6~10 刀、绿名 25~40 刀、Boss 约 2~3 分钟；出手间隔 2~3s、起手 0.3~0.5s（可侧移躲开）。
+ * 机制依据 docs/design/70/dungeons.md §6（S13/S14，高）；怪物 HP / 攻击 / 防御 / 帧数据原版未公开，全部是 ※ 设计值。
+ *
+ * 校准口径（2026-12-10，按「Boss 10 000 血 / 毕业面板一套 = Boss 40%」的新基准）：
+ *   · 英雄 = 训练场同款毕业面板（HP 18000 / 物攻 6150 / 物防 4320，暴击 50%），一套技能 ≈ 4000；
+ *   · HP：整体按旧表 ÷ 约 140 归一（布鲁 1,400,000 → 10,000、幽灵士兵 60,000 → 430）——普通怪约 4 套普攻、
+ *     绿名约 15~20 秒、Boss 约 2.5 套技能（车头 1.5~2 分钟）；
+ *   · 攻击：旧表基准 × MONSTER_ATK_SCALE（0.8）——战斗时长约为原校准的 1.5 倍，单发同步下调，整本受击总伤回到原水平；
+ *     出手间隔 2~3s、起手 0.3~0.5s（可侧移躲开）；
+ *   · 实测（自动试玩 8 种子，src/sim/dungeon/debug.test.ts）：整本 3~4 分钟，通关时剩余 HP 约 50%~100%。
  * 抗性为 ※ 设计值（Boss 冰冻抗 0.8、异常抗 0.3）。1 秒 = 60 tick。
  */
 
@@ -12,6 +18,10 @@ import type { MonsterDef } from '../../sim/dungeon/schema';
 import type { SkillDef, SkillSlots } from '../../sim/combat/skills';
 
 const S = 60;
+
+/** 怪物攻击 / 固定伤害的统一缩放（见文件头「校准口径」）：表里仍写旧基准值，读数时乘它 */
+export const MONSTER_ATK_SCALE = 0.8;
+const atk = (base: number): number => Math.round(base * MONSTER_ATK_SCALE);
 
 // ———————————————————————————————— 专属技能 ————————————————————————————————
 
@@ -150,7 +160,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'melee',
     grade: 'normal',
     level: 65,
-    stats: { hp: 430, physicalAtk: 700, defense: 3000, critChance: 0.03 },
+    stats: { hp: 430, physicalAtk: atk(700), defense: 3000, critChance: 0.03 },
     body: { hw: 16, hd: 8, z0: 0, z1: 62 },
     greybox: { width: 30, height: 62, body: 0x8fa3b8, dark: 0x3a4756, accent: 0x7fd1c8, shape: 'humanoid' },
     speed: { x: 150, y: 110 },
@@ -166,7 +176,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'melee',
     grade: 'normal',
     level: 65,
-    stats: { hp: 650, physicalAtk: 850, defense: 4000, critChance: 0.03 },
+    stats: { hp: 650, physicalAtk: atk(850), defense: 4000, critChance: 0.03 },
     body: { hw: 18, hd: 8, z0: 0, z1: 68 },
     greybox: { width: 34, height: 68, body: 0x7d8fa3, dark: 0x2f3a47, accent: 0xd4b46a, shape: 'humanoid' },
     speed: { x: 130, y: 100 },
@@ -182,11 +192,11 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'ranged',
     grade: 'normal',
     level: 65,
-    stats: { hp: 180, magicalAtk: 800, defense: 1500, critChance: 0 },
+    stats: { hp: 120, magicalAtk: atk(800), defense: 1500, critChance: 0 },
     body: { hw: 12, hd: 6, z0: 10, z1: 44 },
     greybox: { width: 24, height: 34, body: 0x9ad7ff, dark: 0x3d6f94, accent: 0xffffff, shape: 'ghost' },
     speed: { x: 120, y: 90 },
-    ai: { aggroRangeX: 520, aggroRangeY: 120, attackRangeX: 420, attackRangeY: 30, preferredRangeX: 260, cooldownTicks: 150, cooldownJitter: 40 },
+    ai: { aggroRangeX: 520, aggroRangeY: 120, attackRangeX: 340, attackRangeY: 30, preferredRangeX: 220, cooldownTicks: 150, cooldownJitter: 40 },
     skills: ['ms_spit', null, null, null, null, null, null],
     behaviors: ['wander'],
     ailments: { slow: 0.2 },
@@ -199,14 +209,14 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'elite',
     grade: 'named',
     level: 66,
-    stats: { hp: 1_900, magicalAtk: 1100, defense: 6000, critChance: 0.05 },
+    stats: { hp: 1_900, magicalAtk: atk(1100), defense: 6000, critChance: 0.05 },
     body: { hw: 18, hd: 8, z0: 0, z1: 64 },
     greybox: { width: 34, height: 64, body: 0xe0b46a, dark: 0x6b5230, accent: 0xfff1c9, shape: 'humanoid' },
     speed: { x: 160, y: 120 },
     ai: { aggroRangeX: 9999, aggroRangeY: 9999, attackRangeX: 64, attackRangeY: 18, cooldownTicks: 110, cooldownJitter: 30 },
     skills: ['ms_slash', 'gt_nen_crush', 'ms_nen_guard', null, null, null, null],
     behaviors: ['corpseExplosion'],
-    behaviorParams: { radius: 110, telegraphTicks: 30, damageFlat: 2200 },
+    behaviorParams: { radius: 110, telegraphTicks: 30, damageFlat: atk(2200) },
     resist: BASE_RESIST,
     source: 'dungeons.md §6 石棺「气功（罩子、金刚碎、死后莲花爆炸、霸体精灵）」；霸体由精英变体提供',
   },
@@ -216,7 +226,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'elite',
     grade: 'named',
     level: 66,
-    stats: { hp: 1_750, magicalAtk: 1000, defense: 5000, critChance: 0.05 },
+    stats: { hp: 1_750, magicalAtk: atk(1000), defense: 5000, critChance: 0.05 },
     body: { hw: 17, hd: 8, z0: 0, z1: 64 },
     greybox: { width: 34, height: 64, body: 0x7c6fd0, dark: 0x352f66, accent: 0xb7a8ff, shape: 'humanoid' },
     speed: { x: 160, y: 120 },
@@ -233,14 +243,14 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'elite',
     grade: 'named',
     level: 66,
-    stats: { hp: 1_600, magicalAtk: 1200, defense: 4500, critChance: 0.05 },
+    stats: { hp: 1_600, magicalAtk: atk(1200), defense: 4500, critChance: 0.05 },
     body: { hw: 15, hd: 7, z0: 0, z1: 56 },
     greybox: { width: 30, height: 56, body: 0xd98cc8, dark: 0x663a5c, accent: 0xffc2ee, shape: 'humanoid' },
     speed: { x: 150, y: 110 },
     ai: { aggroRangeX: 9999, aggroRangeY: 9999, attackRangeX: 140, attackRangeY: 40, cooldownTicks: 120, cooldownJitter: 30 },
     skills: ['gt_vacuum', null, null, null, null, null, null],
     behaviors: ['corpseTornado'],
-    behaviorParams: { radius: 70, ticks: 180, vx: 140, damageFlat: 700, hitInterval: 15, telegraphTicks: 20 },
+    behaviorParams: { radius: 70, ticks: 180, vx: 140, damageFlat: atk(700), hitInterval: 15, telegraphTicks: 20 },
     resist: BASE_RESIST,
     source: 'dungeons.md §6 石棺「LOLI（大范围吸附高伤、死后龙卷风）」',
   },
@@ -250,7 +260,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'elite',
     grade: 'named',
     level: 66,
-    stats: { hp: 1_600, physicalAtk: 1000, defense: 5000, critChance: 0.05 },
+    stats: { hp: 1_600, physicalAtk: atk(1000), defense: 5000, critChance: 0.05 },
     body: { hw: 17, hd: 8, z0: 0, z1: 64 },
     greybox: { width: 32, height: 64, body: 0x9a9a9a, dark: 0x3f3f3f, accent: 0xd9d9d9, shape: 'humanoid' },
     speed: { x: 150, y: 110 },
@@ -266,7 +276,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'elite',
     grade: 'normal',
     level: 66,
-    stats: { hp: 500, magicalAtk: 950, defense: 3000, critChance: 0 },
+    stats: { hp: 500, magicalAtk: atk(950), defense: 3000, critChance: 0 },
     body: { hw: 14, hd: 7, z0: 0, z1: 50 },
     greybox: { width: 28, height: 50, body: 0x3b2f4f, dark: 0x1b1526, accent: 0xff5c7a, shape: 'ghost' },
     speed: { x: 170, y: 130 },
@@ -284,7 +294,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'elite',
     grade: 'named',
     level: 67,
-    stats: { hp: 2_200, physicalAtk: 1400, defense: 8000, critChance: 0.08 },
+    stats: { hp: 2_200, physicalAtk: atk(1400), defense: 8000, critChance: 0.08 },
     body: { hw: 20, hd: 9, z0: 0, z1: 76 },
     greybox: { width: 40, height: 76, body: 0x2f6f8f, dark: 0x173a4d, accent: 0xd4b46a, shape: 'humanoid' },
     speed: { x: 170, y: 120 },
@@ -301,14 +311,14 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'summon',
     grade: 'summon',
     level: 67,
-    stats: { hp: 150, physicalAtk: 1300, defense: 1000, critChance: 0 },
+    stats: { hp: 150, physicalAtk: atk(1300), defense: 1000, critChance: 0 },
     body: { hw: 13, hd: 6, z0: 0, z1: 44 },
     greybox: { width: 26, height: 44, body: 0xff8a3d, dark: 0x7a3d12, accent: 0xffe08a, shape: 'ghost' },
     speed: { x: 280, y: 200 },
     ai: { aggroRangeX: 9999, aggroRangeY: 9999, attackRangeX: 40, attackRangeY: 14, cooldownTicks: 60 },
     skills: [null, null, null, null, null, null, null],
     behaviors: ['explode'],
-    behaviorParams: { fuseTicks: 40, radius: 90, damageFlat: 1500, z1: 80 },
+    behaviorParams: { fuseTicks: 40, radius: 90, damageFlat: atk(1500), z1: 80 },
     noLoot: true,
     source: 'dungeons.md §6 船长「召唤怪自爆（蹲伏/大跳回避）」→ 爆炸高度 80，跳起可躲',
   },
@@ -318,7 +328,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'ranged',
     grade: 'normal',
     level: 67,
-    stats: { hp: 950, magicalAtk: 1000, defense: 3500, critChance: 0.03 },
+    stats: { hp: 950, magicalAtk: atk(1000), defense: 3500, critChance: 0.03 },
     body: { hw: 18, hd: 8, z0: 0, z1: 58 },
     greybox: { width: 36, height: 58, body: 0x6f8f5a, dark: 0x2d3d24, accent: 0xd4ff8a, shape: 'blob' },
     speed: { x: 140, y: 100 },
@@ -352,7 +362,7 @@ export const GHOST_TRAIN_MONSTERS: readonly MonsterDef[] = [
     archetype: 'boss',
     grade: 'boss',
     level: 68,
-    stats: { hp: 10_000, physicalAtk: 1700, defense: 20_000, critChance: 0.1 },
+    stats: { hp: 10_000, physicalAtk: atk(1700), defense: 20_000, critChance: 0.1 },
     body: { hw: 60, hd: 20, z0: 0, z1: 150 },
     greybox: { width: 120, height: 150, body: 0x5a4a3a, dark: 0x2b231c, accent: 0xff5c5c, shape: 'blob' },
     speed: { x: 190, y: 140 },

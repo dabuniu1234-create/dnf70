@@ -3,9 +3,8 @@
  * 不依赖 src/data/skills（角色技能表由技能成员维护，可能在改动中），保证副本测试稳定。
  *
  * 数值口径（2026-12-10 重校准，与「Boss 10 000 血 / 一套 = 40%」的新基准对齐）：
- *   · 怪物表 HP 已按 1/140 归一（布鲁 1,400,000 → 10,000、幽灵士兵 60,000 → 430 …，见 src/data/monsters/ghost-train.ts）；
- *   · 测试技能的「文档值」同步 ÷140（TEST_SKILL_SCALE）—— 与怪物表同一归一系数，保持原校准比例
- *     （普通怪几套普攻 / 绿名一两个大招 / Boss 两三套技能）；
+ *   · 怪物表 HP 已按约 1/140 归一（布鲁 1,400,000 → 10,000、幽灵士兵 60,000 → 430 …，见 src/data/monsters/ghost-train.ts）；
+ *   · 测试技能 = 旧版剑魂文档值 × 1/208：测试英雄（毕业面板、暴击 0）一套 ≈ 4000 = Boss 40%，与现版本剑魂等价；
  *   · 测试英雄 = 训练场同款毕业面板（src/data/panels.ts GRADUATION_STATS.swordmaster：面板由装备算出，
  *     HP 18000 / 物攻 6150 / 物防 4320 / 光属强 60 / 物暴 50%），带 StatBlock → 走 formulas 全公式。
  */
@@ -24,10 +23,11 @@ import { createMechanic } from '../mechanics';
 const S = 60;
 
 /**
- * 测试技能缩放（※）：与怪物表 HP 的归一系数一致（1/140）。
- * 文档值（180% 普攻 / 3874% 拔刀斩 / 20 斩 × 662% 剑舞 / 7097% 剑气）× 1/140 → HitSpec.damagePercent。
+ * 测试技能缩放（※）：与现版本剑魂 balance.test 同口径——毕业面板、暴击 0 时，8 个测试技能各放一次（一套）
+ * 对 Boss 口径木桩（HP 10 000 / 物防 20 000 / 70 级）≈ 4000 = Boss 40%（testing/fixtures.test.ts 守护）。
+ * 文档值（180% 普攻 / 3874% 拔刀斩 / 20 斩 × 662% 剑舞 / 7097% 剑气）× 1/208 → HitSpec.damagePercent（保留 4 位小数）。
  */
-export const TEST_SKILL_SCALE = 1 / 140;
+export const TEST_SKILL_SCALE = 1 / 208;
 
 /** 文档值% → HitSpec.damagePercent（保留 4 位小数） */
 export const scaledTestPercent = (docPercent: number): number => Math.round(docPercent * TEST_SKILL_SCALE * 10_000) / 10_000;

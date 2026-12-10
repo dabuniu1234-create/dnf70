@@ -5,15 +5,17 @@
  * 不是游戏逻辑的一部分：正常玩法不依赖它；它只读 DungeonRun，通过 step(dt, frame) 驱动。
  *
  * 优先级（高 → 低）：
+ *   0.9 雾前安全线（非 Boss 房）：离雾前沿不足 fogPressure 就一律向右——回头打怪 / 贴脸后退 / 躲区域都不许把人送进雾里，
+ *      怪会追过来，出线再打；
  *   1. 地面威胁（副本区域红框 / 怪的区域技能 / 怪正在读的区域技）：带余量判定——离开红框后还要多走一段才停（滞回，
  *      避免刚出红框就折返），横向 / 纵深哪边近走哪边，撞墙换轴；低矮的（冲击波 / 自爆 / 尸爆）在生效前起跳；
  *   2. Boss 可破招预警（全屏冲击波）：贴身普攻凑破招次数，收尾前起跳；
  *   2.5 Boss 潜地（无色感应）：走到房间中央再等它冒出——撕咬红框要 120 px 的横向余地才躲得开，贴墙必中；
- *   3. 迷雾压到身后（或在雾里）：一直向右推进，只打前方够得着的怪；
  *   4. 侧移躲开：朝自己起手的近战 / 突进 / 投射物施放、飞来的投射物（方向保持一段，不在怪身上左右横跳；贴墙换边穿过它）；
  *   5. 船长安全地带外往里走；
  *   6. Boss 房贴墙时先离墙（背靠墙时拳头 / 撕咬只能沿纵深躲，错不开）；
- *   7. 打目标（封印柱绝对优先 → 远程小怪 → 最近）：普攻距离取自普攻技能的攻击框；
+ *   6.6 Boss 房贴雾让位：车头的雾是软狂暴计时，雾沿贴到身后（< 90 px）就够不着也先往右走，在雾里一律先出雾；
+ *   7. 打目标（封印柱绝对优先 → 远程小怪 → 最近）：普攻距离取自普攻技能的攻击框；背对目标先转身；
  *      起手前先算「这一下把我锁到第几帧」，锁身期间如果有怪能在自己站位、赶在我收招前就出手（距它出手 + 它的起手 < 锁身 + 躲避余量），
  *      就不起手——等它出手进了冷却再输出。
  *
@@ -33,7 +35,7 @@ export interface AutopilotOptions {
   readonly skillPriority?: readonly number[];
   /** 普攻技能没有攻击框时的兜底距离（目标半宽 + 此值） */
   readonly reach?: number;
-  /** 雾前沿离玩家多近就开始「边打边推进」 */
+  /** 雾前安全线：非 Boss 房雾前沿离玩家这么近（px）就一律向右让位（到右墙为止） */
   readonly fogPressure?: number;
   /** 离开红框边缘后还要多走的余量（滞回，像素） */
   readonly zoneMargin?: number;
@@ -69,13 +71,17 @@ const BREAK_WINDOW_GUARD = 60;
 /** 投射物 / 自身区域 / 纯 buff 的远放距离 */
 const RANGED_CAST_X = 260;
 const RANGED_CAST_Y = 24;
-/** 远程普通怪的目标优先距离加成（先清干扰的小怪） */
-const RANGED_PRIORITY = 160;
+/** 远程普通怪（小恶灵 / 食灵者）的目标优先距离加成：够得着就先清——它们会躲在后头一直放冷箭 */
+const RANGED_PRIORITY = 400;
 /** Boss 潜地时退守的房间中央位置 */
 const CENTER_X = Math.round(ROOM.width / 2);
 const CENTER_Y = Math.round(ROOM.depth / 2);
-/** 玩家横向移速的估算（默认调参 320 px/s；只用来估「走过去要多久」） */
-const HERO_SPEED_X = 320;
+/** Boss 房：雾前沿离玩家这么近（px）就往右让位（车头的雾约 7 px/s，让一次能安稳打十来秒） */
+const BOSS_FOG_GAP = 90;
+/** 非 Boss 房：雾前沿（或雾里）离玩家不足这么近（px）就什么都不管先向右出雾 */
+const FOG_CRITICAL_GAP = 60;
+/** 非 Boss 房：雾前缓冲里，身后这么远（px）以内的残怪用飞行技能原地点掉，不追进雾 */
+const STRAGGLER_X = 360;
 
 interface ResolvedOptions {
   readonly skillPriority: readonly number[];
@@ -113,6 +119,25 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
   const enemy = nearestEnemy(run, hero);
   const casting = run.world.casts.has(hero.id);
 
+  // —— 迷雾状态：非 Boss 房是左侧推进的毒雾（硬倒计时），Boss 房是软狂暴计时 ——
+  const fog = run.fog;
+  const fogStarted = fog !== undefined && fog.started && !fog.done;
+  const fogGap = fog ? hero.pos.x - fog.x : Number.POSITIVE_INFINITY;
+
+  // —— 0.9 雾里 / 雾沿贴身（非 Boss 房）：一律向右出雾（到右墙为止），什么都不打 ——
+  const inFog = fog !== undefined && fog.inFog;
+  const fogCritical = fogStarted && run.room.kind !== 'boss' && (inFog || fogGap < FOG_CRITICAL_GAP);
+  if (fogCritical && hero.pos.x < DEFAULT_BOUNDS.maxX - 1) {
+    const dyEnemy = enemy ? enemy.pos.y - hero.pos.y : 0;
+    opt.trace?.('fog-critical', `gap=${Math.round(fogGap)}`);
+    return finish(frame, 1, Math.abs(dyEnemy) > 10 ? (dyEnemy > 0 ? 1 : -1) : 0);
+  }
+  // 雾前缓冲（非 Boss 房，离雾沿不足 fogPressure）：不许再往左走——回头打怪 / 贴脸后退 / 躲区域的左向一律清零，
+  // 只留「转身点按」一步（allowLeft）；纵深照常，怪会追过来，出缓冲区再按常规打
+  const fogBuffered = fogStarted && run.room.kind !== 'boss' && fogGap < opt.fogPressure;
+  let allowLeft = false;
+  const out = (dirX: Dir, dirY: Dir, action?: Action): InputFrame => finish(frame, fogBuffered && dirX < 0 && !allowLeft ? 0 : dirX, dirY, action, pressed);
+
   // —— 1. 地面威胁：红框 / 已生效的敌方区域 / 怪正在读的区域技（带余量 = 滞回） ——
   const threat = pickThreat(run, hero, opt.zoneMargin);
   if (threat) {
@@ -120,7 +145,7 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
     if (threat.jumpable && threat.telegraph > 0 && threat.telegraph <= opt.jumpLeadTicks && hero.onGround) pressed.add('jump');
     const dirs = fleeDirs(threat, hero, enemy, opt.zoneMargin);
     opt.trace?.('zone', `${threat.kind}@${Math.round(threat.x)},${Math.round(threat.y)}`);
-    return finish(frame, dirs.dirX, dirs.dirY);
+    return out(dirs.dirX, dirs.dirY);
   }
 
   // —— 2. Boss 可破招预警（全屏冲击波）：贴身打满破招次数，收尾前起跳 ——
@@ -135,29 +160,18 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
     moveX = Math.abs(hero.pos.x - CENTER_X) > 30 ? (CENTER_X > hero.pos.x ? 1 : -1) : 0;
     moveY = Math.abs(hero.pos.y - CENTER_Y) > 10 ? (CENTER_Y > hero.pos.y ? 1 : -1) : 0;
     opt.trace?.('burrow');
-    return finish(frame, moveX, moveY);
+    return out(moveX, moveY);
   }
 
-  // —— 3. 迷雾压力：雾前沿贴到身后（或在雾里）时向右推进；身后的怪交给普通逻辑回头打 ——
-  // Boss 房的雾是软狂暴计时（推满整间要两三分钟），躲不掉：不以躲雾为优先，站定了打
-  const fog = run.fog;
-  const fogActive = fog !== undefined && fog.started && !fog.done && run.room.kind !== 'boss';
-  const fogGap = fog ? hero.pos.x - fog.x : Number.POSITIVE_INFINITY;
-  // 只剩身后的怪、它还没被雾吞掉、且呼吸来得及（走过去 + 打完 + 回头）：先回头清掉，不然会被雾追着永远打不到它
-  const behindOnly =
-    fogActive && enemy !== undefined && enemy.pos.x < hero.pos.x && enemy.pos.x > fog.x + 150 && Math.abs(enemy.pos.x - hero.pos.x) / (HERO_SPEED_X / 60) + 150 < (fog.breath ?? 0);
-  const ahead = enemy !== undefined && enemy.pos.x - hero.pos.x > 0 && Math.abs(enemy.pos.x - hero.pos.x) < 420;
-  // 雾前沿贴到身后且要打怪在前方，或正在躲雾（进了雾就一直跑到拉开 fogPressure 为止，不在雾沿上左右横跳）
-  const escaping = fogStates.get(run)?.escaping ?? false;
-  if (fogActive && fog?.inFog) fogStates.set(run, { escaping: true });
-  else if (!fogActive || fogGap >= opt.fogPressure) fogStates.set(run, { escaping: false });
-  const pressure = fogActive && !behindOnly && (escaping || (fogGap < opt.fogPressure && ahead));
+  // —— 3. Boss 房贴雾让位：雾前沿贴到身后（或在雾里）→ 够不着目标就先往右走（见 6.6） ——
+  // Boss 房的雾推满整间要四分钟，是软狂暴：不硬推，只在雾沿贴近时让位
+  const bossFogPush: Dir = fog !== undefined && fogStarted && run.room.kind === 'boss' && (fog.inFog || fogGap < BOSS_FOG_GAP) ? 1 : 0;
 
   // —— 4. 侧移躲威胁 ——
   const sidestep = incomingThreat(run, hero);
   if (sidestep) {
     opt.trace?.('sidestep', sidestep > 0 ? '+y' : '-y');
-    return finish(frame, pressure ? 1 : 0, sidestep);
+    return out(0, sidestep);
   }
 
   // —— 5. 船长的安全地带：地带外时朝地带中心靠（下面仍会顺手出手） ——
@@ -175,25 +189,27 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
   // —— 6. 目标 ——
   const target = enemy;
   if (!target) {
-    if (pressure || safeX !== 0 || safeY !== 0) {
-      moveX = pressure ? 1 : safeX;
+    if (bossFogPush !== 0) moveX = bossFogPush;
+    else if (safeX !== 0 || safeY !== 0) {
+      moveX = safeX;
       moveY = safeY;
     } else if (run.doorsOpen && run.room.doors.length > 0) {
       const onlyLeft = run.room.doors.every((door) => door.side === 'left');
       moveX = onlyLeft ? -1 : 1;
       moveY = hero.pos.y > ROOM.depth / 2 + 10 ? -1 : hero.pos.y < ROOM.depth / 2 - 10 ? 1 : 0;
     }
-    return finish(frame, moveX, moveY);
+    return out(moveX, moveY);
   }
 
   // —— 6.5 Boss 房贴墙：背靠侧墙时不出手，先往房间中间走（穿过 Boss 也走；没有身体碰撞） ——
+  // 雾沿贴到身后时不离墙：往中间走等于往雾里走，会跟 6.6 来回拉锯谁也打不着（背靠墙硬打是两害相权取其轻）
   const boss = run.boss;
-  if (boss && isAlive(boss.entity) && !boss.busy && !casting) {
+  if (boss && isAlive(boss.entity) && !boss.busy && !casting && bossFogPush === 0) {
     const wallGap = Math.min(hero.pos.x - DEFAULT_BOUNDS.minX, DEFAULT_BOUNDS.maxX - hero.pos.x);
     if (wallGap < opt.wallMargin) {
       moveX = hero.pos.x - DEFAULT_BOUNDS.minX < DEFAULT_BOUNDS.maxX - hero.pos.x ? 1 : -1;
       opt.trace?.('wall');
-      return finish(frame, moveX, 0);
+      return out(moveX, 0);
     }
   }
 
@@ -206,30 +222,17 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
   const inRange = adx <= range.x && ady <= range.y;
   const mayAttack = canStartAttack(run, hero);
 
-  if (pressure) {
-    // 推进优先：横向一直向右；只顺手打前方的怪
-    moveX = 1;
-    if (ady > 8) moveY = dy > 0 ? 1 : -1;
-    if (inRange && dx >= -target.body.hw && mayAttack) {
-      pressed.add('attack');
-      opt.trace?.('fog-attack');
-      return finish(frame, moveX, moveY);
-    }
-    opt.trace?.('fog-push', mayAttack ? 'not-in-range' : 'hold');
-    return finish(frame, moveX, moveY);
-  }
-
   // 安全地带外：先朝地带靠；够得着的怪顺手打
   if (safeX !== 0 || safeY !== 0) {
     if (!inRange) {
       moveX = safeX;
       moveY = safeY !== 0 ? safeY : ady > 8 ? (dy > 0 ? 1 : -1) : 0;
-      return finish(frame, moveX, moveY);
+      return out(moveX, moveY);
     }
     const skill = mayAttack ? trySkills(run, hero, target, inRange, adx, ady, opt) : undefined;
-    if (skill) return finish(frame, 0, 0, skill, pressed);
+    if (skill) return out(0, 0, skill);
     if (mayAttack) pressed.add('attack');
-    return finish(frame, 0, 0);
+    return out(0, 0);
   }
 
   if (!inRange) {
@@ -240,9 +243,32 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
   if (adx < target.body.hw + hero.body.hw + 6 && ady <= 10) {
     const back: Dir = dx >= 0 ? -1 : 1;
     const room = back === 1 ? ROOM.width - DEFAULT_BOUNDS.maxX : hero.pos.x - DEFAULT_BOUNDS.minX;
-    const fogBehind = fog !== undefined && fog.started && !fog.done;
-    if (room > 60 && !fogBehind) moveX = back;
+    if (room > 60 && !fogStarted) moveX = back;
     else moveY = hero.pos.y < ROOM.depth / 2 ? 1 : -1;
+  }
+
+  // —— 6.6 Boss 房贴雾让位：雾前沿贴到身后时够不着目标就先往右走；已经在雾里一律先出雾（右墙让无可让才站着打） ——
+  if (bossFogPush !== 0 && (!inRange || (fog?.inFog ?? false)) && hero.pos.x < DEFAULT_BOUNDS.maxX - 2) {
+    opt.trace?.('boss-fog', fog?.inFog ? 'in-fog' : `gap=${Math.round(fogGap)}`);
+    return out(bossFogPush, ady > 8 ? (dy > 0 ? 1 : -1) : 0);
+  }
+
+  // —— 6.7 雾前缓冲里的身后残怪（躲在雾里放冷箭的小恶灵 / 食灵者）：不追进雾，原地对齐纵深、转身用飞行技能点掉 ——
+  if (fogBuffered && !inRange && dx < 0 && adx <= STRAGGLER_X) {
+    const skill = mayAttack ? trySkills(run, hero, target, false, Math.min(adx, RANGED_CAST_X), ady, opt, true) : undefined;
+    if (skill) {
+      allowLeft = true;
+      opt.trace?.('fog-straggler', skill);
+      return out(-1, 0, skill);
+    }
+    return out(0, ady > RANGED_CAST_Y - 6 ? (dy > 0 ? 1 : -1) : 0);
+  }
+
+  // 背对目标先转身：攻击框 / 投射物伸向 facing 一侧，stepPlayer 在同一步内按 moveX 改朝向，之后才出手
+  // （贴身回头打允许点按一步；雾前缓冲里够不着的回头不算）
+  if ((inRange || moveX === 0) && Math.sign(dx) !== hero.facing) {
+    moveX = dx > 0 ? 1 : -1;
+    if (moveX < 0 && inRange) allowLeft = true;
   }
 
   // —— 7. 出手（先看锁身期间会不会挨打） ——
@@ -250,21 +276,21 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
     const skill = trySkills(run, hero, target, inRange, adx, ady, opt);
     if (skill) {
       opt.trace?.('attack-skill', skill);
-      return finish(frame, moveX, moveY, skill, pressed);
+      return out(moveX, moveY, skill);
     }
     if (inRange) {
       pressed.add('attack');
       opt.trace?.('attack-basic');
-      return finish(frame, moveX, moveY);
+      return out(moveX, moveY);
     }
     opt.trace?.('approach', `${run.recordOf(target.id)?.def.id ?? 'hero'}@${Math.round(adx)},${Math.round(ady)} range=${Math.round(range.x)},${Math.round(range.y)}`);
-    return finish(frame, moveX, moveY);
+    return out(moveX, moveY);
   }
   const lock = basicLockTicks(run, hero) ?? 0;
   const blocker = threatDuringLock(run, hero, lock);
   const who = run.recordOf(target.id)?.def.id ?? 'hero';
   opt.trace?.(inRange ? 'hold' : 'approach', `${who}@${Math.round(adx)},${Math.round(ady)}${blocker ? ` blocked-by=${blocker.who ?? 'projectile'}@${Math.round(blocker.wait)}` : ''}`);
-  return finish(frame, moveX, moveY);
+  return out(moveX, moveY);
 }
 
 // ———————————————————————————————— 攻击距离 ————————————————————————————————
@@ -569,8 +595,8 @@ function chainShortestSkill(run: DungeonRun, hero: CombatEntity, pressed: Set<Ac
 
 // ———————————————————————————————— 出手 ————————————————————————————————
 
-/** 按优先级找一个冷却好了、MP 够、范围合适、锁身期间不会挨打的技能；返回要按的动作（没有则 undefined） */
-function trySkills(run: DungeonRun, hero: CombatEntity, target: CombatEntity, inRange: boolean, adx: number, ady: number, opt: ResolvedOptions): Action | undefined {
+/** 按优先级找一个冷却好了、MP 够、范围合适、锁身期间不会挨打的技能；返回要按的动作（没有则 undefined）。projectileOnly = 只要飞行技能（点身后的残怪） */
+function trySkills(run: DungeonRun, hero: CombatEntity, target: CombatEntity, inRange: boolean, adx: number, ady: number, opt: ResolvedOptions, projectileOnly = false): Action | undefined {
   const skills = hero.skills;
   if (!skills) return undefined;
   if (!(inRange || adx <= RANGED_CAST_X && ady <= RANGED_CAST_Y)) return undefined;
@@ -584,7 +610,7 @@ function trySkills(run: DungeonRun, hero: CombatEntity, target: CombatEntity, in
     if (totalFrames(def.frame) > budget) continue;
     if (def.type === 'buff') return SLOT_ACTIONS[slot] ?? 'attack';
     // 投射物 / 自身区域允许远放；其余要贴身
-    if (def.type !== 'projectile' && def.type !== 'area' && !inRange) continue;
+    if (projectileOnly ? def.type !== 'projectile' : def.type !== 'projectile' && def.type !== 'area' && !inRange) continue;
     if (!def.airOk && !hero.onGround) continue;
     return SLOT_ACTIONS[slot] ?? 'attack';
   }
@@ -693,9 +719,6 @@ interface DodgeState {
 const dodgeStates = new WeakMap<DungeonRun, DodgeState>();
 /** 方向至少保持这么多 tick */
 const DODGE_HOLD_TICKS = 30;
-
-/** 躲雾的滞回状态：进了雾就一直往右跑到拉开 fogPressure */
-const fogStates = new WeakMap<DungeonRun, { escaping: boolean }>();
 
 /**
  * 纵深错位方向：远离 enemyY。
