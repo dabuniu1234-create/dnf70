@@ -8,7 +8,7 @@
  *   通关 / 死亡由 run-stats 订阅规则事件判定，结算面板的数据全部来自统计与评分函数；
  * - 键位表按角色存在 keybindStore（localStorage，重启不丢）；keybindsFor() 给页面提示与战斗场景（输入映射 / HUD 角标）
  *   同一份引用，改键后缓存失效、下一次调用拿到新表；
- * - t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）在战斗与城镇都能开；战斗中不暂停（DNF 口径），
+ * - t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）、武器图鉴（J）在战斗与城镇都能开；战斗中不暂停（DNF 口径），
  *   键盘动作由战斗场景转发到 session.requestPanel()；面板开着时 Esc / 菜单键 = 先关面板。背包按角色存内存
  *   （一期无存档，t14 接 SaveData 后换 backing，面板接口不变）。
  * - NPC 对话（NpcDialogScreen）：openNpcDialog(id) 由表现层 Space 走近 NPC / 点击 NPC 调用，isTownModalOpen 期间表现层不响应按键；
@@ -44,6 +44,7 @@ import { showSkillWindowScreen } from './screens/SkillWindowScreen';
 import { createInitialSkillTree, type SkillTreeState } from './skill-tree-data';
 import { showTitleScreen } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
+import { showWeaponCodexScreen } from './screens/WeaponCodexScreen';
 import { browserStorage } from './storage';
 import type { TouchHandlers } from './touch';
 
@@ -52,8 +53,8 @@ export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause'
 /** 小地图房间状态（HUD 与状态窗口共用；副本框架 setRoom 推进） */
 export type { RoomState };
 
-/** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口 / 强化 / 商城 */
-type GamePanelKind = 'inventory' | 'skillPanel' | 'map';
+/** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口 / 武器图鉴 / 强化 / 商城（动作名与 src/sim/input 一致） */
+type GamePanelKind = 'inventory' | 'skillPanel' | 'map' | 'codex';
 export type PanelKind = GamePanelKind | 'character' | 'settings' | 'enhance' | 'cashShop';
 
 /** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
@@ -97,7 +98,7 @@ export interface GameSession {
   setTick(tick: number): void;
   /** Esc：暂停场景并弹出菜单（面板开着时 = 先关面板） */
   requestPause(): void;
-  /** I / K / M：开 / 关背包、技能窗口、状态窗口（战斗不暂停；再按一次或 Esc 关闭） */
+  /** I / K / M / J：开 / 关背包、技能窗口、状态窗口、武器图鉴（战斗不暂停；再按一次或 Esc 关闭） */
   requestPanel(kind: GamePanelKind): void;
   /** 关卡推进（副本框架用）：更新小地图与目标文案 */
   setRoom(index: number, rooms: readonly RoomState[], objective?: string): void;
@@ -132,7 +133,7 @@ class FlowController {
   private session: GameSession | null = null;
   private host: GameHost | null = null;
   private townHandle: TownScreenHandle | null = null;
-  /** t13 面板（背包 / 技能窗口 / 状态窗口）：同一时间只开一个；战斗中不暂停，城镇里也不挡场景 */
+  /** t13 面板（背包 / 技能窗口 / 状态窗口 / 武器图鉴）：同一时间只开一个；战斗中不暂停，城镇里也不挡场景 */
   private panel: (ScreenHandle & { refresh?: () => void }) | null = null;
   private panelKind: PanelKind | null = null;
   /** 背包按角色存内存（默认配装为 +12 史诗全身） */
@@ -316,6 +317,9 @@ class FlowController {
           }
         },
       });
+    } else if (kind === 'codex') {
+      // 武器图鉴只读：数据全部来自数据表，不依赖战斗 / 城镇状态
+      this.panel = showWeaponCodexScreen({ ...common });
     } else if (kind === 'enhance') {
       this.panel = showEnhanceScreen({
         parent,
@@ -415,6 +419,7 @@ class FlowController {
           onOpenEnhance: () => this.togglePanel('enhance', { keyMode: 'dom' }),
           onOpenCashShop: () => this.togglePanel('cashShop', { keyMode: 'dom' }),
           onOpenSettings: () => this.togglePanel('settings', { keyMode: 'dom' }),
+          onOpenCodex: () => this.togglePanel('codex', { keyMode: 'dom' }),
           overlayOpen: () => this.panelKind !== null,
         }),
     );

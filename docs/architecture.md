@@ -133,7 +133,7 @@ facingBox(attacker, facing, reach, z0, z1)        // 从身体前缘向朝向侧
 ## 6. 输入（src/sim/input.ts）
 
 ```ts
-type Action = 'left'|'right'|'up'|'down'|'attack'|'jump'|'recover'|'skill1'..'skill12'|'command'|'pet'|'inventory'|'skillPanel'|'map'|'pause'|'confirm'
+type Action = 'left'|'right'|'up'|'down'|'attack'|'jump'|'recover'|'skill1'..'skill12'|'command'|'pet'|'inventory'|'skillPanel'|'map'|'codex'|'pause'|'confirm'
 type KeyMap = Record<Action, readonly string[]>   // 动作 → 多个 KeyboardEvent.code（或触屏 virtual:<来源>:<动作>）
 pressCode(state, 'KeyC', keymap) / releaseCode(state, 'KeyC')       // 键盘：第三个参数 = 当前角色键位表（缺省默认）
 pressAction(state, 'jump') / releaseAction(state, 'jump')           // 触屏 / 手柄虚拟键
@@ -142,7 +142,7 @@ endStep(state)                                                       // 清空 p
 ```
 
 默认键位 = `docs/design/70/main-design.md §3`（原版 DNF 默认）：方向键移动、X 攻击、C 跳跃、A S D F G H 快捷栏 1、
-Q W E R T Y 快捷栏 2、Z 指令技能、V 宠物（预留）、Space 受身、I 背包、K 技能窗口、M 状态窗口 / 选图、Esc 菜单。
+Q W E R T Y 快捷栏 2、Z 指令技能、V 宠物（预留）、Space 受身、I 背包、K 技能窗口、M 状态窗口 / 选图、J 武器图鉴、Esc 菜单。
 改键走 `src/sim/keybinds.ts`（`rebind` 冲突即交换、`normalize` 读档修正），键位表**按角色**存档（`characters[].keybinds`，不是全局 settings）；
 UI 侧读写入口 `src/ui/keybind-store.ts`，改键面板在暂停菜单（接口见 `docs/api/keybinds.md` / `docs/api/ui.md`）。
 
@@ -196,10 +196,14 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 - 流程控制器 `flow`（`src/ui/flow.ts`，单例）：`title → select → town → game ⇄ pause ⇄ keybinds → result → town`，只管页面与会话状态
   （当前角色 / 疲劳 / 上局结果），不含游戏规则。切场景通过 `SceneDriver`（场景 `create()` 里 `flow.attach({ start })`），
   战斗场景通过 `flow.bindGame({ events, heroId, launch, slots, controls })` 拿到 `GameSession`（`setTick / requestPause / requestPanel / setRoom / dispose`）。
-- 面板（t13）：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）由 `flow.openPanel / togglePanel` 挂成非模态层——战斗中不暂停，动作由战斗场景的规则步
-  转发到 `session.requestPanel()`（面板开着时 Esc = 先关面板）；城镇里 TownScreen 把动作键 / 顶栏按钮接到 `flow.togglePanel`。数据经纯模块整理
+- 面板（t13）：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）、武器图鉴（J）由 `flow.openPanel / togglePanel` 挂成非模态层——战斗中不暂停，动作由战斗场景的规则步
+  转发到 `session.requestPanel()`（面板开着时 Esc = 先关面板）；城镇里 TownScreen 把动作键 / 右上角快捷图标接到 `flow.togglePanel`。数据经纯模块整理
   （`inventory-data` 读 `EquipmentBag` + 装备注册表、`skill-window-data` 读 `SKILL_REGISTRY` + 角色被动表、`map-window-data` 读地下城表 + session），
   背包按角色存内存（一期演示配装，t14 换 SaveData）。样式在 `panels.css`，独立前缀，不碰 HUD 皮肤。
+- 武器图鉴（契约 `docs/design/weapon-codex-contract.md`）：数据 `src/data/equipment/codex.ts`（`WEAPON_CODEX` / `codexByType`，纯数据，
+  数值口径 = `docs/design/70/weapons-55-70.md`）；面板 `screens/WeaponCodexScreen.ts`（5 页签 + 左列表 + 右详情，`.codex-` 前缀，只读）。
+  像素图标经 `src/ui/codex-icon-bridge.ts` 用 `import.meta.glob` 惰性加载 `src/phaser/pixel/weapon-icon.ts` 的 `weaponIconDataURL(spec, 64 | 128)`：
+  绘制模块未落地 / 渲染失败时用占位（纯色方块 + 名称首字），落地后下一次构建自动接上、已打开的面板自动重画——`src/ui` 仍不直接 import phaser。
 - NPC 对话（docs/api/ui.md §12）：`src/data/npcs.ts` 给选项 kind，`src/ui/npc-dialog-data.ts` 把 kind 翻成动作并整理列表 / 修理策略 / 交易写回，
   `screens/NpcDialogScreen.ts` 承接出售 / 购买 / 增幅 / 红字 / 分解 / 修理 / 附魔面板（强化面板已按 amplify-rework-spec §3 删除，规则层 `enhance.ts` 保留不接线）（直接改 `flow.bagFor` 的 EquipmentBag，随机用流程的带种子 townRng）；
   TownScene 画站街气泡（每 NPC 独立计时，每 6–10 秒一句 `TOWN_NPCS[].barks`），靠近 NPC 显示对话图标，点击图标或按 Space → `flow.openNpcDialog(id)`，对话期间 `isTownModalOpen` 让场景停响应按键。

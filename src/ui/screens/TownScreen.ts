@@ -1,5 +1,5 @@
 /**
- * 城镇覆盖层：左上头像与角色数值，右上快捷图标。
+ * 城镇覆盖层：左上角色 / 疲劳，右上快捷图标，底部 dock（NPC 入口 + 背包 / 技能 / 图鉴 / 商城 + 选择地下城）。
  * NPC 对话（NpcDialogScreen：选项 → 出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板）与地下城列表
  * 都是本页内部的模态卡片（不用 alert / confirm）；对话开着时 `flow.isTownModalOpen = true`，表现层不再响应 Space / WASD。
  * 「选图」键 = 当前角色键位表里 map 动作的键（默认 M，改键后跟着变）；Esc 固定 = 关闭弹层 / 返回标题（对话 / 面板自己先接 Esc）。
@@ -39,12 +39,13 @@ export interface TownScreenOptions extends ScreenOptions {
   onBackTitle: () => void;
   onOpenCharacter: () => void;
   onOpenSettings: () => void;
-  /** t13：背包（I）/ 技能窗口（K）/ 强化 / 商城由流程的面板承接（城镇里页面自己监听开关键） */
+  /** t13：背包（I）/ 技能窗口（K）/ 武器图鉴（J）/ 强化 / 商城由流程的面板承接（城镇里页面自己监听开关键） */
   onOpenInventory?: () => void;
   onOpenSkillWindow?: () => void;
+  onOpenCodex?: () => void;
   onOpenEnhance?: () => void;
   onOpenCashShop?: () => void;
-  /** 流程面板（背包 / 技能窗）开着时为 true：城镇不再响应 Esc / Enter，交给面板 */
+  /** 流程面板（背包 / 技能窗 / 图鉴）开着时为 true：城镇不再响应 Esc / Enter，交给面板 */
   overlayOpen?: () => boolean;
 }
 
@@ -124,6 +125,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   const actions: readonly { id: string; label: string; action: string; activate?: () => void; iconSrc: string }[] = [
     { id: 'bag', label: '背包', action: 'open-inventory', activate: options.onOpenInventory, iconSrc: './assets/ui/town-bag.png' },
     { id: 'skills', label: '技能', action: 'open-skill-window', activate: options.onOpenSkillWindow, iconSrc: './assets/ui/town-skills.png' },
+    { id: 'codex', label: '图鉴', action: 'open-codex', activate: options.onOpenCodex, iconSrc: './assets/ui/town-codex.svg' },
     { id: 'enhance', label: '强化', action: 'open-enhance', activate: options.onOpenEnhance, iconSrc: './assets/cash/tk_enh10.webp' },
     { id: 'shop', label: '商城', action: 'open-shop', activate: options.onOpenCashShop ?? (() => openNpcDialog('linus', true)), iconSrc: './assets/ui/town-shop.png' },
     { id: 'settings', label: '设置', action: 'open-settings', activate: options.onOpenSettings, iconSrc: './assets/ui/town-settings.png' },
@@ -296,6 +298,9 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     } else if (options.onOpenSkillWindow && keybindsHave(options.keybinds, 'skillPanel', event.code)) {
       event.preventDefault();
       options.onOpenSkillWindow();
+    } else if (options.onOpenCodex && keybindsHave(options.keybinds, 'codex', event.code)) {
+      event.preventDefault();
+      options.onOpenCodex();
     } else if (isEscapeKey(event)) {
       event.preventDefault();
       if (modal) closeModal();

@@ -62,7 +62,7 @@ export const KEYBIND_GROUPS: readonly ActionGroup[] = [
   { title: '战斗', actions: ['attack', 'jump', 'recover', 'command', 'pet'] },
   { title: '技能快捷栏 1', actions: ['skill1', 'skill2', 'skill3', 'skill4', 'skill5', 'skill6'] },
   { title: '技能快捷栏 2', actions: ['skill7', 'skill8', 'skill9', 'skill10', 'skill11', 'skill12'] },
-  { title: '界面', actions: ['inventory', 'skillPanel', 'map', 'pause', 'confirm'] },
+  { title: '界面', actions: ['inventory', 'skillPanel', 'map', 'codex', 'pause', 'confirm'] },
 ];
 
 // ---------------------------------------------------------------------------
@@ -83,13 +83,14 @@ export function mergedHint(actions: readonly Action[], label: string, keybinds: 
   return { keys: actions.flatMap((action) => actionKeys(action, keybinds)), label };
 }
 
-/** 战斗默认键位提示（HUD 左下角）：技能键直接印在技能槽上，这里只放移动 / 跳 / 普攻 / 暂停 */
+/** 战斗默认键位提示（HUD 左下角）：技能键直接印在技能槽上，这里只放移动 / 跳 / 普攻 / 图鉴 / 暂停 */
 export function battleHints(keybinds: Keybinds = DEFAULT_KEYMAP): readonly KeyHint[] {
   return [
     mergedHint(['left', 'right'], '横移', keybinds),
     mergedHint(['up', 'down'], '纵深', keybinds),
     actionHint('jump', '跳跃', keybinds),
     actionHint('attack', '普攻', keybinds),
+    actionHint('codex', '图鉴', keybinds),
     actionHint('pause', '暂停', keybinds),
   ];
 }

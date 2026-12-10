@@ -2,7 +2,7 @@
 /**
  * UI 全流程冒烟（真实输入）：本机 Chrome 无头 + CDP，不依赖任何 npm 包（Node ≥ 22 自带 fetch / WebSocket）。
  *
- * 走一遍：标题 → 选角（切职业 / 起名）→ 城镇（NPC 对话 / 选图）→ 战斗（HUD / 普攻命中 / 连击）
+ * 走一遍：标题 → 选角（切职业 / 起名）→ 城镇（NPC 对话 / 选图 / J 武器图鉴）→ 战斗（HUD / 普攻命中 / 连击 / J 图鉴不暂停）
  *        → Esc 暂停 → 键盘设置改键 → 继续 → 结束并结算 → 回城 → 进地下城 → 回城 → 返回标题。
  * 每一步都检查 #ui-root 内没有元素超出视口（1280×720 与 iframe 900×600 各跑一遍），并存截图。
  *
@@ -427,6 +427,90 @@ await step('城镇：点击画布里的 NPC', async () => {
   await waitFor(`!document.querySelector('.dialog-panel')`, 'Esc 关闭对话');
 });
 
+await step('城镇：J 武器图鉴（页签 / 键盘选择 / 详情 / 右上入口 / 关闭）', async () => {
+  const shortcutActions = await evaluate(`[...document.querySelectorAll('.town-shortcut[data-action]')].map((b) => b.getAttribute('data-action'))`);
+  check('右上快捷图标有「图鉴」入口（open-codex）', shortcutActions.includes('open-codex'), shortcutActions.join(','));
+  await press(letter('j'));
+  await waitFor(`!!document.querySelector('.codex-panel')`, '武器图鉴');
+  check('J 打开武器图鉴（城镇，页面标记 data-panel=codex）', (await snapshot())?.screen === 'town' && (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === 'codex');
+  const codex = await evaluate(`(() => {
+    const name = document.querySelector('.codex-name');
+    const item = document.querySelector('.codex-item');
+    return {
+      tabs: [...document.querySelectorAll('.codex-tab')].map((t) => t.getAttribute('data-type')),
+      active: document.querySelector('.codex-tab.is-active')?.getAttribute('data-type'),
+      items: [...document.querySelectorAll('.codex-item')].map((i) => i.dataset.codexId + ':' + i.dataset.rarity),
+      icon: document.querySelector('.codex-item .codex-icon-img')?.getAttribute('src')?.slice(0, 22),
+      iconSize: [document.querySelector('.codex-item .codex-icon-img')?.width, document.querySelector('.codex-item .codex-icon-img')?.height],
+      borderColor: item ? getComputedStyle(item).borderColor : '',
+      detailId: document.querySelector('.codex-card')?.dataset.codexDetail,
+      name: name?.textContent,
+      nameColor: name ? getComputedStyle(name).color : '',
+      meta: document.querySelector('.codex-meta')?.textContent,
+      atk: [...document.querySelectorAll('.codex-atk > div')].map((d) => d.querySelector('dt').textContent + '=' + d.querySelector('dd').textContent),
+      special: document.querySelector('.codex-special-text')?.textContent,
+      facts: [...document.querySelectorAll('.codex-facts > div')].map((d) => d.querySelector('dt').textContent + '=' + d.querySelector('dd').textContent),
+      source: document.querySelector('.codex-source')?.textContent,
+      art: document.querySelector('.codex-art-img')?.getAttribute('src')?.slice(0, 22),
+      artSize: [document.querySelector('.codex-art-img')?.width, document.querySelector('.codex-art-img')?.height],
+      stub: document.querySelector('.codex-stub-badge')?.textContent,
+    };
+  })()`);
+  // 品级色：粉 #ff7fd0 / SS #ff9a2e（computed color）
+  const orange = /255,\s*154,\s*46/;
+  check(
+    '图鉴：5 页签（默认太刀）+ 列表（64×64 图标 + 名称 + 等级 + 粉 / SS 品级色边框）',
+    codex.tabs.join(',') === '太刀,光剑,巨剑,短剑,钝器' && codex.active === '太刀' && codex.items.length >= 2 && codex.items[0].startsWith('codex_tulu:ss') && codex.icon === 'data:image/png;base64,' && codex.iconSize.join('x') === '64x64' && orange.test(codex.borderColor),
+    JSON.stringify(codex),
+  );
+  check(
+    '图鉴详情：128×128 大图 / 名称（品级色）/ 等级·类型·品级 / 物攻·魔攻·属性 / 特殊属性 / 附加属性·外观 / 来源与置信度 / 占位角标',
+    codex.detailId === 'codex_tulu' && codex.name === '屠戮之刃' && orange.test(codex.nameColor) && codex.meta.includes('Lv 55') && codex.meta.includes('太刀') && codex.meta.includes('史诗') && codex.atk.join(',').includes('物理攻击力=624') && codex.atk.join(',').includes('魔法攻击力=579') && codex.atk.join(',').includes('属性攻击=无') && codex.special.includes('30%') && codex.facts.length === 2 && codex.facts[0].startsWith('附加属性=') && codex.facts[1].startsWith('外观=') && codex.source.includes('来源') && codex.source.includes('置信度') && codex.art === 'data:image/png;base64,' && codex.artSize.join('x') === '128x128' && codex.stub === '占位数据',
+    JSON.stringify(codex),
+  );
+  await settle();
+  await shot('1280-03d-codex-town');
+  await checkNoOverflow('武器图鉴（城镇）');
+  const fits = await panelFits('.codex-panel');
+  check('武器图鉴：1280×720 无需内部滚动即可看全', !!fits?.fits, JSON.stringify(fits));
+  // ← → / Q E 切页签
+  await press(KEYS.ArrowRight);
+  await waitFor(`document.querySelector('.codex-tab.is-active')?.dataset.type === '光剑'`, '→ 切到光剑');
+  check('→ 切到光剑页签（详情换成第一把）', (await evaluate(`document.querySelector('.codex-name')?.textContent`)) === '光炎剑-烈日裁决');
+  await press(letter('e'));
+  await waitFor(`document.querySelector('.codex-tab.is-active')?.dataset.type === '巨剑'`, 'E 切到巨剑');
+  await press(letter('q'));
+  await waitFor(`document.querySelector('.codex-tab.is-active')?.dataset.type === '光剑'`, 'Q 切回光剑');
+  check('Q / E 切换页签', true);
+  // ↑↓ 选武器
+  await press(KEYS.ArrowDown);
+  await waitFor(`document.querySelector('.codex-name')?.textContent === '千年之光'`, '↓ 选中千年之光');
+  const down = await evaluate(`({ selected: document.querySelectorAll('.codex-item.is-selected').length, pressed: document.querySelector('.codex-item.is-selected')?.getAttribute('aria-pressed'), element: [...document.querySelectorAll('.codex-atk dd')][2]?.textContent, special: document.querySelector('.codex-special-text')?.textContent })`);
+  check('↓ 选中下一把（千年之光：光属性攻击 + 光强 +20）', down.selected === 1 && down.pressed === 'true' && down.element === '光属性攻击' && down.special.includes('+20'), JSON.stringify(down));
+  await settle();
+  await shot('1280-03e-codex-town-lightsaber');
+  await press(KEYS.ArrowUp);
+  await waitFor(`document.querySelector('.codex-name')?.textContent === '光炎剑-烈日裁决'`, '↑ 选中光炎剑');
+  check('↑ 回到上一把（50 级经典角标）', (await evaluate(`document.querySelectorAll('.codex-classic').length`)) === 1);
+  // 鼠标：点页签 / 点条目
+  await click('.codex-tab[data-type="钝器"]');
+  await waitFor(`document.querySelector('.codex-tab.is-active')?.dataset.type === '钝器'`, '点击钝器页签');
+  await click('.codex-tab[data-type="短剑"]');
+  await waitFor(`document.querySelector('.codex-tab.is-active')?.dataset.type === '短剑'`, '点击短剑页签');
+  await click('.codex-item[data-codex-id="codex_leiming"]');
+  await waitFor(`document.querySelector('.codex-card')?.dataset.codexDetail === 'codex_leiming'`, '点击雷鸣剑');
+  check('鼠标点页签 / 点条目切换详情', true);
+  await press(KEYS.Escape);
+  await waitFor(`!document.querySelector('.codex-panel')`, 'Esc 关闭图鉴');
+  check('Esc 关闭图鉴（城镇不回标题）', (await snapshot())?.screen === 'town' && (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === undefined);
+  // dock 按钮打开 → 再按 J 关闭
+  await click('.town-shortcut[data-action="open-codex"]');
+  await waitFor(`!!document.querySelector('.codex-panel')`, '右上图鉴图标');
+  await press(letter('j'));
+  await waitFor(`!document.querySelector('.codex-panel')`, 'J 关闭图鉴');
+  check('右上「图鉴」图标打开 → 再按 J 关闭', (await snapshot())?.screen === 'town');
+});
+
 await step('城镇：M 选图 → Enter 进训练场', async () => {
   await press(letter('m'));
   await waitFor(`!!document.querySelector('.dungeon-panel')`, '地下城列表');
@@ -456,6 +540,7 @@ await step('战斗：HUD 内容', async () => {
     fatigue: document.querySelector('.hud .fatigue-text')?.textContent,
     bossHidden: document.querySelector('.hud-boss').classList.contains('is-hidden'),
     comboHidden: document.querySelector('.hud-combo').classList.contains('is-hidden'),
+    hints: document.querySelector('.hud-hint')?.textContent,
   })`);
   check(
     'HUD：角色名 / HP / MP / 关卡与目标 / 小地图 / 疲劳',
@@ -464,6 +549,7 @@ await step('战斗：HUD 内容', async () => {
   );
   check('HUD：14 格技能槽 + 键位角标', hud.slots === 14 && hud.keys.filter(Boolean).length === 14, hud.keys.join(' '));
   check('HUD：无 Boss 时 Boss 条隐藏；无连击时连击隐藏', hud.bossHidden && hud.comboHidden === true, JSON.stringify({ bossHidden: hud.bossHidden, comboHidden: hud.comboHidden }));
+  check('HUD 左下键位提示含「J 图鉴」', hud.hints.includes('J') && hud.hints.includes('图鉴'), hud.hints);
   await shot('1280-06-game');
   await checkNoOverflow('战斗 HUD');
 });
@@ -506,6 +592,29 @@ await step('战斗：I / K / M 面板（不暂停、Esc 先关面板、再按一
   await press(letter('m'));
   await waitFor(`!document.querySelector('.mapwin-panel')`, 'M 关闭');
   check('再按 M 关闭状态窗口（仍在战斗）', (await snapshot())?.screen === 'game');
+  // J 武器图鉴：只读，不暂停；方向键 / Q E 在战斗中也能导航（这些键没绑动作）
+  const t1 = (await snapshot()).tick;
+  await press(letter('j'));
+  await waitFor(`!!document.querySelector('.codex-screen.is-in-game .codex-panel')`, '战斗中武器图鉴');
+  await sleep(350);
+  check('战斗中 J 图鉴：规则继续推进（只读，不暂停）', (await snapshot()).tick > t1, `tick ${t1} → ${(await snapshot()).tick}`);
+  check('页面标记 data-panel=codex', (await evaluate(`document.querySelector('.flow-root').dataset.panel`)) === 'codex');
+  await press(KEYS.ArrowRight);
+  await waitFor(`document.querySelector('.codex-tab.is-active')?.dataset.type === '光剑'`, '战斗中 → 切页签');
+  await press(KEYS.ArrowDown);
+  await waitFor(`document.querySelector('.codex-name')?.textContent === '千年之光'`, '战斗中 ↓ 选择');
+  check('战斗中 ← → / ↑ ↓ 导航可用（方向键未被键位表占用）', true);
+  await settle();
+  await shot('1280-06e-codex-game');
+  await checkNoOverflow('武器图鉴（战斗中）');
+  await press(letter('j'));
+  await waitFor(`!document.querySelector('.codex-panel')`, 'J 关闭图鉴');
+  check('再按 J 关闭图鉴（仍在战斗）', (await snapshot())?.screen === 'game');
+  await press(letter('j'));
+  await waitFor(`!!document.querySelector('.codex-panel')`, '再次打开图鉴');
+  await press(KEYS.Escape);
+  await waitFor(`!document.querySelector('.codex-panel')`, 'Esc 关闭图鉴');
+  check('战斗中 Esc 先关图鉴，不进暂停菜单', (await evaluate(`!document.querySelector('[data-action="resume"]')`)) && (await snapshot())?.screen === 'game');
 });
 
 await step('战斗：真实按键普攻 → 命中 / 连击 / 冷却', async () => {
@@ -702,21 +811,29 @@ await step('900×600 · 选图 → 战斗 HUD → 暂停 → 键盘设置', asyn
   await send('Emulation.setTouchEmulationEnabled', { enabled: false });
   await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 600, deviceScaleFactor: 1, mobile: false });
   await sleep(300);
-  // 面板：背包 / 技能窗口 / 状态窗口 在 900×600 都不溢出
+  // 面板：背包 / 技能窗口 / 状态窗口 / 武器图鉴 在 900×600 都不溢出
   for (const [key, panel, shotName, label] of [
     ['i', '.inv-panel', '900-04b-inventory', '背包'],
     ['k', '.skillwin-panel', '900-04c-skillwin', '技能窗口'],
     ['m', '.mapwin-panel', '900-04d-mapwin', '状态窗口'],
+    ['j', '.codex-panel', '900-04e-codex', '武器图鉴'],
   ]) {
     await press(letter(key));
     await waitFor(`!!document.querySelector('${panel}')`, `${label}（900×600）`);
     await settle();
     await shot(shotName);
     await checkNoOverflow(`${label}（900×600 战斗中）`);
+    if (key === 'j') {
+      const fits = await panelFits(panel);
+      check('武器图鉴：900×600 面板主体无需内部滚动', !!fits?.fits, JSON.stringify(fits));
+      await press(KEYS.ArrowDown);
+      await waitFor(`document.querySelectorAll('.codex-item.is-selected').length === 1 && document.querySelector('.codex-item.is-selected') !== document.querySelector('.codex-item')`, '900×600 ↓ 选择');
+      check('武器图鉴：900×600 键盘选择可用', true);
+    }
     await press(letter(key));
     await waitFor(`!document.querySelector('${panel}')`, `${label} 关闭`);
   }
-  check('900×600：I / K / M 三个面板开关正常', (await snapshot())?.screen === 'game');
+  check('900×600：I / K / M / J 四个面板开关正常', (await snapshot())?.screen === 'game');
   await press(KEYS.Escape);
   await waitFor(`!!document.querySelector('[data-action="resume"]')`, '暂停菜单');
   await checkNoOverflow('暂停菜单');

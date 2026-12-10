@@ -4,7 +4,7 @@ import { SLOT_ACTIONS, SLOT_COUNT, SLOT_KEYS } from './combat/skills';
 import { keyLabel } from './keybinds';
 
 describe('输入映射', () => {
-  it('默认键位：WASD 移动、X 攻击、C 跳跃、Space 受身、123456 + 7890-= 快捷栏、Z 指令', () => {
+  it('默认键位：WASD 移动、X 攻击、C 跳跃、Space 受身、123456 + 7890-= 快捷栏、Z 指令、I / K / M / J 面板', () => {
     expect(actionForCode('KeyA')).toBe('left');
     expect(actionForCode('KeyD')).toBe('right');
     expect(actionForCode('KeyW')).toBe('up');
@@ -33,6 +33,7 @@ describe('输入映射', () => {
     expect(actionForCode('KeyI')).toBe('inventory');
     expect(actionForCode('KeyK')).toBe('skillPanel');
     expect(actionForCode('KeyM')).toBe('map');
+    expect(actionForCode('KeyJ')).toBe('codex');
     expect(actionForCode('Escape')).toBe('pause');
     expect(actionForCode('Enter')).toBe('confirm');
     // 原版方向键 / Q 未绑定
@@ -44,6 +45,7 @@ describe('输入映射', () => {
 
   it('每个动作都有中文标签；技能槽动作与 combat/skills 的 SLOT_ACTIONS 对齐', () => {
     for (const action of ACTIONS) expect(ACTION_LABELS[action], action).toBeTruthy();
+    expect(ACTION_LABELS.codex).toBe('武器图鉴');
     expect(SLOT_ACTIONS.map((action) => keyLabel(DEFAULT_KEYMAP[action][0]!))).toEqual(SLOT_KEYS);
     expect(SLOT_COUNT).toBe(14);
     expect(SLOT_ACTIONS[13]).toBe('command');

@@ -90,8 +90,8 @@ import { CombatEffects } from '../combat-view/effects';
 const DEFAULT_SEED = 70;
 /** 剑魂训练场：换武器键 F1–F5 对应 WEAPON_TYPES 的顺序 */
 const WEAPON_KEY_RE = /^F([1-5])$/;
-/** t13：战斗中开 DOM 面板的动作（I / K / M，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
-const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map'];
+/** t13：战斗中开 DOM 面板的动作（I / K / M / J，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
+const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map', 'codex'];
 
 interface Respawn {
   ticks: number;
@@ -370,7 +370,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       }
       if (frame.pressed.has('recover')) swordmaster.recover(this.hero);
     }
-    // t13：背包 / 技能窗口 / 状态窗口（I / K / M）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
+    // t13：背包 / 技能窗口 / 状态窗口 / 武器图鉴（I / K / M / J）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
     const panelAction = PANEL_ACTIONS.find((action) => frame.pressed.has(action));
     if (panelAction) {
       endStep(this.keys);

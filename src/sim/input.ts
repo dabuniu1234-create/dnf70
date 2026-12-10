@@ -35,6 +35,8 @@ export const ACTIONS = [
   'inventory',
   'skillPanel',
   'map',
+  /** 武器图鉴（J，只读；战斗与城镇都能开） */
+  'codex',
   'pause',
   'confirm',
 ] as const;
@@ -70,13 +72,14 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
   inventory: '背包',
   skillPanel: '技能窗口',
   map: '状态窗口 / 选图',
+  codex: '武器图鉴',
   pause: '菜单',
   confirm: '确认',
 };
 
 /**
  * 默认键位：W A S D 移动、X 攻击、C 跳跃、Space 受身、
- * 1 2 3 4 5 6 快捷栏 1、7 8 9 0 - = 快捷栏 2、Z 指令技能、V 宠物、I 背包、K 技能窗口、M 状态窗口、Esc 菜单。
+ * 1 2 3 4 5 6 快捷栏 1、7 8 9 0 - = 快捷栏 2、Z 指令技能、V 宠物、I 背包、K 技能窗口、M 状态窗口、J 武器图鉴、Esc 菜单。
  * 改键后的键位表按角色保存（src/sim/keybinds.ts）。
  */
 export const DEFAULT_KEYMAP: KeyMap = {
@@ -104,6 +107,7 @@ export const DEFAULT_KEYMAP: KeyMap = {
   inventory: ['KeyI'],
   skillPanel: ['KeyK'],
   map: ['KeyM'],
+  codex: ['KeyJ'],
   pause: ['Escape'],
   confirm: ['Enter', 'NumpadEnter'],
 };

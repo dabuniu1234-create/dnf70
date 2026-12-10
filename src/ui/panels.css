@@ -1,6 +1,8 @@
 /*
  * t13 面板样式：背包 / 装备栏（.inv-）、技能窗口（.skillwin-）、状态窗口 / 选图（.mapwin-）、触屏技能键（.touch-skills）、
 
+ * 武器图鉴（.codex-，见文件末尾）。
+ *
  * NPC 对话框与出售 / 购买 / 增幅 / 红字 / 分解 / 修理 / 附魔面板（.npcdlg-）、克伦特增幅炉（.amplf-）。
  *
  * 独立 class 前缀，不改 HUD 相关样式（HUD 皮肤由像素风任务单独维护）；只在 src/ui/panels.css 里加规则。
@@ -4945,4 +4947,444 @@
   gap: 8px;
   margin-top: 8px;
   justify-content: center;
+}
+
+/* ---------- 武器图鉴（J，只读；docs/design/weapon-codex-contract.md §4） ---------- */
+/* 面板根规则用 .screen-panel.codex-panel 两级选择器压过 .screen-panel 的 560px / 居中排版，不依赖打包顺序 */
+.screen-panel.codex-panel {
+  width: min(1040px, 100%);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px);
+  overflow: auto;
+  scrollbar-width: thin;
+  text-align: left;
+  padding: 16px 22px 18px;
+  background: var(--glass-strong);
+}
+
+.codex-head {
+  margin-bottom: 10px;
+}
+
+.codex-head-left {
+  min-width: 0;
+}
+
+.codex-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+/* 「占位数据」角标（数据仍是占位条目时显示） */
+.codex-stub-badge {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  line-height: 1;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px dashed rgba(216, 191, 140, 0.7);
+  color: var(--gold);
+  white-space: nowrap;
+}
+
+/* —— 页签：太刀 / 光剑 / 巨剑 / 短剑 / 钝器 —— */
+.codex-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.codex-tab {
+  appearance: none;
+  font: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 4px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: border-color 0.15s ease-out, background 0.15s ease-out, color 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+.codex-tab:hover {
+  border-color: rgba(216, 191, 140, 0.7);
+  background: var(--gold-soft);
+}
+
+.codex-tab.is-active {
+  border-color: var(--gold);
+  background: var(--gold-soft);
+  color: var(--gold);
+  box-shadow: 0 0 14px rgba(216, 191, 140, 0.22), inset 0 0 0 1px rgba(216, 191, 140, 0.25);
+}
+
+.codex-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.codex-tab-count {
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.codex-tab.is-active .codex-tab-count {
+  border-color: rgba(216, 191, 140, 0.6);
+  color: var(--gold);
+}
+
+/* —— 主体：左列表 + 右详情 —— */
+.codex-body {
+  display: grid;
+  grid-template-columns: minmax(232px, 316px) minmax(0, 1fr);
+  gap: 14px 18px;
+  align-items: start;
+  min-width: 0;
+}
+
+/* 条目多时列表内部滚动，不撑高面板 */
+.codex-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-height: min(440px, calc(100vh - 250px));
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 2px 2px 2px 0;
+}
+
+.codex-item {
+  appearance: none;
+  font: inherit;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease-out, box-shadow 0.15s ease-out;
+}
+
+/* 品级色边框：粉 #ff7fd0 / SS #ff9a2e（与 RARITY_COLORS 一致） */
+.codex-item[data-rarity='pink'] {
+  border-color: rgba(255, 127, 208, 0.65);
+}
+
+.codex-item[data-rarity='ss'] {
+  border-color: rgba(255, 154, 46, 0.75);
+  box-shadow: inset 0 0 12px rgba(255, 154, 46, 0.12);
+}
+
+.codex-item:hover,
+.codex-item.is-selected {
+  background: var(--gold-soft);
+}
+
+/* 选中：保留品级色边框，用香槟金内描边 + 左侧金条标记 */
+.codex-item.is-selected {
+  box-shadow: inset 3px 0 0 var(--gold), inset 0 0 0 1px rgba(216, 191, 140, 0.4);
+}
+
+.codex-item:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(216, 191, 140, 0.25);
+}
+
+.codex-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.45) 72%);
+}
+
+/* 像素图标：硬边放大，不做插值模糊 */
+.codex-icon-img,
+.codex-art-img {
+  display: block;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.codex-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.codex-item-name {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.codex-rarity-tag {
+  font-size: 10px;
+  line-height: 1;
+  padding: 2px 6px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+}
+
+.codex-rarity[data-rarity='pink'] {
+  color: #ff7fd0;
+}
+
+.codex-rarity[data-rarity='ss'] {
+  color: #ff9a2e;
+}
+
+/* —— 详情卡 —— */
+.codex-detail {
+  min-width: 0;
+}
+
+.codex-card {
+  padding: 14px 16px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: linear-gradient(135deg, rgba(216, 191, 140, 0.07), transparent 44%), rgba(255, 255, 255, 0.03);
+}
+
+.codex-card-top {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* 128×128 大图：品级色外框 + 同色柔光 */
+.codex-art {
+  width: 128px;
+  height: 128px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  background: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.1), rgba(0, 0, 0, 0.5) 74%);
+}
+
+.codex-art[data-rarity='pink'] {
+  border-color: rgba(255, 127, 208, 0.8);
+  box-shadow: 0 0 20px rgba(255, 127, 208, 0.22), inset 0 0 18px rgba(0, 0, 0, 0.4);
+}
+
+.codex-art[data-rarity='ss'] {
+  border-color: rgba(255, 154, 46, 0.85);
+  box-shadow: 0 0 20px rgba(255, 154, 46, 0.28), inset 0 0 18px rgba(0, 0, 0, 0.4);
+}
+
+.codex-card-head {
+  min-width: 0;
+}
+
+.codex-name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.codex-meta {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.codex-classic {
+  font-size: 10px;
+  line-height: 1;
+  padding: 3px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(216, 191, 140, 0.6);
+  color: var(--gold);
+}
+
+/* 基础攻击力（物 / 魔）+ 属性攻击 三格 */
+.codex-atk {
+  margin: 10px 0 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.codex-atk > div {
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.codex-atk dt {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.codex-atk dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.codex-atk .is-none dd {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.codex-atk .is-light dd {
+  color: #ffd86b;
+  text-shadow: 0 0 10px rgba(255, 216, 107, 0.35);
+}
+
+.codex-atk .is-dark dd {
+  color: #b06bff;
+  text-shadow: 0 0 10px rgba(176, 107, 255, 0.35);
+}
+
+.codex-atk .is-fire dd {
+  color: #ff7a3d;
+  text-shadow: 0 0 10px rgba(255, 122, 61, 0.35);
+}
+
+.codex-atk .is-ice dd {
+  color: #7cd6ff;
+  text-shadow: 0 0 10px rgba(124, 214, 255, 0.35);
+}
+
+/* 特殊属性：香槟金高亮框 */
+.codex-special {
+  margin-top: 12px;
+  padding: 9px 12px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(216, 191, 140, 0.6);
+  background: var(--gold-soft);
+  box-shadow: inset 0 0 18px rgba(216, 191, 140, 0.08), 0 0 14px rgba(216, 191, 140, 0.1);
+}
+
+.codex-special-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 10px;
+  letter-spacing: 0.2em;
+  color: var(--gold);
+}
+
+.codex-special-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.codex-facts {
+  margin: 10px 0 0;
+  display: grid;
+  gap: 5px;
+}
+
+.codex-facts > div {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.codex-facts dt {
+  color: var(--muted);
+}
+
+.codex-facts dd {
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.codex-facts dd.is-muted {
+  color: var(--muted);
+}
+
+/* 来源与置信度（小字） */
+.codex-source {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* 窄视口：上下堆叠，列表限高内部滚动 */
+@media (max-width: 760px) {
+  .screen-panel.codex-panel {
+    padding: 14px 14px 14px;
+  }
+  .codex-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .codex-list {
+    max-height: 176px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codex-tab,
+  .codex-item {
+    transition: none;
+  }
 }

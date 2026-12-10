@@ -18,6 +18,7 @@
 | inventory | I | 背包 |
 | skillPanel | K | 技能窗口 |
 | map | M | 状态窗口 / 选图 |
+| codex | J | 武器图鉴（只读；战斗与城镇都能开） |
 | pause | Esc | 菜单 |
 | confirm | Enter / NumpadEnter | 确认 |
 
@@ -67,7 +68,7 @@ normalizeCharacterKeybinds(raw)                // 读档：slots 补齐 / 截断
 | `src/phaser/scenes/GameScene.ts:212` | `for slot < SLOT_COUNT` 把所有槽的按下都 `tryCast` | 现在 SLOT_COUNT = 14，逻辑无需改；但第 323 行画 HUD 用 `SLOT_KEYS[i]`，应改为 `keyLabel(keybinds[SLOT_ACTIONS[i]][0])`，并按「普攻 + 栏1(6) + 栏2(6) + 指令(1)」分组排版 |
 | `src/phaser/scenes/GameScene.ts` 输入分发 | 若直接用 `DEFAULT_KEYMAP` | 进本 / 换角色时把角色存档的 `keybinds` 传给 `pressCode(state, code, keybinds)`；`pet`(V) 一期无动作，按下忽略即可 |
 | 键盘监听 | — | 改键界面打开时不要把 `Escape` 当 `pause`；用 `event.code` 不用 `key` |
-| 菜单键 I / K / M | 动作名 `inventory` / `skillPanel` / `map` 已在 ACTIONS | 在 DOM 覆盖层按动作名开对应窗口（M 窗口内含选图入口） |
+| 菜单键 I / K / M / J | 动作名 `inventory` / `skillPanel` / `map` / `codex` 已在 ACTIONS | 在 DOM 覆盖层按动作名开对应窗口（M 窗口内含选图入口；J = 武器图鉴，`flow.openPanel('codex')`） |
 | 触屏 `src/ui/touch.ts` | `pressAction(state, action)` 走 `virtual:touch:<action>` | 需要给 skill7..12 / command 补虚拟键或分页；键码格式已校验通过 |
 
 ## 6. 测试

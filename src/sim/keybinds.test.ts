@@ -13,6 +13,7 @@ describe('键位绑定 · 默认值', () => {
     expect(k.jump).not.toBe(DEFAULT_KEYMAP.jump);
     expect(k.command).toEqual(['KeyZ']);
     expect(k.pet).toEqual(['KeyV']);
+    expect(k.codex).toEqual(['KeyJ']);
   });
 });
 

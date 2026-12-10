@@ -25,7 +25,8 @@
 | `dom.ts` | `el / button / kbd / onKeydown（捕获）/ isConfirmKey / isEscapeKey / showFatal` | 否 |
 | `screens/screen.ts` | 页面骨架 `mountScreen`（深色玻璃面板、限宽限高、入场动效、keydown 接管）+ `keyHintRow` | 否 |
 | `screens/TitleScreen.ts` … `ResultScreen.ts` | 各页面：Title / Character / Town / Pause / Keybind / Result | 否 |
-| `screens/InventoryScreen.ts` / `SkillWindowScreen.ts` / `MapWindowScreen.ts` | t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M） | 否 |
+| `screens/InventoryScreen.ts` / `SkillWindowScreen.ts` / `MapWindowScreen.ts` / `WeaponCodexScreen.ts` | t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）、武器图鉴（J） | 否 |
+| `codex-icon-bridge.ts` | 武器图鉴图标桥：`weaponIconURL(entry, 64 \| 128)`、`onWeaponIconRendererReady(listener)`、`registerWeaponIconRenderer(fn)`、`loadWeaponIconRenderer()`——用 `import.meta.glob` 惰性加载 `src/phaser/pixel/weapon-icon.ts` 的 `weaponIconDataURL`，未就绪 / 渲染失败时回占位（`placeholderWeaponIconURL`：纯色方块 + 名称首字） | 否（占位要画 canvas） |
 | `screens/NpcDialogScreen.ts` | NPC 对话框（§12）：选项列表 + 出售 / 购买 / 增幅（选装备 → 增幅炉）/ 赋予红字 / 分解 / 修理 / 附魔面板，`.dialog-panel.npcdlg-panel` | 否 |
 | `screens/AmplifyFurnaceScreen.ts` | 克伦特增幅炉（§12.6）：CSS 炉子 + 成功率大字 + 费用 / 期望材料 + 升温 / 金光 / 熄灭动效 + 自动增幅到 +N，`.screen-panel.amplf-panel[data-state]` | 否 |
 | `style.css` | 深色玻璃 + 香槟金（仅菜单 / HUD）；响应式；`prefers-reduced-motion` | — |
@@ -68,7 +69,7 @@ flow.bindGame(host: GameHost): GameSession       // GameScene 在 create() 里�
 flow.keybindsFor(characterId): Keybinds          // 某角色当前键位表（稳定引用；改键后换新引用）
 flow.bagFor(characterId): EquipmentBag            // 某角色背包（一期内存 + 演示配装；t14 接存档后换 backing）
 flow.seedRng(seed)                               // 重置城镇随机（NPC 增幅用；TownScene 的试玩桥 setSeed 转到这里）
-flow.openPanel(kind, { keyMode, current?, onTown? }) / closePanel() / togglePanel(kind, …)   // 背包 / 技能窗口 / 状态窗口（§6.1）
+flow.openPanel(kind, { keyMode, current?, onTown? }) / closePanel() / togglePanel(kind, …)   // 背包 / 技能窗口 / 状态窗口 / 武器图鉴（§6.1）
 flow.currentPanel: PanelKind | null               // 当前开着的面板（null = 没开）
 flow.state / flow.currentScreen
 ```
@@ -91,7 +92,7 @@ const session = flow.bindGame({
 });
 session.setTick(world.tick)     // 每次 HUD 刷新：用时与连击间隔
 session.requestPause()          // 规则步里看到 pause 动作按下时调用 → controls.pause() + 暂停菜单（面板开着时 = 先关面板）
-session.requestPanel(kind)      // 规则步里看到 inventory / skillPanel / map 动作按下时调用 → 开 / 关对应 DOM 面板（战斗不暂停）
+session.requestPanel(kind)      // 规则步里看到 inventory / skillPanel / map / codex 动作按下时调用 → 开 / 关对应 DOM 面板（战斗不暂停）
 session.setRoom(index, rooms, objective?)   // 副本框架推进房间（小地图 / 目标文案 / 状态窗口刷新）
 session.dispose()               // 场景 SHUTDOWN 时调用
 ```
@@ -176,18 +177,20 @@ keyHintRow(keys, label)                                            // 「键 + �
 
 所有数值来自数据表与公开 API：地下城名称 / 等级 / 疲劳 / Boss 读 `src/data/dungeons`，职业卡读 `src/data/characters`，NPC 选项读 `src/data/npcs`，结算数字读 `RunStats` + `scoreRun()`；评分 / 掉落 / 通关击倒数为 ※ 占位（`flow-data.ts` 内注明来源与替换时机）。
 
-### 6.1 面板：背包 / 装备栏（I）· 技能窗口（K）· 状态窗口 / 选图（M）
+### 6.1 面板：背包 / 装备栏（I）· 技能窗口（K）· 状态窗口 / 选图（M）· 武器图鉴（J）
 
 | 面板 | 动作（默认键） | 页面 | 数据 | 一期能做什么 |
 |---|---|---|---|---|
 | 背包 / 装备栏 | `inventory`（I） | `showInventoryScreen` → `.screen-panel.inv-panel` | `buildInventoryView(flow.bagFor(characterId))`：14 部位（`EQUIP_SLOTS` / `SLOT_LABELS`）、背包容器、金币 / 材料（`wallet`）、穿戴汇总（`loadoutResult().layer`）、套装件数与已激活阈值、散件气息 / 未实装特效文字 | 点物品看详情；「穿戴」= `equipFromBagSafely`（缺省部位第一个槽位，已有装备互换回背包）、「脱下」= `unequipSafely`；失败原因（等级不够）显示在卡片里 |
 | 技能窗口 | `skillPanel`（K） | `showSkillWindowScreen` → `.skillwin-panel` | `buildSkillWindowData(characterId, slots, keybinds)`：技能栏 14 格预览（角标 = 当前键位）、未放入技能栏的主动技能（形态 / 冷却 / MP / 学习等级）、被动（剑魂带预设等级与实装状态） | 只读。战斗中 `slots` = 场景当前技能栏（`GameHost.slots`），城镇里 = `defaultSlotsFor(characterId)`；技能表未接入的角色（阿修罗）显示空态说明，不写假数据 |
 | 状态窗口 / 选图 | `map`（M） | `showMapWindowScreen` → `.mapwin-panel` | `buildMapWindowData({ entries: listDungeonEntries(), current })`：当前地下城（房间进度 / 目标来自 session）+ 全部条目（当前高亮） | 进本中只能看 + 「回城」（`onTown`）；城镇里 M 仍是 TownScreen 自己的选图列表（能进本） |
+| 武器图鉴 | `codex`（J） | `showWeaponCodexScreen` → `.screen-panel.codex-panel` | `src/data/equipment/codex.ts`：`WEAPON_CODEX_TABS`（太刀 / 光剑 / 巨剑 / 短剑 / 钝器）、`codexByType(type)`、`WEAPON_CODEX_STUB`（占位角标）；数值口径 = `docs/design/70/weapons-55-70.md`，契约 = `docs/design/weapon-codex-contract.md` | 只读。顶部 5 页签（点击 / ← → / Q E），左列表（64×64 图标 + 名称 + 等级，品级色边框，↑ ↓ 选），右详情（128×128 大图 / 名称 / 等级·类型·品级 / 物攻·魔攻·属性攻击 / 特殊属性高亮框 / 附加属性 / 外观 / 来源与置信度）。某类型无数据 = 「暂无收录」。图标经 `codex-icon-bridge`（绘制模块未落地时占位，落地后自动重画） |
 
 - **战斗中不暂停**（DNF 口径）：面板是 `.screen.gamepanel` 非模态层，战斗画面继续跑；键盘动作由 GameScene 的规则步转发到 `session.requestPanel()`（和 `pause` 一样只认动作名，改键后跟着变）。再按一次开关键 = 关闭；面板开着时 Esc / 菜单键 = 先关面板（`openPause` 里判断），不进暂停菜单。
-- **城镇里**（`keyMode: 'dom'`）：TownScreen 把 `inventory` / `skillPanel` 动作键和 右上角的「背包」「技能」按钮接到 `flow.togglePanel(kind, { keyMode: 'dom' })`；面板自己监听开关键 / Esc，期间 TownScreen 通过 `overlayOpen()` 让出键盘（Esc 不会回标题）。流程切换页面（`show()`）会先 `closePanel()`。
+- **城镇里**（`keyMode: 'dom'`）：TownScreen 把 `inventory` / `skillPanel` / `codex` 动作键和右上角快捷图标里的「背包」「技能」「图鉴」按钮接到 `flow.togglePanel(kind, { keyMode: 'dom' })`；面板自己监听开关键 / Esc，期间 TownScreen 通过 `overlayOpen()` 让出键盘（Esc 不会回标题）。流程切换页面（`show()`）会先 `closePanel()`。
+- **武器图鉴的导航键**：← → / Q E 切页签、↑ ↓ 选武器，两种 keyMode 都由面板自己监听；某键若在当前角色键位表里绑了动作（例如把方向键改成移动），面板不抢、交给游戏（`actionForCode(keybinds, code)` 判断）。
 - **背包存取**：`flow.bagFor(characterId)` 第一次调用时 `createStarterBag()`（blue60 预设穿在身上 + 几件数据表物品 + 材料 + 金币，全部 `※` 演示值），之后穿脱只改这份内存里的 `EquipmentBag`；t14 落地 `SaveData` 后换 backing，面板接口不变。穿脱后战斗实体的面板重算（`heroStatsFor` → 重新 spawn）由表现层 / 副本框架接，一期未接。
-- **样式**：`panels.css`，前缀 `.inv-` / `.skillwin-` / `.mapwin-` / `.gamepanel` / `.touch-skills`；面板根规则写成 `.screen-panel.inv-panel` 等两级选择器（该文件可能先于 `style.css` 打包，不能靠顺序压过 `.screen-panel` 的 560px）；响应式 ≤ 900px 背包改单列、技能栏 7 格一行。
+- **样式**：`panels.css`，前缀 `.inv-` / `.skillwin-` / `.mapwin-` / `.codex-` / `.gamepanel` / `.touch-skills`；面板根规则写成 `.screen-panel.inv-panel` 等两级选择器（该文件可能先于 `style.css` 打包，不能靠顺序压过 `.screen-panel` 的 560px）；响应式 ≤ 900px 背包改单列、技能栏 7 格一行；≤ 760px 图鉴改单列（列表限高内部滚动）。
 - **触屏**：`mountTouchControls(root, handlers, { labels, empty })` 在跳 / 攻上方加一行 7 个技能键（`TOUCH_SKILL_ACTIONS` = skill7–12 + command，与 HUD 上行同一批技能），键面 = `touchSkillLabels(slots, nameOf)` 给的技能名前 2 字，空槽变淡；表现层在 `mountTouch()` 里传入。
 
 ---
