@@ -160,14 +160,17 @@ export const GHOST_TRAIN: DungeonDef = {
   greybox: { floor: 0x262a35, wall: 0x14171f, accent: 0x7fd1c8 },
   lootTableId: 'ghost-train',
   scoring: {
+    /** 目标通关时间 8 分钟（※）：≤ 它时间项满分，2 倍归零 */
     parTimeTicks: 8 * 60 * S,
+    /** 满分连击数 ※ */
     comboTarget: 30,
+    // 积分上限 140（基础 40 + 时间 40 + 连击 30 + 被击 30）：SSS = 被击 ≤ 5 且时间 / 连击满分 ※
     ranks: [
-      { grade: 'SSS', points: 160 },
-      { grade: 'SS', points: 130 },
-      { grade: 'S', points: 100 },
+      { grade: 'SSS', points: 125 },
+      { grade: 'SS', points: 110 },
+      { grade: 'S', points: 90 },
       { grade: 'A', points: 70 },
-      { grade: 'B', points: 40 },
+      { grade: 'B', points: 50 },
     ],
   },
   source: 'dungeons.md §6（S13/S14，机制高；数值 ※）',

@@ -122,7 +122,26 @@ export interface RunSnapshot {
     superArmor: boolean;
     aggro: boolean;
   }[];
-  readonly boss: { id: number; name: string; hp: number; maxHp: number; phase: number; phaseName: string; special: string | null; specialState: string | null; burrowed: boolean } | null;
+  readonly boss: {
+    id: number;
+    name: string;
+    hp: number;
+    maxHp: number;
+    phase: number;
+    phaseName: string;
+    /** 进行中的特殊技 id（含潜地 burrow）；没有 = null */
+    special: string | null;
+    specialName: string | null;
+    /** telegraph = 预警中（红框提示）；broken = 被破招硬直中；burrow = 潜地（无敌） */
+    specialState: 'telegraph' | 'broken' | 'burrow' | null;
+    specialRemainingTicks: number;
+    specialTotalTicks: number;
+    burrowed: boolean;
+    /** 剩余无敌 tick（潜地 / 预警无敌） */
+    invulnerableTicks: number;
+  } | null;
+  /** 副本专属机制给表现层的状态（安全地带 safeZone / 封印柱计时等，由各机制写入；没有 = 空对象） */
+  readonly mechanicState: Readonly<Record<string, unknown>>;
   readonly zones: readonly { id: number; kind: string; x: number; y: number; radius: number; telegraph: number; remaining: number }[];
   readonly fog: { x: number; breath: number; inFog: boolean; started: boolean } | null;
   readonly hero: { hp: number; maxHp: number; mp: number; state: string; x: number; y: number; z: number; buffs: string[] };
@@ -510,7 +529,7 @@ export class DungeonRun implements BrainHost, BossHost {
 
   snapshot(): RunSnapshot {
     const bossEntity = this.boss?.entity;
-    const telegraph = this.boss?.telegraphView() ?? null;
+    const special = this.boss?.specialView() ?? null;
     return {
       phase: this.phase,
       dungeonId: this.dungeon.id,
@@ -548,13 +567,18 @@ export class DungeonRun implements BrainHost, BossHost {
               maxHp: bossEntity.maxHp,
               phase: this.boss.phaseIndex,
               phaseName: this.boss.phaseName,
-              special: telegraph?.specialId ?? null,
-              specialState: telegraph ? (this.boss.activeState === 'broken' ? 'broken' : 'telegraph') : null,
+              special: special?.specialId ?? null,
+              specialName: special?.specialName ?? null,
+              specialState: special?.state ?? null,
+              specialRemainingTicks: special?.remainingTicks ?? 0,
+              specialTotalTicks: special?.totalTicks ?? 0,
               burrowed: this.boss.burrowed,
+              invulnerableTicks: bossEntity.invulnerableTicks,
             }
           : null,
       zones: this.zones.map((zone) => ({ id: zone.id, kind: zone.kind, x: zone.x, y: zone.y, radius: zone.radius, telegraph: zone.telegraphRemaining, remaining: zone.remainingTicks })),
       fog: this.fog ? { x: this.fog.x, breath: this.fog.breath, inFog: this.fog.inFog, started: this.fog.started } : null,
+      mechanicState: this.mechanicState,
       hero: { hp: this.hero.hp, maxHp: this.hero.maxHp, mp: this.hero.mp, state: this.hero.state, x: this.hero.pos.x, y: this.hero.pos.y, z: this.hero.pos.z, buffs: this.hero.buffs.all().map((instance) => instance.defId) },
       result: this.result,
       gate: this.gate,
@@ -655,9 +679,10 @@ export class DungeonRun implements BrainHost, BossHost {
       return;
     }
     if (this.phase !== 'room') return;
-    const anyAlive = this.monsters.some((record) => isAlive(record.entity));
-    const anyReviving = this.monsters.some((record) => record.brain.willRevive());
-    if (anyAlive || anyReviving) return;
+    // 清房只看波次刷出的怪（含假死再站起的）；召唤物（封印柱 / 自爆怪…）不阻塞清房——
+    // 主人死了房间就清，它们在 clearRoom 里随之消失（不结算死亡、不掉落）
+    const blocks = this.monsters.some((record) => record.summonedBy === undefined && (isAlive(record.entity) || record.brain.willRevive()));
+    if (blocks) return;
     const room = this.room;
     if (this.waveIndex + 1 < room.waves.length) {
       this.pendingWave = this.waveIndex + 1;
@@ -670,6 +695,8 @@ export class DungeonRun implements BrainHost, BossHost {
   private clearRoom(): void {
     this.phase = 'roomClear';
     this.doorsOpen = true;
+    this.boss?.release();
+    this.despawnSummons();
     const room = this.room;
     // 清房喘息（※ 一期没有药水系统）：回复 20% HP、MP 全满、清异常
     const hero = this.hero;
@@ -711,6 +738,16 @@ export class DungeonRun implements BrainHost, BossHost {
     const next = Math.min(this.dungeon.rooms.length - 1, atDoor);
     this.events.emit('room:leave', { index: this.roomIndex, next });
     this.enterRoom(next);
+  }
+
+  /** 清房时还活着的召唤物（封印柱 / 自爆怪等，summonedBy ≠ undefined）随主人一起消失：移出世界、不发死亡 / 掉落 */
+  private despawnSummons(): void {
+    for (const record of this.monsters) {
+      const entity = record.entity;
+      if (record.summonedBy === undefined || entity.state === 'dead') continue;
+      this.world.remove(entity.id);
+      setState(entity, 'dead');
+    }
   }
 
   /** 破霸体：霸体失效 + 硬直，rearmTicks 后重装（※ 精英 60 硬直 / 4s 重装；Boss 90 / 5s） */

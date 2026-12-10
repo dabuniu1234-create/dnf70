@@ -129,8 +129,9 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
     return frame;
   }
 
-  // —— 2.5 Boss 潜地：走到房间中央等它冒出（不出手） ——
-  if (run.boss?.burrowed) {
+  // —— 2.5 Boss 潜地：走到房间中央等它冒出（不出手）；Boss 已死就不等了 ——
+  const bossAlive = run.boss !== undefined && isAlive(run.boss.entity);
+  if (run.boss?.burrowed && bossAlive) {
     moveX = Math.abs(hero.pos.x - CENTER_X) > 30 ? (CENTER_X > hero.pos.x ? 1 : -1) : 0;
     moveY = Math.abs(hero.pos.y - CENTER_Y) > 10 ? (CENTER_Y > hero.pos.y ? 1 : -1) : 0;
     opt.trace?.('burrow');
@@ -512,7 +513,7 @@ function fleeDirs(threat: Threat, hero: CombatEntity, enemy: CombatEntity | unde
 function bossTelegraph(run: DungeonRun, hero: CombatEntity, opt: ResolvedOptions, frame: InputFrame, pressed: Set<Action>): boolean {
   const boss = run.boss;
   const view = boss?.telegraphView();
-  if (!boss || !view || view.kind !== 'special') return false;
+  if (!boss || !isAlive(boss.entity) || !view || view.kind !== 'special') return false;
   const entity = boss.entity;
   const special = boss.activeSpecial;
   const ending = view.remainingTicks <= opt.jumpLeadTicks;

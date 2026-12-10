@@ -26,11 +26,22 @@ export interface SpecialRuntime {
   hits: number;
 }
 
-/** 给表现层的预警快照 */
+/** 给表现层的预警快照（只在真有预警 / 潜地时返回；破招硬直中不算预警） */
 export interface BossTelegraphView {
   readonly kind: 'special' | 'burrow';
   readonly specialId: string;
   readonly specialName: string;
+  readonly effect: string | undefined;
+  readonly remainingTicks: number;
+  readonly totalTicks: number;
+}
+
+/** 给表现层 / HUD 的特殊技状态快照（含破招硬直；什么都没发生 = null） */
+export interface BossSpecialView {
+  readonly specialId: string;
+  readonly specialName: string;
+  /** telegraph = 预警中（红色提示）；broken = 被破招硬直中；burrow = 潜地中（无敌） */
+  readonly state: 'telegraph' | 'broken' | 'burrow';
   readonly effect: string | undefined;
   readonly remainingTicks: number;
   readonly totalTicks: number;
@@ -108,7 +119,7 @@ export class BossController {
     if (this.burrowRemaining > 0) {
       return { kind: 'burrow', specialId: 'burrow', specialName: '潜地', effect: 'burrow_bite', remainingTicks: this.burrowRemaining, totalTicks: this.burrowTotal };
     }
-    if (!this.active) return null;
+    if (!this.active || this.active.state !== 'telegraph') return null;
     const runtime = this.specials[this.active.index];
     if (!runtime) return null;
     return {
@@ -118,6 +129,24 @@ export class BossController {
       effect: runtime.def.effect,
       remainingTicks: this.active.remainingTicks,
       totalTicks: runtime.def.telegraphTicks,
+    };
+  }
+
+  /** 特殊技状态（预警 / 破招硬直 / 潜地）；没有进行中的 = null。HUD 的 Boss 招式提示用它 */
+  specialView(): BossSpecialView | null {
+    if (this.burrowRemaining > 0) {
+      return { specialId: 'burrow', specialName: '潜地', state: 'burrow', effect: 'burrow_bite', remainingTicks: this.burrowRemaining, totalTicks: this.burrowTotal };
+    }
+    if (!this.active) return null;
+    const runtime = this.specials[this.active.index];
+    if (!runtime) return null;
+    return {
+      specialId: runtime.def.id,
+      specialName: runtime.def.name,
+      state: this.active.state,
+      effect: runtime.def.effect,
+      remainingTicks: this.active.remainingTicks,
+      totalTicks: this.active.state === 'telegraph' ? runtime.def.telegraphTicks : (runtime.def.brokenStunTicks ?? 90),
     };
   }
 
@@ -175,13 +204,27 @@ export class BossController {
   /** 每步 */
   tick(host: BossHost, runTick: number): void {
     const e = this.entity;
-    if (e.state === 'dead') return;
+    if (e.state === 'dead') {
+      // Boss 已死亡：作废进行中的特殊技 / 潜地（否则 busy、预警视图会一直停在「预警 / 潜地」，
+      // 大脑站桩、自动试玩 / 表现层也会一直等一个不会再出手的招）
+      this.release();
+      return;
+    }
 
     // —— 阶段 ——
+    // BossPhaseDef.untilHpPct = 「本阶段保持到 HP ≤ 此值」：到了就进下一阶段（最后一阶段填 0，永不触发）。
+    // 例：[{ 封印柱, 50 }, { 狂暴, 0 }] → HP ≤ 50% 时从阶段 0 进阶段 1。
+    const current = this.plan.phases[this.phaseIndex];
     const next = this.plan.phases[this.phaseIndex + 1];
-    if (next && (e.hp / e.maxHp) * 100 <= next.untilHpPct) {
+    if (current && next && (e.hp / e.maxHp) * 100 <= current.untilHpPct) {
       this.phaseIndex++;
       host.emit('boss:phase', { id: e.id, phase: this.phaseIndex, name: next.name, hpPct: Math.round((e.hp / e.maxHp) * 100) });
+      // 正在预警、但新阶段不许放的招作废；全部特殊技按首次延迟重新排队
+      if (this.active) {
+        const activeDef = this.plan.specials[this.active.index];
+        const allowed = activeDef?.phases;
+        if (this.active.state === 'telegraph' && allowed && !allowed.includes(this.phaseIndex)) this.active = null;
+      }
       for (let i = 0; i < this.specials.length; i++) {
         const def = this.plan.specials[i];
         if (!def) continue;
@@ -256,6 +299,17 @@ export class BossController {
       host.emit('boss:special', { id: e.id, specialId: def.id, specialName: def.name, state: 'telegraph', ticks: def.telegraphTicks });
       if (def.telegraphTicks <= 0) this.fire(host, runTick);
       return;
+    }
+  }
+
+  /** 作废进行中的特殊技与潜地（Boss 死亡 / 房间结算时调用；重复调用无副作用） */
+  release(): void {
+    this.active = null;
+    this.burrowRemaining = 0;
+    this.onEmerge = null;
+    for (const runtime of this.specials) {
+      runtime.state = 'cooldown';
+      runtime.remainingTicks = 0;
     }
   }
 

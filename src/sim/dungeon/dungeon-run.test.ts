@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GHOST_TRAIN } from '../../data/dungeons/ghost-train';
 import { GHOST_TRAIN_RUN, DT, MINI_DUNGEON, makeRun } from './testing/fixtures';
 import { autopilotFrame } from './testing/autopilot';
 import type { InputFrame } from '../input';
@@ -191,7 +192,8 @@ describe('DungeonRun · 玩家 / 连击 / 被击 / 死亡', () => {
     expect(run.reviveWithCoin()).toBe(true);
     expect(run.phase).toBe('room');
     expect(isAlive(run.hero)).toBe(true);
-    expect(run.hero.hp).toBe(9000);
+    // 复活到 hpPct（50%）× 抗魔后的最大 HP
+    expect(run.hero.hp).toBe(Math.max(1, Math.round(run.hero.maxHp * 0.5)));
     expect(run.hero.invulnerableTicks).toBe(120);
     expect(run.reviveCoinsLeft).toBe(1);
     const result = run.abort();
@@ -242,6 +244,100 @@ describe('DungeonRun · 掉落接口', () => {
     ]);
     expect(run.result?.loot.map((g) => `${g.itemId}×${g.count}`)).toEqual(['stub×1', 'stub×1', 'stub×1', 'gold×1000']);
     void events;
+  });
+});
+
+describe('DungeonRun · 召唤物与清房', () => {
+  /** 一房 Boss 副本：巨灵布鲁 + 幽灵列车机制（封印柱 / 无色感应潜地） */
+  function BRU_ROOM() {
+    return {
+      ...MINI_DUNGEON,
+      id: 'mini-bru',
+      bossName: '巨灵布鲁',
+      boss: GHOST_TRAIN.boss,
+      mechanicId: GHOST_TRAIN.mechanicId,
+      rooms: [
+        {
+          id: 'mini_boss',
+          name: '车头',
+          kind: 'boss' as const,
+          grid: { col: 0, row: 0 },
+          doors: [],
+          waves: [{ spawns: [{ monsterId: 'gt_bru', x: 1250, y: 70, facing: -1 as const }] }],
+        },
+      ],
+    };
+  }
+
+  it('召唤物不阻塞清房：波次怪死光即开门；还在场的召唤物随清房消失（不结算死亡、不计击杀、不掉落）', () => {
+    const lootCalls: string[] = [];
+    const run = makeRun(MINI_DUNGEON, { loot: (req) => (lootCalls.push(`${req.source}:${req.monsterId ?? '-'}`), []) });
+    run.start();
+    drive(run, 1);
+    const pillar = run.spawnMonster('gt_seal_pillar', 540, 24, { summonedBy: 999 });
+    if (!pillar) throw new Error('封印柱应能召唤');
+    const bomb = run.spawnMonster('gt_bomb_ghost', 400, 70, { summonedBy: 999 });
+    if (!bomb) throw new Error('自爆恶灵应能召唤');
+    expect(run.monsters).toHaveLength(4);
+    for (const record of run.monsters) {
+      if (record.summonedBy === undefined) run.killEntity(record.entity.id);
+    }
+    drive(run, 2);
+    expect(run.phase).toBe('roomClear');
+    expect(run.doorsOpen).toBe(true);
+    // 召唤物被移出世界并标记死亡（快照 / 表现层不再画它们），没有走 entity:died
+    expect(pillar.state).toBe('dead');
+    expect(bomb.state).toBe('dead');
+    expect(run.world.get(pillar.id)).toBeUndefined();
+    expect(run.world.get(bomb.id)).toBeUndefined();
+    expect(run.snapshot().enemies).toHaveLength(0);
+    expect(run.kills).toBe(2);
+    expect(lootCalls).toEqual(['monster:gt_ghost_soldier', 'monster:gt_ghost_soldier']);
+    expect(run.result).toBeNull();
+  });
+
+  it('Boss 死亡时封印柱还在也立即通关；Boss 控制器作废进行中的潜地（busy / burrowed 归零，不再冒出撕咬）', () => {
+    const events = createEventBus<DungeonEvents>();
+    const lootCalls: string[] = [];
+    const run = makeRun(BRU_ROOM(), { events, loot: (req) => (lootCalls.push(`${req.source}:${req.monsterId ?? '-'}`), [{ itemId: 'stub', count: 1, source: req.source }]) });
+    const specials = collect<{ specialId: string; state: string }>(events, 'boss:special');
+    run.start();
+    drive(run, 1);
+    const boss = run.boss;
+    if (!boss) throw new Error('Boss 控制器应已建立');
+    // 玩家放无色技（测试剑舞 CD 45s ≥ 30s）→ 布鲁潜地
+    run.step(DT, frame(0, 0, 'skill5'));
+    expect(specials).toEqual([{ id: expect.any(Number), specialId: 'burrow', specialName: '潜地', state: 'telegraph', ticks: 90 }]);
+    expect(boss.burrowed).toBe(true);
+    expect(boss.busy).toBe(true);
+    expect(boss.telegraphView()?.kind).toBe('burrow');
+    expect(boss.entity.invulnerableTicks).toBeGreaterThan(0);
+    // 召唤一根封印柱（召唤物），再打死 Boss（潜地期间无敌，先清掉无敌帧）
+    const pillar = run.spawnMonster('gt_seal_pillar', 540, 24, { summonedBy: boss.entity.id });
+    if (!pillar) throw new Error('封印柱应能召唤');
+    run.killEntity(boss.entity.id);
+    // 潜地期间无敌：这一下被闪避，Boss 满血还活着
+    expect(isAlive(boss.entity)).toBe(true);
+    expect(boss.entity.hp).toBe(boss.entity.maxHp);
+    boss.entity.invulnerableTicks = 0;
+    run.killEntity(boss.entity.id);
+    expect(boss.entity.state).toBe('dead');
+    drive(run, 2);
+    expect(run.phase).toBe('cleared');
+    expect(run.result?.outcome).toBe('clear');
+    expect(run.result?.roomsCleared).toBe(1);
+    expect(boss.busy).toBe(false);
+    expect(boss.burrowed).toBe(false);
+    expect(boss.telegraphView()).toBeNull();
+    expect(boss.specialView()).toBeNull();
+    expect(pillar.state).toBe('dead');
+    // 潜地不会再冒出：没有撕咬区域
+    drive(run, 120);
+    expect(run.zones).toHaveLength(0);
+    expect(specials.filter((s) => s.specialId === 'burrow_bite')).toHaveLength(0);
+    // 掉落：Boss 一次（source boss）+ 通关一次（source clear）；封印柱是召唤物且 noLoot，不调
+    expect(lootCalls).toEqual(['boss:gt_bru', 'clear:-']);
+    expect(run.result?.loot.map((grant) => grant.source)).toEqual(['boss', 'clear']);
   });
 });
 

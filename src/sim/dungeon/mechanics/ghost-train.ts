@@ -54,15 +54,10 @@ export class GhostTrainMechanic implements DungeonMechanic {
     if (room.kind === 'boss') this.tickPillars(run);
   }
 
-  onBossPhase(run: DungeonRun, boss: BossController, phase: number): void {
+  onBossPhase(run: DungeonRun, _boss: BossController, phase: number): void {
     if (phase !== 1) return;
-    // 进入阶段 2：封印柱崩碎
-    for (const record of run.monstersOf(PILLAR_ID)) {
-      if (record.entity.state !== 'dead') run.killEntity(record.entity.id);
-    }
-    this.pillarTimer = -1;
-    run.mechanicState.pillarTimer = -1;
-    void boss;
+    // 进入阶段 2：封印柱崩碎，之后不再召唤
+    this.shatterPillars(run);
   }
 
   onHeroCubeCast(run: DungeonRun, _skillId: string): void {
@@ -101,7 +96,8 @@ export class GhostTrainMechanic implements DungeonMechanic {
     const hero = run.hero;
     switch (special.effect) {
       case 'summon_pillars':
-        this.summonPillars(run, e.id);
+        // 只有阶段 1 有封印柱（计划里 phases: [0]；这里再兜一层，避免阶段切换当拍漏进来）
+        if (boss.phaseIndex === 0) this.summonPillars(run, e.id);
         break;
       case 'fist':
         run.addZone({
@@ -166,13 +162,14 @@ export class GhostTrainMechanic implements DungeonMechanic {
     }
   }
 
-  /** 封印柱（只在 Boss 房阶段 1）：没有活柱时计时，到点召唤 ×3 */
+  /** 封印柱（只在 Boss 房阶段 1）：没有活柱时计时，到点召唤 ×3；阶段 2 封印柱崩碎、不再召唤 */
   private tickPillars(run: DungeonRun): void {
     const boss = run.boss;
     if (!boss || boss.entity.state === 'dead') return;
     if (boss.phaseIndex > 0) {
       this.pillarTimer = -1;
       run.mechanicState.pillarTimer = -1;
+      this.shatterPillars(run);
       return;
     }
     if (run.countMonstersAlive(PILLAR_ID) > 0) return;
@@ -196,6 +193,13 @@ export class GhostTrainMechanic implements DungeonMechanic {
     }
     this.pillarTimer = -1;
     run.mechanicState.pillarTimer = -1;
+  }
+
+  /** 阶段 2：还在场的封印柱全部崩碎（走死亡流程：不计击杀、不掉落） */
+  private shatterPillars(run: DungeonRun): void {
+    for (const record of run.monstersOf(PILLAR_ID)) {
+      if (record.entity.state !== 'dead') run.killEntity(record.entity.id);
+    }
   }
 }
 

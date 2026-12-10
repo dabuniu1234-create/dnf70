@@ -3,7 +3,9 @@
  *
  * 每个种子从第 1 房打到巨灵布鲁并结算，要求通关（phase = cleared）。
  * 诊断：DBG_ROOM=<房间号> 打印该房起英雄每次受击 / 窒息 / 区域 / Boss 特殊技；SEEDS=1,2,3 指定种子。
+ * 每个种子打印一行摘要：通关时间 / 被击 / 各来源伤害 / Boss 机制计数（阶段 2、冲击波 预警·破招·释放、潜地、封印柱回血）。
  */
+
 import { expect, it } from 'vitest';
 import { DT, GHOST_TRAIN, makeRun } from './testing/fixtures';
 import { autopilotFrame } from './testing/autopilot';
@@ -16,11 +18,24 @@ const MAX_TICKS = 60 * 60 * 20;
 it.each(SEEDS)('幽灵列车 seed %i 无头全程通关', (seed) => {
   const run = makeRun(GHOST_TRAIN, { seed });
   let room = -1;
+  let bossRoomTick = -1;
+  let phaseTick = -1;
   let bossMinHp = Number.POSITIVE_INFINITY;
   const hitsBySource = new Map<string, { count: number; damage: number }>();
+  /** Boss 机制计数：key = `${特殊技}:${状态}` */
+  const specials = new Map<string, number>();
+  let telegraphHits = 0;
+  let pillarHeal = 0;
   const verbose = VERBOSE_ROOM !== null;
+  const note = (key: string, damage: number): void => {
+    const entry = hitsBySource.get(key) ?? { count: 0, damage: 0 };
+    entry.count++;
+    entry.damage += damage;
+    hitsBySource.set(key, entry);
+  };
   run.events.on('room:enter', (e) => {
     room = e.index;
+    if (e.index === run.dungeon.rooms.length - 1) bossRoomTick = run.tick;
     if (verbose) console.log(`ENTER room ${e.index} tick ${run.tick} heroHp=${Math.round(run.hero.hp)}`);
   });
   run.events.on('room:clear', (e) => {
@@ -30,10 +45,7 @@ it.each(SEEDS)('幽灵列车 seed %i 无头全程通关', (seed) => {
     if (hit.targetId === run.hero.id) {
       const a = run.recordOf(hit.attackerId);
       const key = hit.skillId ?? (a ? `${a.def.id}:zone` : 'zone');
-      const entry = hitsBySource.get(key) ?? { count: 0, damage: 0 };
-      entry.count++;
-      entry.damage += hit.damage;
-      hitsBySource.set(key, entry);
+      note(key, hit.damage);
       if (verbose && room >= (VERBOSE_ROOM ?? 0)) {
         console.log(`  HIT hero -${hit.damage}${hit.crit ? '(crit)' : ''} by ${a?.def.id ?? hit.attackerId} skill=${key} tick=${run.tick} state=${hit.targetState} pos=${Math.round(run.hero.pos.x)},${Math.round(run.hero.pos.y)}`);
       }
@@ -43,19 +55,11 @@ it.each(SEEDS)('幽灵列车 seed %i 无头全程通关', (seed) => {
   });
   run.simEvents.on('buff:tick', (t) => {
     if (t.id !== run.hero.id) return;
-    const key = `dot:${t.buffId}`;
-    const entry = hitsBySource.get(key) ?? { count: 0, damage: 0 };
-    entry.count++;
-    entry.damage += t.damage;
-    hitsBySource.set(key, entry);
+    note(`dot:${t.buffId}`, t.damage);
     if (verbose && room >= (VERBOSE_ROOM ?? 0)) console.log(`  DOT -${t.damage} ${t.buffId} tick=${run.tick}`);
   });
   run.events.on('hero:suffocate', (d) => {
-    const key = 'dot:fog';
-    const entry = hitsBySource.get(key) ?? { count: 0, damage: 0 };
-    entry.count++;
-    entry.damage += d.damage;
-    hitsBySource.set(key, entry);
+    note('dot:fog', d.damage);
     if (verbose && room >= (VERBOSE_ROOM ?? 0)) console.log(`  SUFFOCATE -${d.damage} tick=${run.tick}`);
   });
   // 直接扣血（船长安全地带外）：按 tick 对账 HP 变化
@@ -65,10 +69,19 @@ it.each(SEEDS)('幽灵列车 seed %i 无头全程通关', (seed) => {
     if (verbose && room >= (VERBOSE_ROOM ?? 0)) console.log(`  ZONE ${z.kind} @${Math.round(z.x)},${Math.round(z.y)} r=${z.radius} tele=${z.telegraphTicks} tick=${run.tick}`);
   });
   run.events.on('boss:special', (s) => {
+    const key = `${s.specialId}:${s.state}`;
+    specials.set(key, (specials.get(key) ?? 0) + 1);
     if (verbose && room >= (VERBOSE_ROOM ?? 0)) console.log(`  BOSS ${s.specialId} ${s.state} tick=${run.tick}`);
   });
   run.events.on('boss:phase', (s) => {
+    if (s.phase === 1) phaseTick = run.tick;
     if (verbose && room >= (VERBOSE_ROOM ?? 0)) console.log(`  BOSS PHASE ${s.phase} tick=${run.tick}`);
+  });
+  run.events.on('boss:telegraphHit', () => {
+    telegraphHits++;
+  });
+  run.events.on('boss:heal', (h) => {
+    pillarHeal += h.amount;
   });
   run.start();
   let ticks = 0;
@@ -84,8 +97,13 @@ it.each(SEEDS)('幽灵列车 seed %i 无头全程通关', (seed) => {
   }
   const boss = run.boss?.entity;
   const hits = [...hitsBySource.entries()].map(([key, v]) => `${key}×${v.count}(-${v.damage})`).join(' ');
+  const mechanics = [...specials.entries()].map(([key, count]) => `${key}×${count}`).join(' ');
+  const bossSeconds = bossRoomTick >= 0 ? ((run.tick - bossRoomTick) / 60).toFixed(0) : '-';
+  const phaseAfter = phaseTick >= 0 ? ((phaseTick - bossRoomTick) / 60).toFixed(0) : '-';
   // eslint-disable-next-line no-console
-  console.log(`[ghost-train seed ${seed}] phase=${run.phase} room=${run.roomIndex} ticks=${ticks} (${(ticks / 60).toFixed(0)}s) hitsTaken=${run.hitsTaken} totalLoss=${Math.round(directDamage)} heroHp=${Math.round(run.hero.hp)} bossMin=${boss ? `${(Math.min(bossMinHp, boss.hp) / boss.maxHp * 100).toFixed(0)}%` : '-'} grade=${run.result?.grade ?? '-'} | ${hits}`);
+  console.log(
+    `[ghost-train seed ${seed}] phase=${run.phase} room=${run.roomIndex} ticks=${ticks} (${(ticks / 60).toFixed(0)}s, Boss 房 ${bossSeconds}s, ${phaseAfter}s 进阶段 2) hitsTaken=${run.hitsTaken} totalLoss=${Math.round(directDamage)} heroHp=${Math.round(run.hero.hp)} bossMin=${boss ? `${(Math.min(bossMinHp, boss.hp) / boss.maxHp * 100).toFixed(0)}%` : '-'} grade=${run.result?.grade ?? '-'} | 机制 ${mechanics} 破招命中×${telegraphHits} 封印柱回血=${pillarHeal} | ${hits}`,
+  );
   expect(run.phase, `seed ${seed}: phase=${run.phase} room=${run.roomIndex} tick=${run.tick} heroHp=${run.hero.hp}`).toBe('cleared');
   expect(run.result?.outcome).toBe('clear');
 }, 120_000);

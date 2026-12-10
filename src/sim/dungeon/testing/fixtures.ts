@@ -1,12 +1,20 @@
 /**
  * 测试 / 试玩夹具：一套自包含的测试技能 + 怪物注册表 + 建 DungeonRun 的便捷函数。
  * 不依赖 src/data/skills（角色技能表由技能成员维护，可能在改动中），保证副本测试稳定。
+ *
+ * 数值口径（2026-12-10 重校准，与「Boss 10 000 血 / 一套 = 40%」的新基准对齐）：
+ *   · 怪物表 HP 已按 1/140 归一（布鲁 1,400,000 → 10,000、幽灵士兵 60,000 → 430 …，见 src/data/monsters/ghost-train.ts）；
+ *   · 测试技能的「文档值」同步 ÷140（TEST_SKILL_SCALE）—— 与怪物表同一归一系数，保持原校准比例
+ *     （普通怪几套普攻 / 绿名一两个大招 / Boss 两三套技能）；
+ *   · 测试英雄 = 训练场同款毕业面板（src/data/panels.ts GRADUATION_STATS.swordmaster：面板由装备算出，
+ *     HP 18000 / 物攻 6150 / 物防 4320 / 光属强 60 / 物暴 50%），带 StatBlock → 走 formulas 全公式。
  */
 
 import type { BuffDef } from '../../core/buffs';
 import { SkillRuntime, type SkillDef, type SkillSlots } from '../../combat/skills';
 import { ALL_MONSTER_BUFFS, ALL_MONSTER_SKILLS, MONSTER_REGISTRY } from '../../../data/monsters';
 import { GHOST_TRAIN } from '../../../data/dungeons/ghost-train';
+import { GRADUATION_STATS } from '../../../data/panels';
 import { createBuffRegistry } from '../../core/buffs';
 import { defaultTuningValues, resolveTuning, type ResolvedTuning } from '../../tuning';
 import type { DungeonDef, HeroTemplate } from '../schema';
@@ -14,6 +22,15 @@ import { DungeonRun, type DungeonRunOptions } from '../dungeon-run';
 import { createMechanic } from '../mechanics';
 
 const S = 60;
+
+/**
+ * 测试技能缩放（※）：与怪物表 HP 的归一系数一致（1/140）。
+ * 文档值（180% 普攻 / 3874% 拔刀斩 / 20 斩 × 662% 剑舞 / 7097% 剑气）× 1/140 → HitSpec.damagePercent。
+ */
+export const TEST_SKILL_SCALE = 1 / 140;
+
+/** 文档值% → HitSpec.damagePercent（保留 4 位小数） */
+export const scaledTestPercent = (docPercent: number): number => Math.round(docPercent * TEST_SKILL_SCALE * 10_000) / 10_000;
 
 export const TEST_SKILLS: readonly SkillDef[] = [
   {
@@ -23,7 +40,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 4, active: 3, recovery: 8, cancelFrom: 6, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
-    hit: { damagePercent: 180, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 30 },
+    hit: { damagePercent: scaledTestPercent(180), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 30 },
     range: { reach: 52, depth: 44, z0: 0, z1: 70 },
     comboNext: 't_basic_2',
     airOk: true,
@@ -35,7 +52,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 5, active: 3, recovery: 9, cancelFrom: 7, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
-    hit: { damagePercent: 180, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 30 },
+    hit: { damagePercent: scaledTestPercent(180), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 30 },
     range: { reach: 54, depth: 44, z0: 0, z1: 70 },
     comboNext: 't_basic_3',
     airOk: true,
@@ -47,7 +64,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 7, active: 4, recovery: 14, cancelFrom: 14, cancelInto: ['skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
-    hit: { damagePercent: 240, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 20, knockbackDistance: 60 },
+    hit: { damagePercent: scaledTestPercent(240), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 20, knockbackDistance: 60 },
     range: { reach: 58, depth: 46, z0: 0, z1: 70 },
     airOk: true,
   },
@@ -58,7 +75,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 5, active: 3, recovery: 12 },
     cooldownTicks: 2 * S,
     mpCost: 10,
-    hit: { damagePercent: 250, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 18, launchHeight: 80, knockdownTicks: 40 },
+    hit: { damagePercent: scaledTestPercent(250), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 18, launchHeight: 80, knockdownTicks: 40 },
     range: { reach: 56, depth: 44, z0: 0, z1: 90 },
   },
   {
@@ -68,7 +85,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 6, active: 2, recovery: 10 },
     cooldownTicks: 6 * S,
     mpCost: 20,
-    hit: { damagePercent: 60, damageType: 'magical', hitstopTicks: 0, hitstunTicks: 8, debuffId: 'ail_freeze' },
+    hit: { damagePercent: scaledTestPercent(60), damageType: 'magical', hitstopTicks: 0, hitstunTicks: 8, debuffId: 'ail_freeze' },
     area: { radius: 120, ticks: 30, hitInterval: 15, followCaster: true },
   },
   {
@@ -78,7 +95,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 8, active: 3, recovery: 12 },
     cooldownTicks: 8 * S,
     mpCost: 20,
-    hit: { damagePercent: 900, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 100 },
+    hit: { damagePercent: scaledTestPercent(900), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 100 },
     projectile: { speed: 900, lifetimeTicks: 40, radius: 18, pierce: true },
   },
   {
@@ -89,7 +106,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 10, active: 4, recovery: 18 },
     cooldownTicks: 15 * S,
     mpCost: 50,
-    hit: { damagePercent: 3874, damageType: 'physical', hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 160 },
+    hit: { damagePercent: scaledTestPercent(3874), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 160 },
     range: { reach: 160, depth: 120, z0: 0, z1: 100 },
   },
   {
@@ -101,7 +118,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 45 * S,
     mpCost: 100,
     superArmorTicks: 90,
-    hit: { damagePercent: 662, damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 0 },
+    hit: { damagePercent: scaledTestPercent(662), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 0 },
     range: { reach: 72, depth: 50, z0: 0, z1: 80 },
   },
   {
@@ -112,7 +129,7 @@ export const TEST_SKILLS: readonly SkillDef[] = [
     frame: { startup: 12, active: 4, recovery: 20 },
     cooldownTicks: 50 * S,
     mpCost: 120,
-    hit: { damagePercent: 7097, damageType: 'physical', hitstopTicks: 8, hitstunTicks: 20, knockbackDistance: 120 },
+    hit: { damagePercent: scaledTestPercent(7097), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 20, knockbackDistance: 120 },
     projectile: { speed: 900, lifetimeTicks: 40, radius: 18, pierce: true },
   },
 ];
@@ -129,11 +146,15 @@ export const TEST_SKILL_REGISTRY: ReadonlyMap<string, SkillDef> = new Map([...AL
 
 export const TEST_BUFF_REGISTRY: ReadonlyMap<string, BuffDef> = createBuffRegistry(TEST_BUFFS);
 
-/** 面板与训练场剑神一致：HP 18000 / 物攻 5904 / 物暴 50%（种子随机，可复现） */
+/**
+ * 测试英雄 = 训练场剑魂同款毕业面板（GRADUATION_STATS.swordmaster：由毕业 Loadout 算出 + 残差层补齐，
+ * HP 18000 / MP 9000 / 物攻 6150 / 物防 4320 / 光属强 60 / 物暴 50%）；技能用上面的测试技能表。
+ * 想换面板的用例用 makeRun(dungeon, { hero: { ...TEST_HERO, stats } }) 覆盖。
+ */
 export const TEST_HERO: HeroTemplate = {
   name: '测试剑魂',
   slots: TEST_SLOTS,
-  stats: { hp: 18000, maxHp: 18000, mp: 9000, maxMp: 9000, level: 70, physicalAtk: 5904, critChance: 0.5, defense: 0 },
+  stats: GRADUATION_STATS.swordmaster,
   body: { hw: 16, hd: 8, z0: 0, z1: 60 },
 };
 
@@ -188,7 +209,7 @@ export const MINI_DUNGEON: DungeonDef = {
   bossName: '幽灵卫兵',
   greybox: { floor: 0x262a35, wall: 0x14171f, accent: 0x7fd1c8 },
   lootTableId: 'mini',
-  scoring: { parTimeTicks: 600, comboTarget: 20, ranks: [{ grade: 'SSS', points: 160 }, { grade: 'SS', points: 130 }, { grade: 'S', points: 100 }, { grade: 'A', points: 70 }, { grade: 'B', points: 40 }] },
+  scoring: { parTimeTicks: 600, comboTarget: 20, ranks: [{ grade: 'SSS', points: 125 }, { grade: 'SS', points: 110 }, { grade: 'S', points: 90 }, { grade: 'A', points: 70 }, { grade: 'B', points: 50 }] },
 };
 
 export const GHOST_TRAIN_RUN = (): DungeonRun => makeRun(GHOST_TRAIN);
