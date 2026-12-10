@@ -1,8 +1,8 @@
 /**
  * 角色注册表 · 数据表。
  *
- * 剑魂 / 狂战士已按 docs/design/70 的数值与技能实现（见 ./swordmaster.ts、./berserker.ts）；
- * 阿修罗仍为占位（stub: true），角色成员替换内容即可，**不要改 id**（存档、UI、场景都用 id 引用）。
+ * 剑魂 / 狂战士 / 阿修罗均已按 docs/design/70 的数值与技能实现（见 ./swordmaster.ts、./berserker.ts、./asura.ts）；
+ * 条目由对应成员维护，**不要改 id**（存档、UI、场景都用 id 引用）。
  *
  * 本目录是纯数据：不得 import phaser，也不得访问浏览器 API（有测试守护）。
  */

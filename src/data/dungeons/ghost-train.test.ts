@@ -143,7 +143,7 @@ describe('可玩副本登记表', () => {
     const listed = new Map(DUNGEON_LIST.map((dungeon) => [dungeon.id, dungeon]));
     expect(Object.keys(PLAYABLE_DUNGEONS)).toEqual(['ghost-train']);
     for (const [id, playable] of Object.entries(PLAYABLE_DUNGEONS)) {
-      const entry = listed.get(id);
+      const entry = listed.get(id as Parameters<typeof listed.get>[0]);
       expect(entry, id).toBeDefined();
       expect(entry!.name, id).toBe(playable.name);
       expect(entry!.bossName, id).toBe(playable.bossName);

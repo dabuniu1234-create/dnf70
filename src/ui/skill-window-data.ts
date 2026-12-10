@@ -4,7 +4,7 @@
  * 技能窗口（K，一期只读）显示：角色名 / 二觉名、技能栏 14 格里放了什么、未放入技能栏的主动技能、被动。
  * - 技能名称 / 冷却 / MP / 形态全部来自 SKILL_REGISTRY（src/data/skills → 角色技能表）；
  * - 技能栏放法来自表现层当前用的 SkillSlots；角标来自当前角色键位表（改键后跟着变）；
- * - 角色技能表的来源按角色 id 查表（SOURCES）；角色成员还没接入的（如阿修罗）显示空态说明，不写假数据。
+ * - 角色技能表的来源按角色 id 查表（SOURCES）：三角色都已接入；角色表里标了「未实装」的被动（如阿修罗绝对感知 P2）按 implemented=false 显示。
  */
 
 import { getCharacter, type CharacterId } from '../data/characters';
@@ -112,6 +112,7 @@ export function defaultSlotsFor(characterId: CharacterId): SkillSlots {
   if (characterId === 'berserker') return BERSERKER_SLOTS;
   if (characterId === 'asura') return ASURA_SLOTS;
   if (characterId === 'swordmaster') return SWORDMASTER_SLOTS;
+  if (characterId === 'asura') return ASURA_SLOTS;
   return [];
 }
 
