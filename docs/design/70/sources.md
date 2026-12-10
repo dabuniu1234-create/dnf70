@@ -3,6 +3,7 @@
 > 检索日期：2026-12-06。置信度：高 = 同期（2010–2014）玩家百科/数据库/官方口径且有明确数值；中 = 同期文章间接数据、或大转移改版后用于 70 版本条目；低 = 口碑/记忆/乱码页解读。
 > 排除项：检索中出现的大量 2026 年「实测/终极方案」文章（biliplay.com.cn、biligame.com.cn、17173.hl.cn 等）为 AI 生成内容，数值不可信，**未采用**。
 > S50–S85：技能视觉规格表（`docs/design/70/fx/`）新增来源，「用于」列以 fx: 开头；S63 / S75 为检索到但按排除规则未采用的占位编号。
+> S90–S117：55–70 级粉/SS 鬼剑武器全表（`weapons-55-70.md`）新增来源，检索日期 2026-12-10；S96 / S98–S101 为按武器类型分组的百科词条群。
 
 | 编号 | 标题 | 站点/日期 | URL | 用于 | 置信度 |
 |---|---|---|---|---|---|
@@ -88,3 +89,31 @@
 | S83 | dnf刀魂之卡赞怎么偷学技能 | 9game / 2023-11-17 | https://www.9game.cn/dxcyysol/9364255.html | fx：刀魂之卡赞俗称「红阵」、精·领域支配者 3 范围 +30% | 低 |
 | S84 | 地下城与勇士起源剑魂技能介绍 | 9game / 2024-06-19 | https://9game.cn/news/10213824.html | fx：银光落刃 / 连突刺 / 逆转反击基础描述（手游页，与端游一致） | 低 |
 | S85 | 阿修罗-아수라 | gamekee DNF 手册 | https://www.gamekee.com/dnfm/152682.html | fx：杀气感知、爆炎「火焰爆炸连锁」 | 低 |
+| S90 | 55粉武器（DNF资料站大全·装备资料库） | dnf.qq.com 官方资料站 book2011 / 2011 | https://dnf.qq.com/book2011/gdc/10029/10097/147.shtml | 鬼剑士 55 粉：雷神之怒、四辰斩邪剑、复仇之剑-夺魂者、血光摄魂刃、天选之剑-格朗 的攻击力/效果 | 高 |
+| S91 | 未来走势 谈谈DNF鬼剑士70级版本武器详解（同文：DNF展望70级鬼剑士武器 各种武器刺瞎眼） | 17173 / 2011-03-21；52pk / 2011-03-26 | http://dnf.17173.com/content/2011-03-21/20110321172000678.shtml ；https://dnf.52pk.com/gj/1569828_2.shtml | 55–68 粉/SS 效果总览：屠戮、班图族的寒毒、裁决刃-罚罪、戮蛊的骨刃、60 图纸粉材料、65 粉、灵魂伴侣-雷电、雷神之怒 | 中 |
+| S92 | 剑圣武器选择 70版本我们拿什么砍怪 | 52pk / 2011-05-26 | https://dnf.52pk.com/jh/1667457_2.shtml | 60 常规粉光剑（远古之断魂）、60 图纸粉光剑（蓝色恶魔之眼）材料与效果、65 粉光剑（远古遗愿）、68 远古粉光剑 | 中 |
+| S93 | HF60图纸粉武器属性及其制作方法揭秘（10–12 页） | 7k7k / 2011-05-17 | https://news.7k7k.com/content/20110517/144794_11.html ；https://news.7k7k.com/content/20110517/144794_12.html | 韩服 60 图纸粉：恶魔蓝瞳（蓝色恶魔之眼）、醒悟者-逆转狂澜（反击之首）的攻击力与材料 | 中 |
+| S94 | DNF国服65级史诗粉武器属性和外观大公开 | 52pk / 2011-10-15 | https://dnf.52pk.com/jingy/1813047.shtml | 鬼剑士 65 粉：拉兹玛尔的咆哮巨锤、泰坦的净化太刀、火焰之拉诺（621/687） | 中 |
+| S95 | 装备词典（太刀 / 光剑 / 巨剑 / 短剑 / 钝器 五页） | gamerpg DNF怀旧数据库 | https://dnf.db.gamerpg.org/item/taidao.html ；https://dnf.db.gamerpg.org/item/guangjian.html ；https://dnf.db.gamerpg.org/item/jujian.html ；https://dnf.db.gamerpg.org/item/duanjian.html ；https://dnf.db.gamerpg.org/item/dunqi.html | 5 类武器名单、等级、品级（粉/SS/领主粉）骨架（现行版本，用于比对 70 版本有无） | 中 |
+| S96 | 太刀词条群：流光星陨剑、十字斩刀-斗、血舞旋月刀、屠戮之刃、月之光芒、十字斩刀-闪、血光摄魂刃、汲血者的庇护、黑刀-暗月、艾兰德拉的终极太刀、泰坦的净化太刀、火焰之拉诺、阿罗那的拥抱、龙族之信仰、戮蛊的骨刃 | 百度百科 / 快懂百科 | https://baike.baidu.com/item/流光星陨剑/15427637 ；https://www.baike.com/wikiid/8270696217531375962 ；https://wapbaike.baidu.com/item/血舞旋月刀 ；https://www.baike.com/wikiid/6909098160745776503 ；https://baike.baidu.com/item/血光摄魂刃/5670535 ；https://baike.baidu.com/item/黑刀暗月 ；https://baike.baidu.com/item/戮蛊的骨刃/8956823 | 太刀各武器属性、版本差异、外观评价 | 中 |
+| S97 | DNF70级版本装备资料专题：鬼剑士 60 粉武器 / 60 史诗武器 / 68 远古粉武器 | 17173 专题 / 2011-06 | https://dnf.17173.com/zt/70zt/60fen-gjs.shtml ；https://dnf.17173.com/zt/70zt/60ss-gjs.shtml ；https://dnf.17173.com/zt/70zt/68fenwuqi.shtml | 鬼剑士 60 粉 10 把（安佛拉斯的暴怒、邪影之痕、死亡烈焰、反击之首、汲血者的庇护、黑刀-暗月、毁灭之本能、赤血鬼影虫、远古之断魂、蓝色恶魔之眼）、60 SS 5 把（天堂之号角/破碎之命运、幸存者的奥秘、艾兰德拉的终极太刀、怒雷麒麟、血之挽歌）、尤里斯的次元光剑 完整属性 | 高 |
+| S98 | 光剑词条群：双龙魔影剑、复仇之剑夺魂者、千年之光、天脊骨狱息、远古之断魂、蓝色恶魔之眼、血之挽歌、无轩之散魄、远古遗愿、火焰刃-布兰兹、尤里斯的次元光剑、天痕秘印光剑 | 百度百科 | https://baike.baidu.com/item/双龙魔影剑/7253460 ；https://baike.baidu.com/item/复仇之剑夺魂者/3568925 ；https://wapbaike.baidu.com/item/千年之光/1148237 ；https://baike.baidu.com/item/天脊骨狱息/7897196 ；https://baike.baidu.com/item/远古之断魂 ；https://baike.baidu.com/item/蓝色恶魔之眼 ；https://baike.baidu.com/item/血之挽歌 ；https://baike.baidu.com/item/无轩之散魄/5230240 ；https://baike.baidu.com/item/远古遗愿/10109139 ；https://baike.baidu.com/item/火焰剑-布兰兹/6264602 ；https://baike.baidu.com/item/尤里斯的次元光剑/6513153 ；https://baike.baidu.com/item/天痕秘印光剑/5499158 | 光剑各武器属性（多版本）、外观评价 | 中 |
+| S99 | 巨剑词条群：天选之剑-格朗、魔剑-阿波菲斯、裁决刃-国殇、子午七星剑、邪龙魔剑、死亡烈焰、幸存者的奥秘、泰坦的战刃巨剑、净化之恶魔的奴隶、机械吉赛尔的电锯、恶魔的奴隶、自然之恩赐巨剑 | 百度百科 / 快懂百科 | https://baike.baidu.com/item/天选之剑-格朗/8923551 ；https://baike.baidu.com/item/魔剑-阿波菲斯/8288863 ；https://baike.baidu.com/item/裁决刃—国殇/6238611 ；https://baike.baidu.com/item/子午七星剑/1365622 ；https://baike.baidu.com/item/邪龙魔剑/8194768 ；https://baike.baidu.com/item/死亡烈焰 ；https://baike.baidu.com/item/幸存者的奥秘/3449467 ；https://www.baike.com/wikiid/7892327967506459204 ；https://baike.baidu.com/item/净化之恶魔的奴隶 ；https://baike.baidu.com/item/机械吉赛尔的电锯/7265355 ；https://wapbaike.baidu.com/item/恶魔的奴隶/776343 ；https://baike.baidu.com/item/自然之恩赐巨剑 | 巨剑各武器属性（多版本）、2012 魔剑 vs 奴隶测试转述 | 中 |
+| S100 | 短剑词条群：万剑之王—西方之焰、安佛拉斯的暴怒、破碎之命运、邪影之痕、远古遗骸的青铜剑、布鲁之怨灵短剑、钢铁之鳞牙、天道之修罗剑 | 百度百科 / 快懂百科 / 360百科 | https://baike.baidu.com/item/万剑之王—西方之焰/113460 ；https://baike.baidu.com/item/安佛拉斯的暴怒/6399385 ；https://wapbaike.baidu.com/item/破碎之命运 ；https://baike.baidu.com/item/邪影之痕/7105968 ；https://baike.so.com/doc/3899002-4092421.html ；https://baike.baidu.com/item/布鲁之怨灵短剑 ；https://baike.baidu.com/item/钢铁之鳞牙 ；https://baike.baidu.com/item/天道之修罗剑/14216920 | 短剑各武器属性（多版本） | 中 |
+| S101 | 钝器词条群：戾眼灭魂槌、雷神之怒、灵魂伴侣-雷电、地狱邪目、毁灭之本能、怒雷麒麟、拉兹玛尔的咆哮巨锤、矮人的巨力黄金锤、战争女神之锤 | 百度百科 | https://baike.baidu.com/item/戾眼灭魂槌/10477094 ；https://baike.baidu.com/item/雷神之怒/9110567 ；https://baike.baidu.com/item/灵魂伴侣-雷电/6261648 ；https://baike.baidu.com/item/地狱邪目 ；https://baike.baidu.com/item/毁灭之本能/7106833 ；https://baike.baidu.com/item/怒雷麒麟 ；https://baike.baidu.com/item/拉兹玛尔的咆哮巨锤 ；https://baike.baidu.com/item/矮人的巨力黄金锤/6223985 ；https://baike.baidu.com/item/战争女神之锤/18794546 | 钝器各武器属性（多版本） | 中 |
+| S102 | 资料前瞻 DNF70紫武器站街图及属性一览 | 17173（colg-夏茄）/ 2012-04-14 | https://dnf.17173.com/content/2012-04-14/20120414143658282,1.shtml | 2012-04 时「70 常规粉、远古粉均未出」，仅任务粉 | 中 |
+| S103 | 超全面文字攻略 直击DNF红眼技能装备选择 | 17173 / 2011-05-21 | https://dnf.17173.com/content/2011-05-21/20110521213212838,6.shtml | 魔剑-阿波菲斯 列为 55 粉巨剑；国殇压制照胆 | 中 |
+| S104 | 当年那些媲美史诗的领主粉 + 领主粉（百科） | 腾讯官网 2017-10-19 / 百度百科 | https://dnf.qq.com/webplat/info/news_version3/119/29223/31620/m17748/201710/646590.shtml ；https://baike.baidu.com/item/领主粉/10559717 | 领主粉系统 2012 第三季（6 月）引入；2013-01 开放 70/75/80 领主神器；冥火钢牙评价 | 中 |
+| S105 | DNF太刀图纸粉黑刀暗月要什么材料 | 4399 / 2013-01 | https://m.news.4399.com/gonglue/dnf/bkwd/201301-04-227820.html | 黑刀-暗月 制作材料（国服） | 中 |
+| S106 | 魔剑阿波菲斯 | 搜狗百科 | https://baike.sogou.com/v8229258.htm | 55 粉巨剑原版：HP 削减代价、九项技能加成 | 低/中 |
+| S107 | 第四季鬼泣百科全书 武器防具选择对比 | yzz / 2013-12 | http://dnf.yzz.cn/gl/201312/719925.shtml | 远古遗骸的青铜剑（红阵 +2 绿阵 +2 鬼闪 +1）、泰坦的突刺剑（绿阵 +1 独立 +55） | 中 |
+| S108 | 在80版本并不过时 DNF子午七星剑的问题探究 | 17173 / 2013-02-20 | https://dnf.17173.com/content/2013-02-20/1361329290_all.shtml | 子午七星剑 完整属性（694/515、5% 物攻 +30%、2% 破甲）与深渊范围 | 高 |
+| S109 | 个人对于魔神武器选择的看法 | 17173 / 2012-12-19 | http://dnf.17173.com/content/2012-12-19/1355880110.shtml | 赤血鬼影虫（60 粉钝：火属性、附加 10%、袖珍罐获得）；2012 年末屠戮/魔剑状态 | 中 |
+| S110 | 分析推荐一些属性优秀的DNFBOSS粉武器 | 52pk / 2012–2013 | https://dnf.52pk.com/jingy/5359675_2.shtml | 冥火钢牙（65 领主粉钝器：高几率眩晕、火属性、灼伤增伤） | 低 |
+| S111 | DNF领主神器早知道 70级DNFBOSS粉武器 | 52pk（韩服预览） | https://dnf.52pk.com/zixun/5372527_2.shtml | 韩服 70 级领主粉预览（御兽之王巨槌 713/612），仅作 Lv70 领主粉背景 | 低 |
+| S112 | 阿拉德剑录—屠戮之刃 | 腾讯官网 / 2017-01-15 | https://dnf.qq.com/cp/a20201126version/detail.shtml?iContentId=5922 | 屠戮之刃外观转述依据（锯齿刀刃） | 中 |
+| S113 | DNF：变帅从武器开始，鬼剑士灵魂史诗幻化武器选择建议 | 今日头条（Sky灬素颜）/ 2020-06 | https://www.toutiao.com/article/6835319462447546894/ | 月之光芒 / 十字斩刀-闪 / 血舞旋月刀 外观描述 | 低（外观） |
+| S114 | DNF艾兰德拉的终极太刀属性与效果解析 附史诗武器外观排行 | 9game / 2023-09-30 | https://www.9game.cn/dxcyysol/9020757.html | 破碎之命运（天堂之号角）后期数值 702/658、+167 物攻 +44 力量 | 低 |
+| S115 | 地下城与勇士:武器/光剑 | 萌娘百科 | https://zh.moegirl.org.cn/地下城与勇士:武器/光剑 | 光剑现行（后期）数值对照：天痕秘印光剑 704/697/462、远古遗愿、远古之断魂 | 低 |
+| S116 | dnf领主神器图鉴大全 / 掉落表 | mogudh（聚合页） | https://www.mogudh.com/down/26892.html | 血蝴蝶之怒 65 领主粉太刀：614/681/381、15%/30% 血蝴蝶之影 | 低 |
+| S117 | 邪灵饮血剑鬼泣用好吗 DNF鬼泣记忆武器介绍 | 9game / 2023-11-22 | https://www.9game.cn/dxcyysol/9401593.html | 邪灵饮血剑：攻击时附加 30%（2010–2012 平价毕业武器） | 低 |
