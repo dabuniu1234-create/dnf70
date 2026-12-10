@@ -3,7 +3,7 @@
  * 木桩位置同 src/data/training.ts 的 TRAINING_DUMMY_SPAWNS（这里不 import 该文件：它依赖剑魂成员正在改的注册表）。
  *   1) 进本自动 buff：暴走 / 血之狂暴 / 嗜血 生效，移速调参 +20%；
  *   2) 输出页：X 普攻四段 → A S D F G H Q W E R T Y Z 逐键可按，13 个输出技每个都命中木桩；
- *   3) 血气页：Q 暴走 / W 血之狂暴 / E 嗜血 / R 死亡抗拒 逐键可按（死亡抗拒要低血），A–H、Z 仍是输出技；
+ *   3) 血气页：7 暴走 / 8 血之狂暴 / 9 嗜血 / 0 死亡抗拒 逐键可按（死亡抗拒要低血），键 1–6、Z 仍是输出技；
  *   4) 切页循环：输出页 ↔ 血气页。
  * 木桩用 5000 万 HP（训练场的 50 万木桩一套二觉连招会打死、1.5s 后重生，由表现层负责），方便在一根木桩上看完整套键位。
  */
@@ -123,7 +123,7 @@ describe('狂战士 · 训练场演示', () => {
     expect(hero.mp).toBe(8000 - 1195);
   });
 
-  it('血气页：Q 暴走 / W 血之狂暴 / E 嗜血 / R 死亡抗拒 逐键可按（死亡抗拒要低血）；A–H、Z 仍是输出技', () => {
+  it('血气页：7 暴走 / 8 血之狂暴 / 9 嗜血 / 0 死亡抗拒 逐键可按（死亡抗拒要低血）；键 1–6、Z 仍是输出技', () => {
     const { world, events, hero, dummies } = trainingWorld();
     const target = dummies[1]!;
     const hits = collect<HitEvent>(events, 'combat:hit');
@@ -136,20 +136,20 @@ describe('狂战士 · 训练场演示', () => {
       finishCast(world, hero);
     };
 
-    press(7); // Q 暴走
+    press(7); // 键 7 暴走
     expect(hero.buffs.has(BZ_BUFF.baozou)).toBe(true);
-    press(8); // W 血之狂暴（双刀）
+    press(8); // 键 8 血之狂暴（双刀）
     expect(hero.buffs.has(BZ_BUFF.xuezhiKuangbao)).toBe(true);
     expect(hero.skills?.slots[11]).toBe(`${BZ.shihunZhishou}${BZ_DOUBLE_BLADE_SUFFIX}`);
     expect(hero.skills?.slots[3]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
 
     const hpBefore = hero.hp;
     const drainedBefore = profile.stats.hpDrained;
-    press(9); // E 嗜血：12% HP
+    press(9); // 键 9 嗜血：12% HP
     expect(hero.buffs.has(BZ_BUFF.shixue)).toBe(true);
     expect(hero.hp).toBe(hpBefore - 3120 - (profile.stats.hpDrained - drainedBefore));
 
-    const full = world.tryCast(hero.id, 10); // R 死亡抗拒：满血被拒
+    const full = world.tryCast(hero.id, 10); // 键 0 死亡抗拒：满血被拒
     expect('rejected' in full && full.rejected).toBe('state');
     hero.hp = hero.maxHp * 0.2;
     const drainedLow = profile.stats.hpDrained;
@@ -157,7 +157,7 @@ describe('狂战士 · 训练场演示', () => {
     expect(hero.buffs.has(BZ_BUFF.siwangKangju)).toBe(true);
     expect(hero.hp).toBe(hero.maxHp * 0.2 + 8292 - (profile.stats.hpDrained - drainedLow));
 
-    // 第一行与 Z 仍是输出技：A 崩山击 照常命中
+    // 键 1–6 与 Z 仍是输出技：键 1 崩山击 照常命中
     settle(world, hero, target);
     hero.pos.x = target.pos.x - 36;
     const before = hits.length;

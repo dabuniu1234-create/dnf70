@@ -129,43 +129,52 @@ describe('狂战士数据表 · 完整性', () => {
     expect(nextBerserkerSlotPage('blood')).toBe('damage');
   });
 
-  it('默认键位表（※ 设计值，与 berserker.md §6.2 一致）：键 → 技能', () => {
-    const keyOf = (skillId: string, page: readonly (string | null)[]): string => {
-      const slot = page.indexOf(skillId);
-      expect(slot, `${skillId} 不在页上`).toBeGreaterThan(0);
-      return SLOT_KEYS[slot]!;
-    };
+  it('默认键位表（※ 设计值，与 berserker.md §6.2 一致）：槽位 → 工程默认键（SLOT_KEYS）→ 技能', () => {
+    // 工程默认键位（2026-12-08 起与剑魂一致，见 src/sim/combat/skills.ts SLOT_KEYS）：X 普攻、快捷栏 1 = 1–6、快捷栏 2 = 7 8 9 0 - =、Z 指令槽
+    expect(SLOT_KEYS).toEqual(['X', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'Z']);
+    const keyOfSlot = (page: readonly (string | null)[], slot: number): string | null => page[slot] ?? null;
     const damage = BERSERKER_SLOT_PAGES.damage;
     const blood = BERSERKER_SLOT_PAGES.blood;
-    const expectKeys = (page: readonly (string | null)[], pairs: readonly [string, string][]): void => {
-      for (const [key, skillId] of pairs) expect(keyOf(skillId, page), `${skillId} 应在 ${key}`).toBe(key);
+    const expectKeys = (page: readonly (string | null)[], pairs: readonly [number, string][]): void => {
+      for (const [slot, skillId] of pairs) expect(keyOfSlot(page, slot), `${skillId} 应在键 ${SLOT_KEYS[slot]}`).toBe(skillId);
     };
     expectKeys(damage, [
-      ['A', BZ.bengshan],
-      ['S', BZ.shizijian],
-      ['D', BZ.nuqi],
-      ['F', BZ.xuejian],
-      ['G', BZ.dabeng],
-      ['H', BZ.daxi],
-      ['Q', BZ.shihunZhishou],
-      ['W', BZ.miehunZhishou],
-      ['E', BZ.xueqiBaofa],
-      ['R', BZ.yuxueZhinu],
-      ['T', BZ.moshaXueyun],
-      ['Y', BZ.xuemoShitian],
-      ['Z', BZ.moyuXuesha],
+      [1, BZ.bengshan],
+      [2, BZ.shizijian],
+      [3, BZ.nuqi],
+      [4, BZ.xuejian],
+      [5, BZ.dabeng],
+      [6, BZ.daxi],
+      [7, BZ.shihunZhishou],
+      [8, BZ.miehunZhishou],
+      [9, BZ.xueqiBaofa],
+      [10, BZ.yuxueZhinu],
+      [11, BZ.moshaXueyun],
+      [12, BZ.xuemoShitian],
+      [COMMAND_SLOT, BZ.moyuXuesha],
     ]);
     expectKeys(blood, [
-      ['A', BZ.bengshan],
-      ['H', BZ.daxi],
-      ['Q', BZ.baozou],
-      ['W', BZ.xuezhiKuangbao],
-      ['E', BZ.shixue],
-      ['R', BZ.siwangKangju],
-      ['T', BZ.shihunZhishou],
-      ['Y', BZ.miehunZhishou],
-      ['Z', BZ.moyuXuesha],
+      [1, BZ.bengshan],
+      [6, BZ.daxi],
+      [7, BZ.baozou],
+      [8, BZ.xuezhiKuangbao],
+      [9, BZ.shixue],
+      [10, BZ.siwangKangju],
+      [11, BZ.shihunZhishou],
+      [12, BZ.miehunZhishou],
+      [COMMAND_SLOT, BZ.moyuXuesha],
     ]);
+    // 反向：按技能查键，与文档 §6.2 的「键」列逐格一致
+    const keyOf = (skillId: string, page: readonly (string | null)[]): string => SLOT_KEYS[page.indexOf(skillId)]!;
+    expect(keyOf(BZ.bengshan, damage)).toBe('1');
+    expect(keyOf(BZ.daxi, damage)).toBe('6');
+    expect(keyOf(BZ.shihunZhishou, damage)).toBe('7');
+    expect(keyOf(BZ.yuxueZhinu, damage)).toBe('0');
+    expect(keyOf(BZ.moshaXueyun, damage)).toBe('-');
+    expect(keyOf(BZ.xuemoShitian, damage)).toBe('=');
+    expect(keyOf(BZ.moyuXuesha, damage)).toBe('Z');
+    expect(keyOf(BZ.baozou, blood)).toBe('7');
+    expect(keyOf(BZ.siwangKangju, blood)).toBe('0');
   });
 
   it('核心口径：damageFlat = 独立×k 的 k×1000；双刀变体 CD 更短且名称不变', () => {

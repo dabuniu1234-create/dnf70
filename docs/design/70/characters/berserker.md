@@ -68,8 +68,8 @@ P0 技能全部按「满级」列开放；P1 开放但演出可简化。怒气/�
 口径：§2 / §3 的「满级」列全部实装；MP※、标 ※ 的 CD、全部帧数据（起手 / 有效 / 收招 / 取消点）、区域半径、站位均为设计值。固伤 = 独立×k → `damageFlat = k × 1000`，规则层按 独立/1000 × (1 + 力量/250) 现算（formulas.md §2.2）。角色基础属性不写死：`BERSERKER.panel70` 引 `src/data/panels.ts` 的帝血弑天模板，训练场面板 = 模板 + 重甲专精 / 巨剑精通被动层（面板物攻 8373、HP 26000、MP 8000、物暴 35%、火属强 60）。
 
 ### 6.2 默认键位（※ 设计值：本文档各表没有「默认键位」列）
-依据 main-design §3.2：X 普攻；A S D F G H 快捷栏 1；Q W E R T Y 快捷栏 2；Z 指令槽，共 13 个技能格。
-17 个主动 = 13 个输出技 + 4 个 buff，13 格正好放满输出技，所以默认「输出页」一页就能打完全部输出技能；两页的 X、A–H、Z 完全相同，只有 Q–Y 不同（肌肉记忆不换位）。同行按冷却由短到长排。
+依据 main-design §3.2 的槽位（普攻 / 快捷栏 1 / 快捷栏 2 / 指令槽，共 13 个技能格）；键取工程默认键位 `SLOT_KEYS`（`src/sim/combat/skills.ts`，2026-12-08 起：X 普攻；1 2 3 4 5 6 快捷栏 1；7 8 9 0 - = 快捷栏 2；Z 指令槽；可改键，槽位不变）。
+17 个主动 = 13 个输出技 + 4 个 buff，13 格正好放满输出技，所以默认「输出页」一页就能打完全部输出技能；两页的 X、键 1–6、Z 完全相同，只有键 7–= 不同（肌肉记忆不换位）。同行按冷却由短到长排。
 
 | 格 | 键 | 输出页（默认） | 血气页 |
 |---|---|---|---|
@@ -116,4 +116,4 @@ P0 技能全部按「满级」列开放；P1 开放但演出可简化。怒气/�
 1. **训练场 / 副本按角色建世界与英雄**：`src/phaser/scenes/GameScene.ts` 目前固定 `new CombatWorld` + `TRAINING_HERO`（剑魂面板与剑魂槽位），选狂战士只会换配色。接入 = 世界换成 `createBerserkerWorld({...同参, buffs: BUFF_REGISTRY})`，英雄换成 `{ stats: BERSERKER_TRAINING.stats, skills: new SkillRuntime(BERSERKER_TRAINING.slots) }`，出生后调 `world.applyOpeningBuffs(hero)`，移动用 `stepPlayer(hero, frame, world.tuningFor(hero, this.resolved), …)`。规则层已按同一接法跑通（`__tests__/training.test.ts`：X 四段 + 13 键逐个命中木桩、血气页 4 个 buff、切页循环）。
 2. **注册表**：`src/data/characters/index.ts` 的 berserker 条目仍是 `stub: true` / `skillIds: []`，需改为 `{ ...BERSERKER }` 并把 `CharacterDef.stub` 放宽为 boolean（id 不变）。
 3. **副本**：`src/sim/dungeon/dungeon-run.ts` 用 `new CombatWorld`，狂战士的血气机制（HP 消耗 / 被动 / 双刀）在副本里不会生效，需按角色选世界。
-4. **HUD / 文档**：技能栏按 14 格分组显示（X / A–H / Q–Y / Z），切页键位表现层自定；`docs/api/keybinds.md` §2 里「BERSERKER_SLOT_PAGES（3 页）、7–13 格为 null」已过时，现为 2 页 13 格填满。
+4. **HUD / 文档**：技能栏按 14 格分组显示（X / 1–6 / 7 8 9 0 - = / Z），切页键位表现层自定；`docs/api/keybinds.md` §2 里「BERSERKER_SLOT_PAGES（3 页）、7–13 格为 null」已过时，现为 2 页 13 格填满。

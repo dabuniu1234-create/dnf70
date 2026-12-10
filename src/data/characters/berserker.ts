@@ -774,10 +774,11 @@ export const BERSERKER_SKILL_META: Readonly<Record<string, { learnLv: number; ma
 };
 
 // ---------------------------------------------------------------------------
-// 默认键位（槽位页）。main-design §3.2：14 格 = [普攻 X, A S D F G H, Q W E R T Y, 指令槽 Z]。
+// 默认键位（槽位页）。14 格 = [普攻 X, 快捷栏 1 = 1 2 3 4 5 6, 快捷栏 2 = 7 8 9 0 - =, 指令槽 Z]
+// （工程默认键位 = src/sim/combat/skills.ts 的 SLOT_KEYS，2026-12-08 由 A S D F G H / Q W E R T Y 切成数字栏，键位可改、槽位不变）。
 // berserker.md 没有「默认键位」列，下面是 ※ 设计值（依据与备选见 berserker.md §6.2）：
 //   · 17 个主动 = 13 个输出技 + 4 个 buff；13 格正好放满输出技 → 默认「输出页」一页打完全部输出技能；
-//   · 两页的第 0 格与第 1–6 格（A–H）、第 13 格（Z）完全相同（肌肉记忆不变）；第 7–12 格（Q–Y）输出页放
+//   · 两页的第 0 格与第 1–6 格（键 1–6）、第 13 格（Z）完全相同（肌肉记忆不变）；第 7–12 格（键 7 8 9 0 - =）输出页放
 //     觉醒大技能，血气页换成 4 个 buff + 两个抓取；
 //   · 同一行按冷却由短到长排；Z（指令槽）放 CD 最长的觉醒技之一、最少按的魔狱血刹。
 // 全部主动技能至少在一页出现、页内不重复、13 格填满（测试守护）；切页键位由表现层绑定。
@@ -791,9 +792,9 @@ function slotPage(...rest: readonly (string | null)[]): SkillSlots {
 }
 
 export const BERSERKER_SLOT_PAGES: Readonly<Record<'damage' | 'blood', SkillSlots>> = {
-  /** 输出页（默认）：A 崩山击 / S 十字斩 / D 怒气爆发 / F 血气之刃 / G 崩山裂地斩 / H 嗜魂封魔斩 / Q 噬魂之手 / W 灭魂之手 / E 血气爆发 / R 浴血之怒 / T 魔煞血陨 / Y 血魔·弑天 / Z 魔狱血刹 */
+  /** 输出页（默认）：1 崩山击 / 2 十字斩 / 3 怒气爆发 / 4 血气之刃 / 5 崩山裂地斩 / 6 嗜魂封魔斩 / 7 噬魂之手 / 8 灭魂之手 / 9 血气爆发 / 0 浴血之怒 / - 魔煞血陨 / = 血魔·弑天 / Z 魔狱血刹 */
   damage: slotPage(BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, BZ.shihunZhishou, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.xuemoShitian, BZ.moyuXuesha),
-  /** 血气页：A–H、Z 同输出页；Q 暴走 / W 血之狂暴 / E 嗜血 / R 死亡抗拒 / T 噬魂之手 / Y 灭魂之手 */
+  /** 血气页：键 1–6、Z 同输出页；7 暴走 / 8 血之狂暴 / 9 嗜血 / 0 死亡抗拒 / - 噬魂之手 / = 灭魂之手 */
   blood: slotPage(BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, BZ.miehunZhishou, BZ.moyuXuesha),
 };
 
