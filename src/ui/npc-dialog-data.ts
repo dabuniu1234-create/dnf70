@@ -21,6 +21,8 @@ import {
   AMPLIFY_SUCCESS_RATE,
   ASSIGN_RED_COST,
   ENCHANTABLE_SLOTS,
+  ENHANCE_MAX,
+  ENHANCE_SUCCESS_RATE,
   EQUIP_SLOTS,
   MATERIAL_MAODUN,
   MAX_DURABILITY,
@@ -33,6 +35,7 @@ import {
   canEnchant,
   canHaveRedStat,
   disassembleYield,
+  enhanceCost,
   previewAmplify,
   repairCost,
   sellPrice,
@@ -106,7 +109,7 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   buy: { title: '购买装备', note: '蓝白装备商店：60 级蓝装 / 55–60 白装，按部位分组；买价 = 售价 × 4，购买后放入背包。' },
   amplify: {
     title: '装备增幅',
-    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%（原版 + 宠物口径），失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；武器增幅提升伤害（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。`,
+    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%（用户 2026-12-11 定；原为 22%），失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；武器增幅提升伤害（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。`,
   },
   assignRed: {
     title: '赋予红字',
@@ -356,18 +359,22 @@ export const AUTO_AMPLIFY_INTERVAL_MS = 1400;
 export const AUTO_AMPLIFY_TARGETS = [5, 8, 10, 12, 15] as const;
 export type AutoAmplifyTarget = (typeof AUTO_AMPLIFY_TARGETS)[number];
 
+/** 自动强化的可选目标与每步间隔（与自动增幅同一套 +5 / +8 / +10 / +12 / +15） */
+export const AUTO_ENHANCE_TARGETS = [5, 8, 10, 12, 15] as const;
+export type AutoEnhanceTarget = (typeof AUTO_ENHANCE_TARGETS)[number];
+export const AUTO_ENHANCE_INTERVAL_MS = 1400;
 
 /** 每级期望尝试次数（几何分布，不含失败降级后的回爬）= 1 / 成功率 */
-export function expectedAttemptsPerLevel(): number {
-  return 1 / (AMPLIFY_SUCCESS_RATE / 100);
+export function expectedAttemptsPerLevel(ratePercent: number = AMPLIFY_SUCCESS_RATE): number {
+  return 1 / (ratePercent / 100);
 }
 
 /**
  * 从 +level 冲到 +(level+1) 的期望尝试次数（含失败降级的回爬，amplify-rework-spec §3「到 +N 期望材料」如实显示）：
  * e_0 = 1/p（+0 失败仍 +0）；e_k = 1/p + ((1-p)/p)·e_{k-1}（失败掉回 k-1 后要再爬回来）。
  */
-export function expectedAttemptsForLevel(level: number): number {
-  const p = AMPLIFY_SUCCESS_RATE / 100;
+export function expectedAttemptsForLevel(level: number, ratePercent: number = AMPLIFY_SUCCESS_RATE): number {
+  const p = ratePercent / 100;
   const climb = (1 - p) / p;
   let expected = 1 / p;
   for (let k = 1; k <= Math.max(0, Math.min(AMPLIFY_MAX - 1, Math.floor(level))); k++) expected = 1 / p + climb * expected;
@@ -417,6 +424,39 @@ export function amplifyPlan(def: ItemDef, from: number, to: number): AmplifyPlan
     expectedGold += attempts * cost.gold;
   }
   return { from, to, steps, expectedAttempts, expectedMaodun, expectedGold };
+}
+
+export interface EnhancePlanStep {
+  readonly target: number;
+  readonly luyan: number;
+  readonly gold: number;
+  readonly expectedAttempts: number;
+}
+
+export interface EnhancePlan {
+  readonly from: number;
+  readonly to: number;
+  readonly steps: readonly EnhancePlanStep[];
+  readonly expectedAttempts: number;
+  readonly expectedLuyan: number;
+  readonly expectedGold: number;
+}
+
+/** 「自动强化到 +N」的期望材料：每级期望次数用强化成功率（ENHANCE_SUCCESS_RATE）按随机游走算，再乘该级费用（enhanceCost）；from ≥ to 或已到上限 = 空 */
+export function enhancePlan(def: ItemDef, from: number, to: number): EnhancePlan {
+  const steps: EnhancePlanStep[] = [];
+  let expectedAttempts = 0;
+  let expectedLuyan = 0;
+  let expectedGold = 0;
+  for (let target = Math.max(1, from + 1); target <= Math.min(to, ENHANCE_MAX); target++) {
+    const cost = enhanceCost(def, target);
+    const attempts = expectedAttemptsForLevel(target - 1, ENHANCE_SUCCESS_RATE);
+    steps.push({ target, luyan: cost.luyan, gold: cost.gold, expectedAttempts: attempts });
+    expectedAttempts += attempts;
+    expectedLuyan += attempts * cost.luyan;
+    expectedGold += attempts * cost.gold;
+  }
+  return { from, to, steps, expectedAttempts, expectedLuyan, expectedGold };
 }
 
 /** 增幅炉要显示的全部数字（当前这件红字装备）：费用 / 成功率 / 红字与效果前后值 / 材料够不够 */

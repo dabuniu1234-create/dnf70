@@ -425,16 +425,16 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await settle();
   const idle = await furnaceState();
   check(
-    '炉子待机：成功率 22% 大字、+0 角标、本次费用矛盾 ×1 / 金币 1,100、期望材料按 22% + 回爬如实显示、武器伤害乘区提示',
-    idle?.state === 'idle' && idle.rate === '22%' && idle.badge === '+0' && /每级至少 4\.55 次/.test(idle.plan) && /伤害/.test(idle.info) && /1,100/.test(await evaluate(`document.querySelector('.amplf-costs')?.textContent ?? ''`)),
+    '炉子待机：成功率 50% 大字、+0 角标、本次费用矛盾 ×1 / 金币 1,100、期望材料按 50% + 回爬如实显示、武器伤害乘区提示',
+    idle?.state === 'idle' && idle.rate === '50%' && idle.badge === '+0' && /每级至少 2\.00 次/.test(idle.plan) && /伤害/.test(idle.info) && /1,100/.test(await evaluate(`document.querySelector('.amplf-costs')?.textContent ?? ''`)),
     JSON.stringify({ rate: idle?.rate, badge: idle?.badge, plan: idle?.plan.slice(0, 60) }),
   );
   await shot('06-amplify-furnace-idle');
   await checkNoOverflow('增幅炉（待机）');
-  // 成功 / 失败用试玩桥 setSeed 定死（种子 → mulberry32 第一个 draw 与 0.22 比较）
+  // 成功 / 失败用试玩桥 setSeed 定死（种子 → mulberry32 第一个 draw 与 0.5 比较）
   const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
-  const seedSuccess = seeds.find((s) => firstDraw(s) < 0.22);
-  const seedFail = seeds.find((s) => firstDraw(s) >= 0.22);
+  const seedSuccess = seeds.find((s) => firstDraw(s) < 0.5);
+  const seedFail = seeds.find((s) => firstDraw(s) >= 0.5);
   check('找到成功 / 失败种子', seedSuccess !== undefined && seedFail !== undefined, `${seedSuccess} / ${seedFail}`);
   const goldBefore = Number((idle?.gold ?? '0').replace(/[^\d]/g, ''));
   await evaluate(`window.__OHMYGAME_PLAYTEST__.setSeed(${seedSuccess})`);

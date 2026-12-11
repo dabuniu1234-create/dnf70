@@ -54,14 +54,14 @@ describe('createEpic12Bag · +12 全身史诗与对比', () => {
 });
 
 describe('强化 +12 → +13 成功率与失败规则', () => {
-  it('previewEnhance 展示 +12→+13 成功率 20.7%；失败规则恒为 drop（只降 1 级，不破碎）', () => {
+  it('previewEnhance 展示 +12→+13 成功率 50%；失败规则恒为 drop（只降 1 级，不破碎）', () => {
     const bag = createEpic12Bag('swordmaster');
     const weapon = bag.loadout.weapon!;
     const def = EQUIPMENT_REGISTRY.items.get(weapon.itemId)!;
     const prev = previewEnhance(weapon, def, bag.wallet);
     expect(prev.ok).toBe(true);
     expect(prev.target).toBe(13);
-    expect(prev.rate).toBe(20.7);
+    expect(prev.rate).toBe(50);
     expect(prev.failure).toBe('drop');
     expect(prev.ignoreNow).toBe(232);
     expect(prev.ignoreNext).toBe(292);

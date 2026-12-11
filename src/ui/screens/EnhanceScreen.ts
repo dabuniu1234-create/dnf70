@@ -2,8 +2,9 @@
  * 装备强化界面：
  * - 右上角统一悬浮圆圈叉叉关闭按钮；
  * - 持久化外框 + 局部更新，切换「装备中 / 背包」页签或点选装备时无整窗闪烁；
- * - 默认选中已装备的武器，直接呈现「当前 → 下一级」的成功率、费用与无视攻击前后值；
- * - 失败只降 1 级、装备不会破碎（用户 2026-12-11 定，与增幅同口径），所以没有破碎确认，也没有保护券选项。
+ * - 默认选中已装备的武器，呈现「当前 → 下一级」成功率（读 preview.rate）、费用、无视攻击前后值与「到 +N 期望材料」；
+ * - 支持单步强化与「自动强化到 +N」（+5 / +8 / +10 / +12 / +15，每 1.4 秒一次；达标 / 材料不足 / 手动停止 / 切换装备自动停）；
+ * - 失败只降 1 级（+0 失败仍 +0）、装备不会破碎（用户 2026-12-11 定，与增幅同口径），无破碎确认、无保护券选项。
  */
 
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
@@ -12,6 +13,7 @@ import {
   ENHANCEABLE_SLOTS,
   EQUIP_SLOTS,
   ENHANCE_MAX,
+  ENHANCE_SUCCESS_RATE,
   MATERIAL_LUYAN,
   enhanceIgnoreAtk,
   itemDisplayName,
@@ -24,6 +26,14 @@ import type { Rng } from '../../sim/rng';
 import { button, el, isEscapeKey } from '../dom';
 import { formatNumber, itemViewOf } from '../inventory-data';
 import { attachItemTooltip, hideItemTooltip } from '../item-tooltip';
+import {
+  AUTO_ENHANCE_INTERVAL_MS,
+  AUTO_ENHANCE_TARGETS,
+  enhancePlan,
+  expectedAttemptsPerLevel,
+  formatApprox,
+  type AutoEnhanceTarget,
+} from '../npc-dialog-data';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import '../panels.css';
 
@@ -56,17 +66,48 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
   let selectedUid: string | null = options.initialUid ?? bag.loadout.weapon?.uid ?? null;
   let animState: BenchAnim = 'idle';
   let resultBanner: { text: string; tone: 'ok' | 'fail' } | null = null;
+  let auto = false;
+  let autoTarget: AutoEnhanceTarget = AUTO_ENHANCE_TARGETS[0];
+  let autoReason = '';
   let disposed = false;
 
   const timers = new Set<number>();
-  const later = (ms: number, fn: () => void): void => {
+  let stepTimer: number | null = null;
+  let revealTimer: number | null = null;
+  let autoTimer: number | null = null;
+
+  const later = (ms: number, fn: () => void): number => {
     const id = window.setTimeout(() => {
       timers.delete(id);
+      if (disposed) return;
       fn();
     }, ms);
     timers.add(id);
+    return id;
+  };
+  const cancelTimer = (id: number | null): void => {
+    if (id === null) return;
+    window.clearTimeout(id);
+    timers.delete(id);
+  };
+  const clearStepTimer = (): void => {
+    cancelTimer(stepTimer);
+    stepTimer = null;
+  };
+  const clearRevealTimer = (): void => {
+    cancelTimer(revealTimer);
+    revealTimer = null;
+  };
+  const clearAutoTimer = (): void => {
+    cancelTimer(autoTimer);
+    autoTimer = null;
   };
   mount.addCleanup(() => {
+    disposed = true;
+    auto = false;
+    stepTimer = null;
+    revealTimer = null;
+    autoTimer = null;
     for (const id of timers) window.clearTimeout(id);
     timers.clear();
     hideItemTooltip();
@@ -84,12 +125,41 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     return { worn, inBag };
   };
 
+  const selectedNow = (): ItemInstance | undefined => {
+    if (!selectedUid) return undefined;
+    const inst = bag.find(selectedUid);
+    return isEnhanceable(inst) ? inst : undefined;
+  };
+
   const close = (): void => {
     if (disposed) return;
     disposed = true;
+    auto = false;
     hideItemTooltip();
     mount.dispose();
     options.onClose();
+  };
+
+  const stopAuto = (reason: string, rerender = true): void => {
+    auto = false;
+    autoReason = reason;
+    clearAutoTimer();
+    if (rerender && !disposed) renderDynamic();
+  };
+
+  const interruptForSwitch = (): void => {
+    if (auto) {
+      clearStepTimer();
+      clearRevealTimer();
+      clearAutoTimer();
+      auto = false;
+      autoReason = '已切换装备';
+      animState = 'idle';
+    } else {
+      clearRevealTimer();
+      animState = 'idle';
+      autoReason = '';
+    }
   };
 
   // —— 持久化骨架（消除切换 Tab / 点击装备闪烁） ——
@@ -111,7 +181,9 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
   for (const id of ['worn', 'bag'] as const) {
     const tBtn = button('', 'enh-tab');
     tBtn.addEventListener('click', () => {
-      if (animState === 'busy' || activeTab === id) return;
+      if (disposed || activeTab === id) return;
+      if (!auto && animState === 'busy') return;
+      interruptForSwitch();
       activeTab = id;
       resultBanner = null;
       renderDynamic();
@@ -128,6 +200,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
   mount.stagger();
 
   function renderDynamic(): void {
+    if (disposed) return;
     hideItemTooltip();
     const { worn, inBag } = getLists();
     const luyanCount = bag.wallet.materials[MATERIAL_LUYAN] ?? 0;
@@ -139,11 +212,19 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     tabButtons.get('bag')!.textContent = `背包 (${inBag.length})`;
     for (const [id, btn] of tabButtons) btn.classList.toggle('is-active', id === activeTab);
 
-    let selected = selectedUid ? bag.find(selectedUid) : undefined;
-    if (selected && !isEnhanceable(selected)) selected = undefined;
+    const prevUid = selectedUid;
+    let selected = selectedNow();
     if (!selected) {
       selected = worn[0] ?? inBag[0] ?? undefined;
       selectedUid = selected?.uid ?? null;
+      if (auto && selectedUid !== prevUid) {
+        clearStepTimer();
+        clearRevealTimer();
+        clearAutoTimer();
+        auto = false;
+        autoReason = '已切换装备';
+        animState = 'idle';
+      }
     }
 
     grid.replaceChildren();
@@ -170,7 +251,9 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
       if (inst.enhance > 0) cell.appendChild(el('span', 'inv-cell-badge is-gold', `+${inst.enhance}`));
       attachItemTooltip(cell, () => ({ bag, item: view, instance: inst }));
       cell.addEventListener('click', () => {
-        if (animState === 'busy') return;
+        if (disposed || selectedUid === inst.uid) return;
+        if (!auto && animState === 'busy') return;
+        interruptForSwitch();
         selectedUid = inst.uid;
         resultBanner = null;
         renderDynamic();
@@ -237,41 +320,177 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     progress.appendChild(el('i'));
     right.appendChild(progress);
 
-    const canClick = animState !== 'busy' && preview.ok;
-    const goBtn = button(animState === 'busy' ? '强化中…' : `强化（+${selected.enhance} → +${preview.target}）`, `btn btn-primary enh-go-btn${canClick ? '' : ' is-disabled'}`);
+    const locked = animState !== 'idle';
+    const isMax = selected.enhance >= ENHANCE_MAX;
+    const canClick = !locked && !auto && preview.ok && !isMax;
+    const goLabel = animState === 'busy' ? '强化中…' : isMax ? `已满级 +${ENHANCE_MAX}` : `强化（+${selected.enhance} → +${preview.target}）`;
+    const goBtn = button(goLabel, `btn btn-primary enh-go-btn${canClick ? '' : ' is-disabled'}`);
     goBtn.dataset.action = 'start-enhance';
     goBtn.disabled = !canClick;
-    goBtn.addEventListener('click', () => startEnhance(selected!));
+    goBtn.addEventListener('click', () => startCycle());
     right.appendChild(goBtn);
 
-    if (!preview.ok && preview.reason) {
-      right.appendChild(el('p', 'enh-error', preview.reason));
+    // —— 自动强化控制行 ——
+    const autoGroup = el('div', `enh-auto${auto ? ' is-running' : ''}`);
+    autoGroup.appendChild(el('span', 'enh-auto-label', '自动强化到'));
+    const targetSelect = el('select', 'enh-target');
+    targetSelect.setAttribute('aria-label', '自动强化目标');
+    for (const target of AUTO_ENHANCE_TARGETS) {
+      const option = el('option', undefined, `+${target}`);
+      option.value = String(target);
+      targetSelect.appendChild(option);
     }
+    targetSelect.value = String(autoTarget);
+    targetSelect.disabled = auto;
+    targetSelect.addEventListener('change', () => {
+      const value = Number(targetSelect.value);
+      if ((AUTO_ENHANCE_TARGETS as readonly number[]).includes(value)) {
+        autoTarget = value as AutoEnhanceTarget;
+        if (!auto) autoReason = '';
+      }
+      renderDynamic();
+    });
+    const autoBtn = button(auto ? '停止' : '开始', `btn btn-ghost btn-sm enh-auto-btn${auto ? ' is-stop' : ''}`);
+    autoBtn.dataset.action = 'enhance-auto';
+    autoBtn.disabled = !auto && (isMax || animState === 'busy');
+    autoBtn.addEventListener('click', () => toggleAuto());
+    autoGroup.append(targetSelect, autoBtn);
+    right.appendChild(autoGroup);
+
+    // —— 自动状态 / 停止原因 ——
+    const noticeText = auto ? `自动强化中：目标 +${autoTarget}，每 ${AUTO_ENHANCE_INTERVAL_MS / 1000} 秒一次` : autoReason;
+    right.appendChild(el('p', 'enh-notice', noticeText));
 
     if (resultBanner) {
       right.appendChild(el('div', `enh-result-msg is-${resultBanner.tone}`, resultBanner.text));
     }
+
+    if (!preview.ok && preview.reason && preview.reason !== autoReason) {
+      right.appendChild(el('p', 'enh-error', preview.reason));
+    }
+
+    // —— 到 +N 期望材料（跟随自动强化目标；已达标 / 已满级给出提示） ——
+    const plan = el('div', 'enh-plan');
+    const perLevel = expectedAttemptsPerLevel(ENHANCE_SUCCESS_RATE).toFixed(2);
+    plan.appendChild(el('p', 'enh-plan-title', `到 +${autoTarget} 期望材料（成功率 ${preview.rate}%：每级至少 ${perLevel} 次，失败降级要回爬）`));
+    if (selected.enhance >= autoTarget || isMax) {
+      plan.appendChild(el('span', 'enh-plan-line is-gold', isMax ? `已到强化上限 +${ENHANCE_MAX}` : `已达成 +${autoTarget}`));
+    } else {
+      const summary = enhancePlan(def, selected.enhance, autoTarget);
+      plan.appendChild(
+        el(
+          'span',
+          'enh-plan-line is-gold',
+          `期望 ≈ ${formatApprox(summary.expectedAttempts)} 次 · 炉岩碳 ≈ ${formatApprox(summary.expectedLuyan)} · 金币 ≈ ${formatApprox(summary.expectedGold)}`,
+        ),
+      );
+      plan.appendChild(el('span', 'enh-plan-line', `共 ${summary.steps.length} 级，含失败降级后的回爬`));
+      const steps = el('ul', 'enh-plan-steps');
+      for (const step of summary.steps.slice(0, 3)) {
+        steps.appendChild(el('li', '', `+${step.target}：炉岩碳 ×${step.luyan} · 金币 ${formatNumber(step.gold)}（期望 ${formatApprox(step.expectedAttempts)} 次）`));
+      }
+      if (summary.steps.length > 3) {
+        steps.appendChild(el('li', '', `… 还有 ${summary.steps.length - 3} 级`));
+      }
+      plan.appendChild(steps);
+    }
+    right.appendChild(plan);
   }
 
-  function startEnhance(inst: ItemInstance): void {
-    if (animState === 'busy') return;
-    const def = EQUIPMENT_REGISTRY.items.get(inst.itemId);
-    if (!def) return;
-    const preview = previewEnhance(inst, def, bag.wallet);
-    if (!preview.ok) {
-      resultBanner = { text: preview.reason ?? '无法强化', tone: 'fail' };
-      renderDynamic();
+  function scheduleAutoNext(): void {
+    clearAutoTimer();
+    autoTimer = later(AUTO_ENHANCE_INTERVAL_MS, () => {
+      autoTimer = null;
+      if (disposed || !auto) return;
+      autoStep();
+    });
+  }
+
+  function startCycle(): void {
+    if (disposed || animState !== 'idle') return;
+    const inst = selectedNow();
+    if (!inst) {
+      if (auto) stopAuto('无可强化装备');
       return;
     }
+    const def = EQUIPMENT_REGISTRY.items.get(inst.itemId);
+    if (!def) {
+      if (auto) stopAuto('无法强化');
+      return;
+    }
+    const preview = previewEnhance(inst, def, bag.wallet);
+    if (!preview.ok) {
+      const reason = preview.reason ?? '无法强化';
+      if (auto) {
+        stopAuto(reason);
+      } else {
+        resultBanner = { text: reason, tone: 'fail' };
+        renderDynamic();
+      }
+      return;
+    }
+    if (!auto) autoReason = '';
     runEnhance(inst);
   }
 
+  function autoStep(): void {
+    if (disposed || !auto) return;
+    const inst = selectedNow();
+    if (!inst) {
+      stopAuto('无可强化装备');
+      return;
+    }
+    if (inst.enhance >= autoTarget) {
+      stopAuto(`已达成 +${autoTarget}`);
+      return;
+    }
+    const def = EQUIPMENT_REGISTRY.items.get(inst.itemId);
+    if (!def) {
+      stopAuto('无法强化');
+      return;
+    }
+    const preview = previewEnhance(inst, def, bag.wallet);
+    if (!preview.ok) {
+      stopAuto(preview.reason ?? '无法强化');
+      return;
+    }
+    startCycle();
+  }
+
+  function toggleAuto(): void {
+    if (disposed) return;
+    if (auto) {
+      stopAuto('已手动停止');
+      return;
+    }
+    if (animState === 'busy') return;
+    const inst = selectedNow();
+    if (!inst) return;
+    if (inst.enhance >= autoTarget) {
+      stopAuto(`已经是 +${inst.enhance}，目标 +${autoTarget} 无需强化`);
+      return;
+    }
+    if (animState !== 'idle') {
+      clearRevealTimer();
+      animState = 'idle';
+    }
+    auto = true;
+    autoReason = '';
+    renderDynamic();
+    autoStep();
+  }
+
   function runEnhance(inst: ItemInstance): void {
+    if (disposed) return;
     const uid = inst.uid;
+    clearStepTimer();
+    clearRevealTimer();
+    clearAutoTimer();
     animState = 'busy';
     resultBanner = null;
     renderDynamic();
-    later(950, () => {
+    stepTimer = later(950, () => {
+      stepTimer = null;
       if (disposed) return;
       const result = bag.enhance(uid, options.rng);
       if (result.outcome === 'success') {
@@ -281,15 +500,38 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
         animState = 'fail';
         resultBanner = { text: result.instance.enhance === 0 ? '强化失败，仍是 +0' : `强化失败，降到 +${result.instance.enhance}`, tone: 'fail' };
       } else {
-        animState = 'fail';
-        resultBanner = { text: result.preview.reason ?? '强化失败', tone: 'fail' };
+        animState = 'idle';
+        const reason = result.preview.reason ?? '强化失败';
+        resultBanner = { text: reason, tone: 'fail' };
+        options.onChange?.();
+        if (auto) {
+          stopAuto(reason);
+        } else {
+          renderDynamic();
+        }
+        return;
       }
       options.onChange?.();
       renderDynamic();
-      later(900, () => {
+      revealTimer = later(900, () => {
+        revealTimer = null;
         if (disposed) return;
         animState = 'idle';
-        renderDynamic();
+        if (auto) {
+          const latest = selectedNow();
+          if (!latest) {
+            stopAuto('无可强化装备');
+            return;
+          }
+          if (latest.enhance >= autoTarget) {
+            stopAuto(`已达成 +${autoTarget}`);
+            return;
+          }
+          renderDynamic();
+          scheduleAutoNext();
+        } else {
+          renderDynamic();
+        }
       });
     });
   }
@@ -301,5 +543,12 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
   });
 
   renderDynamic();
-  return mount;
+  return {
+    dispose(): void {
+      if (disposed) return;
+      disposed = true;
+      auto = false;
+      mount.dispose();
+    },
+  };
 }
