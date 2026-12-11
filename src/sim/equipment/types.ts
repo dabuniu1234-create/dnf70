@@ -229,9 +229,9 @@ export interface EnchantDef {
 export interface ItemInstance {
   readonly uid: string;
   readonly itemId: string;
-  /** 强化等级 0..15（红字装备为 0，走增幅） */
+  /** 强化等级 0..ENHANCE_MAX（现 +25；红字装备为 0，走增幅） */
   readonly enhance: number;
-  /** 增幅等级 0..15（仅红字装备） */
+  /** 增幅等级 0..AMPLIFY_MAX（现 +25；仅红字装备） */
   readonly amplify: number;
   readonly redStat?: RedStat;
   /** 附魔 id（每部位最多 1 条） */

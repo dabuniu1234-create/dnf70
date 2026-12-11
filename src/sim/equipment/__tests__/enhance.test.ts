@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { createInstance } from '../registry';
 import {
+  ENHANCE_GOLD_SCALE,
   ENHANCE_IGNORE_ATK,
+  ENHANCE_KEEP_TARGET_MAX,
   ENHANCE_MAX,
   ENHANCE_SUCCESS_RATE,
-  ENHANCE_GOLD_SCALE,
   enhanceCost,
   enhanceFailureRule,
   enhanceIgnoreAtk,
@@ -18,7 +19,8 @@ import { ENHANCE_TEST_ITEM, ENHANCE_TEST_RING, ITEMS, REGISTRY, rigged, tracingR
 
 /**
  * 强化 · formulas.md §3 逐条钉死：
- * 成功率固定 50%（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用）、失败恒为降 1 级（原版 §3.2 不采用）、
+ * 成功率固定 50%（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用）、
+ * 失败规则：冲 +7 及以下为 keep（不掉级），冲 +8 起为 drop（只降 1 级，永不归 0 / 破碎；原版 §3.2 不采用）、
  * §3.3 无视表（※，+12 = 232 与 §7 一致）、§3.4 费用（炉岩碳 = 目标等级 N；金币 ※ 公式 × ENHANCE_GOLD_SCALE）。
  */
 
@@ -30,22 +32,28 @@ describe('强化成功率（用户 2026-12-11 定：固定 50%）', () => {
     expect(ENHANCE_SUCCESS_RATE).toBe(50);
   });
 
-  it('enhanceSuccessRate(1..16) 均为 50，与目标等级无关', () => {
+  it('enhanceSuccessRate(1..26) 均为 50，与目标等级无关', () => {
     for (let t = 1; t <= ENHANCE_MAX + 1; t++) expect(enhanceSuccessRate(t), `target ${t}`).toBe(50);
   });
 });
 
 describe('强化 §3.3 无视防御攻击力', () => {
-  it('※ 表：+1 6 / +7 72 / +10 146 / +12 232（§7「无视（+12 强化）232」）/ +15 456', () => {
+  it('※ 表（0..25）：+1 6 / +7 72 / +10 146 / +12 232（§7）/ +15 456 / +20 906 / +25 1356（超上限夹）', () => {
+    expect(ENHANCE_MAX).toBe(25);
+    expect(ENHANCE_IGNORE_ATK).toHaveLength(ENHANCE_MAX + 1);
     expect(enhanceIgnoreAtk(0)).toBe(0);
     expect(enhanceIgnoreAtk(1)).toBe(6);
     expect(enhanceIgnoreAtk(7)).toBe(72);
     expect(enhanceIgnoreAtk(10)).toBe(146);
     expect(enhanceIgnoreAtk(12)).toBe(232);
     expect(enhanceIgnoreAtk(15)).toBe(456);
+    expect(enhanceIgnoreAtk(20)).toBe(906);
+    expect(enhanceIgnoreAtk(25)).toBe(1356);
+    expect(enhanceIgnoreAtk(26)).toBe(1356);
+    expect(ENHANCE_IGNORE_ATK.slice(15)).toEqual([456, 546, 636, 726, 816, 906, 996, 1086, 1176, 1266, 1356]);
   });
 
-  it('※ 表逐级单调递增（文档「+10 以上增量约为上一级的 70%」与 ※ 表本身不一致，按表实现；见 docs/api/equipment.md §9）', () => {
+  it('※ 表逐级单调递增（+16~+25 按 +15 增量每级 +90 线性外推，增量不小于上一级）', () => {
     for (let lvl = 2; lvl <= ENHANCE_MAX; lvl++) {
       const prev = ENHANCE_IGNORE_ATK[lvl - 1]! - ENHANCE_IGNORE_ATK[lvl - 2]!;
       const cur = ENHANCE_IGNORE_ATK[lvl]! - ENHANCE_IGNORE_ATK[lvl - 1]!;
@@ -69,8 +77,10 @@ describe('强化 §3.4 费用', () => {
 });
 
 describe('强化失败规则（用户 2026-12-11 定）', () => {
-  it('恒为 drop（只降 1 级）：原版 §3.2 的「不变 / 归 0 / 破碎」分段不采用', () => {
-    for (let target = 1; target <= ENHANCE_MAX + 1; target++) expect(enhanceFailureRule(target)).toBe('drop');
+  it('冲 +7 及以下为 keep（不掉级），冲 +8~+26 为 drop（只降 1 级）：原版 §3.2 的归 0 / 破碎不采用', () => {
+    expect(ENHANCE_KEEP_TARGET_MAX).toBe(7);
+    for (let target = 1; target <= 7; target++) expect(enhanceFailureRule(target), `target ${target}`).toBe('keep');
+    for (let target = 8; target <= ENHANCE_MAX + 1; target++) expect(enhanceFailureRule(target), `target ${target}`).toBe('drop');
   });
 });
 
@@ -85,8 +95,14 @@ describe('previewEnhance 拒绝条件', () => {
     expect(previewEnhance(createInstance(pink60, 'w1', { redStat: 'str', amplify: 0 }), pink60, wallet(999, 999_999_999)).reason).toContain('克伦特');
   });
 
-  it('到上限 +15 后不能再强化', () => {
-    expect(previewEnhance(createInstance(pink60, 'w1', { enhance: ENHANCE_MAX }), pink60, wallet(999, 999_999_999)).reason).toContain('上限');
+  it('到上限 +25 后不能再强化（+24 仍可强化到 +25）', () => {
+    const prev = previewEnhance(createInstance(pink60, 'w1', { enhance: ENHANCE_MAX - 1 }), pink60, wallet(999, 999_999_999));
+    expect(prev.ok).toBe(true);
+    expect(prev.target).toBe(25);
+    expect(prev.ignoreNext).toBe(1356);
+    const maxed = previewEnhance(createInstance(pink60, 'w1', { enhance: ENHANCE_MAX }), pink60, wallet(999, 999_999_999));
+    expect(maxed.ok).toBe(false);
+    expect(maxed.reason).toContain(`+${ENHANCE_MAX}`);
   });
 
   it('材料 / 金币不足分别给出原因', () => {
@@ -119,7 +135,25 @@ describe('tryEnhance 结算', () => {
     expect(inst.enhance).toBe(11);
   });
 
-  it('冲 +8 失败（当前 +7，原「不变」档）：只降到 +6，材料照扣', () => {
+  it('冲 +1 失败（当前 +0，keep 档）：等级不变仍 +0，原样返回实例，材料照扣', () => {
+    const inst = createInstance(pink60, 'w1');
+    const r = tryEnhance(inst, pink60, wallet(1, 100_000_000), rigged(false));
+    expect(r.outcome).toBe('keep');
+    expect(r.instance).toBe(inst);
+    expect(r.instance.enhance).toBe(0);
+    expect(r.spent.luyan).toBe(1);
+  });
+
+  it('冲 +7 失败（当前 +6，keep 边界）：等级不变仍 +6，原样返回实例，材料照扣', () => {
+    const inst = createInstance(pink60, 'w1', { enhance: 6 });
+    const r = tryEnhance(inst, pink60, wallet(7, 100_000_000), rigged(false));
+    expect(r.outcome).toBe('keep');
+    expect(r.instance).toBe(inst);
+    expect(r.instance.enhance).toBe(6);
+    expect(r.spent.luyan).toBe(7);
+  });
+
+  it('冲 +8 失败（当前 +7，drop 边界）：只降到 +6，材料照扣', () => {
     const r = tryEnhance(createInstance(pink60, 'w1', { enhance: 7 }), pink60, wallet(8, 100_000_000), rigged(false));
     expect(r.outcome).toBe('drop');
     expect(r.instance.enhance).toBe(6);
@@ -140,13 +174,6 @@ describe('tryEnhance 结算', () => {
     expect(r.spent.luyan).toBe(13);
   });
 
-  it('冲 +1 失败（当前 +0）：仍是 +0，不会出现负数', () => {
-    const r = tryEnhance(createInstance(pink60, 'w1'), pink60, wallet(1, 100_000_000), rigged(false));
-    expect(r.outcome).toBe('drop');
-    expect(r.instance.enhance).toBe(0);
-    expect(r.instance.uid).toBe('w1');
-  });
-
   it('被拒绝：不扣费、不掷骰、返回原实例', () => {
     const inst = createInstance(pink60, 'w1');
     const r = tryEnhance(inst, pink60, wallet(0, 0), rigged(true));
@@ -162,11 +189,19 @@ describe('tryEnhance 结算', () => {
     expect(rOk.outcome).toBe('success');
     expect(rOk.instance.enhance).toBe(1);
 
-    const fail = tracingRng([false]);
-    const rFail = tryEnhance(createInstance(pink60, 'w1', { enhance: 2 }), pink60, wallet(3, 100_000_000), fail.rng);
-    expect(fail.seen).toEqual([0.5]);
-    expect(rFail.outcome).toBe('drop');
-    expect(rFail.instance.enhance).toBe(1);
+    const failKeep = tracingRng([false]);
+    const instLow = createInstance(pink60, 'w1', { enhance: 2 });
+    const rKeep = tryEnhance(instLow, pink60, wallet(3, 100_000_000), failKeep.rng);
+    expect(failKeep.seen).toEqual([0.5]);
+    expect(rKeep.outcome).toBe('keep');
+    expect(rKeep.instance).toBe(instLow);
+    expect(rKeep.instance.enhance).toBe(2);
+
+    const failDrop = tracingRng([false]);
+    const rDrop = tryEnhance(createInstance(pink60, 'w1', { enhance: 7 }), pink60, wallet(8, 100_000_000), failDrop.rng);
+    expect(failDrop.seen).toEqual([0.5]);
+    expect(rDrop.outcome).toBe('drop');
+    expect(rDrop.instance.enhance).toBe(6);
   });
 
   it('真实数据表：60 级紫克莱尔之颤光剑 +10 → 无视 146', () => {

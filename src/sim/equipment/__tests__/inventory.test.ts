@@ -161,10 +161,16 @@ describe('背包：养成扣费 + 替换实例', () => {
     expect(bag.wallet).toEqual(walletBefore);
 
     expect(bag.setEquippedPlus(15)).toEqual([]);
+    expect(bag.setEquippedPlus(99)).toEqual([
+      { slot: 'weapon', uid: weapon.uid, field: 'enhance', from: 15, to: 25 },
+      { slot: 'top', uid: top.uid, field: 'amplify', from: 15, to: 25 },
+    ]);
+    expect(bag.loadout.weapon).toMatchObject({ uid: weapon.uid, enhance: 25, amplify: 0 });
+    expect(bag.loadout.top).toMatchObject({ uid: top.uid, redStat: 'str', amplify: 25, enhance: 0 });
     expect(bag.setEquippedPlus(99)).toEqual([]);
     expect(bag.setEquippedPlus(-4)).toEqual([
-      { slot: 'weapon', uid: weapon.uid, field: 'enhance', from: 15, to: 0 },
-      { slot: 'top', uid: top.uid, field: 'amplify', from: 15, to: 0 },
+      { slot: 'weapon', uid: weapon.uid, field: 'enhance', from: 25, to: 0 },
+      { slot: 'top', uid: top.uid, field: 'amplify', from: 25, to: 0 },
     ]);
     expect(bag.loadout.weapon?.enhance).toBe(0);
     expect(bag.loadout.top).toMatchObject({ redStat: 'str', amplify: 0 });

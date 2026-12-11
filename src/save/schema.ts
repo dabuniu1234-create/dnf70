@@ -13,6 +13,8 @@
 
 import { SLOT_COUNT } from '../sim/combat/skills';
 import { DUNGEON_DIFFICULTIES, type DungeonDifficulty } from '../sim/dungeon/schema';
+import { AMPLIFY_MAX } from '../sim/equipment/amplify';
+import { ENHANCE_MAX } from '../sim/equipment/enhance';
 import type { ItemInstance, RedStat } from '../sim/equipment/types';
 import { EQUIP_SLOTS, type EquipSlot } from '../sim/equipment/types';
 import { validateKeybinds, type Keybinds } from '../sim/keybinds';
@@ -172,8 +174,8 @@ export const SAVE_QUALITIES: readonly SaveSettings['quality'][] = ['low', 'mediu
 
 export const DEFAULT_SETTINGS: SaveSettings = Object.freeze({ volume: 0.8, quality: 'high', showDamage: true });
 
-/** 装备实例的等级上限（强化 / 增幅 0..15） */
-export const MAX_ENHANCE_LEVEL = 15;
+/** 装备实例的等级上限（强化 / 增幅 0..25；跟随规则层 ENHANCE_MAX / AMPLIFY_MAX，2026-12-11 上限由 +15 扩到 +25） */
+export const MAX_ENHANCE_LEVEL = Math.max(ENHANCE_MAX, AMPLIFY_MAX);
 const RED_STATS: readonly RedStat[] = ['str', 'int', 'vit', 'spr'];
 const EQUIP_SLOT_SET: ReadonlySet<string> = new Set(EQUIP_SLOTS);
 const DIFFICULTY_SET: ReadonlySet<string> = new Set(DUNGEON_DIFFICULTIES);

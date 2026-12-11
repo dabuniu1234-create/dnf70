@@ -215,7 +215,7 @@ const shot = async (name) => {
   writeFileSync(join(OUT_DIR, `${name}.png`), Buffer.from(data, 'base64'));
   console.log(`  📷 ${join(OUT_DIR, `${name}.png`)}`);
 };
-/** 动效进行中立刻截（不等入场动效）：升温 / 金光 / 熄灭只持续 1.1–1.2s */
+/** 动效进行中立刻截（不等入场动效）：升温 / 金光 / 熄灭只持续 0.37–0.40s */
 const shotFast = async (name) => {
   const { data } = await send('Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(OUT_DIR, `${name}.png`), Buffer.from(data, 'base64'));
@@ -425,8 +425,8 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await settle();
   const idle = await furnaceState();
   check(
-    '炉子待机：成功率 50% 大字、+0 角标、本次费用矛盾 ×1 / 金币 1,100、期望材料按 50% + 回爬如实显示、武器伤害乘区提示',
-    idle?.state === 'idle' && idle.rate === '50%' && idle.badge === '+0' && /每级至少 2\.00 次/.test(idle.plan) && /伤害/.test(idle.info) && /1,100/.test(await evaluate(`document.querySelector('.amplf-costs')?.textContent ?? ''`)),
+    '炉子待机：成功率 50% 大字、+0 角标、本次费用矛盾 ×1 / 金币 1,100、期望材料按 50%（+7 以内不掉级、+8 起回爬）如实显示、武器伤害乘区提示',
+    idle?.state === 'idle' && idle.rate === '50%' && idle.badge === '+0' && /每级至少 2\.00 次/.test(idle.plan) && /冲 \+7 以内失败不掉级/.test(idle.plan) && /伤害/.test(idle.info) && /1,100/.test(await evaluate(`document.querySelector('.amplf-costs')?.textContent ?? ''`)),
     JSON.stringify({ rate: idle?.rate, badge: idle?.badge, plan: idle?.plan.slice(0, 60) }),
   );
   await shot('06-amplify-furnace-idle');
@@ -441,10 +441,10 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await press(KEYS.Enter);
   await waitFor(`document.querySelector('.amplf-panel')?.dataset.state === 'heating'`, '炉口升温', 2000);
   check('升温中按钮禁用', (await furnaceState())?.goDisabled === true);
-  await sleep(500);
+  await sleep(180);
   await shotFast('06b-amplify-furnace-heating');
   await waitFor(`document.querySelector('.amplf-panel')?.dataset.state === 'success'`, '成功金光', 4000);
-  await sleep(180);
+  await sleep(100);
   await shotFast('07-amplify-furnace-success');
   const success = await furnaceState();
   const goldAfter = Number((success?.gold ?? '0').replace(/[^\d]/g, ''));
@@ -453,10 +453,14 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await evaluate(`window.__OHMYGAME_PLAYTEST__.setSeed(${seedFail})`);
   await press(KEYS.Enter);
   await waitFor(`document.querySelector('.amplf-panel')?.dataset.state === 'fail'`, '失败熄灭', 4000);
-  await sleep(600);
+  await sleep(150);
   await shotFast('08-amplify-furnace-fail');
   const fail = await furnaceState();
-  check('失败：炉火熄灭灰暗、飘字「增幅失败…−1」、角标 +1 → +0', fail?.floats.includes('增幅失败…−1') && fail?.badge === '+0', JSON.stringify({ floats: fail?.floats, badge: fail?.badge }));
+  check(
+    '失败：炉火熄灭灰暗、飘字含「增幅失败」且含「不变」、角标仍为 +1（冲 +7 及以下不掉级）',
+    fail?.floats.some((text) => text.includes('增幅失败') && text.includes('不变')) && fail?.badge === '+1',
+    JSON.stringify({ floats: fail?.floats, badge: fail?.badge }),
+  );
   await waitFor(`document.querySelector('.amplf-panel')?.dataset.state === 'idle'`, '回到待机', 4000);
   // 自动增幅到 +5：矛盾只剩 6 个（+3 需 1+2+3），材料耗尽自动停并给原因
   await evaluate(`(() => { const s = document.querySelector('.amplf-target'); s.value = '5'; s.dispatchEvent(new Event('change')); })()`);

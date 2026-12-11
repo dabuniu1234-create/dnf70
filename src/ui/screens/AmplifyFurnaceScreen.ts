@@ -3,14 +3,14 @@
  *
  * 从 NPC 对话的「装备增幅」列表里选中一件红字装备后打开（NpcDialogScreen.openFurnace），是独立的模态面板：
 
- * - 布局：左 = 成功率大字（读规则层 AMPLIFY_SUCCESS_RATE，22% = 原版 + 宠物口径）+ 本次费用（矛盾 / 金币，不够标红）+ 「到 +N 期望材料」；中 = CSS 画的炉子（深色炉体 +
+ * - 布局：左 = 成功率大字（读规则层 AMPLIFY_SUCCESS_RATE，50%）+ 本次费用（矛盾 / 金币，不够标红）+ 「到 +N 期望材料」；中 = CSS 画的炉子（深色炉体 +
  *   香槟金边 + 炉口发光），装备色块放在炉口，头顶 +N 角标；右 = 这件装备的红字 / 无视 / 效果前后值（武器 = 伤害乘区，
  *   非武器 = 物防 +200/级）；底部「增 幅」大按钮（香槟金霓虹）、「自动增幅到 +N」下拉 + 开始 / 停止、取消。
- * - 动效（panels.css `.amplf-`，按面板 data-state 切换）：idle 炉火缓燃 → heating 炉口光效亮起 1.2s（橙红→金粒子，按钮禁用）
- *   → success 金光爆发 + 金色飘字「增幅成功！+N」+ 角标跳动 / fail 炉火熄灭灰暗 + 灰字「增幅失败…−1」→ 1.1s 后回 idle。
- * - 自动增幅：选目标（+5/+8/+10/+12/+15）按开始，每 1.4s 自动增幅一次；失败降级后继续，直到达标 / 材料耗尽 / 手动停止（再按开始或 A）。
- * - 规则全部走 EquipmentBag.amplify（成功率固定 22%，失败只降 1 级，永不破碎；材料与金币先扣）；rng 由流程层给（带种子）。
- * - 「到 +N 期望材料」如实显示：每级至少 1/22% ≈ 4.55 次，且失败降级要回爬（expectedAttemptsForLevel 随机游走），高等级期望次数极大。
+ * - 动效（panels.css `.amplf-`，按面板 data-state 切换）：idle 炉火缓燃 → heating 炉口光效亮起 0.40s（400ms，橙红→金粒子，按钮禁用）
+ *   → success 金光爆发 + 金色飘字「增幅成功！+N」+ 角标跳动 / fail 炉火熄灭灰暗 + 灰字「增幅失败…+N 不变」（冲 +7 及以下）或「增幅失败…−1」（冲 +8 起）→ 0.37s（370ms）后回 idle。
+ * - 自动增幅：选目标（+5/+8/+10/+12/+15/+20/+25）按开始，每 0.47s（470ms）自动增幅一次；失败后继续，直到达标 / 材料耗尽 / 手动停止（再按开始或 A）。
+ * - 规则全部走 EquipmentBag.amplify（成功率固定 50%，冲 +7 及以下失败不掉级、冲 +8 起只降 1 级，永不破碎 / 归 0；材料与金币先扣）；rng 由流程层给（带种子）。
+ * - 「到 +N 期望材料」如实显示：50% 下每级至少 2.00 次，冲 +7 以内失败不掉级，+8 起失败降 1 级要回爬（expectedAttemptsForLevel 随机游走）。
  * - 键盘：Enter = 增幅，A = 自动开始 / 停止，Esc = 取消；所有定时器在 dispose 时清掉。
  */
 
@@ -29,8 +29,10 @@ import {
   amplifyForecast,
   amplifyOutcomeText,
   amplifyPlan,
-  expectedAttemptsPerLevel,
   formatApprox,
+  formatIntervalSeconds,
+  planStepsNote,
+  planTitleText,
   type AutoAmplifyTarget,
   type NpcItemEntry,
   type OutcomeTone,
@@ -82,6 +84,7 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
 
   let disposed = false;
   let state: FurnaceState = 'idle';
+  let lastFailKept = false;
   let auto = false;
   let autoTarget: AutoAmplifyTarget = AUTO_AMPLIFY_TARGETS[0];
   let autoReason = '';
@@ -228,26 +231,28 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
     wallet.appendChild(chip);
 
     rateValue.textContent = `${forecast.rate}%`;
+    // 已满级：不存在「下一级」，不再显示那一档目标与费用
+    const maxed = level >= AMPLIFY_MAX;
     costs.replaceChildren(
       el('dt', '', '目标'),
-      el('dd', '', `+${level} → +${forecast.target}`),
+      el('dd', '', maxed ? `+${level}（已满级）` : `+${level} → +${forecast.target}`),
       el('dt', '', '矛盾'),
-      el('dd', forecast.haveMaodun < forecast.maodun ? 'is-short' : undefined, `×${formatNumber(forecast.maodun)}（有 ${formatNumber(forecast.haveMaodun)}）`),
+      el('dd', maxed || forecast.haveMaodun >= forecast.maodun ? undefined : 'is-short', maxed ? '—' : `×${formatNumber(forecast.maodun)}（有 ${formatNumber(forecast.haveMaodun)}）`),
       el('dt', '', '金币'),
-      el('dd', forecast.haveGold < forecast.gold ? 'is-short' : undefined, `${formatNumber(forecast.gold)}（有 ${formatNumber(forecast.haveGold)}）`),
+      el('dd', maxed || forecast.haveGold >= forecast.gold ? undefined : 'is-short', maxed ? '—' : `${formatNumber(forecast.gold)}（有 ${formatNumber(forecast.haveGold)}）`),
     );
 
     // 到 +N 期望材料：目标跟随自动增幅下拉；已达标 / 已到上限时说明
     plan.replaceChildren();
-    const planTitle = el('p', 'amplf-plan-title', `到 +${autoTarget} 期望材料（成功率 ${forecast.rate}%：每级至少 ${expectedAttemptsPerLevel().toFixed(2)} 次，失败降级要回爬）`);
+    const planTitle = el('p', 'amplf-plan-title', planTitleText(autoTarget, forecast.rate));
     plan.appendChild(planTitle);
     if (level >= autoTarget || level >= AMPLIFY_MAX) {
-      const line = el('span', 'amplf-plan-line is-gold', level >= AMPLIFY_MAX ? '已到增幅上限 +15' : `已达成 +${autoTarget}`);
+      const line = el('span', 'amplf-plan-line is-gold', level >= AMPLIFY_MAX ? `已到增幅上限 +${AMPLIFY_MAX}` : `已达成 +${autoTarget}`);
       plan.appendChild(line);
     } else {
       const summary = amplifyPlan(def, level, autoTarget);
       plan.appendChild(el('span', 'amplf-plan-line is-gold', `期望 ≈ ${formatApprox(summary.expectedAttempts)} 次 · 矛盾 ≈ ${formatApprox(summary.expectedMaodun)} · 金币 ≈ ${formatApprox(summary.expectedGold)}`));
-      plan.appendChild(el('span', 'amplf-plan-line', `共 ${summary.steps.length} 级，含失败降级后的回爬`));
+      plan.appendChild(el('span', 'amplf-plan-line', planStepsNote(summary.steps.length)));
       const steps = el('ul', 'amplf-plan-steps');
       for (const step of summary.steps.slice(0, 3)) steps.appendChild(el('li', '', `+${step.target}：矛盾 ×${step.maodun} · 金币 ${formatNumber(step.gold)}（期望 ${formatApprox(step.expectedAttempts)} 次）`));
       if (summary.steps.length > 3) steps.appendChild(el('li', '', `… 还有 ${summary.steps.length - 3} 级`));
@@ -284,7 +289,7 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
       stateText.textContent = `增幅成功！+${level}`;
       stateText.classList.add('is-good');
     } else if (state === 'fail') {
-      stateText.textContent = `增幅失败…现在是 +${level}`;
+      stateText.textContent = lastFailKept ? `增幅失败…仍是 +${level}` : `增幅失败…现在是 +${level}`;
       stateText.classList.add('is-bad');
     } else {
       stateText.textContent = level >= AMPLIFY_MAX ? '已到增幅上限' : '炉火正旺，随时可以增幅';
@@ -299,7 +304,7 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
     autoButton.textContent = auto ? '停止' : '开始';
     autoButton.classList.toggle('is-stop', auto);
     autoButton.disabled = level >= AMPLIFY_MAX;
-    notice.textContent = auto ? `自动增幅中：目标 +${autoTarget}，每 ${AUTO_AMPLIFY_INTERVAL_MS / 1000} 秒一次` : autoReason;
+    notice.textContent = auto ? `自动增幅中：目标 +${autoTarget}，每 ${formatIntervalSeconds(AUTO_AMPLIFY_INTERVAL_MS)} 秒一次` : autoReason;
   };
 
   // ---------------------------------------------------------------- 增幅循环
@@ -323,6 +328,7 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
       return;
     }
     autoReason = '';
+    lastFailKept = false;
     setState('heating');
     refresh();
     later(FURNACE_HEAT_MS, () => {
@@ -338,6 +344,7 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
         float(outcome.text, 'neutral');
         return;
       }
+      lastFailKept = result.outcome === 'keep';
       setState(result.outcome === 'success' ? 'success' : 'fail');
       refresh();
       float(outcome.text, outcome.tone);

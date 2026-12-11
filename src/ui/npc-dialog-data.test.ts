@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_REGISTRY, SHOP_LOW_EQUIPMENT } from '../data/equipment';
 import { NPC_DIALOGUE_LIST, NPC_OPTION_KINDS, type NpcOptionKind } from '../data/npcs';
 import {
-
+  AMPLIFY_MAX,
   AMPLIFY_SUCCESS_RATE,
   MATERIAL_LUYAN,
   MATERIAL_MAODUN,
@@ -27,8 +27,15 @@ import {
   NPC_ACTIONS,
   NPC_ACTION_DEFS,
   NPC_ACTION_FOR_KIND,
+  AUTO_AMPLIFY_INTERVAL_MS,
   AUTO_AMPLIFY_TARGETS,
+  AUTO_ENHANCE_INTERVAL_MS,
   AUTO_ENHANCE_TARGETS,
+  ENHANCE_HEAT_MS,
+  ENHANCE_REVEAL_MS,
+  FURNACE_HEAT_MS,
+  FURNACE_REVEAL_MS,
+  PLAN_RULE_SUMMARY,
   amplifyEffectHint,
   amplifyEffectText,
   amplifyFailureText,
@@ -39,6 +46,9 @@ import {
   expectedAttemptsForLevel,
   expectedAttemptsPerLevel,
   formatApprox,
+  formatIntervalSeconds,
+  planStepsNote,
+  planTitleText,
   applyTradeResult,
   describeEnchant,
   equippedSlotLabel,
@@ -306,24 +316,50 @@ describe('NPC 对话 · 增幅结果文案', () => {
     return bag;
   }
 
-  it('增幅：成功 +N / 失败只降 1 级（+0 不变）/ 被拒绝显示原因（amplify-rework-spec §1）', () => {
+  it('增幅：成功 +N / 冲 +7 及以下失败不掉级（+N 不变）/ 冲 +8 起失败只降 1 级 / 被拒绝显示原因（amplify-rework-spec §1）', () => {
     const bag = richBag();
     const red = (amplify: number): string => {
       const uid = bag.add('wp_tulu', { amplify, redStat: 'int' }).uid;
       return uid;
     };
-    // 增幅炉文案：成功「增幅成功！+N」/ 失败「增幅失败…−1」（+0 时「+0 不变」）
-    expect(amplifyOutcomeText(bag.amplify(red(0), rigged(false)))).toEqual({ text: '增幅失败…+0 不变', tone: 'bad' });
-    expect(amplifyOutcomeText(bag.amplify(red(6), rigged(false)))).toEqual({ text: '增幅失败…−1', tone: 'bad' });
-    // amplify-rework-spec §1：失败只降 1 级，永不归 0 / 破碎
+    // 冲 +7 及以下（当前 +0~+6）：失败不掉级 → outcome = 'keep'，飘字「增幅失败…+N 不变」
+    const zero = red(0);
+    const r0 = bag.amplify(zero, rigged(false));
+    expect(r0.outcome).toBe('keep');
+    expect(amplifyOutcomeText(r0)).toEqual({ text: '增幅失败…+0 不变', tone: 'bad' });
+    expect(bag.find(zero)?.amplify).toBe(0);
+
+    const six = red(6);
+    const r6 = bag.amplify(six, rigged(false));
+    expect(r6.outcome).toBe('keep');
+    expect(amplifyOutcomeText(r6)).toEqual({ text: '增幅失败…+6 不变', tone: 'bad' });
+    expect(bag.find(six)?.amplify).toBe(6);
+
+    // 冲 +8 起（当前 +7 及以上）：失败只降 1 级，最低跌回 +6，永不归 0 / 破碎
+    const seven = red(7);
+    const r7 = bag.amplify(seven, rigged(false));
+    expect(r7.outcome).toBe('drop');
+    expect(amplifyOutcomeText(r7)).toEqual({ text: '增幅失败…−1', tone: 'bad' });
+    expect(bag.find(seven)?.amplify).toBe(6);
+
     expect(amplifyOutcomeText(bag.amplify(red(8), rigged(false)))).toEqual({ text: '增幅失败…−1', tone: 'bad' });
 
     const ten = red(10);
     expect(amplifyOutcomeText(bag.amplify(ten, rigged(false)))).toEqual({ text: '增幅失败…−1', tone: 'bad' });
     expect(bag.find(ten)?.amplify).toBe(9);
     expect(amplifyOutcomeText(bag.amplify(red(2), rigged(true)))).toEqual({ text: '增幅成功！+3', tone: 'good' });
-    expect(amplifyFailureText(12)).toContain('降 1 级');
+
+    // amplifyFailureText：目标 ≤ 7 不掉级，目标 ≥ 8 只降 1 级（调用方 NpcDialogScreen 会加前缀「失败」，所以这里不以「失败」开头）
+    expect(amplifyFailureText(1)).toBe('不掉级（冲 +7 及以下）');
+    expect(amplifyFailureText(7)).toBe('不掉级（冲 +7 及以下）');
+    expect(amplifyFailureText(8)).toBe('只降 1 级（最低跌回 +6，永不破碎 / 归 0）');
+    expect(amplifyFailureText(12)).toBe('只降 1 级（最低跌回 +6，永不破碎 / 归 0）');
+
     expect(NPC_ACTION_DEFS.amplify.note).toContain(`${AMPLIFY_SUCCESS_RATE}%`);
+    expect(NPC_ACTION_DEFS.amplify.note).toContain(`+11~+${AMPLIFY_MAX}`);
+    expect(NPC_ACTION_DEFS.amplify.note).toContain('冲 +7 及以下失败不掉级');
+    expect(NPC_ACTION_DEFS.amplify.note).toContain('冲 +8 起失败只降 1 级（最低跌回 +6）');
+
     const plain = bag.add('wp_wanren').uid;
     expect(bag.amplify(plain, rigged(true)).outcome).toBe('rejected');
     expect(amplifyOutcomeText(bag.amplify(plain, rigged(true))).text).toContain('红字');
@@ -337,39 +373,70 @@ describe('增幅炉数据（amplify-rework-spec §3）', () => {
     return { instance, def: EQUIPMENT_REGISTRY.items.get(instance.itemId)!, view: itemViewOf(instance), equipped };
   };
 
-  it(`期望次数：每级至少 1/p（${AMPLIFY_SUCCESS_RATE}% = ${expectedAttemptsPerLevel().toFixed(2)} 次），含失败降级回爬按随机游走 e_k = 1/p + ((1-p)/p)·e_{k-1}；期望材料 = Σ e_k × 该级费用；超上限截到 +15`, () => {
+  it(`期望次数：每级至少 1/p（${AMPLIFY_SUCCESS_RATE}% = ${expectedAttemptsPerLevel().toFixed(2)} 次），冲 +7 及以下不掉级（1/p），冲 +8 起按随机游走 e_k = 1/p + ((1-p)/p)·e_{k-1}；期望材料 = Σ e_k × 该级费用；超上限截到 +25`, () => {
     const p = AMPLIFY_SUCCESS_RATE / 100;
     expect(AMPLIFY_SUCCESS_RATE).toBe(50);
     expect(expectedAttemptsPerLevel()).toBeCloseTo(1 / p, 6);
     expect(expectedAttemptsPerLevel()).toBeCloseTo(2, 3);
-    const walk = [1 / p];
-    for (let k = 1; k < 15; k++) walk.push(1 / p + ((1 - p) / p) * walk[k - 1]!);
-    expect(expectedAttemptsForLevel(0)).toBeCloseTo(walk[0]!, 9);
-    expect(expectedAttemptsForLevel(1)).toBeCloseTo(walk[1]!, 9);
+    // 随机游走对照：level 0..6（冲 +1~+7）不掉级 = 1/p；从 walk[7]（冲 +8）起按 e_k = 1/p + ((1-p)/p)·e_{k-1}
+    const walk = Array.from({ length: 7 }, () => 1 / p);
+    for (let k = 7; k < 25; k++) walk.push(1 / p + ((1 - p) / p) * walk[k - 1]!);
+    for (let lv = 0; lv <= 6; lv++) expect(expectedAttemptsForLevel(lv), `level=${lv}`).toBeCloseTo(2, 9);
+    expect(expectedAttemptsForLevel(7)).toBeCloseTo(4, 9);
+    expect(expectedAttemptsForLevel(8)).toBeCloseTo(6, 9);
+    expect(expectedAttemptsForLevel(10)).toBeCloseTo(10, 6);
+    expect(expectedAttemptsForLevel(14)).toBeCloseTo(18, 6);
+    expect(expectedAttemptsForLevel(19)).toBeCloseTo(28, 6);
+    expect(expectedAttemptsForLevel(24)).toBeCloseTo(38, 6);
+    expect(expectedAttemptsForLevel(7)).toBeCloseTo(walk[7]!, 9);
     expect(expectedAttemptsForLevel(10)).toBeCloseTo(walk[10]!, 6);
     expect(expectedAttemptsForLevel(-3)).toBeCloseTo(walk[0]!, 9);
-    expect(expectedAttemptsForLevel(99)).toBeCloseTo(walk[14]!, 6);
+    expect(expectedAttemptsForLevel(99)).toBeCloseTo(walk[24]!, 6);
     // 大数排版
     expect(formatApprox(3928)).toBe('3,928');
     expect(formatApprox(12_345)).toBe('1.2万');
     expect(formatApprox(2.3e8)).toBe('2.30亿');
     expect(formatApprox(1.5e12)).toBe('1.50兆');
     expect(formatApprox(0)).toBe('0');
-    expect(AUTO_AMPLIFY_TARGETS).toEqual([5, 8, 10, 12, 15]);
+    expect(AUTO_AMPLIFY_TARGETS).toEqual([5, 8, 10, 12, 15, 20, 25]);
+    // 2026-12-11 提速 1/3 时长常量与格式化（不到 1 秒保留两位小数）
+    expect(FURNACE_HEAT_MS).toBe(400);
+    expect(FURNACE_REVEAL_MS).toBe(370);
+    expect(AUTO_AMPLIFY_INTERVAL_MS).toBe(470);
+    expect(ENHANCE_HEAT_MS).toBe(320);
+    expect(ENHANCE_REVEAL_MS).toBe(300);
+    expect(AUTO_ENHANCE_INTERVAL_MS).toBe(470);
+    expect(formatIntervalSeconds(AUTO_AMPLIFY_INTERVAL_MS)).toBe('0.47');
+    expect(formatIntervalSeconds(400)).toBe('0.40');
+    expect(formatIntervalSeconds(1400)).toBe('1.4');
+    expect(PLAN_RULE_SUMMARY).toBe('冲 +7 以内失败不掉级，+8 起失败降 1 级要回爬');
+    expect(planTitleText(5, 50)).toContain('每级至少 2.00 次');
+    expect(planTitleText(5, 50)).toContain(PLAN_RULE_SUMMARY);
+    expect(planStepsNote(5)).toContain('共 5 级');
+
     const plan = amplifyPlan(tuluDef, 0, 5);
     expect(plan.steps.map((step) => step.target)).toEqual([1, 2, 3, 4, 5]);
     // 矛盾 = 目标等级 N；金币 = 物品等级 55 × 粉 2.0 × N² × 1000 × 0.01（ENHANCE_GOLD_SCALE，用户 2026-12-11 定）= 1,100 × N²
     expect(plan.steps[4]).toMatchObject({ maodun: 5, gold: 27_500 });
     expect(plan.steps[0]).toMatchObject({ maodun: 1, gold: 1_100 });
-    expect(plan.steps.map((step) => step.expectedAttempts)).toEqual(walk.slice(0, 5).map((value) => expect.closeTo(value, 6)));
-    expect(plan.expectedAttempts).toBeCloseTo(walk.slice(0, 5).reduce((sum, value) => sum + value, 0), 6);
-    expect(plan.expectedMaodun).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * (k + 1), 0), 6);
-    expect(plan.expectedGold).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * 1_100 * (k + 1) ** 2, 0), 3);
-    // 失败降级要回爬，所以仍多于每级一次
-    expect(plan.expectedAttempts).toBeGreaterThan(5 / p);
+    expect(plan.steps.map((step) => step.expectedAttempts)).toEqual([2, 2, 2, 2, 2]);
+    expect(plan.expectedAttempts).toBeCloseTo(10, 6);
+    expect(plan.expectedMaodun).toBeCloseTo(30, 6);
+    // Σ_{n=1..5} 2 × 1,100 × n² = 2,200 + 8,800 + 19,800 + 35,200 + 55,000 = 121,000
+    expect(plan.expectedGold).toBeCloseTo(121_000, 3);
+    // 冲 +10 跨过 +7 后（+8/+9/+10 失败降 1 级要回爬）：7×2 + 4+6+8 = 32 > 10/p
+    const plan10 = amplifyPlan(tuluDef, 0, 10);
+    expect(plan10.expectedAttempts).toBeCloseTo(32, 6);
+    expect(plan10.expectedAttempts).toBeGreaterThan(10 / p);
+    // 冲 +15：7×2 + (4+6+8+10+12+14+16+18) = 14 + 88 = 102
+    expect(amplifyPlan(tuluDef, 0, 15).expectedAttempts).toBeCloseTo(102, 6);
+    // 冲 +20：102 + (20+22+24+26+28) = 222；冲 +25：222 + (30+32+34+36+38) = 392
+    expect(amplifyPlan(tuluDef, 0, 20).expectedAttempts).toBeCloseTo(222, 6);
+    expect(amplifyPlan(tuluDef, 0, 25).expectedAttempts).toBeCloseTo(392, 6);
     expect(amplifyPlan(tuluDef, 4, 6).steps.map((step) => step.target)).toEqual([5, 6]);
-    expect(amplifyPlan(tuluDef, 14, 20).steps.map((step) => step.target)).toEqual([15]);
-    expect(amplifyPlan(tuluDef, 15, 15)).toMatchObject({ steps: [], expectedAttempts: 0, expectedMaodun: 0, expectedGold: 0 });
+    expect(amplifyPlan(tuluDef, 14, 20).steps.map((step) => step.target)).toEqual([15, 16, 17, 18, 19, 20]);
+    expect(amplifyPlan(tuluDef, 24, 40).steps.map((step) => step.target)).toEqual([25]);
+    expect(amplifyPlan(tuluDef, 25, 25)).toMatchObject({ steps: [], expectedAttempts: 0, expectedMaodun: 0, expectedGold: 0 });
     expect(amplifyPlan(tuluDef, 7, 5).steps).toEqual([]);
   });
 
@@ -384,6 +451,7 @@ describe('增幅炉数据（amplify-rework-spec §3）', () => {
     expect(amplifyEffectText(tuluDef, 10)).toBe('伤害 ×1.629');
     expect(amplifyEffectText(tuluDef, 12)).toBe('伤害 ×1.971');
     expect(amplifyEffectHint(tuluDef)).toContain('武器增幅提升伤害');
+    expect(amplifyEffectHint(tuluDef)).toContain(`+11~+${AMPLIFY_MAX}`);
     // 非武器：身上的 65 紫魔法石赋予红字后只加物防
     const stone = bag.loadout.stone!;
     expect(bag.assignRed(stone.uid, 'vit').ok).toBe(true);
@@ -402,25 +470,34 @@ describe('增幅炉数据（amplify-rework-spec §3）', () => {
 describe('强化计划 enhancePlan', () => {
   const tuluDef = EQUIPMENT_REGISTRY.items.get('wp_tulu')!;
 
-  it('期望次数与材料按 ENHANCE_SUCCESS_RATE 随机游走计算（55 级粉，金币 = 1,100 × 目标等级²）；边界截断与目标列表正确', () => {
+  it('期望次数与材料按 ENHANCE_SUCCESS_RATE 计算（+7 及以下不掉级，+8 起随机游走回爬；55 级粉，金币 = 1,100 × 目标等级²）；边界截断与目标列表正确', () => {
     expect(expectedAttemptsForLevel(0, 50)).toBeCloseTo(2, 9);
-    expect(expectedAttemptsForLevel(3, 50)).toBeCloseTo(8, 9);
-    expect(AUTO_ENHANCE_TARGETS).toEqual([5, 8, 10, 12, 15]);
+    expect(expectedAttemptsForLevel(6, 50)).toBeCloseTo(2, 9);
+    expect(expectedAttemptsForLevel(7, 50)).toBeCloseTo(4, 9);
+    expect(expectedAttemptsForLevel(10, 50)).toBeCloseTo(10, 9);
+    expect(expectedAttemptsForLevel(14, 50)).toBeCloseTo(18, 9);
+    expect(expectedAttemptsForLevel(19, 50)).toBeCloseTo(28, 9);
+    expect(expectedAttemptsForLevel(24, 50)).toBeCloseTo(38, 9);
+    expect(AUTO_ENHANCE_TARGETS).toEqual([5, 8, 10, 12, 15, 20, 25]);
 
     const to5 = enhancePlan(tuluDef, 0, 5);
     expect(to5.steps.map((step) => step.target)).toEqual([1, 2, 3, 4, 5]);
-    expect(to5.expectedAttempts).toBeCloseTo(30, 6);
-    expect(to5.expectedLuyan).toBeCloseTo(110, 6);
-    // Σ_{k=0..4} 2(k+1) × 1,100 × (k+1)² = 2,200 + 17,600 + 59,400 + 140,800 + 275,000 = 495,000
-    expect(to5.expectedGold).toBeCloseTo(495_000, 3);
+    expect(to5.expectedAttempts).toBeCloseTo(10, 6);
+    expect(to5.expectedLuyan).toBeCloseTo(30, 6);
+    // Σ_{n=1..5} 2 × 1,100 × n² = 2,200 + 8,800 + 19,800 + 35,200 + 55,000 = 121,000
+    expect(to5.expectedGold).toBeCloseTo(121_000, 3);
 
     const high = enhancePlan(tuluDef, 12, 15);
     expect(high.steps.map((step) => step.target)).toEqual([13, 14, 15]);
-    expect(high.expectedAttempts).toBeCloseTo(84, 6);
-    expect(high.expectedLuyan).toBeCloseTo(1_180, 6);
+    // level 12（冲 +13）= 14 次、level 13（冲 +14）= 16 次、level 14（冲 +15）= 18 次 → 共 48 次；炉岩碳 = 14×13 + 16×14 + 18×15 = 676
+    expect(high.expectedAttempts).toBeCloseTo(48, 6);
+    expect(high.expectedLuyan).toBeCloseTo(676, 6);
 
-    expect(enhancePlan(tuluDef, 15, 15)).toMatchObject({ steps: [], expectedAttempts: 0, expectedLuyan: 0, expectedGold: 0 });
+    expect(enhancePlan(tuluDef, 0, 20).expectedAttempts).toBeCloseTo(222, 6);
+    expect(enhancePlan(tuluDef, 0, 25).expectedAttempts).toBeCloseTo(392, 6);
+    expect(enhancePlan(tuluDef, 25, 25)).toMatchObject({ steps: [], expectedAttempts: 0, expectedLuyan: 0, expectedGold: 0 });
     expect(enhancePlan(tuluDef, 7, 5).steps).toEqual([]);
-    expect(enhancePlan(tuluDef, 14, 20).steps.map((step) => step.target)).toEqual([15]);
+    expect(enhancePlan(tuluDef, 14, 20).steps.map((step) => step.target)).toEqual([15, 16, 17, 18, 19, 20]);
+    expect(enhancePlan(tuluDef, 24, 40).steps.map((step) => step.target)).toEqual([25]);
   });
 });

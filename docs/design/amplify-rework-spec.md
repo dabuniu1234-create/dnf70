@@ -1,31 +1,34 @@
 # 增幅系统重做规格（2026-12-08 用户确认）
 
-> 用户规则：① 装备养成只保留**增幅**（删除强化、删除扭曲红字）；② **成功率固定 50%（2026-12-11 改；原为 22% = 原版克伦特增幅 + 宠物口径），失败率 50%**；③ **失败只降一级，装备永不破碎**；④ 增幅对伤害的提升：**+1~+10 每级 ×1.05（叠乘），+11~+15 每级 ×1.10**；⑤ **仅武器增幅提升伤害**，其他部位增幅只加防御；⑥ 做出原版增幅炉的感觉（克伦特）；⑦ **（2026-12-11 追加）强化同口径**：成功率固定 50%（原版 §3.1 逐级表不采用）、失败只降 1 级、永不归 0 / 破碎（原版 §3.2 的归 0 / 破碎不采用）
+> 用户规则：① 装备养成只保留**增幅**（删除强化、删除扭曲红字）；② **成功率固定 50%（2026-12-11 改；原为 22% = 原版克伦特增幅 + 宠物口径），失败率 50%**；③ **冲 +7 及以下失败不掉级，冲 +8 起失败只降一级（最低跌回 +6），装备永不破碎（2026-12-11 定）**；④ 增幅对伤害的提升：**+1~+10 每级 ×1.05（叠乘），+11~+25 每级 ×1.10（2026-12-11 用户要求上限扩到 +25；+16~+25 为项目 ※ 设计值，红字表 60 粉基准同步扩到 +25、每级 +17，无视表同步扩到 +25、每级 +90）**；⑤ **仅武器增幅提升伤害**，其他部位增幅只加防御；⑥ 做出原版增幅炉的感觉（克伦特）；⑦ **（2026-12-11 追加）强化同口径**：成功率固定 50%（原版 §3.1 逐级表不采用）、冲 +7 及以下失败不掉级、冲 +8 起失败只降 1 级（最低跌回 +6）、永不归 0 / 破碎（原版 §3.2 的归 0 / 破碎不采用）、上限扩到 +25
 
 ## 1. 规则层（src/sim/equipment/amplify.ts）
 
 ```ts
-export const AMPLIFY_SUCCESS_RATE = 50;            // 固定成功率 50%（2026-12-11 改；原为 22%，失败率 50%，失败只降一级）
+export const AMPLIFY_MAX = 25;                     // 上限 +25（2026-12-11 用户要求扩到 +25；与 ENHANCE_MAX 一致）
+export const AMPLIFY_SUCCESS_RATE = 50;            // 固定成功率 50%（2026-12-11 改；原为 22%，失败率 50%）
+export const AMPLIFY_KEEP_TARGET_MAX = 7;          // 冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级（最低跌回 +6）
 export function amplifySuccessRate(_target: number): number { return 50; }
-export function amplifyFailureRule(_target: number): AmplifyFailureRule { return 'drop'; }  // 失败降 1 级（+0 失败仍 +0）
+export function amplifyFailureRule(target: number): AmplifyFailureRule { return target <= AMPLIFY_KEEP_TARGET_MAX ? 'keep' : 'drop'; }
 ```
-- 删除 `TWIST_COST_GOLD`（已删）、`enhance.ts` 的强化流程从 UI 移除（文件保留，不接面板；`enhanceIgnoreAtk` 表仍被增幅引用，保留）
+- 红字数值表 `AMPLIFY_RED_VALUE`（60 粉基准）扩到 +25（长度 26，下标 0..25）：+0~+15 沿用 `formulas.md §4.2` ※ 表（+15 = 87），+16~+25 为项目 ※ 设计值，按 +15 的增量线性外推、每级 **+17**（+16 = 104 … +20 = 172 … +25 = 257）；神器 ×1.0 / 稀有 ×0.8 不变
+- 删除 `TWIST_COST_GOLD`（已删）、`enhance.ts` 的强化流程从 UI 移除（文件保留，不接面板；`enhanceIgnoreAtk` 表同步扩到 +25、+16~+25 每级 +90，仍被增幅引用，保留）
 - 费用：沿用 `amplifyCost`（矛盾 + 金币随等级递增；金币自 2026-12-11 起随强化公式 ÷ 100，`ENHANCE_GOLD_SCALE`，用户定）
 
-## 2. 增幅伤害乘区（src/sim/stats/damage.ts 或 swordmaster/rules.ts）
+## 2. 增幅伤害乘区（src/sim/stats/amplify-bonus.ts）
 
-新增纯函数：
+纯函数：
 ```ts
-/** 武器增幅对总伤害的乘区：+1~+10 每级 ×1.05 叠乘；+11~+15 每级 ×1.10 叠乘 */
+/** 武器增幅对总伤害的乘区：+1~+10 每级 ×1.05 叠乘；+11~+25 每级 ×1.10 叠乘（上限跟随 AMPLIFY_MAX = 25） */
 export function amplifyDamageMultiplier(weaponAmplify: number): number {
-  const a = Math.max(0, Math.min(15, Math.floor(weaponAmplify)));
+  const a = Math.max(0, Math.min(AMPLIFY_DAMAGE_MAX, Math.floor(weaponAmplify)));
   const low = Math.min(a, 10), high = Math.max(0, a - 10);
   return Math.pow(1.05, low) * Math.pow(1.10, high);
 }
 ```
 - 乘在**最终伤害**上（所有乘区之后、白字之前），只读**武器部位**的 `amplify`；非武器部位增幅不进伤害
 - 接入点：`src/sim/combat/damage.ts defaultDamage` 取 attacker 装备层里武器的 amplify（规则层目前用 StatBlock，不含装备实例；需要 combat 层能拿到武器 amplify——方案：`CombatWorld.spawn` 时 stats 新增可选字段 `weaponAmplify?: number`，由 GameScene/副本从 Loadout 读出传入；`defaultDamage` 读 `attacker.weaponAmplify`）
-- 非武器部位增幅：每级 +200 物防（※），进 `loadout.itemLayer`（已有 `amplifyRedValue` 加四维，再加 `pdef: 200×level`）
+- 非武器部位增幅：每级 +200 物防（※，上限跟随 +25），进 `loadout.itemLayer`（已有 `amplifyRedValue` 加四维，再加 `pdef: 200×level`）
 
 ## 3. 增幅炉 UI（NpcDialogScreen 的 amplify 面板 → 独立「增幅炉」面板）
 
@@ -33,9 +36,9 @@ export function amplifyDamageMultiplier(weaponAmplify: number): number {
 - **布局**：中间是一个炉子图形（CSS 画：深色炉体 + 香槟金边 + 炉口发光），武器图标放炉口；左右是材料栏（矛盾 ×N、金币）与成功率 **50%** 大字；底部「增幅」大按钮（香槟金霓虹）与「取消」
 - **动效**：点增幅 → 炉口光效亮起 1.2s（火焰粒子 CSS animation，橙红→金），期间按钮禁用；结果揭示：
   - 成功：金光爆发 + 「增幅成功！+N」（金色飘字），武器 +N 角标跳动
-  - 失败：炉火熄灭（灰暗）+ 「增幅失败…−1」（灰字），+N 角标掉一级
-- **连续增幅**：勾选「自动增幅到 +N」（下拉 +5/+8/+10/+12/+15），失败降级后自动继续，直到达标或材料耗尽；每步间隔 1.4s
-- **预期统计**：面板显示「到 +N 期望材料」，如实算：成功率 50% → 每级至少 1/0.5 = 2 次；失败只降一级还要回爬，UI 按随机游走 e_k = 1/p + ((1-p)/p)·e_{k-1}（e_0 = 1/p）算每级期望次数再乘该级费用（到 +5 = 30 次、+10 = 110 次、+15 = 240 次），让用户有心理预期
+  - 失败：炉火熄灭（灰暗）；冲 +7 及以下显示「增幅失败（等级不变）」，角标不变；冲 +8 起显示「增幅失败…−1」（灰字），+N 角标掉一级
+- **连续增幅**：勾选「自动增幅到 +N」（下拉 +5/+8/+10/+12/+15/+20/+25），失败后（冲 +7 及以下原地重试、冲 +8 起降级后回爬）自动继续，直到达标或材料耗尽；每步间隔 1.4s
+- **预期统计**：面板显示「到 +N 期望材料」，如实算：成功率 50% → 冲 +7 及以下失败不掉级，每级期望 1/p = 2 次（到 +5 = 10 次、+7 = 14 次）；冲 +8 起失败降一级还要回爬，按随机游走 e_k = 1/p + ((1-p)/p)·e_{k-1}（e_7 = 2 → e_8 = 4 … e_{15} = 18 … e_{25} = 38）算每级期望次数再乘该级费用（到 +10 = 32 次、+15 = 102 次、+20 = 222 次、+25 = 392 次），让用户有心理预期
 - 删除强化面板（enhance）、扭曲红字（已删）；凯丽的选项改为「装备增幅」？——不，按原版：增幅只在克伦特。凯丽保留出售/购买/修理；她的「装备强化」选项删除（规则层 enhance 保留但不接）
 
 ## 4. 平衡预期（0 强化 → 现在叫「0 增幅」）
@@ -45,9 +48,11 @@ export function amplifyDamageMultiplier(weaponAmplify: number): number {
 | +0 | 1.000 | 40.0% |
 | +10 | 1.629 | 65.2% |
 | +13 | 2.168 | 86.8% |
-| +15 | 2.624 | 105.0% |
+| +15 | 2.623（逐级取整 2.624） | 105.0% |
+| +20（※） | 4.225 | 169.0% |
+| +25（※） | 6.804 | 272.2% |
 
 ## 5. 测试
-- `amplify.test.ts`：成功率恒 50、失败规则恒 drop、+0 失败仍 +0、费用递增、`amplifyDamageMultiplier` 各级数值（+5 1.276、+10 1.629、+11 1.792、+13 2.168、+15 2.624）
+- `amplify.test.ts`：成功率恒 50、失败规则 +1~+7 为 keep / +8 起为 drop、冲 +7 及以下失败不掉级（含 +0 / +5 仍保持原级）、+8 / +11 失败只降 1 级且不破碎、费用递增、红字表覆盖 0..25（+15 = 87、+25 = 257，+16~+25 每级 +17）、`amplifyDamageMultiplier` 各级数值（+5 1.276、+10 1.629、+11 1.792、+13 2.168、+15 ≈ 2.623、+20 ≈ 4.225、+25 ≈ 6.804，超 +25 夹紧）
 - `balance.test.ts` 新增：weaponAmplify 10/13 时一套占比 = 40.0% × 乘区 ±0.5%
 - 非武器增幅加防御：loadout 测试

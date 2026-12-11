@@ -3,17 +3,17 @@
  * - 右上角统一悬浮圆圈叉叉关闭按钮；
  * - 持久化外框 + 局部更新，切换「装备中 / 背包」页签或点选装备时无整窗闪烁；
  * - 默认选中已装备的武器，呈现「当前 → 下一级」成功率（读 preview.rate）、费用、无视攻击前后值与「到 +N 期望材料」；
- * - 支持单步强化与「自动强化到 +N」（+5 / +8 / +10 / +12 / +15，每 1.4 秒一次；达标 / 材料不足 / 手动停止 / 切换装备自动停）；
- * - 失败只降 1 级（+0 失败仍 +0）、装备不会破碎（用户 2026-12-11 定，与增幅同口径），无破碎确认、无保护券选项。
+ * - 支持单步强化与「自动强化到 +N」（+5 / +8 / +10 / +12 / +15 / +20 / +25，读条 320ms / 揭示 300ms / 间隔 470ms，每 0.47 秒一次；达标 / 材料不足 / 手动停止 / 切换装备自动停）；
+ * - 冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级（最低跌回 +6）、装备不会破碎（用户 2026-12-11 定，与增幅同口径），无破碎确认、无保护券选项。
  */
 
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
 import { itemIconFor } from '../../data/icons';
 import {
   ENHANCEABLE_SLOTS,
+  ENHANCE_KEEP_TARGET_MAX,
   EQUIP_SLOTS,
   ENHANCE_MAX,
-  ENHANCE_SUCCESS_RATE,
   MATERIAL_LUYAN,
   enhanceIgnoreAtk,
   itemDisplayName,
@@ -29,9 +29,13 @@ import { attachItemTooltip, hideItemTooltip } from '../item-tooltip';
 import {
   AUTO_ENHANCE_INTERVAL_MS,
   AUTO_ENHANCE_TARGETS,
+  ENHANCE_HEAT_MS,
+  ENHANCE_REVEAL_MS,
   enhancePlan,
-  expectedAttemptsPerLevel,
   formatApprox,
+  formatIntervalSeconds,
+  planStepsNote,
+  planTitleText,
   type AutoEnhanceTarget,
 } from '../npc-dialog-data';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
@@ -297,18 +301,25 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     rateRow.append(el('span', '', '成功率 '), el('strong', 'enh-rate-val', `${preview.rate}%`));
     right.appendChild(rateRow);
 
-    // 失败规则只降 1 级、装备不会破碎（用户 2026-12-11 定）
-    const riskText = selected.enhance >= ENHANCE_MAX ? `已满级 +${ENHANCE_MAX}` : selected.enhance === 0 ? '失败不降级（+0 失败仍 +0），装备不会破碎' : '失败只降 1 级，装备不会破碎';
+    // 冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级、装备不会破碎（用户 2026-12-11 定）
+    const riskText =
+      selected.enhance >= ENHANCE_MAX
+        ? `已满级 +${ENHANCE_MAX}`
+        : selected.enhance < ENHANCE_KEEP_TARGET_MAX
+          ? '失败不掉级（冲 +7 及以下），装备不会破碎'
+          : '失败只降 1 级（最低跌回 +6），装备不会破碎';
     right.appendChild(el('p', 'enh-risk is-safe', riskText));
 
     const costGrid = el('div', 'enh-cost-grid');
-    const lackGold = bag.wallet.gold < preview.cost.gold;
-    const lackLuyan = luyanCount < preview.cost.luyan;
+    // 已满级：不存在「下一级」，不再显示那一档费用
+    const maxed = selected.enhance >= ENHANCE_MAX;
+    const lackGold = !maxed && bag.wallet.gold < preview.cost.gold;
+    const lackLuyan = !maxed && luyanCount < preview.cost.luyan;
     costGrid.append(
       el('span', '', '金币'),
-      el('strong', lackGold ? 'is-short' : 'is-gold', `${formatNumber(preview.cost.gold)} G（持有 ${formatNumber(bag.wallet.gold)}）`),
+      el('strong', lackGold ? 'is-short' : 'is-gold', maxed ? '—' : `${formatNumber(preview.cost.gold)} G（持有 ${formatNumber(bag.wallet.gold)}）`),
       el('span', '', '炉岩碳'),
-      el('strong', lackLuyan ? 'is-short' : '', `${preview.cost.luyan} 个（持有 ${luyanCount}）`),
+      el('strong', lackLuyan ? 'is-short' : '', maxed ? '—' : `${preview.cost.luyan} 个（持有 ${luyanCount}）`),
     );
     right.appendChild(costGrid);
 
@@ -358,7 +369,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     right.appendChild(autoGroup);
 
     // —— 自动状态 / 停止原因 ——
-    const noticeText = auto ? `自动强化中：目标 +${autoTarget}，每 ${AUTO_ENHANCE_INTERVAL_MS / 1000} 秒一次` : autoReason;
+    const noticeText = auto ? `自动强化中：目标 +${autoTarget}，每 ${formatIntervalSeconds(AUTO_ENHANCE_INTERVAL_MS)} 秒一次` : autoReason;
     right.appendChild(el('p', 'enh-notice', noticeText));
 
     if (resultBanner) {
@@ -371,8 +382,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
 
     // —— 到 +N 期望材料（跟随自动强化目标；已达标 / 已满级给出提示） ——
     const plan = el('div', 'enh-plan');
-    const perLevel = expectedAttemptsPerLevel(ENHANCE_SUCCESS_RATE).toFixed(2);
-    plan.appendChild(el('p', 'enh-plan-title', `到 +${autoTarget} 期望材料（成功率 ${preview.rate}%：每级至少 ${perLevel} 次，失败降级要回爬）`));
+    plan.appendChild(el('p', 'enh-plan-title', planTitleText(autoTarget, preview.rate)));
     if (selected.enhance >= autoTarget || isMax) {
       plan.appendChild(el('span', 'enh-plan-line is-gold', isMax ? `已到强化上限 +${ENHANCE_MAX}` : `已达成 +${autoTarget}`));
     } else {
@@ -384,7 +394,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
           `期望 ≈ ${formatApprox(summary.expectedAttempts)} 次 · 炉岩碳 ≈ ${formatApprox(summary.expectedLuyan)} · 金币 ≈ ${formatApprox(summary.expectedGold)}`,
         ),
       );
-      plan.appendChild(el('span', 'enh-plan-line', `共 ${summary.steps.length} 级，含失败降级后的回爬`));
+      plan.appendChild(el('span', 'enh-plan-line', planStepsNote(summary.steps.length)));
       const steps = el('ul', 'enh-plan-steps');
       for (const step of summary.steps.slice(0, 3)) {
         steps.appendChild(el('li', '', `+${step.target}：炉岩碳 ×${step.luyan} · 金币 ${formatNumber(step.gold)}（期望 ${formatApprox(step.expectedAttempts)} 次）`));
@@ -489,13 +499,16 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     animState = 'busy';
     resultBanner = null;
     renderDynamic();
-    stepTimer = later(950, () => {
+    stepTimer = later(ENHANCE_HEAT_MS, () => {
       stepTimer = null;
       if (disposed) return;
       const result = bag.enhance(uid, options.rng);
       if (result.outcome === 'success') {
         animState = 'ok';
         resultBanner = { text: `强化成功！+${result.instance.enhance}`, tone: 'ok' };
+      } else if (result.outcome === 'keep') {
+        animState = 'fail';
+        resultBanner = { text: `强化失败，仍是 +${result.instance.enhance}`, tone: 'fail' };
       } else if (result.outcome === 'drop') {
         animState = 'fail';
         resultBanner = { text: result.instance.enhance === 0 ? '强化失败，仍是 +0' : `强化失败，降到 +${result.instance.enhance}`, tone: 'fail' };
@@ -513,7 +526,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
       }
       options.onChange?.();
       renderDynamic();
-      revealTimer = later(900, () => {
+      revealTimer = later(ENHANCE_REVEAL_MS, () => {
         revealTimer = null;
         if (disposed) return;
         animState = 'idle';

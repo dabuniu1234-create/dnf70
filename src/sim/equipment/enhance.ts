@@ -1,9 +1,9 @@
 /**
  * 强化（凯丽）· 纯规则层（docs/design/70/formulas.md §3）。
  *
- * - 成功率固定 50%，与目标等级无关（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用）。失败只降 1 级时固定 p 的每级期望次数 = (1/p) × 目标等级，50% → 到 +15 约 240 次；
- * - 失败规则：只降 1 级（+0 失败仍 +0），永不归 0、永不破碎（用户 2026-12-11 定，与增幅同口径；原版 §3.2 的归 0 / 破碎不采用）；
- * - 无视防御攻击力 §3.3：原版待确认，用本项目 ※ 表（+12 = 232，与 §7「无视（+12 强化）232」一致）；
+ * - 成功率固定 50%，与目标等级无关（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用）；
+ * - 失败规则：冲 +7 及以下（目标等级 ≤ 7）失败等级不变，冲 +8 起失败只降 1 级（最低跌回 +6），永不归 0、永不破碎（用户 2026-12-11 定，与增幅同口径；原版 §3.2 的归 0 / 破碎不采用）。50% 成功率下，到 +7 期望 14 次、到 +10 约 32 次、到 +15 约 102 次、到 +20 约 222 次、到 +25 约 392 次；
+ * - 无视防御攻击力 §3.3：原版待确认，用本项目 ※ 表（+12 = 232，与 §7「无视（+12 强化）232」一致；+16~+25 为项目 ※ 设计值，线性外推 +15 的每级 +90 增量）；
  * - 费用 §3.4：炉岩碳 = 目标等级 N 个；金币 ※ = 等级 × 稀有度系数 × 目标等级² × 1000 × ENHANCE_GOLD_SCALE（2026-12-11 起 ÷ 100）。
  * 强化同时增加物攻 / 魔攻的无视部分（面板里 ignoreAtk 物魔通用）；首饰 / 辅助 / 魔法石不能强化，红字装备只能增幅。
  */
@@ -13,14 +13,20 @@ import { withInstance } from './registry';
 import type { ItemDef, ItemInstance, Wallet } from './types';
 import { ENHANCEABLE_SLOTS, RARITY_COST_FACTOR } from './types';
 
-/** 无视表到 +15（§3.3 ※），成功率表到 +15→+16 但无视无数据，故上限 +15 */
-export const ENHANCE_MAX = 15;
+/** 强化上限：+25（2026-12-11 用户要求上限扩到 +25；原 +15 为 §3.3 ※ 表上界，+16~+25 按 +15 增量线性外推） */
+export const ENHANCE_MAX = 25;
 
 /** 固定成功率（%）：50%（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用） */
 export const ENHANCE_SUCCESS_RATE = 50;
 
-/** 强化等级 → 无视防御攻击力（§3.3 ※ 设计表：+10 以上每级增量约为上一级的 70%） */
-export const ENHANCE_IGNORE_ATK: readonly number[] = Object.freeze([0, 6, 12, 20, 30, 42, 56, 72, 92, 116, 146, 184, 232, 292, 366, 456]);
+/**
+ * 强化等级 → 无视防御攻击力（下标 0..25）：
+ * - +0~+15：§3.3 ※ 设计表（+12 = 232，+15 = 456）；
+ * - +16~+25 为项目 ※ 设计值（2026-12-11 用户要求上限扩到 +25；线性外推 +15 的增量，每级 +90）。
+ */
+export const ENHANCE_IGNORE_ATK: readonly number[] = Object.freeze([
+  0, 6, 12, 20, 30, 42, 56, 72, 92, 116, 146, 184, 232, 292, 366, 456, 546, 636, 726, 816, 906, 996, 1086, 1176, 1266, 1356,
+]);
 
 export function enhanceIgnoreAtk(level: number): number {
   const index = Math.max(0, Math.min(ENHANCE_MAX, Math.floor(level)));
@@ -48,11 +54,13 @@ export function enhanceCost(def: ItemDef, target: number): { luyan: number; gold
   return { luyan: t, gold: Math.round(baseGold * ENHANCE_GOLD_SCALE) };
 }
 
-/** 失败规则：只会是 drop（降 1 级；+0 失败仍 +0，永不归 0 / 破碎）。原版 §3.2 的分段规则自 2026-12-11 起不采用。 */
-export type EnhanceFailureRule = 'drop';
+/** 失败不掉级的最高目标等级：冲 +7 及以下失败等级不变，冲 +8 起失败只降 1 级（永不归 0 / 破碎）。用户 2026-12-11 定 */
+export const ENHANCE_KEEP_TARGET_MAX = 7;
 
-export function enhanceFailureRule(_target: number): EnhanceFailureRule {
-  return 'drop';
+export type EnhanceFailureRule = 'keep' | 'drop';
+
+export function enhanceFailureRule(target: number): EnhanceFailureRule {
+  return target <= ENHANCE_KEEP_TARGET_MAX ? 'keep' : 'drop';
 }
 
 export interface EnhancePreview {
@@ -85,14 +93,14 @@ export function previewEnhance(instance: ItemInstance, def: ItemDef, wallet: Wal
 export interface EnhanceResult {
   readonly preview: EnhancePreview;
   readonly outcome: 'success' | EnhanceFailureRule | 'rejected';
-  /** 成功 / 失败后的新实例（永不破碎）；被拒绝时为原实例 */
+  /** 成功 / 降级后的新实例（永不破碎）；失败不掉级（keep）或被拒绝时原样返回原实例 */
   readonly instance: ItemInstance;
   readonly spent: { readonly luyan: number; readonly gold: number };
 }
 
 /**
  * 执行一次强化。材料与金币先扣（失败不退，§3）；rng 决定成功与否。
- * 失败只降 1 级：目标 +1（当前 +0）失败仍为 +0，不会出现负数；装备永不破碎、永不归 0。
+ * 失败规则：冲 +7 及以下（keep）等级不变、原样返回原实例；冲 +8 起（drop）只降 1 级（最低跌回 +6），永不破碎、永不归 0。
  * 调用方拿到 result 后应把 spent 应用到钱包（见 inventory.ts 的 applyCost）。
  */
 export function tryEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet, rng: Rng): EnhanceResult {
@@ -100,5 +108,6 @@ export function tryEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet,
   if (!preview.ok) return { preview, outcome: 'rejected', instance, spent: { luyan: 0, gold: 0 } };
   const spent = preview.cost;
   if (rng.chance(preview.rate / 100)) return { preview, outcome: 'success', instance: withInstance(instance, { enhance: preview.target }), spent };
+  if (preview.failure === 'keep') return { preview, outcome: 'keep', instance, spent };
   return { preview, outcome: 'drop', instance: withInstance(instance, { enhance: Math.max(0, instance.enhance - 1) }), spent };
 }

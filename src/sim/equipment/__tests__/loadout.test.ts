@@ -31,9 +31,11 @@ describe('itemLayer：单件属性汇总', () => {
     // 武器部位：红字 + 无视，没有物防（它的增幅走伤害乘区 weaponAmplifyOf）
     const weaponRed = createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 5 });
     expect(itemLayer(weaponRed, ENHANCE_TEST_ITEM, REGISTRY)).toEqual({ weaponPhys: 500, weaponMag: 450, independent: 300, str: 20 + 12, ignoreAtk: 42 });
-    // 首饰 / 魔法石等非武器部位同样加物防
+    // 首饰 / 魔法石等非武器部位同样加物防（覆盖到上限 +25：每级 +200 物防）
     const stoneRed = createInstance(STONE_ITEM, 's', { redStat: 'spr', amplify: 2 });
     expect(itemLayer(stoneRed, STONE_ITEM, REGISTRY)).toMatchObject({ pdef: 400 });
+    const topMax = createInstance(top, 't25', { redStat: 'vit', amplify: 25 });
+    expect(itemLayer(topMax, top, REGISTRY)).toEqual({ str: 25, hp: 200, vit: Math.round(257 * 0.8), ignoreAtk: 1356, pdef: AMPLIFY_PDEF_PER_LEVEL * 25 });
     // 红字 +0：不加物防
     expect(itemLayer(createInstance(top, 't', { redStat: 'vit' }), top, REGISTRY)).toEqual({ str: 25, hp: 200 });
   });
@@ -44,7 +46,9 @@ describe('itemLayer：单件属性汇总', () => {
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w') }, REGISTRY)).toBe(0);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { amplify: 9 }) }, REGISTRY)).toBe(0); // 没红字不算
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 13 }) }, REGISTRY)).toBe(13);
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 25 }) }, REGISTRY)).toBe(25);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 99 }) }, REGISTRY)).toBe(AMPLIFY_MAX);
+    expect(AMPLIFY_MAX).toBe(25);
     // 武器槽里放了非武器模板（规则上穿不上，函数按模板部位守门）→ 0
     expect(weaponAmplifyOf({ weapon: createInstance(ITEMS[2]!, 't', { redStat: 'vit', amplify: 9 }) }, REGISTRY)).toBe(0);
     // 真实数据表：+12 增幅的屠戮之刃 → 12

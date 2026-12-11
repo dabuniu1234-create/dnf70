@@ -16,6 +16,7 @@ import { EQUIPMENT_REGISTRY, SHOP_LOW_EQUIPMENT } from '../data/equipment';
 import type { NpcDialogue, NpcOptionKind } from '../data/npcs';
 import type { Rng } from '../sim/rng';
 import {
+  AMPLIFY_KEEP_TARGET_MAX,
   AMPLIFY_MAX,
   AMPLIFY_PDEF_PER_LEVEL,
   AMPLIFY_SUCCESS_RATE,
@@ -109,7 +110,7 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   buy: { title: '购买装备', note: '蓝白装备商店：60 级蓝装 / 55–60 白装，按部位分组；买价 = 售价 × 4，购买后放入背包。' },
   amplify: {
     title: '装备增幅',
-    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%（用户 2026-12-11 定；原为 22%），失败只降 1 级（+0 失败仍 +0），永不破碎、永不归 0；武器增幅提升伤害（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。`,
+    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%（用户 2026-12-11 定；原为 22%），冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级（最低跌回 +6），永不破碎、永不归 0；武器增幅提升伤害（+1~+${AMPLIFY_LOW_MAX} 每级 ×1.05，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MAX} 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。`,
   },
   assignRed: {
     title: '赋予红字',
@@ -175,7 +176,7 @@ export function listDisassemblable(bag: EquipmentBag): NpcItemEntry[] {
   return entriesOf(bag, (_instance, def) => isEquipment(def), false);
 }
 
-/** 增幅（克伦特）：只有红字装备、未到 +15 */
+/** 增幅（克伦特）：只有红字装备、未到上限（AMPLIFY_MAX） */
 export function listAmplifiable(bag: EquipmentBag): NpcItemEntry[] {
   return entriesOf(bag, (instance, def) => isEquipment(def) && !!instance.redStat && instance.amplify < AMPLIFY_MAX, true);
 }
@@ -325,16 +326,19 @@ export interface OutcomeText {
   readonly tone: OutcomeTone;
 }
 
-/** 增幅失败规则文案（amplify-rework-spec §1：只降 1 级，永不破碎 / 归 0） */
-export function amplifyFailureText(_target: number): string {
-  return '只降 1 级（+0 失败仍 +0，永不破碎 / 归 0）';
+/** 增幅失败规则文案（用户 2026-12-11 定：冲 +7 及以下失败不掉级，冲 +8 起只降 1 级、永不破碎 / 归 0）。调用方自己加主语「失败」，这里不以「失败」开头 */
+export function amplifyFailureText(target: number): string {
+  if (target <= AMPLIFY_KEEP_TARGET_MAX) return '不掉级（冲 +7 及以下）';
+  return '只降 1 级（最低跌回 +6，永不破碎 / 归 0）';
 }
 
-/** 增幅炉结果 → 飘字（成功「增幅成功！+N」/ 失败「增幅失败…−1」（+0 时「+0 不变」）/ 被拒绝显示原因） */
+/** 增幅炉结果 → 飘字（成功「增幅成功！+N」/ 失败不掉级「增幅失败…+N 不变」/ 失败降级「增幅失败…−1」/ 被拒绝显示原因） */
 export function amplifyOutcomeText(result: AmplifyResult): OutcomeText {
   switch (result.outcome) {
     case 'success':
       return { text: `增幅成功！+${result.preview.target}`, tone: 'good' };
+    case 'keep':
+      return { text: `增幅失败…+${result.instance.amplify} 不变`, tone: 'bad' };
     case 'drop': {
       const before = result.preview.target - 1;
       const after = result.instance.amplify;
@@ -349,20 +353,43 @@ export function amplifyOutcomeText(result: AmplifyResult): OutcomeText {
 // 增幅炉（克伦特，amplify-rework-spec §3）：费用 / 期望材料 / 效果预览
 // ---------------------------------------------------------------------------
 
-/** 炉口升温时长（点增幅后光效亮起，期间按钮禁用） */
-export const FURNACE_HEAT_MS = 1200;
-/** 结果揭示（金光爆发 / 炉火熄灭）时长 */
-export const FURNACE_REVEAL_MS = 1100;
-/** 自动增幅每步间隔 */
-export const AUTO_AMPLIFY_INTERVAL_MS = 1400;
-/** 自动增幅可选目标（+5 / +8 / +10 / +12 / +15） */
-export const AUTO_AMPLIFY_TARGETS = [5, 8, 10, 12, 15] as const;
+/** 炉口升温时长（点增幅后光效亮起，期间按钮禁用；2026-12-11 用户要求：自动强化 / 增幅的速度与间隔缩短为原来的 1/3） */
+export const FURNACE_HEAT_MS = 400;
+/** 结果揭示（金光爆发 / 炉火熄灭）时长（2026-12-11 用户要求：自动强化 / 增幅的速度与间隔缩短为原来的 1/3） */
+export const FURNACE_REVEAL_MS = 370;
+/** 自动增幅每步间隔（2026-12-11 用户要求：自动强化 / 增幅的速度与间隔缩短为原来的 1/3） */
+export const AUTO_AMPLIFY_INTERVAL_MS = 470;
+/** 自动增幅可选目标（+5 / +8 / +10 / +12 / +15 / +20 / +25；+20 / +25 为 2026-12-11 用户追加） */
+export const AUTO_AMPLIFY_TARGETS = [5, 8, 10, 12, 15, 20, 25] as const;
 export type AutoAmplifyTarget = (typeof AUTO_AMPLIFY_TARGETS)[number];
 
-/** 自动强化的可选目标与每步间隔（与自动增幅同一套 +5 / +8 / +10 / +12 / +15） */
-export const AUTO_ENHANCE_TARGETS = [5, 8, 10, 12, 15] as const;
+/** 强化读条时长（2026-12-11 用户要求：自动强化 / 增幅的速度与间隔缩短为原来的 1/3） */
+export const ENHANCE_HEAT_MS = 320;
+/** 强化结果揭示时长（2026-12-11 用户要求：自动强化 / 增幅的速度与间隔缩短为原来的 1/3） */
+export const ENHANCE_REVEAL_MS = 300;
+/** 自动强化的可选目标与每步间隔（与自动增幅同一套 +5 / +8 / +10 / +12 / +15 / +20 / +25，+20 / +25 为 2026-12-11 用户追加；2026-12-11 用户要求：自动强化 / 增幅的速度与间隔缩短为原来的 1/3） */
+export const AUTO_ENHANCE_TARGETS = [5, 8, 10, 12, 15, 20, 25] as const;
 export type AutoEnhanceTarget = (typeof AUTO_ENHANCE_TARGETS)[number];
-export const AUTO_ENHANCE_INTERVAL_MS = 1400;
+export const AUTO_ENHANCE_INTERVAL_MS = 470;
+
+/** 自动间隔时长格式化（秒）：不到 1 秒保留两位小数（如 470ms → 0.47），避免出现「0 秒」 */
+export function formatIntervalSeconds(ms: number): string {
+  const seconds = ms / 1000;
+  return ms < 1000 ? seconds.toFixed(2) : String(seconds);
+}
+
+/** 期望材料面板共用的失败规则说明（强化 / 增幅同口径） */
+export const PLAN_RULE_SUMMARY = '冲 +7 以内失败不掉级，+8 起失败降 1 级要回爬';
+
+/** 期望材料面板标题（强化 / 增幅共用） */
+export function planTitleText(target: number, ratePercent: number): string {
+  return `到 +${target} 期望材料（成功率 ${ratePercent}%：每级至少 ${expectedAttemptsPerLevel(ratePercent).toFixed(2)} 次，${PLAN_RULE_SUMMARY}）`;
+}
+
+/** 期望材料面板步数说明行（强化 / 增幅共用） */
+export function planStepsNote(stepCount: number): string {
+  return `共 ${stepCount} 级（+7 以内不掉级，+8 起含失败降级回爬）`;
+}
 
 /** 每级期望尝试次数（几何分布，不含失败降级后的回爬）= 1 / 成功率 */
 export function expectedAttemptsPerLevel(ratePercent: number = AMPLIFY_SUCCESS_RATE): number {
@@ -370,14 +397,20 @@ export function expectedAttemptsPerLevel(ratePercent: number = AMPLIFY_SUCCESS_R
 }
 
 /**
- * 从 +level 冲到 +(level+1) 的期望尝试次数（含失败降级的回爬，amplify-rework-spec §3「到 +N 期望材料」如实显示）：
- * e_0 = 1/p（+0 失败仍 +0）；e_k = 1/p + ((1-p)/p)·e_{k-1}（失败掉回 k-1 后要再爬回来）。
+ * 从 +level 冲到 +(level+1) 的期望尝试次数（用户 2026-12-11 定，amplify-rework-spec §3「到 +N 期望材料」如实显示）：
+ * - level ≤ 6（目标 ≤ 7，即 +0~+6 冲 +1~+7）：失败不掉级，期望 = 1/p（50% 下均为 2 次）；
+ * - level ≥ 7（目标 ≥ 8，即 +7~+(AMPLIFY_MAX-1) 冲 +8~+AMPLIFY_MAX）：失败降 1 级需回爬，按随机游走 e_7 = 1/p + ((1-p)/p)·(1/p)，
+ *   之后 e_k = 1/p + ((1-p)/p)·e_{k-1}（50% 下 e_7 = 4，e_8 = 6，…，e_14 = 18，…，e_24 = 38）；level 上限夹到 AMPLIFY_MAX - 1（24，对应 +25）。
  */
 export function expectedAttemptsForLevel(level: number, ratePercent: number = AMPLIFY_SUCCESS_RATE): number {
   const p = ratePercent / 100;
+  const base = 1 / p;
+  const clamped = Math.max(0, Math.min(AMPLIFY_MAX - 1, Math.floor(level)));
+  const keepMaxLevel = AMPLIFY_KEEP_TARGET_MAX - 1;
+  if (clamped <= keepMaxLevel) return base;
   const climb = (1 - p) / p;
-  let expected = 1 / p;
-  for (let k = 1; k <= Math.max(0, Math.min(AMPLIFY_MAX - 1, Math.floor(level))); k++) expected = 1 / p + climb * expected;
+  let expected = base;
+  for (let k = keepMaxLevel + 1; k <= clamped; k++) expected = base + climb * expected;
   return expected;
 }
 
@@ -407,8 +440,8 @@ export interface AmplifyPlan {
 }
 
 /**
- * 「到 +N 期望材料」：每级的期望尝试次数按含回爬的随机游走算（expectedAttemptsForLevel），再乘该级费用
- * （amplifyCost 随目标等级递增）；from ≥ to 或已到上限 = 空。
+ * 「到 +N 期望材料」：每级的期望尝试次数按 expectedAttemptsForLevel 算（冲 +7 及以下失败不掉级为 1/p，冲 +8 起按含回爬的随机游走），
+ * 再乘该级费用（amplifyCost 随目标等级递增）；from ≥ to 或已到上限 = 空。
  */
 export function amplifyPlan(def: ItemDef, from: number, to: number): AmplifyPlan {
   const steps: AmplifyPlanStep[] = [];
@@ -442,7 +475,7 @@ export interface EnhancePlan {
   readonly expectedGold: number;
 }
 
-/** 「自动强化到 +N」的期望材料：每级期望次数用强化成功率（ENHANCE_SUCCESS_RATE）按随机游走算，再乘该级费用（enhanceCost）；from ≥ to 或已到上限 = 空 */
+/** 「自动强化到 +N」的期望材料：每级期望次数用强化成功率（ENHANCE_SUCCESS_RATE）按 expectedAttemptsForLevel 算（冲 +7 及以下不掉级，+8 起随机游走回爬），再乘该级费用（enhanceCost）；from ≥ to 或已到上限 = 空 */
 export function enhancePlan(def: ItemDef, from: number, to: number): EnhancePlan {
   const steps: EnhancePlanStep[] = [];
   let expectedAttempts = 0;
@@ -484,7 +517,7 @@ export function isWeaponSlot(def: ItemDef): boolean {
   return def.slot === 'weapon';
 }
 
-/** 增幅效果文案：武器 = 伤害乘区（+1~+10 每级 ×1.05，+11~+15 每级 ×1.10）；非武器 = 物防 +200/级（※） */
+/** 增幅效果文案：武器 = 伤害乘区（+1~+10 每级 ×1.05，+11~+AMPLIFY_MAX 每级 ×1.10）；非武器 = 物防 +200/级（※） */
 export function amplifyEffectText(def: ItemDef, level: number): string {
   if (isWeaponSlot(def)) return `伤害 ×${amplifyDamageMultiplier(level).toFixed(3)}`;
   return `物防 +${(AMPLIFY_PDEF_PER_LEVEL * Math.max(0, level)).toLocaleString('zh-CN')}`;
