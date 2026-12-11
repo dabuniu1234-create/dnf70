@@ -1,7 +1,7 @@
 /**
  * 强化（凯丽）· 纯规则层（docs/design/70/formulas.md §3）。
  *
- * - 成功率表 §3.1（S21 高，两处来源一致）；+1~+3 100%，之后逐级下降；
+ * - 成功率固定 50%，与目标等级无关（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用）。失败只降 1 级时固定 p 的每级期望次数 = (1/p) × 目标等级，50% → 到 +15 约 240 次；
  * - 失败规则：只降 1 级（+0 失败仍 +0），永不归 0、永不破碎（用户 2026-12-11 定，与增幅同口径；原版 §3.2 的归 0 / 破碎不采用）；
  * - 无视防御攻击力 §3.3：原版待确认，用本项目 ※ 表（+12 = 232，与 §7「无视（+12 强化）232」一致）；
  * - 费用 §3.4：炉岩碳 = 目标等级 N 个；金币 ※ = 等级 × 稀有度系数 × 目标等级² × 1000 × ENHANCE_GOLD_SCALE（2026-12-11 起 ÷ 100）。
@@ -16,24 +16,8 @@ import { ENHANCEABLE_SLOTS, RARITY_COST_FACTOR } from './types';
 /** 无视表到 +15（§3.3 ※），成功率表到 +15→+16 但无视无数据，故上限 +15 */
 export const ENHANCE_MAX = 15;
 
-/** 目标等级 → 成功率（%）（§3.1） */
-export const ENHANCE_SUCCESS_RATE: Readonly<Record<number, number>> = Object.freeze({
-  1: 100,
-  2: 100,
-  3: 100,
-  4: 95,
-  5: 90,
-  6: 80,
-  7: 75,
-  8: 62.1,
-  9: 53.7,
-  10: 41.4,
-  11: 33.9,
-  12: 28,
-  13: 20.7,
-  14: 17.3,
-  15: 13.6,
-});
+/** 固定成功率（%）：50%（用户 2026-12-11 定，与增幅同口径；原版 §3.1 逐级表不采用） */
+export const ENHANCE_SUCCESS_RATE = 50;
 
 /** 强化等级 → 无视防御攻击力（§3.3 ※ 设计表：+10 以上每级增量约为上一级的 70%） */
 export const ENHANCE_IGNORE_ATK: readonly number[] = Object.freeze([0, 6, 12, 20, 30, 42, 56, 72, 92, 116, 146, 184, 232, 292, 366, 456]);
@@ -43,8 +27,9 @@ export function enhanceIgnoreAtk(level: number): number {
   return ENHANCE_IGNORE_ATK[index] ?? 0;
 }
 
-export function enhanceSuccessRate(target: number): number {
-  return ENHANCE_SUCCESS_RATE[target] ?? 0;
+/** 成功率：固定 50%（用户 2026-12-11 定），与目标等级无关 */
+export function enhanceSuccessRate(_target: number): number {
+  return ENHANCE_SUCCESS_RATE;
 }
 
 /**

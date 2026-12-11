@@ -138,6 +138,37 @@ describe('背包：养成扣费 + 替换实例', () => {
     bag.equipFromBag(bag.add('t_weapon_pink60').uid);
     expect(bag.loadoutResult()).not.toBe(r0);
   });
+
+  it('setEquippedPlus：测试补给一身 +N，区分强化 / 增幅，跳过称号与背包，夹紧范围且不扣费', () => {
+    const bag = EquipmentBag.create(REGISTRY, {}, rich());
+    const walletBefore = { gold: bag.wallet.gold, materials: { ...bag.wallet.materials } };
+    const weapon = bag.add('t_weapon_pink60', { enhance: 11 });
+    const top = bag.add('t_top_purple55', { redStat: 'str', amplify: 3 });
+    const title = bag.add('t_title');
+    const spare = bag.add('t_weapon_blue60');
+    bag.equipFromBag(weapon.uid);
+    bag.equipFromBag(top.uid);
+    bag.equipFromBag(title.uid);
+
+    expect(bag.setEquippedPlus(15)).toEqual([
+      { slot: 'weapon', uid: weapon.uid, field: 'enhance', from: 11, to: 15 },
+      { slot: 'top', uid: top.uid, field: 'amplify', from: 3, to: 15 },
+    ]);
+    expect(bag.loadout.weapon).toMatchObject({ uid: weapon.uid, enhance: 15, amplify: 0 });
+    expect(bag.loadout.top).toMatchObject({ uid: top.uid, redStat: 'str', amplify: 15, enhance: 0 });
+    expect(bag.loadout.title).toBe(title);
+    expect(bag.find(spare.uid)).toBe(spare);
+    expect(bag.wallet).toEqual(walletBefore);
+
+    expect(bag.setEquippedPlus(15)).toEqual([]);
+    expect(bag.setEquippedPlus(99)).toEqual([]);
+    expect(bag.setEquippedPlus(-4)).toEqual([
+      { slot: 'weapon', uid: weapon.uid, field: 'enhance', from: 15, to: 0 },
+      { slot: 'top', uid: top.uid, field: 'amplify', from: 15, to: 0 },
+    ]);
+    expect(bag.loadout.weapon?.enhance).toBe(0);
+    expect(bag.loadout.top).toMatchObject({ redStat: 'str', amplify: 0 });
+  });
 });
 
 describe('金币 / 材料', () => {

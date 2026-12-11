@@ -2,7 +2,7 @@
  * 增幅（克伦特）· 纯规则层（docs/design/amplify-rework-spec.md §1，用户 2026-12-08 确认；红字数值表 formulas.md §4.2）。
  *
  * - 只有 55 级以上紫色 / 粉色装备可以带红字（异次元力量 / 智力 / 体力 / 精神）；赋予红字收 20 万金币 + 2 矛盾（扭曲书已删）；
- * - 成功率固定 78%（`AMPLIFY_SUCCESS_RATE`），与目标等级无关；
+ * - 成功率固定 50%（用户 2026-12-11 定；原为 22%，`AMPLIFY_SUCCESS_RATE`），与目标等级无关；
  * - 失败只降 1 级（+0 失败仍 +0），装备永不破碎、永不归 0；
  * - 费用：矛盾的结晶体 = 目标等级 N 个；金币沿用强化公式 ※（amplifyCost，随目标等级递增；含 ENHANCE_GOLD_SCALE ÷ 100，用户 2026-12-11 定）；
  * - 增幅同时增加「无视防御攻击力」，与强化同表（§4.1，`ENHANCE_IGNORE_ATK`）；
@@ -20,8 +20,8 @@ export const MATERIAL_MAODUN = 'mat_maodun';
 
 export const AMPLIFY_MAX = 15;
 
-/** 固定成功率（%）：22% = 原版克伦特增幅 + 宠物口径（用户 2026-12-08 定；失败率 78%，失败只降一级） */
-export const AMPLIFY_SUCCESS_RATE = 22;
+/** 固定成功率（%）：固定 50%（用户 2026-12-11 定；原为 22%；失败率 50%，失败只降一级） */
+export const AMPLIFY_SUCCESS_RATE = 50;
 
 /** 非武器部位每级增幅加的物理防御（※ 设计值，amplify-rework-spec §2） */
 export const AMPLIFY_PDEF_PER_LEVEL = 200;
@@ -49,7 +49,7 @@ export function amplifyRedValue(level: number, rarity: Rarity): number {
 /** 增幅的无视防御攻击力：与强化同表 */
 export const amplifyIgnoreAtk = (level: number): number => ENHANCE_IGNORE_ATK[Math.max(0, Math.min(ENHANCE_MAX, Math.floor(level)))] ?? 0;
 
-/** 成功率：固定 22%（原版 + 宠物口径），与目标等级无关 */
+/** 成功率：固定 50%（用户 2026-12-11 定；原为 22%），与目标等级无关 */
 export function amplifySuccessRate(_target: number): number {
   return AMPLIFY_SUCCESS_RATE;
 }

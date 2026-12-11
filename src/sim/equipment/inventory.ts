@@ -10,7 +10,7 @@
 import type { Rng } from '../rng';
 import { tryAssignRedStat, tryAmplify, MATERIAL_MAODUN } from './amplify';
 import { applyEnchant, removeEnchant as removeEnchantRule } from './enchant';
-import { MATERIAL_LUYAN, tryEnhance, type EnhanceResult } from './enhance';
+import { ENHANCE_MAX, MATERIAL_LUYAN, tryEnhance, type EnhanceResult } from './enhance';
 import { computeLoadout, equip as equipTo, unequip as unequipFrom, type LoadoutDeps, type LoadoutResult } from './loadout';
 import { createInstance, getItem, getEnchant, withInstance, type EquipmentRegistry } from './registry';
 import { EQUIP_SLOTS, SLOT_FAMILY } from './types';
@@ -31,6 +31,15 @@ export interface BagDeps {
 }
 
 export const DEFAULT_BAG_CAPACITY = 48;
+
+/** setEquippedPlus 的一件改动：部位、实例、改的是强化还是增幅、前后等级 */
+export interface EquippedPlusChange {
+  readonly slot: EquipSlot;
+  readonly uid: string;
+  readonly field: 'enhance' | 'amplify';
+  readonly from: number;
+  readonly to: number;
+}
 
 export class EquipmentBag {
   state: BagState;
@@ -203,6 +212,28 @@ export class EquipmentBag {
     const next = removeEnchantRule(this.require(uid));
     this.commit(uid, next);
     return next;
+  }
+
+  /**
+   * 测试补给，仅 dev 入口调用（`?devplus=<N>` / `__DNF70_DEV__.maxGear(N)`）。
+   * 把身上穿戴的装备一律设为 +N（level 夹到 0..ENHANCE_MAX 并取整；空槽与 title 跳过；带红字或已有增幅走 amplify，其余走 enhance；
+   * 已经等于目标的不改；不扣费、不做部位 / 品级校验；背包里没穿戴的不动）。返回按 EQUIP_SLOTS 排序的改动列表。
+   */
+  setEquippedPlus(level: number): readonly EquippedPlusChange[] {
+    const target = Number.isNaN(level) ? 0 : Math.max(0, Math.min(ENHANCE_MAX, Math.floor(level)));
+    const changes: EquippedPlusChange[] = [];
+    for (const slot of EQUIP_SLOTS) {
+      if (slot === 'title') continue;
+      const item = this.state.loadout[slot];
+      if (!item) continue;
+      const field: 'enhance' | 'amplify' = item.redStat || item.amplify > 0 ? 'amplify' : 'enhance';
+      const from = item[field];
+      if (from === target) continue;
+      const next = withInstance(item, field === 'amplify' ? { amplify: target } : { enhance: target });
+      this.replaceIn(slot, item.uid, next);
+      changes.push({ slot, uid: item.uid, field, from, to: target });
+    }
+    return changes;
   }
 
   // ---------- 金币 / 材料 ----------
