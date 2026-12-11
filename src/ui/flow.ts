@@ -24,7 +24,7 @@ import { NEW_CHARACTER_GOLD, NEW_CHARACTER_LEVEL } from '../data/characters/crea
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
 import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
 import type { SkillSlots } from '../sim/combat/skills';
-import type { EquipmentBag } from '../sim/equipment';
+import type { EquippedPlusChange, EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
 import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
@@ -291,6 +291,23 @@ class FlowController {
       this.save.setWallet(id, { gold: value, cera: value, materials: { [MATERIAL.luyan]: value, [MATERIAL.maodun]: value } });
     }
     return ids;
+  }
+
+  /**
+   * 测试补给（仅 dev 入口：`?devplus=<等级>` 或控制台 `__DNF70_DEV__.maxGear(<等级>)`，见 src/dev-grant.ts）：
+   * 把存档里**全部角色**身上穿戴的装备一律设为 +等级（红字装备走增幅），立即写盘。返回每个角色改了哪些部位（空档 = 空对象）。
+   */
+  devMaxGear(level: number): Readonly<Record<string, readonly EquippedPlusChange[]>> {
+    const out: Record<string, readonly EquippedPlusChange[]> = {};
+    const ids = [...this.save.characterIds()];
+    for (const id of ids) {
+      out[id] = this.save.bagFor(id).setEquippedPlus(level);
+    }
+    if (ids.length > 0) {
+      this.save.markDirty();
+      this.save.flush();
+    }
+    return out;
   }
 
   /** 某角色的城镇任务进度 */
