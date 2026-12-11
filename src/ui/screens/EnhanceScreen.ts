@@ -23,6 +23,7 @@ import {
   type ItemInstance,
 } from '../../sim/equipment';
 import type { Rng } from '../../sim/rng';
+import { amplifyDamageMultiplier } from '../../sim/stats/amplify-bonus';
 import { button, el, isEscapeKey } from '../dom';
 import { formatNumber, itemViewOf } from '../inventory-data';
 import { attachItemTooltip, hideItemTooltip } from '../item-tooltip';
@@ -326,6 +327,11 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     const ignNow = enhanceIgnoreAtk(selected.enhance);
     const ignNext = enhanceIgnoreAtk(preview.target);
     right.appendChild(el('div', 'enh-stat-gain', `无视防御攻击力 +${ignNow} → +${ignNext}（+${ignNext - ignNow}）`));
+    // 武器：强化与增幅同伤害乘区（用户 2026-12-11）——+1~+10 每级 ×1.05，+11~+25 每级 ×1.10
+    if (def.slot === 'weapon') {
+      const before = selected.enhance >= ENHANCE_MAX ? '' : ` → ×${amplifyDamageMultiplier(preview.target).toFixed(3)}`;
+      right.appendChild(el('div', 'enh-stat-gain', `武器伤害乘区 ×${amplifyDamageMultiplier(selected.enhance).toFixed(3)}${before}`));
+    }
 
     const progress = el('div', `enh-bar${animState === 'busy' ? ' is-running' : ''}`);
     progress.appendChild(el('i'));

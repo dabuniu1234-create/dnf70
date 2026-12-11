@@ -3,7 +3,7 @@
  *
  * CombatWorld 不内置公式：通过 DamageFunction 注入。默认实现 defaultDamage：
  *   1. 实体 → 面板：有 StatBlock（entity.block）走 formulas.md 全公式；没有则由扁平字段拼最小面板（简化公式，向后兼容）；
- *   2. 面板 + HitSpec + 异界套修改器 + 蓄力 + 目标 buff 减伤 + 抗魔门槛 + 武器增幅乘区（attacker.weaponAmplify → amplifyDamageMultiplier）
+ *   2. 面板 + HitSpec + 异界套修改器 + 蓄力 + 目标 buff 减伤 + 抗魔门槛 + 武器强化 / 增幅乘区（attacker.weaponAmplify → amplifyDamageMultiplier）
  *      → computeDamage()（src/sim/stats/damage.ts）；
  *   3. 返回 { amount, crit, breakdown }，combat 只读 amount / crit，breakdown 供飘字 / 调试 / 测试对照手算。
  * 公式与算例：docs/design/70/formulas-impl.md；接口：docs/api/stats.md。

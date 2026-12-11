@@ -42,9 +42,9 @@ export interface EntityStats {
    */
   block?: StatBlock;
   /**
-   * 武器部位增幅等级（0..25，上限 = AMPLIFY_DAMAGE_MAX）：最终伤害 × amplifyDamageMultiplier(weaponAmplify)（stats/amplify-bonus.ts）。
+   * 武器部位进伤害乘区的等级（强化 / 红字增幅取较大者，0..25，上限 = AMPLIFY_DAMAGE_MAX）：最终伤害 × amplifyDamageMultiplier(weaponAmplify)（stats/amplify-bonus.ts）。
    * 规则层用 StatBlock 不含装备实例，所以由出生方（GameScene / 副本）从 Loadout 读出传入（loadout.weaponAmplifyOf）；
-   * 非武器部位增幅不进伤害。缺省 = 0（无乘区）。
+   * 非武器部位的强化 / 增幅不进伤害。缺省 = 0（无乘区）。
    */
   weaponAmplify?: number;
 }
@@ -70,7 +70,7 @@ export interface CombatEntity {
   defense: number;
   /** 分层属性源（出生时由 stats.block 带入）；伤害公式与面板重算用它 */
   block: StatBlock | undefined;
-  /** 武器部位增幅等级（出生时由 stats.weaponAmplify 带入，夹在 0..AMPLIFY_DAMAGE_MAX（现 +25））：最终伤害的增幅乘区只读它 */
+  /** 武器部位进伤害乘区的等级（出生时由 stats.weaponAmplify 带入，强化 / 红字增幅取较大者，夹在 0..AMPLIFY_DAMAGE_MAX（现 +25））：最终伤害的乘区只读它 */
   readonly weaponAmplify: number;
   state: EntityState;
   /** 已处于当前状态的 tick 数 */

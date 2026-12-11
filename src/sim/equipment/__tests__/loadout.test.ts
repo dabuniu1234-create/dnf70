@@ -40,11 +40,16 @@ describe('itemLayer：单件属性汇总', () => {
     expect(itemLayer(createInstance(top, 't', { redStat: 'vit' }), top, REGISTRY)).toEqual({ str: 25, hp: 200 });
   });
 
-  it('weaponAmplifyOf：只读武器部位（带红字）的增幅等级；无武器 / 没红字 / 非武器部位增幅 = 0', () => {
+  it('weaponAmplifyOf：只读武器部位，取强化与红字增幅里较大的一个；无武器 / 非武器部位 / 没红字的增幅等级 = 0', () => {
     expect(weaponAmplifyOf({}, REGISTRY)).toBe(0);
     expect(weaponAmplifyOf({ top: createInstance(ITEMS[2]!, 't', { redStat: 'vit', amplify: 9 }) }, REGISTRY)).toBe(0);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w') }, REGISTRY)).toBe(0);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { amplify: 9 }) }, REGISTRY)).toBe(0); // 没红字不算
+    // 武器强化与增幅同乘区（用户 2026-12-11）：没红字的武器看强化等级
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { enhance: 25 }) }, REGISTRY)).toBe(25);
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { enhance: 99 }) }, REGISTRY)).toBe(AMPLIFY_MAX);
+    // 两者都有（规则上红字装备强化为 0，这里只防脏数据）：取较大者
+    expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { enhance: 12, redStat: 'str', amplify: 10 }) }, REGISTRY)).toBe(12);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 13 }) }, REGISTRY)).toBe(13);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 25 }) }, REGISTRY)).toBe(25);
     expect(weaponAmplifyOf({ weapon: createInstance(ENHANCE_TEST_ITEM, 'w', { redStat: 'str', amplify: 99 }) }, REGISTRY)).toBe(AMPLIFY_MAX);

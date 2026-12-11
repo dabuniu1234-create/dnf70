@@ -92,15 +92,18 @@ export function itemLayer(instance: ItemInstance, def: ItemDef, registry: Equipm
 }
 
 /**
- * 武器部位实例的增幅等级（给伤害乘区 weaponAmplify 用）：只读 slot 'weapon' 且带红字的实例，夹在 0..AMPLIFY_MAX；
- * 没有武器 / 武器没红字 = 0。非武器部位的增幅不进伤害。
+ * 武器部位进伤害乘区的等级（给 weaponAmplify 用）：读 slot 'weapon' 的实例，取「强化等级」与「红字增幅等级」里较大的一个，
+ * 夹在 0..AMPLIFY_MAX。强化与增幅同口径（用户 2026-12-11「把强化做得和增幅一样」；此前只有带红字的增幅进乘区，
+ * 强化只加无视防御，在写死的 70 级模板面板下对伤害没有任何影响）。没有武器 / 武器槽里不是武器模板 = 0；
+ * 没红字的增幅等级不认。非武器部位的强化 / 增幅不进伤害。
  */
 export function weaponAmplifyOf(loadout: Loadout, registry: EquipmentRegistry): number {
   const weapon = loadout.weapon;
-  if (!weapon || !weapon.redStat) return 0;
+  if (!weapon) return 0;
   const def = getItem(registry, weapon.itemId);
   if (def.slot !== 'weapon') return 0;
-  return Math.max(0, Math.min(AMPLIFY_MAX, Math.floor(weapon.amplify)));
+  const amplify = weapon.redStat ? weapon.amplify : 0;
+  return Math.max(0, Math.min(AMPLIFY_MAX, Math.floor(Math.max(weapon.enhance, amplify))));
 }
 
 /** 能否穿到该部位 */
