@@ -4,7 +4,7 @@
  * - 成功率表 §3.1（S21 高，两处来源一致）；+1~+3 100%，之后逐级下降；
  * - 失败规则 §3.2：目标 +1~+7 等级不变（取多数说），目标 +8~+10 归 0，目标 +11 以上破碎；
  * - 无视防御攻击力 §3.3：原版待确认，用本项目 ※ 表（+12 = 232，与 §7「无视（+12 强化）232」一致）；
- * - 费用 §3.4：炉岩碳 = 目标等级 N 个；金币 ※ = 等级 × 稀有度系数 × 目标等级² × 1000。
+ * - 费用 §3.4：炉岩碳 = 目标等级 N 个；金币 ※ = 等级 × 稀有度系数 × 目标等级² × 1000 × ENHANCE_GOLD_SCALE（2026-12-11 起 ÷ 100）。
  * 强化同时增加物攻 / 魔攻的无视部分（面板里 ignoreAtk 物魔通用）；首饰 / 辅助 / 魔法石不能强化，红字装备只能增幅。
  */
 
@@ -47,11 +47,20 @@ export function enhanceSuccessRate(target: number): number {
   return ENHANCE_SUCCESS_RATE[target] ?? 0;
 }
 
-/** 目标等级 N 的材料与金币（§3.4） */
+/**
+ * 强化 / 增幅金币费用的缩放（用户 2026-12-11 定：÷ 100）。
+ * §3.4 的 ※ 公式「等级 × 稀有度系数 × 目标等级² × 1000」是照原版后期经济量级估的：65 级 SS +12 → +13 一次要 2,746 万金币，
+ * 而一期角色手里只有 100 ~ 5,000 万金币，强化 / 增幅根本点不动。缩放后同一次 27.5 万。
+ * 公式形状（随装备等级、稀有度、目标等级平方上升）不变；要再调贵 / 调便宜只改这一个常量（增幅金币沿用本函数，一并生效）。
+ */
+export const ENHANCE_GOLD_SCALE = 0.01;
+
+/** 目标等级 N 的材料与金币（§3.4；金币 = ※ 公式 × ENHANCE_GOLD_SCALE） */
 export function enhanceCost(def: ItemDef, target: number): { luyan: number; gold: number } {
   const itemLevel = Math.max(1, def.itemLevel ?? def.level);
   const t = Math.max(1, target);
-  return { luyan: t, gold: Math.round(itemLevel * (RARITY_COST_FACTOR[def.rarity] ?? 1) * t * t * 1000) };
+  const baseGold = Math.round(itemLevel * (RARITY_COST_FACTOR[def.rarity] ?? 1) * t * t * 1000);
+  return { luyan: t, gold: Math.round(baseGold * ENHANCE_GOLD_SCALE) };
 }
 
 /** 失败规则（§3.2）按目标等级 */

@@ -10,7 +10,7 @@ export function amplifySuccessRate(_target: number): number { return 22; }
 export function amplifyFailureRule(_target: number): AmplifyFailureRule { return 'drop'; }  // 失败降 1 级（+0 失败仍 +0）
 ```
 - 删除 `TWIST_COST_GOLD`（已删）、`enhance.ts` 的强化流程从 UI 移除（文件保留，不接面板；`enhanceIgnoreAtk` 表仍被增幅引用，保留）
-- 费用：沿用 `amplifyCost`（矛盾 + 金币随等级递增）
+- 费用：沿用 `amplifyCost`（矛盾 + 金币随等级递增；金币自 2026-12-11 起随强化公式 ÷ 100，`ENHANCE_GOLD_SCALE`，用户定）
 
 ## 2. 增幅伤害乘区（src/sim/stats/damage.ts 或 swordmaster/rules.ts）
 

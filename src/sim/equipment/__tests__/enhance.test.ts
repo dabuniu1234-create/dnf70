@@ -4,6 +4,7 @@ import {
   ENHANCE_IGNORE_ATK,
   ENHANCE_MAX,
   ENHANCE_SUCCESS_RATE,
+  ENHANCE_GOLD_SCALE,
   enhanceCost,
   enhanceFailureRule,
   enhanceIgnoreAtk,
@@ -67,9 +68,10 @@ describe('强化 §3.3 无视防御攻击力', () => {
 });
 
 describe('强化 §3.4 费用', () => {
-  it('炉岩碳 = 目标等级 N；金币 = 等级 × 稀有度系数 × N² × 1000', () => {
-    expect(enhanceCost(pink60, 5)).toEqual({ luyan: 5, gold: 3_000_000 });
-    expect(enhanceCost(ITEMS[2]!, 1)).toEqual({ luyan: 1, gold: 82_500 });
+  it('炉岩碳 = 目标等级 N；金币 = 等级 × 稀有度系数 × N² × 1000 × ENHANCE_GOLD_SCALE（用户 2026-12-11 定 ÷ 100）', () => {
+    expect(ENHANCE_GOLD_SCALE).toBe(0.01);
+    expect(enhanceCost(pink60, 5)).toEqual({ luyan: 5, gold: 30_000 });
+    expect(enhanceCost(ITEMS[2]!, 1)).toEqual({ luyan: 1, gold: 825 });
   });
 
   it('到 +10 累计炉岩碳 55 个（§3.4）', () => {
@@ -118,7 +120,8 @@ describe('previewEnhance 拒绝条件', () => {
     expect(p.ignoreNow).toBe(184);
     expect(p.ignoreNext).toBe(232);
     expect(p.failure).toBe('break');
-    expect(p.cost).toEqual({ luyan: 12, gold: 60 * 2.0 * 144 * 1000 });
+    // 60 × 2.0 × 144 × 1000 × ENHANCE_GOLD_SCALE（÷ 100）
+    expect(p.cost).toEqual({ luyan: 12, gold: 172_800 });
   });
 });
 
@@ -130,7 +133,7 @@ describe('tryEnhance 结算', () => {
     expect(seen).toEqual([0.28]);
     expect(r.outcome).toBe('success');
     expect(r.instance).toMatchObject({ uid: 'w1', enhance: 12, enchantId: 'x' });
-    expect(r.spent).toEqual({ luyan: 12, gold: 17_280_000 });
+    expect(r.spent).toEqual({ luyan: 12, gold: 172_800 });
     expect(inst.enhance).toBe(11);
   });
 

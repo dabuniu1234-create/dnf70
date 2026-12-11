@@ -137,9 +137,9 @@ describe('赋予红字（tryAssignRedStat：20 万金币 + 2 矛盾的结晶体�
 });
 
 describe('增幅费用', () => {
-  it('矛盾的结晶体 = 目标等级 N；金币沿用强化公式 ※，随目标等级递增', () => {
-    expect(amplifyCost(pink60, 1)).toEqual({ maodun: 1, gold: 120_000 });
-    expect(amplifyCost(pink60, 5)).toEqual({ maodun: 5, gold: 3_000_000 });
+  it('矛盾的结晶体 = 目标等级 N；金币沿用强化公式 ※（含 ÷ 100 缩放，用户 2026-12-11 定），随目标等级递增', () => {
+    expect(amplifyCost(pink60, 1)).toEqual({ maodun: 1, gold: 1_200 });
+    expect(amplifyCost(pink60, 5)).toEqual({ maodun: 5, gold: 30_000 });
     expect(amplifyCost(pink60, 5).gold).toBeGreaterThan(amplifyCost(pink60, 4).gold);
     expect(amplifyCost(pink60, 15).maodun).toBe(15);
   });

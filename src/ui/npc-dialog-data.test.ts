@@ -356,13 +356,13 @@ describe('增幅炉数据（amplify-rework-spec §3）', () => {
     expect(AUTO_AMPLIFY_TARGETS).toEqual([5, 8, 10, 12, 15]);
     const plan = amplifyPlan(tuluDef, 0, 5);
     expect(plan.steps.map((step) => step.target)).toEqual([1, 2, 3, 4, 5]);
-    // 矛盾 = 目标等级 N；金币 = 物品等级 55 × 粉 2.0 × N² × 1000 = 110,000 × N²
-    expect(plan.steps[4]).toMatchObject({ maodun: 5, gold: 2_750_000 });
-    expect(plan.steps[0]).toMatchObject({ maodun: 1, gold: 110_000 });
+    // 矛盾 = 目标等级 N；金币 = 物品等级 55 × 粉 2.0 × N² × 1000 × 0.01（ENHANCE_GOLD_SCALE，用户 2026-12-11 定）= 1,100 × N²
+    expect(plan.steps[4]).toMatchObject({ maodun: 5, gold: 27_500 });
+    expect(plan.steps[0]).toMatchObject({ maodun: 1, gold: 1_100 });
     expect(plan.steps.map((step) => step.expectedAttempts)).toEqual(walk.slice(0, 5).map((value) => expect.closeTo(value, 6)));
     expect(plan.expectedAttempts).toBeCloseTo(walk.slice(0, 5).reduce((sum, value) => sum + value, 0), 6);
     expect(plan.expectedMaodun).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * (k + 1), 0), 6);
-    expect(plan.expectedGold).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * 110_000 * (k + 1) ** 2, 0), 3);
+    expect(plan.expectedGold).toBeCloseTo(walk.slice(0, 5).reduce((sum, value, k) => sum + value * 1_100 * (k + 1) ** 2, 0), 3);
     // 22% + 失败降级：到 +5 的期望次数远大于 5 × 4.55（回爬），要让用户有心理预期
     expect(plan.expectedAttempts).toBeGreaterThan(5 / p * 10);
     expect(amplifyPlan(tuluDef, 4, 6).steps.map((step) => step.target)).toEqual([5, 6]);
@@ -376,7 +376,7 @@ describe('增幅炉数据（amplify-rework-spec §3）', () => {
     const tulu = bag.list().find((item) => item.itemId === 'wp_tulu')!;
     expect(bag.assignRed(tulu.uid, 'str').ok).toBe(true);
     const weapon = amplifyForecast(entryOf(bag, tulu.uid, false), bag);
-    expect(weapon).toMatchObject({ current: 0, target: 1, rate: AMPLIFY_SUCCESS_RATE, maodun: 1, gold: 110_000, ok: true, weapon: true, redNow: 6, redNext: 7, ignoreNow: 0, ignoreNext: 6 });
+    expect(weapon).toMatchObject({ current: 0, target: 1, rate: AMPLIFY_SUCCESS_RATE, maodun: 1, gold: 1_100, ok: true, weapon: true, redNow: 6, redNext: 7, ignoreNow: 0, ignoreNext: 6 });
     expect(weapon.effectNow).toBe('伤害 ×1.000');
     expect(weapon.effectNext).toBe('伤害 ×1.050');
     expect(amplifyEffectText(tuluDef, 10)).toBe('伤害 ×1.629');

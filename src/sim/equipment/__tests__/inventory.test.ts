@@ -79,7 +79,8 @@ describe('背包：养成扣费 + 替换实例', () => {
     expect(r.outcome).toBe('success');
     expect(bag.find(w.uid)?.enhance).toBe(1);
     expect(bag.wallet.materials[MATERIAL_LUYAN]).toBe(9);
-    expect(bag.wallet.gold).toBe(1_000_000_000 - 60 * 2.0 * 1 * 1000);
+    // 金币 = 60 × 2.0 × 1² × 1000 × ENHANCE_GOLD_SCALE（÷ 100，用户 2026-12-11 定）
+    expect(bag.wallet.gold).toBe(1_000_000_000 - 1_200);
   });
 
   it('强化失败 +11 以上破碎：实例从身上移除', () => {
