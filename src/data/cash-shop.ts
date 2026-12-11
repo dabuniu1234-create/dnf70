@@ -473,7 +473,7 @@ const CONSUMABLE_GOODS: CashGoods[] = [
     price: 400,
     tag: '热卖',
     icon: './assets/cash/guard.webp',
-    desc: '+11 以上强化失败时生效：保护装备不破碎，强化等级归零保留。',
+    desc: '强化失败只降 1 级且装备不会破碎，当前规则下用不到；留着收藏或等后续玩法。',
     statHint: '购买后存入物品栏「材料」',
     featured: true,
     grantMaterials: [{ itemId: 'mat_enhance_guard', count: 1 }],

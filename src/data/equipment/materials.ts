@@ -13,7 +13,7 @@ export const MATERIAL = Object.freeze({
   luyan: 'mat_luyan',
   /** 矛盾的结晶体（克伦特增幅；分解红字装备获得） */
   maodun: 'mat_maodun',
-  /** 装备强化保护券（+11 以上强化失败时不破碎，归零保留装备） */
+  /** 装备强化保护券（商城道具；2026-12-11 起强化失败只降 1 级、不破碎，当前规则下用不到——物品保留不删，存档里有引用） */
   enhanceGuard: 'mat_enhance_guard',
 });
 

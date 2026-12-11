@@ -10,7 +10,7 @@
 import type { Rng } from '../rng';
 import { tryAssignRedStat, tryAmplify, MATERIAL_MAODUN } from './amplify';
 import { applyEnchant, removeEnchant as removeEnchantRule } from './enchant';
-import { MATERIAL_ENHANCE_GUARD, MATERIAL_LUYAN, tryEnhance, type EnhanceOptions, type EnhanceResult } from './enhance';
+import { MATERIAL_LUYAN, tryEnhance, type EnhanceResult } from './enhance';
 import { computeLoadout, equip as equipTo, unequip as unequipFrom, type LoadoutDeps, type LoadoutResult } from './loadout';
 import { createInstance, getItem, getEnchant, withInstance, type EquipmentRegistry } from './registry';
 import { EQUIP_SLOTS, SLOT_FAMILY } from './types';
@@ -162,13 +162,12 @@ export class EquipmentBag {
 
   // ---------- 养成（扣费 + 替换实例） ----------
 
-  enhance(uid: string, rng: Rng, options?: EnhanceOptions): EnhanceResult {
+  /** 强化一次（失败只降 1 级，装备不碎）：扣炉岩碳与金币，成功 / 失败都用新实例替换原实例 */
+  enhance(uid: string, rng: Rng): EnhanceResult {
     const instance = this.require(uid);
     const def = getItem(this.registry, instance.itemId);
-    const result = tryEnhance(instance, def, this.wallet, rng, options);
-    const mats: Record<string, number> = { [MATERIAL_LUYAN]: result.spent.luyan };
-    if (result.spent.guard) mats[MATERIAL_ENHANCE_GUARD] = result.spent.guard;
-    this.applyCost({ gold: result.spent.gold }, mats);
+    const result = tryEnhance(instance, def, this.wallet, rng);
+    this.applyCost({ gold: result.spent.gold }, { [MATERIAL_LUYAN]: result.spent.luyan });
     if (result.outcome !== 'rejected') this.commit(uid, result.instance);
     return result;
   }
@@ -258,20 +257,10 @@ export class EquipmentBag {
     this.state.loadout = Object.freeze({ ...this.state.loadout, [where]: next });
   }
 
-  /** 用新实例替换（undefined = 破碎 → 移除） */
-  private commit(uid: string, next: ItemInstance | undefined): void {
+  /** 用新实例替换（强化 / 增幅永不破碎，所以总是有新实例） */
+  private commit(uid: string, next: ItemInstance): void {
     const where = this.whereIs(uid);
-    if (!where) return;
-    if (!next) {
-      if (where === 'bag') this.state.items = this.state.items.filter((item) => item.uid !== uid);
-      else {
-        const loadout: Partial<Record<EquipSlot, ItemInstance>> = { ...this.state.loadout };
-        delete loadout[where];
-        this.state.loadout = Object.freeze(loadout);
-      }
-      return;
-    }
-    this.replaceIn(where, uid, next);
+    if (where) this.replaceIn(where, uid, next);
   }
 
   private applyCost(gold: { gold: number }, materials: Record<string, number>): void {

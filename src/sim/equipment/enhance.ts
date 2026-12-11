@@ -2,7 +2,7 @@
  * 强化（凯丽）· 纯规则层（docs/design/70/formulas.md §3）。
  *
  * - 成功率表 §3.1（S21 高，两处来源一致）；+1~+3 100%，之后逐级下降；
- * - 失败规则 §3.2：目标 +1~+7 等级不变（取多数说），目标 +8~+10 归 0，目标 +11 以上破碎；
+ * - 失败规则：只降 1 级（+0 失败仍 +0），永不归 0、永不破碎（用户 2026-12-11 定，与增幅同口径；原版 §3.2 的归 0 / 破碎不采用）；
  * - 无视防御攻击力 §3.3：原版待确认，用本项目 ※ 表（+12 = 232，与 §7「无视（+12 强化）232」一致）；
  * - 费用 §3.4：炉岩碳 = 目标等级 N 个；金币 ※ = 等级 × 稀有度系数 × 目标等级² × 1000 × ENHANCE_GOLD_SCALE（2026-12-11 起 ÷ 100）。
  * 强化同时增加物攻 / 魔攻的无视部分（面板里 ignoreAtk 物魔通用）；首饰 / 辅助 / 魔法石不能强化，红字装备只能增幅。
@@ -63,13 +63,11 @@ export function enhanceCost(def: ItemDef, target: number): { luyan: number; gold
   return { luyan: t, gold: Math.round(baseGold * ENHANCE_GOLD_SCALE) };
 }
 
-/** 失败规则（§3.2）按目标等级 */
-export type EnhanceFailureRule = 'keep' | 'reset' | 'break';
+/** 失败规则：只会是 drop（降 1 级；+0 失败仍 +0，永不归 0 / 破碎）。原版 §3.2 的分段规则自 2026-12-11 起不采用。 */
+export type EnhanceFailureRule = 'drop';
 
-export function enhanceFailureRule(target: number): EnhanceFailureRule {
-  if (target <= 7) return 'keep';
-  if (target <= 10) return 'reset';
-  return 'break';
+export function enhanceFailureRule(_target: number): EnhanceFailureRule {
+  return 'drop';
 }
 
 export interface EnhancePreview {
@@ -85,13 +83,6 @@ export interface EnhancePreview {
 
 /** 炉岩碳材料 id（数据表 src/data/equipment/materials.ts） */
 export const MATERIAL_LUYAN = 'mat_luyan';
-/** 装备强化保护券材料 id（+11 及以上强化失败防破碎） */
-export const MATERIAL_ENHANCE_GUARD = 'mat_enhance_guard';
-
-export interface EnhanceOptions {
-  /** 是否使用装备强化保护券（仅当 failure === 'break' 且持有 ≥ 1 时生效） */
-  useProtection?: boolean;
-}
 
 /** 能否强化：部位可强化、非红字、未到上限、材料与金币足够 */
 export function previewEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet): EnhancePreview {
@@ -108,35 +99,21 @@ export function previewEnhance(instance: ItemInstance, def: ItemDef, wallet: Wal
 
 export interface EnhanceResult {
   readonly preview: EnhancePreview;
-  readonly outcome: 'success' | EnhanceFailureRule | 'protected' | 'rejected';
-  /** 成功 / 不变 / 归 0 后的新实例；破碎为 undefined；被拒绝时为原实例 */
-  readonly instance: ItemInstance | undefined;
-  readonly spent: { readonly luyan: number; readonly gold: number; readonly guard?: number };
+  readonly outcome: 'success' | EnhanceFailureRule | 'rejected';
+  /** 成功 / 失败后的新实例（永不破碎）；被拒绝时为原实例 */
+  readonly instance: ItemInstance;
+  readonly spent: { readonly luyan: number; readonly gold: number };
 }
 
 /**
  * 执行一次强化。材料与金币先扣（失败不退，§3）；rng 决定成功与否。
- * 若失败本应破碎（+11 及以上）且勾选了 useProtection 并持有保护券，则消耗 1 张保护券保底保留装备（等级归 0）。
+ * 失败只降 1 级：目标 +1（当前 +0）失败仍为 +0，不会出现负数；装备永不破碎、永不归 0。
  * 调用方拿到 result 后应把 spent 应用到钱包（见 inventory.ts 的 applyCost）。
  */
-export function tryEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet, rng: Rng, options?: EnhanceOptions): EnhanceResult {
+export function tryEnhance(instance: ItemInstance, def: ItemDef, wallet: Wallet, rng: Rng): EnhanceResult {
   const preview = previewEnhance(instance, def, wallet);
   if (!preview.ok) return { preview, outcome: 'rejected', instance, spent: { luyan: 0, gold: 0 } };
   const spent = preview.cost;
-  const success = rng.chance(preview.rate / 100);
-  if (success) return { preview, outcome: 'success', instance: withInstance(instance, { enhance: preview.target }), spent };
-  if (preview.failure === 'reset') return { preview, outcome: 'reset', instance: withInstance(instance, { enhance: 0 }), spent };
-  if (preview.failure === 'break') {
-    const hasGuard = (wallet.materials[MATERIAL_ENHANCE_GUARD] ?? 0) >= 1;
-    if (options?.useProtection && hasGuard) {
-      return {
-        preview,
-        outcome: 'protected',
-        instance: withInstance(instance, { enhance: 0 }),
-        spent: { ...spent, guard: 1 },
-      };
-    }
-    return { preview, outcome: 'break', instance: undefined, spent };
-  }
-  return { preview, outcome: 'keep', instance, spent };
+  if (rng.chance(preview.rate / 100)) return { preview, outcome: 'success', instance: withInstance(instance, { enhance: preview.target }), spent };
+  return { preview, outcome: 'drop', instance: withInstance(instance, { enhance: Math.max(0, instance.enhance - 1) }), spent };
 }

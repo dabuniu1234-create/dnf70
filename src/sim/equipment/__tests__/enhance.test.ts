@@ -81,14 +81,9 @@ describe('强化 §3.4 费用', () => {
   });
 });
 
-describe('强化 §3.2 失败规则', () => {
-  it('目标 +1~+7 不变；+8~+10 归 0；+11 以上破碎', () => {
-    expect(enhanceFailureRule(1)).toBe('keep');
-    expect(enhanceFailureRule(7)).toBe('keep');
-    expect(enhanceFailureRule(8)).toBe('reset');
-    expect(enhanceFailureRule(10)).toBe('reset');
-    expect(enhanceFailureRule(11)).toBe('break');
-    expect(enhanceFailureRule(15)).toBe('break');
+describe('强化失败规则（用户 2026-12-11 定）', () => {
+  it('恒为 drop（只降 1 级）：原版 §3.2 的「不变 / 归 0 / 破碎」分段不采用', () => {
+    for (let target = 1; target <= ENHANCE_MAX + 1; target++) expect(enhanceFailureRule(target)).toBe('drop');
   });
 });
 
@@ -119,7 +114,7 @@ describe('previewEnhance 拒绝条件', () => {
     expect(p.rate).toBe(28);
     expect(p.ignoreNow).toBe(184);
     expect(p.ignoreNext).toBe(232);
-    expect(p.failure).toBe('break');
+    expect(p.failure).toBe('drop');
     // 60 × 2.0 × 144 × 1000 × ENHANCE_GOLD_SCALE（÷ 100）
     expect(p.cost).toEqual({ luyan: 12, gold: 172_800 });
   });
@@ -137,24 +132,32 @@ describe('tryEnhance 结算', () => {
     expect(inst.enhance).toBe(11);
   });
 
-  it('失败 +1~+7：等级不变，材料照扣', () => {
-    const r = tryEnhance(createInstance(pink60, 'w1', { enhance: 6 }), pink60, wallet(7, 100_000_000), rigged(false));
-    expect(r.outcome).toBe('keep');
-    expect(r.instance?.enhance).toBe(6);
-    expect(r.spent.luyan).toBe(7);
+  it('冲 +8 失败（当前 +7，原「不变」档）：只降到 +6，材料照扣', () => {
+    const r = tryEnhance(createInstance(pink60, 'w1', { enhance: 7 }), pink60, wallet(8, 100_000_000), rigged(false));
+    expect(r.outcome).toBe('drop');
+    expect(r.instance.enhance).toBe(6);
+    expect(r.spent.luyan).toBe(8);
   });
 
-  it('失败 +8~+10：归 0', () => {
+  it('冲 +10 失败（当前 +9，原「归 0」档）：只降到 +8，不归 0', () => {
     const r = tryEnhance(createInstance(pink60, 'w1', { enhance: 9 }), pink60, wallet(10, 100_000_000), rigged(false));
-    expect(r.outcome).toBe('reset');
-    expect(r.instance?.enhance).toBe(0);
+    expect(r.outcome).toBe('drop');
+    expect(r.instance.enhance).toBe(8);
   });
 
-  it('失败 +11 以上：破碎（instance = undefined），材料照扣', () => {
+  it('冲 +13 失败（当前 +12，原「破碎」档）：只降到 +11，instance 永远有值，材料照扣', () => {
     const r = tryEnhance(createInstance(pink60, 'w1', { enhance: 12 }), pink60, wallet(13, 100_000_000), rigged(false));
-    expect(r.outcome).toBe('break');
-    expect(r.instance).toBeUndefined();
+    expect(r.outcome).toBe('drop');
+    expect(r.instance.enhance).toBe(11);
+    expect(r.instance.uid).toBe('w1');
     expect(r.spent.luyan).toBe(13);
+  });
+
+  it('冲 +1 失败（当前 +0）：仍是 +0，不会出现负数', () => {
+    const r = tryEnhance(createInstance(pink60, 'w1'), pink60, wallet(1, 100_000_000), rigged(false));
+    expect(r.outcome).toBe('drop');
+    expect(r.instance.enhance).toBe(0);
+    expect(r.instance.uid).toBe('w1');
   });
 
   it('被拒绝：不扣费、不掷骰、返回原实例', () => {

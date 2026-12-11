@@ -673,7 +673,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
             name: mat.name,
             count: mat.count,
             rarity: mat.rarity,
-            desc: mat.id === 'mat_enhance_guard' ? '+11 以上强化失败时自动抵消破碎风险（强化等级归零保留装备）' : undefined,
+            desc: mat.id === 'mat_enhance_guard' ? '强化失败只降 1 级且装备不会破碎，当前规则下用不到' : undefined,
           },
         }));
 

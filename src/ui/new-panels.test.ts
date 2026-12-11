@@ -9,7 +9,7 @@ import {
 } from '../data/cash-shop';
 import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
 import { createRng } from '../sim/rng';
-import { MATERIAL_ENHANCE_GUARD, previewEnhance } from '../sim/equipment';
+import { previewEnhance } from '../sim/equipment';
 import { compareItemWithEquipped, createEpic12Bag } from './inventory-data';
 import {
   clearSkillSlot,
@@ -53,8 +53,8 @@ describe('createEpic12Bag · +12 全身史诗与对比', () => {
   });
 });
 
-describe('强化 +12 → +13 成功率与保护券逻辑', () => {
-  it('previewEnhance 展示 +12→+13 成功率 20.7% 与破碎规则', () => {
+describe('强化 +12 → +13 成功率与失败规则', () => {
+  it('previewEnhance 展示 +12→+13 成功率 20.7%；失败规则恒为 drop（只降 1 级，不破碎）', () => {
     const bag = createEpic12Bag('swordmaster');
     const weapon = bag.loadout.weapon!;
     const def = EQUIPMENT_REGISTRY.items.get(weapon.itemId)!;
@@ -62,35 +62,23 @@ describe('强化 +12 → +13 成功率与保护券逻辑', () => {
     expect(prev.ok).toBe(true);
     expect(prev.target).toBe(13);
     expect(prev.rate).toBe(20.7);
-    expect(prev.failure).toBe('break');
+    expect(prev.failure).toBe('drop');
     expect(prev.ignoreNow).toBe(232);
     expect(prev.ignoreNext).toBe(292);
   });
 
-  it('使用保护券且 +12→+13 失败时：不破碎，消耗 1 张保护券且强化等级归零', () => {
+  it('+12→+13 失败：只降到 +11，装备不碎，保护券不动（用户 2026-12-11 定，与增幅同口径）', () => {
     const bag = createEpic12Bag('swordmaster');
     const uid = bag.loadout.weapon!.uid;
     const baseRng = createRng(1);
     const failRng = { ...baseRng, chance: () => false };
-    const guardsBefore = bag.wallet.materials[MATERIAL_ENHANCE_GUARD] ?? 0;
+    const guardsBefore = bag.wallet.materials[MATERIAL.enhanceGuard] ?? 0;
 
-    const res = bag.enhance(uid, failRng, { useProtection: true });
-    expect(res.outcome).toBe('protected');
+    const res = bag.enhance(uid, failRng);
+    expect(res.outcome).toBe('drop');
     expect(bag.loadout.weapon?.uid).toBe(uid);
-    expect(bag.loadout.weapon?.enhance).toBe(0);
-    expect(bag.wallet.materials[MATERIAL_ENHANCE_GUARD]).toBe(guardsBefore - 1);
-  });
-
-  it('不使用保护券且 +12→+13 失败时：装备破碎移除', () => {
-    const bag = createEpic12Bag('swordmaster');
-    const uid = bag.loadout.weapon!.uid;
-    const baseRng = createRng(1);
-    const failRng = { ...baseRng, chance: () => false };
-
-    const res = bag.enhance(uid, failRng, { useProtection: false });
-    expect(res.outcome).toBe('break');
-    expect(bag.loadout.weapon).toBeUndefined();
-    expect(bag.find(uid)).toBeUndefined();
+    expect(bag.loadout.weapon?.enhance).toBe(11);
+    expect(bag.wallet.materials[MATERIAL.enhanceGuard]).toBe(guardsBefore);
   });
 });
 

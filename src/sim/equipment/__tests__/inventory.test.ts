@@ -83,14 +83,14 @@ describe('背包：养成扣费 + 替换实例', () => {
     expect(bag.wallet.gold).toBe(1_000_000_000 - 1_200);
   });
 
-  it('强化失败 +11 以上破碎：实例从身上移除', () => {
+  it('强化失败 +11：只降到 +10，装备还在身上（永不破碎，用户 2026-12-11 定）', () => {
     const bag = EquipmentBag.create(REGISTRY, {}, rich());
     const w = bag.add('t_weapon_pink60', { enhance: 11 });
     bag.equipFromBag(w.uid);
     const r = bag.enhance(w.uid, rigged(false));
-    expect(r.outcome).toBe('break');
-    expect(bag.find(w.uid)).toBeUndefined();
-    expect(bag.loadout.weapon).toBeUndefined();
+    expect(r.outcome).toBe('drop');
+    expect(bag.find(w.uid)?.enhance).toBe(10);
+    expect(bag.loadout.weapon?.uid).toBe(w.uid);
   });
 
   it('强化被拒绝：不扣费', () => {

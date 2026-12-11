@@ -2,7 +2,8 @@
  * 装备强化界面：
  * - 右上角统一悬浮圆圈叉叉关闭按钮；
  * - 持久化外框 + 局部更新，切换「装备中 / 背包」页签或点选装备时无整窗闪烁；
- * - 默认选中已装备 +12 史诗武器，直接呈现 +12 → +13 成功率、保护券勾选与费用对比。
+ * - 默认选中已装备的武器，直接呈现「当前 → 下一级」的成功率、费用与无视攻击前后值；
+ * - 失败只降 1 级、装备不会破碎（用户 2026-12-11 定，与增幅同口径），所以没有破碎确认，也没有保护券选项。
  */
 
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
@@ -11,7 +12,6 @@ import {
   ENHANCEABLE_SLOTS,
   EQUIP_SLOTS,
   ENHANCE_MAX,
-  MATERIAL_ENHANCE_GUARD,
   MATERIAL_LUYAN,
   enhanceIgnoreAtk,
   itemDisplayName,
@@ -38,7 +38,7 @@ export interface EnhanceScreenOptions extends ScreenOptions {
 export type EnhanceScreenHandle = ScreenHandle;
 
 type EnhanceTab = 'worn' | 'bag';
-type BenchAnim = 'idle' | 'busy' | 'ok' | 'fail' | 'broke';
+type BenchAnim = 'idle' | 'busy' | 'ok' | 'fail';
 
 export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenHandle {
   const { bag } = options;
@@ -54,10 +54,8 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
 
   let activeTab: EnhanceTab = 'worn';
   let selectedUid: string | null = options.initialUid ?? bag.loadout.weapon?.uid ?? null;
-  let useProtection = (bag.wallet.materials[MATERIAL_ENHANCE_GUARD] ?? 0) > 0;
   let animState: BenchAnim = 'idle';
-  let resultBanner: { text: string; tone: 'ok' | 'fail' | 'broke' } | null = null;
-  let confirmBreakOpen = false;
+  let resultBanner: { text: string; tone: 'ok' | 'fail' } | null = null;
   let disposed = false;
 
   const timers = new Set<number>();
@@ -103,8 +101,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
   const headRight = el('div', 'enh-wallet');
   const goldChip = el('span', 'enh-wallet-chip is-gold');
   const luyanChip = el('span', 'enh-wallet-chip');
-  const guardChip = el('span', 'enh-wallet-chip is-guard');
-  headRight.append(goldChip, luyanChip, guardChip);
+  headRight.append(goldChip, luyanChip);
   head.append(headLeft, headRight);
 
   const body = el('div', 'enh-body');
@@ -134,11 +131,9 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     hideItemTooltip();
     const { worn, inBag } = getLists();
     const luyanCount = bag.wallet.materials[MATERIAL_LUYAN] ?? 0;
-    const guardCount = bag.wallet.materials[MATERIAL_ENHANCE_GUARD] ?? 0;
 
     goldChip.textContent = `金币 ${formatNumber(bag.wallet.gold)} G`;
     luyanChip.textContent = `炉岩碳 ×${formatNumber(luyanCount)}`;
-    guardChip.textContent = `保护券 ×${formatNumber(guardCount)}`;
 
     tabButtons.get('worn')!.textContent = `装备中 (${worn.length})`;
     tabButtons.get('bag')!.textContent = `背包 (${inBag.length})`;
@@ -178,7 +173,6 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
         if (animState === 'busy') return;
         selectedUid = inst.uid;
         resultBanner = null;
-        confirmBreakOpen = false;
         renderDynamic();
       });
       grid.appendChild(cell);
@@ -220,38 +214,9 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     rateRow.append(el('span', '', '成功率 '), el('strong', 'enh-rate-val', `${preview.rate}%`));
     right.appendChild(rateRow);
 
-    let riskText = '失败不降级';
-    let riskClass = 'is-safe';
-    if (selected.enhance >= ENHANCE_MAX) {
-      riskText = `已满级 +${ENHANCE_MAX}`;
-    } else if (preview.failure === 'reset') {
-      riskText = '失败等级归零';
-      riskClass = 'is-warn';
-    } else if (preview.failure === 'break') {
-      riskText = useProtection && guardCount > 0
-        ? '保护券生效中：失败不破碎、等级归零'
-        : '⚠ 失败时装备将会破碎';
-      riskClass = useProtection && guardCount > 0 ? 'is-protected' : 'is-danger';
-    }
-    right.appendChild(el('p', `enh-risk ${riskClass}`, riskText));
-
-    if (preview.failure === 'break' && selected.enhance < ENHANCE_MAX) {
-      const guardLabel = el('label', `enh-guard-box${guardCount === 0 ? ' is-empty' : ''}`);
-      const checkbox = el('input');
-      checkbox.type = 'checkbox';
-      checkbox.checked = useProtection && guardCount > 0;
-      checkbox.disabled = guardCount === 0 || animState === 'busy';
-      checkbox.dataset.action = 'toggle-protection';
-      checkbox.addEventListener('change', () => {
-        useProtection = checkbox.checked;
-        renderDynamic();
-      });
-      const gIcon = el('img', 'enh-guard-icon');
-      gIcon.src = './assets/cash/guard.webp';
-      gIcon.alt = '';
-      guardLabel.append(checkbox, gIcon, el('span', '', `装备强化保护券（持有 ${guardCount} 张）`));
-      right.appendChild(guardLabel);
-    }
+    // 失败规则只降 1 级、装备不会破碎（用户 2026-12-11 定）
+    const riskText = selected.enhance >= ENHANCE_MAX ? `已满级 +${ENHANCE_MAX}` : selected.enhance === 0 ? '失败不降级（+0 失败仍 +0），装备不会破碎' : '失败只降 1 级，装备不会破碎';
+    right.appendChild(el('p', 'enh-risk is-safe', riskText));
 
     const costGrid = el('div', 'enh-cost-grid');
     const lackGold = bag.wallet.gold < preview.cost.gold;
@@ -286,43 +251,6 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     if (resultBanner) {
       right.appendChild(el('div', `enh-result-msg is-${resultBanner.tone}`, resultBanner.text));
     }
-
-    if (confirmBreakOpen) {
-      const modal = el('div', 'enh-confirm-overlay');
-      const card = el('div', 'enh-confirm-card');
-      card.appendChild(el('h4', '', '⚠ 强化破碎风险'));
-      card.appendChild(
-        el(
-          'p',
-          '',
-          `「${itemDisplayName(selected, def)}」当前 +${selected.enhance}，未启用保护券时失败将直接破碎消失（成功率 ${preview.rate}%）。`,
-        ),
-      );
-      const btnRow = el('div', 'enh-confirm-btns');
-      if (guardCount > 0) {
-        const useBtn = button('使用保护券强化', 'btn btn-primary btn-sm');
-        useBtn.addEventListener('click', () => {
-          useProtection = true;
-          confirmBreakOpen = false;
-          runEnhance(selected!);
-        });
-        btnRow.appendChild(useBtn);
-      }
-      const forceBtn = button('直接强化', 'btn btn-ghost btn-sm');
-      forceBtn.addEventListener('click', () => {
-        confirmBreakOpen = false;
-        runEnhance(selected!);
-      });
-      const cancelBtn = button('取消', 'btn btn-ghost btn-sm');
-      cancelBtn.addEventListener('click', () => {
-        confirmBreakOpen = false;
-        renderDynamic();
-      });
-      btnRow.append(forceBtn, cancelBtn);
-      card.appendChild(btnRow);
-      modal.appendChild(card);
-      right.appendChild(modal);
-    }
   }
 
   function startEnhance(inst: ItemInstance): void {
@@ -332,12 +260,6 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     const preview = previewEnhance(inst, def, bag.wallet);
     if (!preview.ok) {
       resultBanner = { text: preview.reason ?? '无法强化', tone: 'fail' };
-      renderDynamic();
-      return;
-    }
-    const guardCount = bag.wallet.materials[MATERIAL_ENHANCE_GUARD] ?? 0;
-    if (preview.failure === 'break' && !(useProtection && guardCount > 0)) {
-      confirmBreakOpen = true;
       renderDynamic();
       return;
     }
@@ -351,23 +273,16 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     renderDynamic();
     later(950, () => {
       if (disposed) return;
-      const result = bag.enhance(uid, options.rng, { useProtection });
+      const result = bag.enhance(uid, options.rng);
       if (result.outcome === 'success') {
         animState = 'ok';
-        resultBanner = { text: `强化成功！+${result.instance?.enhance ?? result.preview.target}`, tone: 'ok' };
-      } else if (result.outcome === 'protected') {
+        resultBanner = { text: `强化成功！+${result.instance.enhance}`, tone: 'ok' };
+      } else if (result.outcome === 'drop') {
         animState = 'fail';
-        resultBanner = { text: '强化失败！保护券生效，等级归零', tone: 'fail' };
-      } else if (result.outcome === 'break') {
-        animState = 'broke';
-        selectedUid = null;
-        resultBanner = { text: '强化失败，装备已破碎', tone: 'broke' };
-      } else if (result.outcome === 'reset') {
-        animState = 'fail';
-        resultBanner = { text: '强化失败，等级归零', tone: 'fail' };
+        resultBanner = { text: result.instance.enhance === 0 ? '强化失败，仍是 +0' : `强化失败，降到 +${result.instance.enhance}`, tone: 'fail' };
       } else {
         animState = 'fail';
-        resultBanner = { text: result.preview.reason ?? '强化失败，等级不变', tone: 'fail' };
+        resultBanner = { text: result.preview.reason ?? '强化失败', tone: 'fail' };
       }
       options.onChange?.();
       renderDynamic();
@@ -382,11 +297,6 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
   mount.addKeyHandler((event) => {
     if (!isEscapeKey(event)) return;
     event.preventDefault();
-    if (confirmBreakOpen) {
-      confirmBreakOpen = false;
-      renderDynamic();
-      return;
-    }
     close();
   });
 
