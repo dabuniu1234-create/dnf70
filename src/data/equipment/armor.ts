@@ -14,8 +14,10 @@
  */
 
 import type { ItemDef, SetDef, SetEffect, SlotFamily } from '../../sim/equipment/types';
-import { ARMOR_TYPE_KEY, ARMOR_TYPES, type ArmorType } from '../../sim/equipment/types';
+import { ARMOR_TYPE_KEY, type ArmorType, type SlayerArmorType } from '../../sim/equipment/types';
 import type { StatLayer } from '../../sim/stats/types';
+
+const SLAYER_ARMOR_TYPES: readonly SlayerArmorType[] = ['轻甲', '重甲', '板甲'];
 
 const DESIGN = 'equipment.md §6 ※ 设计值';
 const ARMOR_SLOTS: readonly SlotFamily[] = ['top', 'shoulder', 'bottom', 'shoes', 'belt'];
@@ -53,7 +55,17 @@ function armorLayer(slot: SlotFamily, armor: ArmorType, base: Readonly<Record<'s
   let spr = base.spr * w;
   let hp = base.hp * w;
   let mp = (base.mp ?? 0) * w;
-  if (armor === '重甲') {
+  if (armor === '布甲') {
+    int *= 1.15;
+    spr *= 1.15;
+    mp *= 1.3;
+    str *= 0.85;
+    vit *= 0.85;
+  } else if (armor === '皮甲') {
+    str *= 1.05;
+    int *= 1.05;
+    hp *= 0.95;
+  } else if (armor === '重甲') {
     str *= 1.15;
     vit *= 1.1;
     hp *= 1.25;
@@ -85,7 +97,7 @@ function armorDefense(slot: SlotFamily, scale: number): { pdef: number; mdef: nu
 
 // ———————————————————————— 60 级蓝散件 ————————————————————————
 
-export const BLUE60_ITEMS: readonly ItemDef[] = ARMOR_TYPES.flatMap((armor) =>
+export const BLUE60_ITEMS: readonly ItemDef[] = SLAYER_ARMOR_TYPES.flatMap((armor) =>
   ARMOR_SLOTS.map((slot) => {
     const layer: StatLayer = { ...armorLayer(slot, armor, { str: 20, int: 20, vit: 15, spr: 15, hp: 300, mp: 0 }), ...armorDefense(slot, 1) };
     return {
@@ -148,13 +160,13 @@ export const PURPLE65_STONE: ItemDef = {
 // ———————————————————————— 60 级真紫职业套 ————————————————————————
 
 /** 各材质职业套的「1 级核心 Buff」：轻甲 = 剑魂 破极兵刃，重甲 = 狂战士 暴走，板甲 = 阿修罗 杀意波动（※ 对应关系） */
-export const CORE_BUFF_OF_ARMOR: Readonly<Record<ArmorType, { skillId: string; label: string }>> = Object.freeze({
+export const CORE_BUFF_OF_ARMOR: Readonly<Record<SlayerArmorType, { skillId: string; label: string }>> = Object.freeze({
   轻甲: { skillId: 'sm_poji', label: '破极兵刃 +1' },
   重甲: { skillId: 'bz_baozou', label: '暴走 +1' },
   板甲: { skillId: 'as_shayi', label: '杀意波动 +1' },
 });
 
-const purpleSet = (armor: ArmorType): SetDef => ({
+const purpleSet = (armor: SlayerArmorType): SetDef => ({
   id: `set_purple60_${key(armor)}`,
   name: `60 级真紫·${armor}职业套`,
   slots: ARMOR_SLOTS,
@@ -169,10 +181,10 @@ const purpleSet = (armor: ArmorType): SetDef => ({
   stub: true,
 });
 
-export const PURPLE60_SETS: readonly SetDef[] = ARMOR_TYPES.map(purpleSet);
+export const PURPLE60_SETS: readonly SetDef[] = SLAYER_ARMOR_TYPES.map(purpleSet);
 
 /** 真红单件（※：蓝件 ×1.5，另 +物防） */
-export const PURPLE60_ITEMS: readonly ItemDef[] = ARMOR_TYPES.flatMap((armor) =>
+export const PURPLE60_ITEMS: readonly ItemDef[] = SLAYER_ARMOR_TYPES.flatMap((armor) =>
   ARMOR_SLOTS.map((slot) => {
     const layer: StatLayer = { ...armorLayer(slot, armor, { str: 30, int: 30, vit: 25, spr: 25, hp: 500, mp: 0 }), ...armorDefense(slot, 1.5) };
     return {
@@ -204,7 +216,7 @@ const INHERIT_SKILLS: readonly SetEffect[] = [
   { kind: 'skillLevel', skillId: 'as_shayi', add: 2 },
 ];
 
-const inheritSet = (armor: ArmorType): SetDef => ({
+const inheritSet = (armor: SlayerArmorType): SetDef => ({
   id: `set_inherit_mojie_${key(armor)}`,
   name: `传承：摩羯守护神的${armor}套装`,
   slots: ARMOR_SLOTS,
@@ -217,13 +229,13 @@ const inheritSet = (armor: ArmorType): SetDef => ({
   stub: true,
 });
 
-export const INHERIT_SETS: readonly SetDef[] = ARMOR_TYPES.map(inheritSet);
+export const INHERIT_SETS: readonly SetDef[] = SLAYER_ARMOR_TYPES.map(inheritSet);
 
 /** 传承单件：S29「55~60 护肩 抗魔 +23、HP +350、攻速 +3%、力量 +20、体力 +18、智力 +11」× 1.15（※ 65 级） */
 const INHERIT_SHOULDER_BASE = { str: 23, int: 13, vit: 21, spr: 9, hp: 400, mp: 60 } as const;
 const INHERIT_ANTI_MAGIC = 26;
 
-export const INHERIT_ITEMS: readonly ItemDef[] = ARMOR_TYPES.flatMap((armor) =>
+export const INHERIT_ITEMS: readonly ItemDef[] = SLAYER_ARMOR_TYPES.flatMap((armor) =>
   ARMOR_SLOTS.map((slot) => {
     const layer: StatLayer = {
       ...armorLayer(slot, armor, INHERIT_SHOULDER_BASE),
@@ -281,7 +293,14 @@ export const HEISEWENYI_ITEMS: readonly ItemDef[] = ARMOR_SLOTS.map((slot) => {
 });
 
 export const ARMOR_SETS: readonly SetDef[] = [...PURPLE60_SETS, ...INHERIT_SETS, HEISEWENYI_SET];
+export const STARTER_ARMOR_SLOTS = ['top', 'shoulder', 'bottom', 'belt', 'shoes'] as const;
+const starterMaterials = ['轻甲', '布甲', '皮甲', '板甲'] as const;
 export const ARMOR_ITEMS: readonly ItemDef[] = [
+  ...starterMaterials.flatMap((armor) => STARTER_ARMOR_SLOTS.map((slot): ItemDef => ({
+    id: `ar_starter_${key(armor)}_${slot}`, name: `练习${armor}·${SLOT_NAMES[slot]}`,
+    category: 'equipment', slot, rarity: 'white', level: 1, armorType: armor, layer: armorDefense(slot, 0.01),
+    source: '基础职业新手装备 ※ 暂定值', confidence: 'design',
+  }))),
   ...BLUE60_ITEMS,
   ...PURPLE60_ITEMS,
   ...INHERIT_ITEMS,

@@ -108,7 +108,7 @@ function isWeaponPixel(
   if (characterId === 'berserker') {
     return r > 152 && r - g > 68 && r - b > 48;
   }
-  return sat < 0.25 && luma > 0.62 && ry > 0.12 && ry < 0.66 && rx > 0.52;
+  return characterId === 'asura' && sat < 0.25 && luma > 0.62 && ry > 0.12 && ry < 0.66 && rx > 0.52;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { isBaseProfessionId } from '../data/characters/base-professions';
 /**
  * 浏览器存储适配器：localStorage 的实际读写只允许发生在 src/ui（规则层 / 存档规则见 src/save， purity 测试守护）。
  *
@@ -20,6 +21,8 @@ import type { EquipmentRegistry } from '../sim/equipment/registry';
 import type { DungeonDifficulty } from '../sim/dungeon/schema';
 import {
   SAVE_BACKUP_KEY,
+  MAX_CHARACTERS,
+  PREVIOUS_SAVE_STORAGE_KEY,
   SAVE_SCHEMA_VERSION,
   SAVE_STORAGE_KEY,
   bagFromSave,
@@ -191,7 +194,8 @@ const emptyLoad = (status: SaveLoadStatus, reason?: string): SaveLoadResult => (
  */
 export function loadSave(storage: StorageLike | null = browserStorage(), options: LoadSaveOptions = {}): SaveLoadResult {
   if (!storage) return emptyLoad('unavailable', '浏览器禁用了本地存储：本局进度只在内存里，关闭页面会丢失');
-  const text = safeGet(storage, SAVE_STORAGE_KEY);
+  const current = safeGet(storage, SAVE_STORAGE_KEY);
+  const text = current?.trim() ? current : safeGet(storage, PREVIOUS_SAVE_STORAGE_KEY);
   if (text === null || text.trim().length === 0) {
     // 首次运行：把旧键位档（v0）迁移并进主档；迁移前先把它原文备份
     const legacyText = options.legacyKeybindsKey ? safeGet(storage, options.legacyKeybindsKey) : null;
@@ -252,13 +256,16 @@ export function loadSave(storage: StorageLike | null = browserStorage(), options
  * 3. 现有主档损坏 → 原文隔离到 dnf70.save.corrupt（已有的好备份不动）；来自更新版本 → 拒绝覆盖；
  * 4. 写主档（失败 → 原档不变）。
  */
-export function writeSave(data: SaveData, storage: StorageLike | null = browserStorage(), now: number = Date.now()): SaveWriteResult {
+export function writeSave(data: SaveData, storage: StorageLike | null = browserStorage(), now: number = Date.now(), expected?: string | null): SaveWriteResult {
   if (!storage) return { ok: false, reason: '浏览器禁用了本地存储：进度只在内存里', backupWritten: false, data };
-  // 写盘不做修补：内存里的 SaveData 由本程序的规则层生成，必须本身就是合法的 v1（修补只用于读外来 / 旧数据，见 loadSave）
+  // 写盘不做修补；修补只用于读外来或旧数据。
   const check = validateSaveData(data);
   if (!check.ok) return { ok: false, reason: `存档内容不合法，未写入：${check.reason}`, backupWritten: false, data };
   const toWrite: SaveData = { ...check.data, meta: { ...check.data.meta, lastSavedAt: Math.max(0, Math.floor(now)) } };
   const existing = safeGet(storage, SAVE_STORAGE_KEY);
+  if (expected !== undefined && existing !== expected) {
+    return { ok: false, reason: '另一个游戏页面已更新存档，请刷新后重试。', backupWritten: false, data };
+  }
   let backupWritten = false;
   if (existing !== null && existing.trim().length > 0) {
     const parsed = tryParse(existing);
@@ -280,6 +287,7 @@ export function writeSave(data: SaveData, storage: StorageLike | null = browserS
 export function clearSave(storage: StorageLike | null = browserStorage()): void {
   if (!storage) return;
   safeRemove(storage, SAVE_STORAGE_KEY);
+  safeRemove(storage, PREVIOUS_SAVE_STORAGE_KEY);
   safeRemove(storage, SAVE_BACKUP_KEY);
   safeRemove(storage, SAVE_CORRUPT_KEY);
 }
@@ -331,6 +339,7 @@ export class SaveStore implements KeybindBacking {
   private dirty = false;
   /** 上次写盘（或读档）时角色 / 物品 / 设置的序列化，用来发现没经过 markDirty 的改动 */
   private lastWritten: string;
+  private lastStorageText: string | null;
   private readonly clock: () => number;
   private lastFlushAt: number;
   private _persistent: boolean;
@@ -347,6 +356,7 @@ export class SaveStore implements KeybindBacking {
     this._persistent = this.storage !== null && this.load.status !== 'newer-version' && this.load.status !== 'corrupt';
     this.lastFlushAt = this.clock();
     this.lastWritten = SaveStore.snapshotOf(this.value);
+    this.lastStorageText = this.storage ? safeGet(this.storage, SAVE_STORAGE_KEY) : null;
   }
 
   /** 当前主档（只读视图；改动走下面的方法） */
@@ -371,10 +381,37 @@ export class SaveStore implements KeybindBacking {
     return this.value.characters.map((character) => character.id);
   }
 
+  /** 角色位只有在完整存档写入成功后才占用。 */
+  createProfile(createSpec: (id: string) => NewCharacterSpec): { ok: true; character: CharacterSave } | { ok: false; reason: string } {
+    if (this.value.characters.length >= MAX_CHARACTERS) return { ok: false, reason: `角色位已满，最多可创建 ${MAX_CHARACTERS} 个角色。` };
+    if (!this._persistent) return { ok: false, reason: this.load.reason ?? '当前浏览器存档不可写，无法保存新角色。' };
+
+    let serial = 1;
+    while (this.has(`role-${serial}`)) serial++;
+    const id = `role-${serial}`;
+    const spec = createSpec(id);
+    const created = createNewSaveData([{ ...spec, id }], this.clock());
+    const character = created.characters[0]!;
+    if (this.value.characters.some((entry) => entry.name.normalize('NFKC').toLowerCase() === character.name.normalize('NFKC').toLowerCase())) {
+      return { ok: false, reason: '已存在同名角色，请换个名字。' };
+    }
+
+    this.sync();
+    const result = writeSave({
+      ...this.value,
+      characters: [...this.value.characters, character],
+      items: [...this.value.items, ...created.items],
+    }, this.storage, this.clock(), this.lastStorageText);
+    if (!result.ok) return { ok: false, reason: result.reason ?? '创建角色时写入存档失败。' };
+    this.acceptWrite(result.data);
+    return { ok: true, character };
+  }
+
   /** 确保存档里有这个角色（没有就按 newCharacter 建）；返回角色记录 */
   ensureCharacter(characterId: string, name?: string): CharacterSave {
     let character = this.value.characters.find((entry) => entry.id === characterId);
     if (!character) {
+      if (this.value.characters.length >= MAX_CHARACTERS) throw new Error('角色位已满');
       const spec = this.newCharacter(characterId) ?? { id: characterId };
       const created = createNewSaveData(
         [{ ...spec, id: characterId, name: name ?? spec.name, slots: spec.slots?.length ? spec.slots : this.defaultSlots(characterId), keybinds: spec.keybinds ?? defaultCharacterKeybinds(characterId, this.defaultSlots(characterId)).keybinds }],
@@ -394,8 +431,9 @@ export class SaveStore implements KeybindBacking {
   bagFor(characterId: string): EquipmentBag {
     let bag = this.bags.get(characterId);
     if (bag) return bag;
-    this.ensureCharacter(characterId);
-    bag = bagFromSave(this.value, characterId, this.registry, this.bagDeps)!;
+    const profile = this.ensureCharacter(characterId);
+    const deps = isBaseProfessionId(profile.classId) ? { ...this.bagDeps, characterLevel: profile.level } : this.bagDeps;
+    bag = bagFromSave(this.value, characterId, this.registry, deps)!;
     this.bags.set(characterId, bag);
     return bag;
   }
@@ -420,7 +458,7 @@ export class SaveStore implements KeybindBacking {
   getKeybinds(characterId: string): CharacterKeybindsSnapshot | undefined {
     const progress = this.progressOf(characterId);
     if (!progress) return undefined;
-    return { characterId, keybinds: progress.keybinds, slots: progress.slots.every((slot) => slot === null) ? [...this.defaultSlots(characterId)] : [...progress.slots] };
+    return { characterId, keybinds: progress.keybinds, slots: progress.slots.every((slot) => slot === null) ? [...this.defaultSlots(progress.classId)] : [...progress.slots] };
   }
 
   setKeybinds(characterId: string, snapshot: CharacterKeybindsSnapshot): void {
@@ -493,13 +531,16 @@ export class SaveStore implements KeybindBacking {
       this.lastWritten = SaveStore.snapshotOf(this.value);
       return { ok: false, reason: this.load.reason ?? '当前存档不可写（来自更新版本或已损坏）', backupWritten: false, data: this.value };
     }
-    const result = writeSave(this.value, this.storage, now);
-    if (result.ok) {
-      this.value = result.data;
-      this.dirty = false;
-      this.lastWritten = SaveStore.snapshotOf(this.value);
-    }
+    const result = writeSave(this.value, this.storage, now, this.lastStorageText);
+    if (result.ok) this.acceptWrite(result.data);
     return result;
+  }
+
+  private acceptWrite(data: SaveData): void {
+    this.value = data;
+    this.dirty = false;
+    this.lastWritten = SaveStore.snapshotOf(data);
+    this.lastStorageText = JSON.stringify(data);
   }
 
   /** 有改动才写（改动 = 调过 markDirty，或内存里的角色 / 物品 / 设置与上次写盘时不同——面板是直接改 EquipmentBag 的） */
@@ -520,6 +561,7 @@ export class SaveStore implements KeybindBacking {
    */
   startNewGame(): SaveLoadResult {
     clearSave(this.storage);
+    this.lastStorageText = null;
     this.bags.clear();
     this.value = { ...createNewSaveData([], this.clock()) };
     this._persistent = this.storage !== null;

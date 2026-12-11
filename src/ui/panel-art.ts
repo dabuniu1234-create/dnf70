@@ -74,9 +74,14 @@ export function panelIcon(kind: Icon, tone = 0xe7c58b): HTMLElement {
 
 // Source rectangles refer to the idle frame in the existing character sheets.
 const art = {
-  swordmaster: ['swordmaster-c', [56, 4, 102, 134], [78, 19, 35, 35]],
-  berserker: ['berserker-idle', [92, 48, 194, 224], [176, 54, 68, 68]],
-  asura: ['asura-idle', [83, 38, 220, 236], [169, 51, 68, 68]],
+  sword: ['portraits/sword.webp', [0, 0, 512, 600], [198, 25, 120, 120]],
+  gun: ['portraits/gun.webp', [0, 0, 512, 600], [218, 76, 120, 120]],
+  mage: ['portraits/mage.webp', [0, 0, 512, 600], [218, 91, 120, 120]],
+  fighter: ['portraits/fighter.webp', [0, 0, 512, 600], [202, 91, 120, 120]],
+  priest: ['portraits/priest.webp', [0, 0, 512, 600], [213, 130, 120, 120]],
+  swordmaster: ['swordmaster-c.png', [56, 4, 102, 134], [78, 19, 35, 35]],
+  berserker: ['berserker-idle.png', [92, 48, 194, 224], [176, 54, 68, 68]],
+  asura: ['asura-idle.png', [83, 38, 220, 236], [169, 51, 68, 68]],
 } as const;
 
 export function characterArt(id: CharacterId, portrait = false): HTMLCanvasElement {
@@ -89,7 +94,7 @@ export function characterArt(id: CharacterId, portrait = false): HTMLCanvasEleme
   const context = canvas.getContext('2d');
   const image = new Image();
   image.onload = () => context?.drawImage(image, x, y, width, height, 0, 0, width, height);
-  image.src = `./assets/actors/${file}.png`;
+  image.src = `./assets/actors/${file}`;
   return canvas;
 }
 

@@ -1,3 +1,4 @@
+import { mapBaseProfessions } from '../../data/characters/base-professions';
 /**
  * 像素小人绘制器：头 / 躯干 / 双臂 / 双腿 / 武器分件，按「姿势」画进 48×72 的帧缓冲（脚底在 (24, 70)，朝右）。
  *
@@ -46,7 +47,8 @@ export const ACTOR_FEET_X = 24;
 export const ACTOR_FEET_Y = 70;
 
 /** 三职业配色（剑魂白蓝太刀长光 / 狂战士红黑巨剑红眼 / 阿修罗紫白短剑眼罩） */
-export const CLASS_PALETTES: Readonly<Record<'swordmaster' | 'berserker' | 'asura', ActorPalette>> = {
+export const CLASS_PALETTES: Readonly<Record<import('../../data/characters').CharacterId, ActorPalette>> = {
+  ...mapBaseProfessions(({ greybox }) => paletteFromGreybox(greybox.body, greybox.dark, greybox.accent)),
   swordmaster: {
     skin: 0xf2c9a0,
     hair: 0xeef2f6,

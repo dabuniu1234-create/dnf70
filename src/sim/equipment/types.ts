@@ -98,18 +98,39 @@ export type RedStat = 'str' | 'int' | 'vit' | 'spr';
 
 export const RED_STAT_LABELS: Readonly<Record<RedStat, string>> = Object.freeze({ str: '异次元力量', int: '异次元智力', vit: '异次元体力', spr: '异次元精神' });
 
-export type WeaponType = '光剑' | '短剑' | '太刀' | '巨剑' | '钝器';
+export type SlayerWeaponType = '光剑' | '短剑' | '太刀' | '巨剑' | '钝器';
+export type GunnerWeaponType = '左轮枪' | '手炮' | '自动手枪' | '步枪' | '手弩';
+export type MageWeaponType = '法杖' | '魔杖' | '矛' | '棍棒' | '扫把';
+export type FighterWeaponType = '手套' | '臂铠' | '爪' | '拳套' | '东方棍';
+export type PriestWeaponType = '十字架' | '念珠' | '图腾' | '战斧' | '镰刀';
+
+export type WeaponType = SlayerWeaponType | GunnerWeaponType | MageWeaponType | FighterWeaponType | PriestWeaponType;
+
+export const WEAPON_TYPES: readonly WeaponType[] = [
+  '光剑', '短剑', '太刀', '巨剑', '钝器',
+  '左轮枪', '手炮', '自动手枪', '步枪', '手弩',
+  '法杖', '魔杖', '矛', '棍棒', '扫把',
+  '手套', '臂铠', '爪', '拳套', '东方棍',
+  '十字架', '念珠', '图腾', '战斧', '镰刀',
+];
 
 /** 武器自带属性（光剑 = 光；其余无） */
 export const WEAPON_ELEMENT: Readonly<Partial<Record<WeaponType, Element>>> = Object.freeze({ 光剑: 'light' });
 
-/** 防具材质（鬼剑士通用三甲；只影响数据表分组与 UI 显示，规则层不按材质加限制 ※） */
-export type ArmorType = '轻甲' | '重甲' | '板甲';
+/** 防具材质（鬼剑士通用三甲为 SlayerArmorType；布甲 / 皮甲供其他职业使用） */
+export type SlayerArmorType = '轻甲' | '重甲' | '板甲';
+export type ArmorType = '布甲' | '皮甲' | SlayerArmorType;
 
-export const ARMOR_TYPES: readonly ArmorType[] = ['轻甲', '重甲', '板甲'];
+export const ARMOR_TYPES: readonly ArmorType[] = ['布甲', '皮甲', '轻甲', '重甲', '板甲'];
 
 /** 材质的 ASCII 短名（物品 id 只用 ASCII：存档引用，永不改） */
-export const ARMOR_TYPE_KEY: Readonly<Record<ArmorType, 'light' | 'heavy' | 'plate'>> = Object.freeze({ 轻甲: 'light', 重甲: 'heavy', 板甲: 'plate' });
+export const ARMOR_TYPE_KEY: Readonly<Record<ArmorType, 'cloth' | 'leather' | 'light' | 'heavy' | 'plate'>> = Object.freeze({
+  布甲: 'cloth',
+  皮甲: 'leather',
+  轻甲: 'light',
+  重甲: 'heavy',
+  板甲: 'plate',
+});
 
 export type ItemCategory = 'equipment' | 'material';
 

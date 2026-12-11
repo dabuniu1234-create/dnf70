@@ -477,3 +477,126 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
     expect(hits[0]?.damage).toBe(94); // 一式 0.9419% × 100
   });
 });
+
+describe('CombatWorld · P0 基础职业机制原语（HoT / 开关减伤 / 受击脱身）', () => {
+  it('HoT 持续回血按间隔回复并触发 buff:heal，不超过 maxHp，死亡实体不回血', () => {
+    const hotBuff: BuffDef = {
+      id: 't_hot',
+      name: '测试缓回',
+      durationTicks: 120,
+      maxStacks: 1,
+      stackMode: 'refresh',
+      effects: {},
+      hotIntervalTicks: 30,
+      hotHealPct: 10,
+    };
+    const healSkill: SkillDef = {
+      id: 't_heal',
+      name: '测试缓回技',
+      type: 'buff',
+      frame: { startup: 2, active: 2, recovery: 4 },
+      cooldownTicks: 0,
+      mpCost: 0,
+      selfBuffId: 't_hot',
+    };
+    const { world, events } = makeWorld({ buffs: [...BUFF_REGISTRY.values(), hotBuff] }, [healSkill]);
+    const hero = spawnHero(world, 200, 70, ['t_heal']);
+    hero.hp = 12000;
+    const heals = collect<SimEvents['buff:heal']>(events, 'buff:heal');
+    world.tryCast(hero.id, 0);
+    drive(world, hero, 125);
+    expect(heals).toHaveLength(4);
+    expect(heals.map((h) => h.amount)).toEqual([1800, 1800, 1800, 600]);
+    expect(hero.hp).toBe(18000);
+
+    // 死亡后不再触发回血
+    hero.hp = 1000;
+    world.tryCast(hero.id, 0);
+    hero.hp = 0;
+    hero.state = 'dead';
+    const beforeCount = heals.length;
+    drive(world, hero, 60);
+    expect(heals.length).toBe(beforeCount);
+    expect(hero.hp).toBe(0);
+  });
+
+  it('toggleSelfBuff：首次开启减伤 20%，再次施放关闭并触发 buff:ended', () => {
+    const shieldBuff: BuffDef = {
+      id: 't_toggle_shield',
+      name: '测试护盾',
+      durationTicks: 0,
+      maxStacks: 1,
+      stackMode: 'refresh',
+      effects: { defensePct: 20 },
+    };
+    const shieldSkill: SkillDef = {
+      id: 't_shield',
+      name: '测试护盾技',
+      type: 'buff',
+      frame: { startup: 2, active: 2, recovery: 4 },
+      cooldownTicks: 0,
+      mpCost: 0,
+      selfBuffId: 't_toggle_shield',
+      toggleSelfBuff: true,
+    };
+    const { world, events } = makeWorld({ buffs: [...BUFF_REGISTRY.values(), shieldBuff] }, [shieldSkill]);
+    const hero = spawnHero(world, 200, 70, ['t_shield']);
+    const ended = collect<SimEvents['buff:ended']>(events, 'buff:ended');
+    world.tryCast(hero.id, 0);
+    expect(hero.buffs.has('t_toggle_shield')).toBe(true);
+    expect(hero.buffs.aggregate(world.buffs).defensePct).toBe(20);
+
+    drive(world, hero, 10);
+    world.tryCast(hero.id, 0);
+    expect(hero.buffs.has('t_toggle_shield')).toBe(false);
+    expect(ended.some((e) => e.id === hero.id && e.buffId === 't_toggle_shield')).toBe(true);
+  });
+
+  it('castWhileHit + onlyWhileHit：站立不可放，hit/down 可脱身并后撤无敌；被抓或眩晕不可放', () => {
+    const stunBuff: BuffDef = { id: 't_stun', name: '测试眩晕', durationTicks: 60, maxStacks: 1, stackMode: 'refresh', effects: { stun: true } };
+    const escapeSkill: SkillDef = {
+      id: 't_escape',
+      name: '测试替身',
+      type: 'dash',
+      frame: { startup: 1, active: 2, recovery: 6 },
+      cooldownTicks: 0,
+      mpCost: 0,
+      dash: { distance: -100, frames: 5 },
+      invulnerableTicks: 20,
+      castWhileHit: true,
+      onlyWhileHit: true,
+    };
+    const { world } = makeWorld({ buffs: [...BUFF_REGISTRY.values(), stunBuff] }, [escapeSkill]);
+    const hero = spawnHero(world, 300, 70, [null, 't_escape']);
+
+    // idle 时拒绝
+    expect(world.tryCast(hero.id, 1)).toMatchObject({ rejected: 'state' });
+
+    // hit 时可脱身并向后撤（facing = 1 → x 减小）
+    hero.state = 'hit';
+    hero.hitstunTicks = 30;
+    const xBefore = hero.pos.x;
+    expect('rejected' in world.tryCast(hero.id, 1)).toBe(false);
+    expect(hero.state).toBe('skill');
+    expect(hero.hitstunTicks).toBe(0);
+    expect(hero.invulnerableTicks).toBe(20);
+    drive(world, hero, 12);
+    expect(hero.pos.x).toBeLessThan(xBefore - 50);
+
+    // down 时也可脱身
+    hero.state = 'down';
+    hero.knockdownTicks = 30;
+    expect('rejected' in world.tryCast(hero.id, 1)).toBe(false);
+    drive(world, hero, 12);
+
+    // 被抓取时拒绝
+    hero.state = 'hit';
+    hero.grabbedById = 999;
+    expect(world.tryCast(hero.id, 1)).toMatchObject({ rejected: 'state' });
+    hero.grabbedById = undefined;
+
+    // 眩晕 buff 时拒绝
+    hero.buffs.add(stunBuff, 1);
+    expect(world.tryCast(hero.id, 1)).toMatchObject({ rejected: 'state' });
+  });
+});

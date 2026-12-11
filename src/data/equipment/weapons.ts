@@ -1,3 +1,4 @@
+import { BASE_PROFESSION_LIST } from '../characters/base-professions';
 /**
  * 代表性武器 · 数据表（docs/design/70/equipment.md §6 蓝 / 紫 / 粉、§7 史诗）。
  *
@@ -21,6 +22,11 @@ const S = (id: string, text: string): SpecialEffect => ({ id, text });
 const DERIVED = '反推自 balance 40% 基准 ※（graduation.ts）';
 
 export const WEAPONS: readonly ItemDef[] = [
+  ...BASE_PROFESSION_LIST.map((def): ItemDef => ({
+    id: `wp_starter_${def.id}`, name: `练习${def.weapons[0]}`, category: 'equipment', slot: 'weapon',
+    rarity: 'white', level: 1, weaponType: def.weapons[0], layer: { weaponPhys: 16, weaponMag: 16, independent: 12 },
+    source: '基础职业新手装备 ※ 暂定值', confidence: 'design',
+  })),
   // —— 紫 ——
   {
     id: 'wp_wanren',

@@ -3,8 +3,16 @@
  * 只读实体的位置 / 朝向 / 技能 id 做表现，不写入规则层。
  */
 
+import { BASE_PROFESSION_SKILLS } from '../../data/skills/base';
+import type { SkillType } from '../../sim/combat/skills';
 import Phaser from 'phaser';
 import { baseSkillId, combatFxKey, type CombatFxName } from '../assets';
+
+const baseSkillTypes = new Map(BASE_PROFESSION_SKILLS.map(skill => [skill.id, skill.type]));
+const baseCastFx: Record<SkillType, CombatFxName> = {
+  melee: 'slash', multi: 'slashx', projectile: 'spark', area: 'shock',
+  sustained: 'aura', dash: 'dust', grab: 'burst', buff: 'aura',
+};
 
 interface SprOpts {
   flipX?: boolean;
@@ -139,6 +147,12 @@ export class DawnbreakFxController {
     const depth = Math.round(y) + 2.5;
     const front = x + facing * 54;
 
+    const type = baseSkillTypes.get(id);
+    if (type) {
+      const effectX = type === 'buff' || type === 'dash' ? x : front;
+      this.spawn(baseCastFx[type], effectX, sy, depth, { flipX: facing === -1, scale: 0.38, durationMs: 190 });
+      return;
+    }
     if (id.startsWith('sm_')) {
       this.playSwordmasterAccent(id, x, y, sy, ground, depth, facing, front);
       return;

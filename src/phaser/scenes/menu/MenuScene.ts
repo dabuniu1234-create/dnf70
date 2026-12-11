@@ -1,3 +1,4 @@
+import { mapBaseProfessions } from '../../../data/characters/base-professions';
 import Phaser from 'phaser';
 import { CHARACTER_LIST, type CharacterId } from '../../../data/characters';
 import { setPlaytestTarget } from '../../../playtest';
@@ -21,6 +22,7 @@ const PROCEDURAL_PREVIEW_EXTRA_SCALE = 1.48;
 const TWO_PI = Math.PI * 2;
 
 const AURA_THEME: Readonly<Record<CharacterId, { core: number; floor: number; spark: number }>> = {
+  ...mapBaseProfessions(({ greybox }) => ({ core: greybox.body, floor: greybox.dark, spark: greybox.accent })),
   swordmaster: { core: 0x5ce1ff, floor: 0x9fe8ff, spark: 0x7ae8ff },
   berserker: { core: 0xe63946, floor: 0xff758f, spark: 0xff6b6b },
   asura: { core: 0x9b72ff, floor: 0xc2a8ff, spark: 0xa68cff },
@@ -96,7 +98,9 @@ export class MenuScene extends Phaser.Scene {
       setMenuMode: (mode, id) => this.setMenuMode(mode, id),
       previewCharacter: (id) => this.previewCharacter(id),
     });
-    flow.showTitle();
+    const launch = this.scene.settings.data as { openRoster?: boolean } | undefined;
+    if (launch?.openRoster) flow.showSelect();
+    else flow.showTitle();
 
     setPlaytestTarget({
       snapshot: () => ({

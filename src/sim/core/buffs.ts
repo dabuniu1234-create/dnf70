@@ -36,6 +36,10 @@ export interface BuffDef {
   /** 持续伤害：每 intervalTicks 跳 tickDamage */
   dotIntervalTicks?: number;
   dotDamage?: number;
+  /** 持续回复：每 hotIntervalTicks 跳一次回血（固定值 + 最大 HP 百分比） */
+  hotIntervalTicks?: number;
+  hotHeal?: number;
+  hotHealPct?: number;
   /** 来源文档（可选） */
   source?: string;
 }
@@ -46,6 +50,7 @@ export interface BuffInstance {
   remainingTicks: number;
   stacks: number;
   dotCounter: number;
+  hotCounter: number;
 }
 
 export interface AggregatedEffects {
@@ -65,6 +70,8 @@ export interface BuffTickResult {
   expired: BuffDef[];
   /** 本步跳的持续伤害（key = buffId） */
   dots: { def: BuffDef; damage: number }[];
+  /** 本步跳的持续回复（key = buffId） */
+  hots: { def: BuffDef; healFlat: number; healPct: number }[];
 }
 
 export class BuffRuntime {
@@ -98,13 +105,13 @@ export class BuffRuntime {
       if (mine) {
         mine.remainingTicks = def.durationTicks;
       } else {
-        this.instances.push({ defId: def.id, sourceId, remainingTicks: def.durationTicks, stacks: 1, dotCounter: 0 });
+        this.instances.push({ defId: def.id, sourceId, remainingTicks: def.durationTicks, stacks: 1, dotCounter: 0, hotCounter: 0 });
       }
     } else if (existing) {
       existing.remainingTicks = def.durationTicks;
       if (def.stackMode === 'stack') existing.stacks = Math.min(def.maxStacks, existing.stacks + 1);
     } else {
-      this.instances.push({ defId: def.id, sourceId, remainingTicks: def.durationTicks, stacks: 1, dotCounter: 0 });
+      this.instances.push({ defId: def.id, sourceId, remainingTicks: def.durationTicks, stacks: 1, dotCounter: 0, hotCounter: 0 });
     }
     return this.stacksOf(def.id);
   }
@@ -127,10 +134,11 @@ export class BuffRuntime {
     this.instances.length = 0;
   }
 
-  /** 推进一步：计时、到期、持续伤害 */
+  /** 推进一步：计时、到期、持续伤害 / 持续回复 */
   tick(registry: ReadonlyMap<string, BuffDef>): BuffTickResult {
     const expired: BuffDef[] = [];
     const dots: BuffTickResult['dots'] = [];
+    const hots: BuffTickResult['hots'] = [];
     for (let i = this.instances.length - 1; i >= 0; i--) {
       const instance = this.instances[i];
       if (!instance) continue;
@@ -142,6 +150,17 @@ export class BuffRuntime {
           dots.push({ def, damage: def.dotDamage * instance.stacks });
         }
       }
+      if (def && def.hotIntervalTicks && (def.hotHeal || def.hotHealPct)) {
+        instance.hotCounter++;
+        if (instance.hotCounter >= def.hotIntervalTicks) {
+          instance.hotCounter = 0;
+          hots.push({
+            def,
+            healFlat: (def.hotHeal ?? 0) * instance.stacks,
+            healPct: (def.hotHealPct ?? 0) * instance.stacks,
+          });
+        }
+      }
       if (def && def.durationTicks > 0) {
         instance.remainingTicks--;
         if (instance.remainingTicks <= 0) {
@@ -150,7 +169,7 @@ export class BuffRuntime {
         }
       }
     }
-    return { expired, dots };
+    return { expired, dots, hots };
   }
 
   /** 聚合全部 buff 的效果（按层数相加） */

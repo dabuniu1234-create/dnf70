@@ -191,12 +191,23 @@ export class CombatWorld {
       return { rejected: reason, skillId };
     };
     if (!caster?.skills) return reject('noSkill');
-    if (isStunned(caster.state) || caster.grabbedById !== undefined) return reject('state');
+    if (caster.state === 'dead' || caster.grabbedById !== undefined) return reject('state');
 
     const current = this.casts.get(casterId);
     let skillId: string | null;
     let resolvedSlot = slot;
-    if (current) {
+    let escapingHit = false;
+    if (isStunned(caster.state)) {
+      const candidateId = caster.skills.slots[slot] ?? null;
+      const candidateDef = candidateId ? this.skills.get(candidateId) : undefined;
+      const canEscapeState = caster.state === 'hit' || caster.state === 'down';
+      const hasStunBuff = caster.buffs.aggregate(this.buffs).stun;
+      if (!candidateDef?.castWhileHit || !canEscapeState || hasStunBuff) {
+        return reject('state', candidateId);
+      }
+      skillId = candidateId;
+      escapingHit = true;
+    } else if (current) {
       const target = slot === 0 ? 'attack' : 'skill';
       if (!canCancelAt(current.def.frame, current.frame, target)) return reject('busy', current.skillId);
       skillId = slot === 0 && current.def.comboNext ? current.def.comboNext : caster.skills.slots[slot] ?? null;
@@ -208,7 +219,8 @@ export class CombatWorld {
     if (!skillId) return reject('noSkill');
     const def = this.skills.get(skillId);
     if (!def) return reject('unknown', skillId);
-    if (!def.airOk && !caster.onGround) return reject('state', skillId);
+    if (def.onlyWhileHit && !escapingHit) return reject('state', skillId);
+    if (!def.airOk && !caster.onGround && !escapingHit) return reject('state', skillId);
 
     const mods = this.modifierProvider(skillId);
     if (def.cooldownTicks > 0 && caster.skills.remaining(skillId) > 0) return reject('cooldown', skillId);
@@ -219,12 +231,26 @@ export class CombatWorld {
     caster.mp -= cost;
     const cooldownTicks = Math.max(0, def.cooldownTicks * (1 + mods.cooldownPct / 100));
     caster.skills.startCooldown(skillId, cooldownTicks);
+    if (escapingHit) {
+      caster.hitstunTicks = 0;
+      caster.knockdownTicks = 0;
+      caster.vel.x = 0;
+      caster.vel.y = 0;
+      this.transition(caster, 'idle');
+    }
     this.transition(caster, resolvedSlot === 0 ? 'attack' : 'skill');
     // 起手清掉水平残余速度：跑步、上一个冲刺（含冲刺中取消）留下的 vel.x 不带进这次施放；空中施放保留跳跃动量
     if (caster.onGround) caster.vel.x = 0;
     if (def.superArmorTicks) caster.superArmor = true;
     if (def.invulnerableTicks) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
-    if (def.selfBuffId) this.applyBuff(caster, caster, def.selfBuffId);
+    if (def.selfBuffId) {
+      if (def.toggleSelfBuff && caster.buffs.has(def.selfBuffId)) {
+        caster.buffs.remove(def.selfBuffId);
+        this.events?.emit('buff:ended', { id: caster.id, buffId: def.selfBuffId });
+      } else {
+        this.applyBuff(caster, caster, def.selfBuffId);
+      }
+    }
     const hits = Math.max(1, Math.round(hitCountOf(def.frame) * (1 + mods.hitsPct / 100)));
     const cast: ActiveCast = {
       skillId,
@@ -289,6 +315,17 @@ export class CombatWorld {
         entity.hp = Math.max(0, entity.hp - dot.damage);
         this.events?.emit('buff:tick', { id: entity.id, buffId: dot.def.id, damage: dot.damage, x: entity.pos.x, y: entity.pos.y, z: entity.pos.z + entity.body.z1 });
         if (entity.hp <= 0 && entity.state !== 'dead') this.kill(entity);
+      }
+      if (entity.state !== 'dead') {
+        for (const hot of buffResult.hots) {
+          const rawHeal = Math.round(hot.healFlat + (entity.maxHp * hot.healPct) / 100);
+          const nextHp = Math.min(entity.maxHp, entity.hp + Math.max(0, rawHeal));
+          const actual = nextHp - entity.hp;
+          entity.hp = nextHp;
+          if (actual > 0) {
+            this.events?.emit('buff:heal', { id: entity.id, buffId: hot.def.id, amount: actual, x: entity.pos.x, y: entity.pos.y, z: entity.pos.z + entity.body.z1 });
+          }
+        }
       }
       const effects = entity.buffs.aggregate(this.buffs);
       entity.superArmor = entity.superArmorBase || effects.superArmor;

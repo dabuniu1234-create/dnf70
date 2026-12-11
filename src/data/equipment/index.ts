@@ -12,7 +12,7 @@ import { computeLoadout, applyLoadout } from '../../sim/equipment';
 import type { EntityStatsFromBlock } from '../../sim/stats/panel';
 import { entityStatsFromBlock } from '../../sim/stats/panel';
 import { createBlock } from '../../sim/stats/block';
-import { GRADUATION_BLOCKS, GRADUATION_LOADOUT_SPEC } from '../panels';
+import { GRADUATION_BLOCKS, GRADUATION_LOADOUT_SPEC, characterBaseOf } from '../panels';
 import type { CharacterId } from '../characters';
 import { EQUIPMENT_REGISTRY, buildLoadout } from './catalog';
 
@@ -94,12 +94,14 @@ export function loadoutResultOf(loadout: Loadout, deps: Pick<LoadoutDeps, 'skill
 }
 
 /**
- * 角色 + 配装 → 实体出生属性：base = 该角色 70 级成长层（GRADUATION_BLOCKS[id].base），equipment = 配装汇总。
+ * 角色 + 配装 → 实体出生属性。未传等级时沿用毕业预设。
  * 换装后重新调用即得新面板（面板变化 = 由此派生的 physicalAtk / hp / pcrit … 不同）。
  */
-export function heroStatsFor(characterId: CharacterId, loadout: Loadout, deps: Pick<LoadoutDeps, 'skillInfoOf'> = {}, antiMagicThreshold?: number): EntityStatsFromBlock {
+export function heroStatsFor(characterId: CharacterId, loadout: Loadout, deps: Pick<LoadoutDeps, 'skillInfoOf'> & { level?: number } = {}, antiMagicThreshold?: number): EntityStatsFromBlock {
   const base = GRADUATION_BLOCKS[characterId];
   if (!base) throw new Error(`未知角色「${characterId}」`);
-  const block = applyLoadout(createBlock({ level: base.level, base: base.base, buff: base.buff }), loadoutResultOf(loadout, deps));
+  const level = deps.level ?? base.level;
+  const core = level === base.level ? { level, base: base.base, buff: base.buff } : { level, base: characterBaseOf(characterId, level) };
+  const block = applyLoadout(createBlock(core), loadoutResultOf(loadout, deps));
   return entityStatsFromBlock(block, { antiMagicThreshold });
 }

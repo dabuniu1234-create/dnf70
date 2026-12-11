@@ -1,9 +1,10 @@
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
-import { EQUIPMENT_REGISTRY } from '../../data/equipment';
+import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { skillIconFor } from '../../data/icons';
 import { GRADUATION_STATS } from '../../data/panels';
-import { ASURA_SLOTS, BERSERKER_SLOTS, SKILL_REGISTRY } from '../../data/skills';
+import { defaultSlotsFor } from '../../ui/skill-window-data';
+import { SKILL_REGISTRY } from '../../data/skills';
 import { DUMMY_RESPAWN_TICKS, TRAINING_DUMMY_SPAWNS, TRAINING_DUMMY_STATS, TRAINING_HERO } from '../../data/training';
 import { setPlaytestTarget, type PlaytestTarget } from '../../playtest';
 import {
@@ -230,19 +231,18 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.roomGateOpen = false;
     this.lootRng = createRng(this.seed + 13);
     this.dropSeq = 1;
-    const baseSlots =
-      launch.characterId === 'berserker'
-        ? BERSERKER_SLOTS
-        : launch.characterId === 'asura'
-          ? ASURA_SLOTS
-          : TRAINING_HERO.slots;
-    const baseHeroStats = GRADUATION_STATS[launch.characterId] ?? TRAINING_HERO.stats;
+    const baseSlots = defaultSlotsFor(launch.characterId);
+    const bag = flow.bagFor(launch.characterId);
+    const level = flow.characterLevelFor(launch.characterId);
+    const baseHeroStats = level !== undefined && level < GRADUATION_STATS[launch.characterId].level
+      ? heroStatsFor(launch.characterId, bag.loadout, { level })
+      : GRADUATION_STATS[launch.characterId];
     this.hero = this.world.spawn({
       kind: 'player',
       name: heroName,
       pos: { x: 200, y: 70 },
       // 武器增幅伤害乘区：从流程层背包的武器部位读增幅等级（amplify-rework-spec §2）
-      stats: { ...baseHeroStats, weaponAmplify: weaponAmplifyOf(flow.bagFor(launch.characterId).loadout, EQUIPMENT_REGISTRY) },
+      stats: { ...baseHeroStats, weaponAmplify: weaponAmplifyOf(bag.loadout, EQUIPMENT_REGISTRY) },
       skills: new SkillRuntime(baseSlots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
@@ -251,6 +251,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.swordmaster.rules.setWeapon(this.hero.id, 'light');
       this.swordmaster.setLoadout(this.hero, SWORDMASTER_DEFAULT_LOADOUT_ID);
     }
+    const savedSlots = flow.configuredSkillSlots(launch.characterId);
+    if (savedSlots && this.hero.skills) this.hero.skills.slots.splice(0, this.hero.skills.slots.length, ...savedSlots);
 
     // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
     this.room = new PixelStage(this, themeForDungeon(launch.dungeonId).id);

@@ -19,7 +19,8 @@ import type { Element, StatLayer, StatPanel } from '../../sim/stats/types';
 import type { GraduationTemplate } from '../../sim/stats/growth';
 import { getItem, itemLayer } from '../../sim/equipment';
 import type { EquipSlot, Loadout, WeaponType } from '../../sim/equipment/types';
-import { GRADUATION_LOADOUT, GRADUATION_TEMPLATE_PANELS, GRADUATION_TEMPLATES, graduationBaseOf, type CharacterId } from '../panels';
+import type { LegacyCharacterId as CharacterId } from '../characters';
+import { GRADUATION_LOADOUT, GRADUATION_TEMPLATE_PANELS, GRADUATION_TEMPLATES, graduationBaseOf } from '../panels';
 import { EQUIPMENT_REGISTRY } from './catalog';
 
 /** 品级 / 等级缩放规则（※ 设计值） */
@@ -41,6 +42,30 @@ export const WEAPON_TYPE_RATIO: Readonly<Record<WeaponType, { readonly phys: num
   巨剑: { phys: 1.15, mag: 0.739 },
   钝器: { phys: 1.1, mag: 0.727 },
   短剑: { phys: 0.9, mag: 1.167 },
+  // 神枪手
+  左轮枪: { phys: 1.0, mag: 0.85 },
+  手炮: { phys: 1.2, mag: 0.72 },
+  自动手枪: { phys: 0.88, mag: 1.15 },
+  步枪: { phys: 1.08, mag: 0.92 },
+  手弩: { phys: 0.96, mag: 1.04 },
+  // 魔法师
+  法杖: { phys: 0.78, mag: 1.2 },
+  魔杖: { phys: 0.85, mag: 1.08 },
+  矛: { phys: 1.12, mag: 0.82 },
+  棍棒: { phys: 1.02, mag: 0.95 },
+  扫把: { phys: 0.92, mag: 1.05 },
+  // 格斗家
+  手套: { phys: 0.86, mag: 1.14 },
+  臂铠: { phys: 1.18, mag: 0.76 },
+  爪: { phys: 1.0, mag: 0.96 },
+  拳套: { phys: 1.04, mag: 0.86 },
+  东方棍: { phys: 0.95, mag: 0.95 },
+  // 圣职者
+  十字架: { phys: 0.9, mag: 1.05 },
+  念珠: { phys: 0.82, mag: 1.18 },
+  图腾: { phys: 1.08, mag: 0.84 },
+  战斧: { phys: 1.2, mag: 0.76 },
+  镰刀: { phys: 0.96, mag: 1.06 },
 });
 
 /** 各角色的毕业武器类型（其它类型按 WEAPON_TYPE_RATIO 相对它换算） */

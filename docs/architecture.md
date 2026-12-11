@@ -69,7 +69,10 @@ HUD(src/ui) ◄── 只读 player / stepper 状态      表现层订阅事件 
 - 表现层 `syncView()` 只读规则状态做投影与镜头，**不写**规则状态。
 - 场景重启（`scene.restart()`）= 新建 `PlayerState` + `stepper.reset()` + 新种子 RNG，规则状态不跨场景存活。
   需要跨场景 / 跨会话存活的东西（等级、装备、通关记录）走 `src/save`。
-- 贴图按场景加入 Phaser 加载队列（`src/phaser/scene-assets.ts`）。启动只加载标题舞台和剑魂图集，选角、进城和进图分别加载各自的资源，已加载的纹理由 Phaser 复用。`index.html` 在入口脚本下载前显示底部加载动画，`src/ui/loading.ts` 根据队列事件更新进度条。
+- 贴图按场景加入 Phaser 加载队列（`src/phaser/scene-assets.ts`）。启动只加载标题舞台和剑魂图集，进城和进图分别加载各自的资源；角色列表和创建页通过 DOM 加载预览。`index.html` 在入口脚本下载前显示底部加载动画，`src/ui/loading.ts` 根据队列事件更新进度条。
+- 标题进入五槽角色列表，空槽进入创建页。浏览器 `localStorage` 主档 `dnf70.save.v2` 中，`characters[].id` 是角色实例 ID，`classId` 是职业 ID。流程用实例 ID 定位角色的背包、键位、技能、任务、衣柜和通关记录，Phaser 仍用职业 ID 选取表现和战斗数据。首次读到 `dnf70.save.v1` 时保留原档，把职业 ID 同时作为旧角色的实例 ID 和职业 ID 迁移到新档。
+- 基础职业与转职目录在 `src/data/characters/careers.ts`。创建页先选基础职业，再预览其转职；有 `combatId` 的转职可以进入独立道场试玩或正式创建。试玩使用临时背包、键位和衣柜，退出后还原创建表单。角色列表从 `classId` 反查职业归属，已有角色继续使用原存档 ID。
+- 创建页和角色列表通过 `character-motion-preview.ts` 绘制同一套角色预览。已有三职与全部 25 个新增职业（`ROSTER_MOTION_ART_IDS`，合计 28/28 全职业）均直接读取 4 帧 `idle / walk / move` 精灵表并预热动作切换；`career-rig.ts` 仅在图集加载失败时作为兜底绘制，退出界面时停止预览动画。
 
 ---
 
@@ -225,7 +228,7 @@ hitstop:start / hitstop:end / entity:state / entity:died / projectile:spawn|end 
 
 | 文件 | 职责 |
 |---|---|
-| `src/phaser/assets.ts` | 外部高精像素资源清单：剑魂方案 C 图集（`public/assets/actors/swordmaster-c.png`，192×144 × 20 帧，底中锚点 `(96, 134)`，光剑已加长并按技能 ID 映射到上挑 / 突刺 / 拔刀大横斩 / 施法 / 4 段普攻）、狂战士/阿修罗 2× 高清 4 帧待机、走动与奔跑图集（`public/assets/actors/{berserker,asura}-{idle,walk,move}.png`，384×288 × 4 帧，底中锚点 `(192, 268)`，狂战士采用肩扛巨剑站姿与走姿；剑魂走动图集 `swordmaster-walk.png`，192×144 × 4 帧；城镇/副本支持单击走动、双击跑动步态切换）、城镇 8 位 NPC 4 帧待机图集（`public/assets/actors/npc-{selia,kiri,krent,linus,gsd,lorien,daphne,grandis}.png`，128×144 × 4 帧，底中锚点 `(64, 134)`）及三大核心场景图层（`training` / `ghost-train` / `town`） |
+| `src/phaser/assets.ts` | 外部高精像素资源清单：剑魂方案 C 图集（`public/assets/actors/swordmaster-c.png`，192×144 × 20 帧，底中锚点 `(96, 134)`，光剑已加长并按技能 ID 映射到上挑 / 突刺 / 拔刀大横斩 / 施法 / 4 段普攻）、狂战士/阿修罗及全 25 个扩充职业（`ROSTER_MOTION_ART_IDS`，覆盖鬼剑士 / 神枪手女 / 魔法师女 / 格斗家男 / 圣职者男全部基础与转职，共 75 张新图集）2× 高清 4 帧待机、走动与奔跑图集（`public/assets/actors/{id}-{idle,walk,move}.png`，384×288 × 4 帧，底中锚点 `(192, 268)`，狂战士采用肩扛巨剑站姿与走姿；剑魂走动图集 `swordmaster-walk.png`，192×144 × 4 帧；城镇/副本支持单击走动、双击跑动步态切换）、城镇 8 位 NPC 4 帧待机图集（`public/assets/actors/npc-{selia,kiri,krent,linus,gsd,lorien,daphne,grandis}.png`，128×144 × 4 帧，底中锚点 `(64, 134)`）及三大核心场景图层（`training` / `ghost-train` / `town`） |
 | `pixel/px.ts` | 像素画笔 `Px`：整数帧缓冲（Uint32 ABGR）上的 rect / line（Bresenham 方形笔刷，不用 canvas rotate 以免抗锯齿）/ circle / Bayer 抖动 / 竖向渐变 / 光晕 / 撒点 / 横向无缝 `wrapX`；带 alpha 的落笔在缓冲内做非预乘源 over |
 | `pixel/themes.ts` | 每副本一套 `StageTheme`（天空 / 远景 / 中景 / 地面 / 前景雾 / 种子）：训练场 · 幽灵列车 · 海上列车 · 真野猪 · 蠕动之城 · 哥布林王国 · 城镇 · 标题；`themeForDungeon(dungeonId)` |
 | `pixel/sky.ts` | 天空（抖动渐变 + 星 / 月 / 云）与远景剪影（山脊 / 城市 / 森林 / 桅杆 / 丘陵废墟 / 尖塔），周期函数按纹理宽度取整保证无缝 |

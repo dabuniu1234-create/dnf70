@@ -17,9 +17,12 @@ import { DUNGEON_DIFFICULTIES, type DungeonDifficulty } from '../sim/dungeon/sch
 import { EQUIP_SLOTS, type EquipSlot, type ItemInstance, type RedStat } from '../sim/equipment/types';
 import { normalizeKeybinds } from '../sim/keybinds';
 import { LEVEL_CAP } from '../sim/stats/types';
+import { AVATAR_SET_THEMES, AVATAR_SLOT_LABELS, createInitialWardrobeState, type AvatarSetId, type AvatarSlotKey } from '../data/cash-shop';
 import {
   DEFAULT_SETTINGS,
   MAX_ENHANCE_LEVEL,
+  MAX_CHARACTERS,
+  SAVE_SCHEMA_VERSION,
   SAVED_STAT_KEYS,
   SAVE_QUALITIES,
   emptyStats,
@@ -45,7 +48,8 @@ const DIFFICULTY_SET: ReadonlySet<string> = new Set(DUNGEON_DIFFICULTIES);
 export const MAX_FATIGUE = 156;
 
 const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(['schemaVersion', 'characters', 'items', 'settings', 'meta', '_legacy']);
-const CHARACTER_KEYS: ReadonlySet<string> = new Set(['id', 'name', 'level', 'exp', 'sp', 'tp', 'stats', 'skillLevels', 'equipment', 'inventory', 'gold', 'materials', 'dungeonRecords', 'fatigue', 'slots', 'keybinds', 'nextUid']);
+const CHARACTER_KEYS: ReadonlySet<string> = new Set(['id', 'classId', 'gender', 'name', 'level', 'exp', 'sp', 'tp', 'stats', 'skillLevels', 'equipment', 'inventory', 'gold', 'materials', 'dungeonRecords', 'fatigue', 'slots', 'keybinds', 'nextUid', 'quests', 'wardrobe', 'commandLocks']);
+const OPTIONAL_CHARACTER_KEYS = new Set(['gender', 'quests', 'wardrobe', 'commandLocks']);
 const ITEM_KEYS: ReadonlySet<string> = new Set(['uid', 'itemId', 'enhance', 'amplify', 'redStat', 'enchantId', 'durability', 'count', 'bound']);
 
 function intOf(value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
@@ -56,6 +60,42 @@ function intOf(value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_
 /** 非 object / null → 空对象 */
 function objOf(value: unknown): Record<string, unknown> {
   return isObject(value) ? value : {};
+}
+
+function booleanEntries(value: unknown): Record<string, boolean> {
+  return Object.fromEntries(Object.entries(objOf(value)).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
+}
+
+function normalizeCharacterExtras(entry: Record<string, unknown>): Pick<CharacterSave, 'quests' | 'wardrobe' | 'commandLocks'> {
+  const extras: Pick<CharacterSave, 'quests' | 'wardrobe' | 'commandLocks'> = {};
+  if (isObject(entry.commandLocks)) extras.commandLocks = booleanEntries(entry.commandLocks);
+  if (isObject(entry.quests)) {
+    const active = Object.fromEntries(Object.entries(objOf(entry.quests.active)).flatMap(([id, progress]) => {
+      const values = objOf(progress).progress;
+      return Array.isArray(values) ? [[id, { progress: values.map((value: unknown) => intOf(value, 0)) }]] : [];
+    }));
+    extras.quests = { active, completed: booleanEntries(entry.quests.completed), exp: intOf(entry.quests.exp, 0) };
+  }
+  if (isObject(entry.wardrobe)) {
+    const raw = entry.wardrobe;
+    const wardrobe = createInitialWardrobeState();
+    const avatarSet = (value: unknown): AvatarSetId | null =>
+      typeof value === 'string' && Object.hasOwn(AVATAR_SET_THEMES, value) ? value as AvatarSetId : null;
+    wardrobe.cera = intOf(raw.cera, wardrobe.cera);
+    if (Array.isArray(raw.ownedIds)) wardrobe.ownedIds = raw.ownedIds.filter((id): id is string => typeof id === 'string');
+    wardrobe.equippedAvatarSet = avatarSet(raw.equippedAvatarSet);
+    for (const [slot, set] of Object.entries(objOf(raw.equippedSlots))) {
+      const id = avatarSet(set);
+      if (id && Object.hasOwn(AVATAR_SLOT_LABELS, slot)) wardrobe.equippedSlots[slot as AvatarSlotKey] = id;
+    }
+    for (const key of ['equippedWeaponCosmetic', 'equippedPetId', 'equippedAuraId'] as const) {
+      const value = raw[key];
+      if (typeof value === 'string') wardrobe[key] = value;
+    }
+    wardrobe.selectedOptions = Object.fromEntries(Object.entries(objOf(raw.selectedOptions)).filter((item): item is [string, string] => typeof item[1] === 'string'));
+    extras.wardrobe = wardrobe;
+  }
+  return extras;
 }
 
 /** 认不出的字段 → `_legacy` 的一份拷贝 */
@@ -76,9 +116,10 @@ function mergeLegacy(legacy: Record<string, unknown> | undefined, key: string, v
   return out;
 }
 
-/** v1 文档 → 修补后的完整 SaveData（输入必须是 schemaVersion = 1 的对象，否则返回 null 交给上层判定损坏） */
+/** 当前版本文档 → 修补后的完整 SaveData。旧版本先经过迁移。 */
 export function normalizeSaveData(raw: unknown): NormalizeResult | null {
-  if (!isObject(raw) || raw.schemaVersion !== 1) return null;
+  if (!isObject(raw) || raw.schemaVersion !== SAVE_SCHEMA_VERSION) return null;
+  if (Array.isArray(raw.characters) && raw.characters.length > MAX_CHARACTERS) return null;
   const warnings: string[] = [];
   const warn = (message: string): void => {
     if (warnings.length < 50) warnings.push(message);
@@ -161,7 +202,7 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
       seenIds.add(id);
       const at = `characters[${id}]`;
       // 缺字段 = 修补（补默认值），记一条让人知道的 warning
-      const missing = [...CHARACTER_KEYS].filter((key) => key !== 'id' && !(key in entry));
+      const missing = [...CHARACTER_KEYS].filter((key) => key !== 'id' && !OPTIONAL_CHARACTER_KEYS.has(key) && !(key in entry));
       if (missing.length > 0) warn(`${at} 缺少字段 ${missing.join(' / ')}，已补默认值`);
       const unknown = unknownKeys(entry, CHARACTER_KEYS);
       if (unknown) legacy = mergeLegacy(legacy, `characters:${id}`, unknown);
@@ -204,6 +245,8 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
 
       const character: CharacterSave = {
         id,
+        ...(entry.gender === 'male' || entry.gender === 'female' ? { gender: entry.gender } : {}),
+        classId: typeof entry.classId === 'string' && entry.classId ? entry.classId : id,
         name: typeof entry.name === 'string' && entry.name.length > 0 ? entry.name : id,
         level: intOf(entry.level, LEVEL_CAP, 1, LEVEL_CAP),
         exp: intOf(entry.exp, 0),
@@ -220,6 +263,7 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
         slots,
         keybinds,
         nextUid: Math.max(1, intOf(entry.nextUid, 1, 1)),
+        ...normalizeCharacterExtras(entry),
       };
 
       // 装备栏：只认合法部位 + 存在的实例
@@ -283,7 +327,7 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
   };
 
   const data: SaveData = {
-    schemaVersion: 1,
+    schemaVersion: SAVE_SCHEMA_VERSION,
     characters,
     items,
     settings,
@@ -300,7 +344,7 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
     if (!again.ok) {
       warn(`无法修补（${again.reason}），退回空存档`);
       return {
-        data: { schemaVersion: 1, characters: [], items: [], settings: { ...DEFAULT_SETTINGS }, meta: { createdAt: 0, lastSavedAt: 0, playTimeSeconds: 0 }, ...(legacy ? { _legacy: { ...legacy, unrecoverable: raw } } : { _legacy: { unrecoverable: raw } }) },
+        data: { schemaVersion: SAVE_SCHEMA_VERSION, characters: [], items: [], settings: { ...DEFAULT_SETTINGS }, meta: { createdAt: 0, lastSavedAt: 0, playTimeSeconds: 0 }, ...(legacy ? { _legacy: { ...legacy, unrecoverable: raw } } : { _legacy: { unrecoverable: raw } }) },
         warnings,
       };
     }

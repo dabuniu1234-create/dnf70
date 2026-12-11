@@ -131,6 +131,8 @@ export interface SimEvents extends Record<string, unknown> {
   'buff:ended': { id: number; buffId: string };
   /** 持续伤害跳一次 */
   'buff:tick': { id: number; buffId: string; damage: number; x: number; y: number; z: number };
+  /** 持续回复跳一次 */
+  'buff:heal': { id: number; buffId: string; amount: number; x: number; y: number; z: number };
 }
 
 export type SimEventBus = EventBus<SimEvents>;

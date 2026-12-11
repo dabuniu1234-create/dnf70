@@ -8,7 +8,10 @@
  *   穿脱只改内存里的 EquipmentBag；t14 落地后把背包换成 SaveData 里的那份，面板接口不变。
  */
 
-import type { CharacterId } from '../data/characters';
+import { NEW_CHARACTER_GOLD } from '../data/characters/creation';
+import { ARMOR_TYPE_KEY } from '../sim/equipment/types';
+import { STARTER_ARMOR_SLOTS } from '../data/equipment/armor';
+import { BASE_PROFESSION_DEFS, isBaseProfessionId, type LegacyCharacterId, type CharacterId } from '../data/characters';
 import { EQUIPMENT_REGISTRY, LOADOUT_PRESETS, MATERIAL } from '../data/equipment';
 import { getSkill } from '../data/skills';
 import {
@@ -365,7 +368,16 @@ export const STARTER_LOADOUT_PRESET = 'blue60' as const;
 export const STARTER_BAG_ITEMS: readonly string[] = ['wp_tulu', 'ss_qiannian', 'inh_mojie_light_top', 'set_sm_genzhiyuan_top', 'acc_blue60_ring', 'stone_purple65'];
 export const STARTER_MATERIALS: Readonly<Record<string, number>> = Object.freeze({ [MATERIAL.luyan]: 120, [MATERIAL.maodun]: 10, [MATERIAL.wuse]: 300 });
 
-export function createStarterBag(characterId: CharacterId): EquipmentBag {
+export function createStarterBag(characterId: CharacterId, saveId: string = characterId, gold = NEW_CHARACTER_GOLD): EquipmentBag {
+  if (isBaseProfessionId(characterId)) {
+    const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 1 }, { gold, uidPrefix: `starter_${saveId}` });
+    const armor = ARMOR_TYPE_KEY[BASE_PROFESSION_DEFS[characterId].armorType];
+    bag.equipFromBag(bag.add(`wp_starter_${characterId}`).uid, 'weapon');
+    for (const slot of STARTER_ARMOR_SLOTS) bag.equipFromBag(bag.add(`ar_starter_${armor}_${slot}`).uid, slot);
+    bag.add('hp_potion', { count: 5 });
+    bag.add('mp_potion', { count: 5 });
+    return bag;
+  }
   const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 70 }, { gold: STARTER_GOLD, materials: { ...STARTER_MATERIALS }, uidPrefix: `bag_${characterId}` });
   for (const [slot, instance] of Object.entries(LOADOUT_PRESETS[STARTER_LOADOUT_PRESET])) {
     bag.state.items.push(instance);
@@ -384,7 +396,7 @@ export const EPIC12_MATERIALS: Readonly<Record<string, number>> = Object.freeze(
   [MATERIAL.enhanceGuard]: 5,
 });
 
-const EPIC12_WEAPON_BY_CLASS: Readonly<Record<CharacterId, { itemId: string; enchantId: string }>> = Object.freeze({
+const EPIC12_WEAPON_BY_CLASS: Readonly<Record<LegacyCharacterId, { itemId: string; enchantId: string }>> = Object.freeze({
   swordmaster: { itemId: 'ss_qiannian', enchantId: 'ench_weapon_light' },
   berserker: { itemId: 'ss_duanhun', enchantId: 'ench_weapon_str_30' },
   asura: { itemId: 'ss_wuying', enchantId: 'ench_weapon_light' },
@@ -420,11 +432,12 @@ export const EPIC12_BAG_EXTRAS: readonly { itemId: string; enhance?: number; red
   { itemId: 'stone_purple65', enhance: 0 },
 ];
 
-export function createEpic12Bag(characterId: CharacterId): EquipmentBag {
+export function createEpic12Bag(characterId: CharacterId, saveId = characterId as string, gold?: number): EquipmentBag {
+  if (isBaseProfessionId(characterId)) return createStarterBag(characterId, saveId, gold ?? NEW_CHARACTER_GOLD);
   const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 70 }, {
-    gold: EPIC12_GOLD,
+    gold: gold ?? EPIC12_GOLD,
     materials: { ...EPIC12_MATERIALS },
-    uidPrefix: `ep12_${characterId}`,
+    uidPrefix: `ep12_${saveId}`,
   });
   const wp = EPIC12_WEAPON_BY_CLASS[characterId] ?? EPIC12_WEAPON_BY_CLASS.swordmaster;
   const weaponInst = bag.add(wp.itemId, { enhance: 12, enchantId: wp.enchantId, bound: true });

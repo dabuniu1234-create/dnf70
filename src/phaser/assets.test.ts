@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { PREVIEW_DESIGNS } from '../data/characters/preview-designs';
 import {
+  ROSTER_MOTION_ART_IDS,
   TOWN_PORTAL_KEY,
   TOWN_PORTAL_PATH,
   baseSkillId,
@@ -7,6 +9,7 @@ import {
   hasHeroMoveArt,
   hasHeroWalkArt,
   hasNpcArt,
+  hasRosterMotionArt,
   heroIdleSheetKey,
   heroIdleSheetPath,
   heroMoveSheetKey,
@@ -106,5 +109,14 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
   it('城镇传送阵像素资源键与相对路径配置正确', () => {
     expect(TOWN_PORTAL_KEY).toBe('artstage:portal:town');
     expect(TOWN_PORTAL_PATH).toBe('./assets/stages/town/portal.png');
+  });
+
+  it('已完成站立/行走/跑动动作图集的新职业清单与预览设计注册表一致', () => {
+    expect(ROSTER_MOTION_ART_IDS).toHaveLength(25);
+    expect([...ROSTER_MOTION_ART_IDS].sort()).toEqual(Object.keys(PREVIEW_DESIGNS).sort());
+    for (const id of ROSTER_MOTION_ART_IDS) {
+      expect(hasRosterMotionArt(id)).toBe(true);
+    }
+    expect(hasRosterMotionArt('unknown')).toBe(false);
   });
 });

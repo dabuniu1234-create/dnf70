@@ -1,0 +1,71 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { ARMOR_TYPES, WEAPON_TYPES, type SlotFamily } from '../sim/equipment/types';
+import { BASE_PROFESSION_LIST } from './characters/base-professions';
+import { PROFESSIONS } from './characters/careers';
+import { itemIconFor, professionIconFor } from './icons';
+
+const PUBLIC_DIR = join(__dirname, '..', '..', 'public');
+const ARMOR_SLOTS: readonly SlotFamily[] = ['shoulder', 'top', 'bottom', 'belt', 'shoes'];
+
+function resolvePublicAssetPath(iconUrl: string): string {
+  expect(iconUrl.startsWith('./assets/icons/items/'), iconUrl).toBe(true);
+  expect(iconUrl.endsWith('.webp'), iconUrl).toBe(true);
+  return join(PUBLIC_DIR, iconUrl.slice(2));
+}
+
+describe('装备图标映射（icons.ts）', () => {
+  it('全部 25 种武器类型均映射到唯一的 .webp 文件且文件存在', () => {
+    expect(WEAPON_TYPES).toHaveLength(25);
+    const seen = new Set<string>();
+    for (const weaponType of WEAPON_TYPES) {
+      const url = itemIconFor({ slot: 'weapon', weaponType });
+      expect(seen.has(url), `${weaponType} 重复映射到 ${url}`).toBe(false);
+      seen.add(url);
+      const filePath = resolvePublicAssetPath(url);
+      expect(existsSync(filePath), `${weaponType} 缺少图标文件 ${filePath}`).toBe(true);
+    }
+  });
+
+  it('全部 5 种防具材质 × 5 个部位均映射到唯一的 .webp 文件且文件存在', () => {
+    expect(ARMOR_TYPES).toHaveLength(5);
+    const seen = new Set<string>();
+    for (const armorType of ARMOR_TYPES) {
+      for (const slot of ARMOR_SLOTS) {
+        const url = itemIconFor({ slot, armorType, rarity: 'blue' });
+        expect(seen.has(url), `${armorType}/${slot} 重复映射到 ${url}`).toBe(false);
+        seen.add(url);
+        const filePath = resolvePublicAssetPath(url);
+        expect(existsSync(filePath), `${armorType}/${slot} 缺少图标文件 ${filePath}`).toBe(true);
+      }
+    }
+  });
+
+  it('5 个基础职业配置的防具材质与武器类型均对应有效图标文件', () => {
+    for (const prof of BASE_PROFESSION_LIST) {
+      for (const slot of ARMOR_SLOTS) {
+        const armorUrl = itemIconFor({ slot, armorType: prof.armorType, rarity: 'blue' });
+        expect(existsSync(resolvePublicAssetPath(armorUrl)), `${prof.id}/${prof.armorType}/${slot}`).toBe(true);
+      }
+      for (const weaponType of prof.weapons) {
+        const weaponUrl = itemIconFor({ slot: 'weapon', weaponType });
+        expect(existsSync(resolvePublicAssetPath(weaponUrl)), `${prof.id}/${weaponType}`).toBe(true);
+      }
+    }
+  });
+
+  it('全部 5 个基础职业图标均映射到唯一的 .webp 文件且文件存在', () => {
+    expect(PROFESSIONS).toHaveLength(5);
+    const seen = new Set<string>();
+    for (const prof of PROFESSIONS) {
+      const url = professionIconFor(prof.id);
+      expect(url.startsWith('./assets/icons/classes/'), url).toBe(true);
+      expect(url.endsWith('.webp'), url).toBe(true);
+      expect(seen.has(url), `${prof.id} 重复映射到 ${url}`).toBe(false);
+      seen.add(url);
+      const filePath = join(PUBLIC_DIR, url.slice(2));
+      expect(existsSync(filePath), `${prof.id} 缺少职业图标 ${filePath}`).toBe(true);
+    }
+  });
+});

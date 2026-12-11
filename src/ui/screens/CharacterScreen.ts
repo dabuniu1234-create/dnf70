@@ -1,196 +1,404 @@
-/**
- * 角色选择与创建（暮色道场舞台左右切换版）：
- * - 中段全透明舞台由 MenuScene 实时展示当前职业像素形象与职业光环；
- * - 顶部显示职业主名、一觉/二觉徽章、武器/防具条与切换圆点，左右悬浮雕纹切换箭头循环切职业；
- * - 底部提供随机/自定义角色名输入框（自动生成对应职业暗黑奇幻风格名）与美化后的主次操作按钮（无快捷键说明栏）。
- * - 键盘 ← / → 切换职业，Enter 确认创建，Esc 返回标题。
- */
-
-import { CHARACTER_LIST, type CharacterId } from '../../data/characters';
-import { button, el, isConfirmKey, isEscapeKey } from '../dom';
+import { type CharacterId } from '../../data/characters';
+import { PROFESSIONS, type GenderId, type ProfessionId } from '../../data/characters/careers';
+import { professionIconFor, skillIconFor } from '../../data/icons';
+import { createCharacterMotionPreview } from '../character-motion-preview';
+import { button, el, isEscapeKey } from '../dom';
 import { pickRandomCharacterName } from '../random-name';
 import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function svgIcon(className: string, viewBox: string): SVGSVGElement {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', viewBox);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', className);
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  return svg;
+}
+
+function genderIcon(gender: GenderId): SVGSVGElement {
+  const svg = svgIcon(`create-gender-icon is-${gender}`, '0 0 16 16');
+  svg.setAttribute('stroke-width', '1.7');
+  const circle = document.createElementNS(SVG_NS, 'circle');
+  if (gender === 'male') {
+    circle.setAttribute('cx', '6.5');
+    circle.setAttribute('cy', '9.5');
+    circle.setAttribute('r', '4');
+    const stem = document.createElementNS(SVG_NS, 'path');
+    stem.setAttribute('d', 'M9.4 6.6 13.5 2.5M10 2.5h3.5V6');
+    svg.append(circle, stem);
+  } else {
+    circle.setAttribute('cx', '8');
+    circle.setAttribute('cy', '6');
+    circle.setAttribute('r', '3.8');
+    const cross = document.createElementNS(SVG_NS, 'path');
+    cross.setAttribute('d', 'M8 9.8V14.5M5.6 12.4h4.8');
+    svg.append(circle, cross);
+  }
+  return svg;
+}
+
+function diceIcon(): SVGSVGElement {
+  const svg = svgIcon('create-dice-icon', '0 0 16 16');
+  svg.setAttribute('stroke-width', '1.4');
+  const box = document.createElementNS(SVG_NS, 'rect');
+  box.setAttribute('x', '2');
+  box.setAttribute('y', '2');
+  box.setAttribute('width', '12');
+  box.setAttribute('height', '12');
+  box.setAttribute('rx', '2.5');
+  svg.appendChild(box);
+  for (const [cx, cy] of [
+    [5.2, 5.2],
+    [10.8, 5.2],
+    [8, 8],
+    [5.2, 10.8],
+    [10.8, 10.8],
+  ]) {
+    const dot = document.createElementNS(SVG_NS, 'circle');
+    dot.setAttribute('cx', String(cx));
+    dot.setAttribute('cy', String(cy));
+    dot.setAttribute('r', '1');
+    dot.setAttribute('fill', 'currentColor');
+    dot.setAttribute('stroke', 'none');
+    svg.appendChild(dot);
+  }
+  return svg;
+}
+
 export interface CharacterChoice {
-  characterId: CharacterId;
+  characterId: ProfessionId;
+  gender: GenderId;
   name: string;
 }
 
-export interface CharacterScreenOptions extends ScreenOptions {
-  initialId?: CharacterId;
-  initialName?: string;
-  onPreview?: (id: CharacterId) => void;
-  onConfirm: (choice: CharacterChoice) => void;
+export interface CareerDraft {
+  profession: ProfessionId;
+  gender?: GenderId;
+  career: string;
+  name: string;
+}
+
+interface CharacterScreenOptions extends ScreenOptions {
+  draft?: CareerDraft;
+  onTrial: (characterId: CharacterId, draft: CareerDraft) => void;
+  onConfirm: (choice: CharacterChoice) => string | null;
   onBack: () => void;
 }
 
 export function showCharacterScreen(options: CharacterScreenOptions): ScreenHandle {
-  const mount = mountScreen({ parent: options.parent, className: 'is-select' });
-  const { wrap } = mount;
-  // 移除居中大黑盒，让舞台中央留给 Phaser 实时角色立绘
-  mount.panel.remove();
+  const mount = mountScreen({ parent: options.parent, className: 'character-menu is-character-creation', panelClassName: 'character-menu-panel' });
+  const { panel } = mount;
 
-  const spotlight = el('div', 'title-spotlight select-spotlight');
-  const stage = el('div', 'select-stage');
+  const header = el('header', 'create-character-header');
+  const title = el('h1', 'character-menu-title', '创建角色');
+  header.append(title);
 
-  let selected: CharacterId = CHARACTER_LIST.some((c) => c.id === options.initialId)
-    ? options.initialId!
-    : (CHARACTER_LIST[0]?.id ?? 'swordmaster');
+  const form = el('form', 'create-character-form');
+  const classes = el('div', 'create-character-classes');
+  classes.setAttribute('role', 'group');
+  classes.setAttribute('aria-label', '基础职业');
+  classes.appendChild(el('h2', 'create-character-section-title', '基础职业'));
 
-  // —— 顶部职业名称区（仅展示纯粹职业名与切换圆点） ——
-  const top = el('header', 'select-top');
-  const heroName = el('h2', 'select-hero-name');
+  const stage = el('div', 'create-character-stage');
+  const genderSwitch = el('div', 'create-gender-switch');
+  genderSwitch.setAttribute('role', 'group');
+  genderSwitch.setAttribute('aria-label', '切换性别');
+  const animation = createCharacterMotionPreview();
+  mount.addCleanup(animation.dispose);
+  const view = el('div', 'career-animation-view');
+  const summonCircle = el('img', 'career-summon-circle');
+  summonCircle.src = './assets/ui/summoning-circle.webp';
+  summonCircle.alt = '';
+  summonCircle.setAttribute('aria-hidden', 'true');
+  summonCircle.draggable = false;
+  view.append(summonCircle, animation.canvas);
+  const stageBadge = el('p', 'create-stage-badge is-hidden', '\u00A0');
+  stage.append(genderSwitch, view, stageBadge);
 
-  const dotsRow = el('div', 'select-dots');
-  const dots = new Map<CharacterId, HTMLButtonElement>();
-  for (const character of CHARACTER_LIST) {
-    const dot = button('', 'select-dot');
-    dot.setAttribute('data-character', character.id);
-    dot.setAttribute('aria-label', `选择${character.name}`);
-    dot.addEventListener('click', () => select(character.id));
-    dots.set(character.id, dot);
-    dotsRow.appendChild(dot);
-  }
+  const details = el('div', 'create-character-details');
+  const classTitle = el('h2', 'character-menu-name');
+  const story = el('p', 'create-character-story');
+  const careersCard = el('section', 'create-detail-card create-careers-card');
+  const careerHeading = el('h3', 'create-character-section-title', '转职方向（Lv.15）');
+  const careerList = el('ul', 'create-career-list');
+  careerList.setAttribute('aria-label', '转职方向');
+  careersCard.append(careerHeading, careerList);
 
-  top.append(heroName, dotsRow);
+  const skillsCard = el('section', 'create-detail-card create-skills-card');
+  const skillHeading = el('h3', 'create-character-section-title', '基础技能');
+  skillHeading.id = 'create-character-skills-heading';
+  const skills = el('ul', 'create-character-skills has-icons');
+  skills.setAttribute('aria-labelledby', skillHeading.id);
+  const skillPopover = el('div', 'create-skill-popover');
+  skillPopover.setAttribute('role', 'tooltip');
+  skillPopover.setAttribute('aria-live', 'polite');
+  skillPopover.hidden = true;
+  skillsCard.append(skillHeading, skills, skillPopover);
 
-  // —— 中段左右职业切换箭头 + 后排角色快捷点选热区 ——
-  const hotLeft = button('', 'select-slot-hit is-left');
-  hotLeft.setAttribute('data-action', 'slot-left');
-  hotLeft.setAttribute('aria-label', '转到左侧职业');
+  const status = el('p', 'character-menu-message create-character-status', '\u00A0');
+  status.setAttribute('role', 'status');
+  details.append(classTitle, story, careersCard, skillsCard, status);
 
-  const hotRight = button('', 'select-slot-hit is-right');
-  hotRight.setAttribute('data-action', 'slot-right');
-  hotRight.setAttribute('aria-label', '转到右侧职业');
-
-  const nav = el('div', 'select-nav');
-  const prevBtn = button('‹', 'select-arrow is-prev');
-  prevBtn.setAttribute('data-action', 'prev-character');
-  prevBtn.setAttribute('aria-label', '上一个职业');
-
-  const nextBtn = button('›', 'select-arrow is-next');
-  nextBtn.setAttribute('data-action', 'next-character');
-  nextBtn.setAttribute('aria-label', '下一个职业');
-  nav.append(prevBtn, nextBtn);
-
-  // —— 底部紧凑创建控制台 ——
-  const bottom = el('footer', 'select-bottom');
-  const consoleBox = el('div', 'select-console');
-
-  const nameRow = el('div', 'select-name-row');
-  const nameLabel = el('label', 'field-label', '角色名');
-  const input = el('input', 'text-input select-name-input');
-  input.id = 'select-character-name';
-  nameLabel.htmlFor = input.id;
-  input.type = 'text';
+  const label = el('label', 'field-label', '角色名');
+  const input = el('input', 'text-input');
+  input.id = 'new-character-name';
+  label.htmlFor = input.id;
+  input.name = 'characterName';
   input.maxLength = 8;
-  input.placeholder = '输入或随机角色名';
-  input.setAttribute('data-field', 'character-name');
   input.autocomplete = 'off';
   input.spellcheck = false;
-  input.addEventListener('focus', () => input.select());
+  input.setAttribute('aria-describedby', 'create-character-message');
+  const instructions = '1–8 个字，可使用字母、汉字、数字或下划线。';
+  const message = el('p', 'character-menu-message', instructions);
+  message.id = 'create-character-message';
+  message.setAttribute('aria-live', 'polite');
+  const inputRow = el('div', 'create-character-input');
+  const random = button('', 'character-menu-action create-random-btn');
+  random.setAttribute('aria-label', '随机生成角色名');
+  random.append(diceIcon(), el('span', undefined, '随机'));
+  inputRow.append(input, random);
+  const nameField = el('div', 'create-character-name-field');
+  nameField.append(label, inputRow, message);
 
-  const randomBtn = button('', 'btn-select-random');
-  randomBtn.setAttribute('data-action', 'random-name');
-  randomBtn.setAttribute('aria-label', '随机生成角色名');
-  randomBtn.append(el('span', 'select-random-icon', '✦'), el('span', undefined, '随机'));
+  const actions = el('div', 'character-menu-actions');
+  const trial = button('试玩转职', 'character-menu-action');
+  const submit = button('创建角色', 'character-menu-action is-primary');
+  submit.type = 'submit';
+  const back = button('返回', 'character-menu-action');
+  actions.append(back, trial, submit);
+  const footer = el('footer', 'create-character-footer');
+  footer.append(nameField, actions);
+  form.append(classes, stage, details, footer);
+  panel.append(header, form);
 
-  nameRow.append(nameLabel, input, randomBtn);
+  let profession = PROFESSIONS.find((entry) => entry.id === options.draft?.profession) ?? PROFESSIONS[0]!;
+  let gender: GenderId = options.draft?.gender ?? profession.defaultGender;
+  let selectedSkillIndex: number | null = null;
+  let skillButtons: HTMLButtonElement[] = [];
+  let automaticName = !options.draft;
+  input.value = options.draft?.name ?? '';
 
-  const actions = el('div', 'select-actions');
-  const confirm = button('创建并进入城镇', 'btn-select-primary');
-  confirm.setAttribute('data-action', 'confirm-character');
-  const back = button('返回标题', 'btn-select-secondary');
-  back.setAttribute('data-action', 'back');
-  actions.append(confirm, back);
+  const classButtons = PROFESSIONS.map((entry) => {
+    const option = button('', 'create-character-class');
+    option.dataset.profession = entry.id;
+    const content = el('span', 'create-class-content');
+    const classIcon = el('img', 'create-class-icon');
+    classIcon.src = professionIconFor(entry.id);
+    classIcon.alt = '';
+    content.append(classIcon, el('span', undefined, entry.name));
+    option.appendChild(content);
+    option.addEventListener('click', () => {
+      if (entry === profession) return;
+      profession = entry;
+      gender = entry.defaultGender;
+      selectedSkillIndex = null;
+      sync();
+    });
+    classes.appendChild(option);
+    return option;
+  });
 
-  consoleBox.append(nameRow, actions);
-  bottom.appendChild(consoleBox);
+  function clearError(): void {
+    message.textContent = instructions;
+    message.classList.remove('is-error');
+    input.removeAttribute('aria-invalid');
+  }
 
-  stage.append(top, hotLeft, hotRight, nav, bottom);
-  wrap.append(spotlight, stage);
+  function renderSkillPopover(): void {
+    const skill = selectedSkillIndex !== null ? profession.basicSkills[selectedSkillIndex] : undefined;
+    for (let i = 0; i < skillButtons.length; i++) {
+      skillButtons[i]!.setAttribute('aria-pressed', String(i === selectedSkillIndex));
+    }
+    if (!skill || selectedSkillIndex === null) {
+      skillPopover.hidden = true;
+      skillPopover.replaceChildren();
+      return;
+    }
 
-  [top, bottom].forEach((node, index) => node.style.setProperty('--i', String(index)));
+    const head = el('div', 'create-skill-popover-head');
+    const icon = el('img', 'create-skill-popover-icon');
+    icon.src = skillIconFor(skill.id);
+    icon.alt = '';
+    head.append(icon, el('strong', undefined, skill.name));
 
-  let isAutoName = !(options.initialName && options.initialName.trim().length > 0);
-  input.value = options.initialName?.trim() || pickRandomCharacterName(selected);
+    skillPopover.style.setProperty('--popover-arrow-left', `${(selectedSkillIndex + 0.5) * 20}%`);
+    skillPopover.replaceChildren(head, el('p', 'create-skill-popover-desc', skill.description));
+    skillPopover.hidden = false;
+  }
+
+  function renderCareers(): void {
+    careerList.replaceChildren(
+      ...profession.careers.map((entry) => {
+        const item = el('li', 'create-career-item');
+        const head = el('div', 'create-career-head');
+        head.appendChild(el('strong', 'create-career-name', entry.name));
+        const badge = el('span', entry.combatId ? 'create-career-badge is-open' : 'create-career-badge', entry.combatId ? '已开放' : '规划中');
+        head.appendChild(badge);
+        item.append(head, el('p', 'create-career-desc', entry.style));
+        return item;
+      }),
+    );
+  }
+
+  function renderBasicSkills(): void {
+    skillButtons = [];
+    skills.replaceChildren(
+      ...profession.basicSkills.map((skill, index) => {
+        const item = el('li');
+        const btn = button('', 'create-character-skill');
+        btn.dataset.skillId = skill.id;
+        btn.setAttribute('aria-pressed', String(index === selectedSkillIndex));
+        const icon = el('img');
+        icon.src = skillIconFor(skill.id);
+        icon.alt = '';
+        btn.append(icon, el('span', undefined, skill.name));
+        btn.addEventListener('click', () => {
+          selectedSkillIndex = selectedSkillIndex === index ? null : index;
+          renderSkillPopover();
+        });
+        skillButtons.push(btn);
+        item.appendChild(btn);
+        return item;
+      }),
+    );
+    renderSkillPopover();
+  }
+
+  function currentGenderOption() {
+    return profession.genders.find((entry) => entry.gender === gender)
+      ?? profession.genders.find((entry) => entry.gender === profession.defaultGender)
+      ?? profession.genders[0]!;
+  }
+
+  function renderGenderSwitch(): void {
+    const showSwitch = profession.genders.length > 1;
+    genderSwitch.classList.toggle('is-hidden', !showSwitch);
+    if (!showSwitch) {
+      genderSwitch.replaceChildren();
+      return;
+    }
+    genderSwitch.replaceChildren(
+      ...profession.genders.map((opt) => {
+        const btn = button('', 'create-gender-btn');
+        btn.dataset.gender = opt.gender;
+        btn.setAttribute('aria-pressed', String(opt.gender === gender));
+        btn.append(genderIcon(opt.gender), el('span', undefined, opt.label));
+        btn.addEventListener('click', () => {
+          if (opt.gender === gender) return;
+          gender = opt.gender;
+          sync(false);
+        });
+        return btn;
+      }),
+    );
+  }
+
+  function defaultCareerForCurrent() {
+    return profession.careers.find((entry) => Boolean(entry.combatId));
+  }
+
+  function sync(generateName = true): void {
+    const genderOpt = currentGenderOption();
+    gender = genderOpt.gender;
+    const defaultCareer = defaultCareerForCurrent();
+    const combatId = defaultCareer?.combatId;
+    mount.wrap.dataset.character = profession.id;
+    renderGenderSwitch();
+    animation.show(`${profession.name}（${genderOpt.label}）`, genderOpt.modelId);
+    stageBadge.textContent = genderOpt.hasSpriteArt ? '\u00A0' : `${profession.name}（${genderOpt.label}）形象待绘制 · 预览轮廓`;
+    stageBadge.classList.toggle('is-hidden', genderOpt.hasSpriteArt);
+
+    const genderPill = profession.genders.length > 1 ? el('span', 'create-gender-pill') : null;
+    if (genderPill) genderPill.append(genderIcon(genderOpt.gender), el('span', undefined, genderOpt.label));
+    classTitle.replaceChildren(
+      document.createTextNode(profession.name),
+      ...(genderPill ? [genderPill] : []),
+    );
+    story.textContent = genderOpt.story ?? profession.story;
+
+    renderCareers();
+    renderBasicSkills();
+
+    status.classList.toggle('is-hidden', Boolean(combatId));
+    status.textContent = combatId ? '\u00A0' : '该职业暂无开放转职试玩。';
+    trial.disabled = !combatId;
+    classButtons.forEach((option) => option.setAttribute('aria-pressed', String(option.dataset.profession === profession.id)));
+    if (automaticName && generateName) input.value = pickRandomCharacterName(profession.id, input.value);
+    clearError();
+  }
 
   input.addEventListener('input', () => {
-    isAutoName = false;
+    automaticName = false;
+    clearError();
   });
-
-  const sync = (notifyPreview: boolean): void => {
-    const character = CHARACTER_LIST.find((c) => c.id === selected);
-    if (character) heroName.textContent = character.name;
-
-    for (const [id, dot] of dots) {
-      const on = id === selected;
-      dot.classList.toggle('is-active', on);
-      dot.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-
-    if (notifyPreview) options.onPreview?.(selected);
-  };
-
-  function select(id: CharacterId): void {
-    if (selected === id) return;
-    selected = id;
-    if (isAutoName) {
-      input.value = pickRandomCharacterName(selected, input.value);
-    }
-    sync(true);
-  }
-
-  function stepSelect(delta: number): void {
-    if (CHARACTER_LIST.length === 0) return;
-    const index = CHARACTER_LIST.findIndex((c) => c.id === selected);
-    const next = (index + delta + CHARACTER_LIST.length) % CHARACTER_LIST.length;
-    const nextId = CHARACTER_LIST[next]?.id;
-    if (nextId) select(nextId);
-  }
-
-  prevBtn.addEventListener('click', () => stepSelect(-1));
-  nextBtn.addEventListener('click', () => stepSelect(1));
-  hotLeft.addEventListener('click', () => stepSelect(-1));
-  hotRight.addEventListener('click', () => stepSelect(1));
-
-  randomBtn.addEventListener('click', () => {
-    input.value = pickRandomCharacterName(selected, input.value);
-    isAutoName = true;
+  random.addEventListener('click', () => {
+    automaticName = true;
+    input.value = pickRandomCharacterName(profession.id, input.value);
+    clearError();
   });
-
-  let done = false;
-  const finish = (action: () => void): void => {
-    if (done) return;
-    done = true;
-    mount.dispose();
-    action();
+  trial.addEventListener('click', () => {
+    const defaultCareer = defaultCareerForCurrent();
+    if (!defaultCareer?.combatId) return;
+    options.onTrial(defaultCareer.combatId, {
+      profession: profession.id,
+      gender,
+      career: defaultCareer.id,
+      name: input.value,
+    });
+  });
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = input.value.trim().normalize('NFKC');
+    const error = /^[\p{L}\p{N}_]{1,8}$/u.test(name)
+      ? options.onConfirm({ characterId: profession.id, gender, name })
+      : '请输入 1–8 个字的有效角色名。';
+    if (error) {
+      message.textContent = error;
+      message.classList.add('is-error');
+      input.setAttribute('aria-invalid', 'true');
+      input.focus();
+    }
+  });
+  back.addEventListener('click', options.onBack);
+  const onPanelPointerDown = (event: Event): void => {
+    if (selectedSkillIndex === null) return;
+    if (event.target instanceof Node && !skillsCard.contains(event.target)) {
+      selectedSkillIndex = null;
+      renderSkillPopover();
+    }
   };
-
-  const confirmChoice = (): void => {
-    const name = input.value.trim() || pickRandomCharacterName(selected);
-    finish(() => options.onConfirm({ characterId: selected, name }));
-  };
-
-  confirm.addEventListener('click', confirmChoice);
-  back.addEventListener('click', () => finish(options.onBack));
+  panel.addEventListener('pointerdown', onPanelPointerDown);
+  mount.addCleanup(() => panel.removeEventListener('pointerdown', onPanelPointerDown));
 
   mount.addKeyHandler((event) => {
-    const inInput = event.target instanceof HTMLInputElement;
-    if (event.code === 'ArrowLeft' || event.code === 'ArrowRight') {
-      if (inInput) return;
+    if (event.isComposing) return;
+    if (isEscapeKey(event)) {
       event.preventDefault();
-      stepSelect(event.code === 'ArrowRight' ? 1 : -1);
-    } else if (isConfirmKey(event)) {
-      if (event.code === 'Space' && inInput) return;
-      event.preventDefault();
-      confirmChoice();
-    } else if (isEscapeKey(event)) {
-      event.preventDefault();
-      finish(options.onBack);
+      if (selectedSkillIndex !== null) {
+        selectedSkillIndex = null;
+        renderSkillPopover();
+        return;
+      }
+      options.onBack();
+      return;
     }
+    if (!(event.target instanceof HTMLButtonElement)) return;
+    const group = classes.contains(event.target) ? classButtons : [];
+    if (!group.length || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.code)) return;
+    event.preventDefault();
+    const offset = event.code === 'ArrowLeft' || event.code === 'ArrowUp' ? -1 : 1;
+    const next = group[(group.indexOf(event.target) + offset + group.length) % group.length]!;
+    next.focus();
+    next.click();
   });
 
-  sync(true);
+  sync();
+  const initial = classButtons.find((option) => option.dataset.profession === profession.id);
+  initial?.focus({ preventScroll: true });
   return { dispose: mount.dispose };
 }

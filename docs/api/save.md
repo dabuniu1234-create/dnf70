@@ -5,19 +5,19 @@
 > `src/ui/storage.ts` 是唯一读写持久化存储的地方（loadSave / writeSave / clearSave + 内存主档 SaveStore）。
 > 玩家可见的结果：**背包 / 装备 / 金币 / 材料 / 键位 / 技能槽 / 疲劳 / 通关记录退出重进不丢**（已接进 `src/ui/flow.ts`，见 §4）。
 
-## 1. 存档结构（SaveData v1）
+## 1. 存档结构（SaveData v2）
 
 ```ts
-interface SaveDataV1 {
-  schemaVersion: 1;
-  characters: CharacterSave[];   // 每角色一条（剑魂 / 狂战士 / 阿修罗），按 id 查
+interface SaveData {
+  schemaVersion: 2;
+  characters: CharacterSave[];   // 每个角色实例一条，最多 5 条
   items: ItemInstance[];          // 全局物品实例表（强化 / 增幅 / 红字 / 附魔 / 耐久全在实例上）；角色只存 uid
   settings: { volume: number; quality: 'low'|'medium'|'high'; showDamage: boolean };
   meta: { createdAt; lastSavedAt; playTimeSeconds; legacyKeybindsImported?: boolean };
   _legacy?: Record<string, unknown>;   // 迁移时无法映射的字段原样保留
 }
 interface CharacterSave {
-  id: string; name: string;
+  id: string; classId: string; name: string;
   level: number; exp: number; sp: number; tp: number;
   stats: SavedStats;              // 面板快照 {str,int,vit,spr,hp,mp,physAtk,magAtk,independent,pCrit,mCrit}（重进后按装备重算校验）
   skillLevels: Record<string, number>;
@@ -29,6 +29,9 @@ interface CharacterSave {
   slots: (string | null)[];       // 14 格技能槽
   keybinds: Keybinds;             // 按角色保存（main-design §2.12）
   nextUid: number;                // 该角色背包的实例 uid 序列（防重进后撞号）
+  quests?: QuestState;
+  wardrobe?: CashWardrobeState;
+  commandLocks?: Record<string, boolean>;
 }
 ```
 
@@ -49,9 +52,9 @@ interface CharacterSave {
 | 函数 | 作用 |
 |---|---|
 | `validateSaveData(unknown)` | **结构校验，不修补**：`{ ok: true, data }` 或 `{ ok: false, reason, errors }`（引用完整性、uid / 角色 id 重复、键位合法性、技能槽长度…） |
-| `normalizeSaveData(raw)` | **读档修补，永不抛错**：不是 v1 对象返回 null；否则逐字段补默认、删悬空引用、同一实例只保留先出现的那处引用、孤儿实例归还第一个角色背包、`nextUid` 抬到前缀最大序号 + 1、未知字段进 `_legacy`；返回 `{ data, warnings }`。注册表里查不到 itemId 的实例**保留不删** |
+| `normalizeSaveData(raw)` | **读档修补**：非当前版本或角色数超过上限时返回 null；否则补默认、修复物品引用、归还孤儿、校准 `nextUid`、把未知字段放入 `_legacy`。注册表里查不到 itemId 的实例继续保留 |
 | `detectSaveVersion(raw)` | 数字 `schemaVersion`；旧键位档（`characters` 是 Record、没有 `items`）= 0；认不出 = null |
-| `MIGRATIONS` / `migrateV0ToV1` | vN → vN+1 纯函数表（键 = 起始版本）。现在只有 v0（旧键位档）→ v1 |
+| `MIGRATIONS` | v0（旧键位档）→ v1 → v2。v1 → v2 为旧角色补 `classId`，沿用原实例 ID 与物品引用 |
 | `migrateSave(rawText, hooks?)` | 原档文本 → 当前版本：`{ ok: true, data, fromVersion, migrated, warnings }` 或 `{ ok: false, reason, fromVersion, overwriteAllowed }`。只升不降；`hooks.backup(rawText)` 返回 false = 迁移前备份失败 → 中止；迁移抛错 / 高于当前版本 → `overwriteAllowed: false`；`hooks.migrations` 可注入自定义链（单测用） |
 | `importLegacyKeybinds(data, legacyRaw)` | 把旧键位档并进一份已有存档（只导一次：`meta.legacyKeybindsImported`） |
 | `toSaveData({ characters, settings?, meta?, legacy? })` | 角色进度 + BagState → SaveData（实例表 = 各角色「身上装备 + 背包物品」去重；可选字段去掉 undefined，与 JSON 往返同形）。`toSaveDataDetailed` 另返回被丢弃的重复 uid |
@@ -63,7 +66,7 @@ interface CharacterSave {
 | `spendFatigue(fatigue, cost)` | 扣疲劳，不低于 0 |
 | `statsFromPanel(panel)` / `reconcileStats(saved, recomputed)` | 面板 → 快照；读档校验（容差：相对 2% 或绝对 1），以重算为准 |
 | `defaultCharacterKeybinds(id, slots?)` / `normalizeCharacterKeybinds(raw)` | 键位快照（不变，见 docs/api/keybinds.md §4） |
-| `SAVE_SCHEMA_VERSION` / `SAVE_STORAGE_KEY` / `SAVE_BACKUP_KEY` | `1` / `dnf70.save.v1` / `dnf70.save.backup` |
+| `SAVE_SCHEMA_VERSION` / `SAVE_STORAGE_KEY` / `SAVE_BACKUP_KEY` | `2` / `dnf70.save.v2` / `dnf70.save.backup` |
 
 规则层模块：`schema.ts`（结构 + 校验 + 快照）、`normalize.ts`（修补）、`migrations.ts`（迁移链）、`serialize.ts`（互转 / 记录）。
 
@@ -77,26 +80,26 @@ interface CharacterSave {
 | `clearSave(storage?)` | 删主档 / 备份 / 隔离档（旧键位档不动） |
 | `SaveStore`（`new SaveStore({ storage?, registry, bagDeps?, newCharacter?, defaultSlots?, legacyKeybindsKey?, now? })`） | 内存主档，流程层唯一入口：`data` / `load` / `persistent` / `isDirty`；`bagFor(id)`、`ensureCharacter(id, name?)`、`progressOf(id)`、`patch(id, changes)`、`getKeybinds / setKeybinds`（= `KeybindBacking`：`get / set`）、`subscribe`、`setFatigue`、`recordDungeonRun`、`patchSettings`、`markDirty`、`sync`、`flush`、`flushIfDirty`、`startNewGame` |
 
-`loadSave` 的流程：主档 → `migrateSave`（迁移前备份原档）→ 成功即用；主档不可用时，来自更新版本 → `newer-version`（原档不动），损坏 → 试备份档（成功 = `recoveredFromBackup: true`），都不行 → `corrupt`（**不会当成空档覆盖**）。主档不存在 → 看旧键位档（`dnf70.keybinds.v2`）：有就 v0 → v1 迁移 + 备份旧档原文 + 写新主档（`importedLegacyKeybinds`），没有 → `empty`。
+`loadSave` 优先读取 v2 主档，其次读取 v1 主档，最后导入旧键位档。迁移前备份原文，v1 主档原键保留。来自更新版本的档返回 `newer-version`，损坏时尝试备份，恢复失败返回 `corrupt`。
 
-存储 key：`dnf70.save.v1`（主档，随 schemaVersion 换 key，旧档保留）、`dnf70.save.backup`（上一份主档原文）、`dnf70.save.corrupt`（损坏主档原文隔离）、`dnf70.keybinds.v2`（旧键位档；接了 backing 后不再写入，首次启动并入主档）。
+存储键包括 `dnf70.save.v2`（主档）、`dnf70.save.v1`（旧版主档）、`dnf70.save.backup`（上份备份）、`dnf70.save.corrupt`（损坏原文）和 `dnf70.keybinds.v2`（旧键位档）。
 
 ## 4. 已接入流程层（`src/ui/flow.ts`，2026-12-10，COORDINATION 已登记）
 
 | 时机 | 做了什么 |
 |---|---|
 | 启动 | `flow.save`（`SaveStore`）：`loadSave` → 主档；`flow.saveNotice`（null = 正常）给出「存档损坏 / 来自更新版本 / 浏览器禁用存储」的文字 |
-| 新角色 | `flow.bagFor(id)` 第一次取用时：`ensureCharacter` 建角色记录 + 演示配装（`createStarterBag`）作为初始装备 → 立即可存 |
+| 新角色 | 创建页调用 `SaveStore.createProfile()`，存档写入 1 级、100 金币和当前职业试玩配装。存档落盘后占用角色位，满 5 个时拒绝创建 |
 | 背包 / 装备 / 金币 / 材料 | 各面板（背包、NPC 对话、增幅炉）直接改 `flow.bagFor(id)` 的 `EquipmentBag`；`SaveStore.flush()` 把它同步回存档 |
 | 键位 / 技能槽 | `createKeybindStore({ backing: flow.save })`：改键 / 摆槽直接进 `characters[].keybinds / slots`（旧 key 不再写） |
 | 疲劳 | 进本扣疲劳 → `setFatigue` + `flush`；选角进城镇时从存档读回该角色疲劳 |
 | 通关记录 | 结算时 `recordDungeonRun`（训练场不计；难度暂记 `normal`，`GameLaunch` 还没有难度字段） |
 | 写盘时机 | 切页（`setScreen`）、关面板（`closePanel`）、进本、结算；兜底：每 3 秒 + `pagehide` / `visibilitychange`（`attach()` 时启动） |
-| 损坏 / 新版本档 | `SaveStore.persistent = false`：本局照常玩（内存主档），**不覆盖坏档 / 新档** |
+| 损坏 / 新版本档 | `SaveStore.persistent = false`，选角页提示具体原因并保留原档 |
 
 ## 5. 接线清单（给 lead / 后续成员，按优先级）
 
-1. **标题页提示**：`TitleScreen` 显示 `flow.saveNotice`（非 null 时）；玩家确认后调 `flow.save.startNewGame()`（清盘并新建）→ 再刷新提示。目前只有 `console` 可查、没有可见入口。
+1. **存档提示**由选角页显示。`SaveStore.startNewGame()` 提供显式清档能力，调用方须获得玩家确认。
 2. **设置页**：音量 / 画质 / 飘字开关 → `flow.save.patchSettings({ volume, quality, showDamage })`；读 `flow.save.data.settings`。
 3. **等级 / 经验 / SP·TP / 面板快照**（角色系统落地时）：战斗 / 结算里 `flow.save.patch(id, { level, exp, sp, tp, stats: statsFromPanel(panel), skillLevels })`；读档后用 `reconcileStats(saved, statsFromPanel(heroStatsFor(...)))` 校验，以重算为准。
 4. **副本结算的真实掉落**：`DungeonScene` 接入后 `makeRun(dungeon, { loot: createDefaultLootProvider() })`；结算 `applyLoot(flow.bagFor(characterId), result.loot, EQUIPMENT_REGISTRY)` → `flow.save.flush()`。`flow-data.rollDrops()` 是展示用的占位（不产生实例），接入真实掉落后替换。`GameLaunch` 加 `difficulty` 字段后，把 `recordDungeonRun` 里的 `'normal'` 换成真实难度。

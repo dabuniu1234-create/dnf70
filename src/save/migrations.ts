@@ -13,7 +13,7 @@
  */
 
 import { normalizeSaveData } from './normalize';
-import { SAVE_SCHEMA_VERSION, validateSaveData, type SaveData } from './schema';
+import { MAX_CHARACTERS, SAVE_SCHEMA_VERSION, validateSaveData, type SaveData } from './schema';
 
 export type MigrationFn = (raw: Record<string, unknown>) => unknown;
 
@@ -25,7 +25,19 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  */
 export const MIGRATIONS: Readonly<Record<number, MigrationFn>> = Object.freeze({
   0: migrateV0ToV1,
+  1: migrateV1ToV2,
 });
+
+/** 原来以职业 ID 存档，保留它作为旧角色的实例 ID 与物品归属。 */
+export function migrateV1ToV2(raw: Record<string, unknown>): unknown {
+  return {
+    ...raw,
+    schemaVersion: 2,
+    characters: Array.isArray(raw.characters)
+      ? raw.characters.map((entry: unknown) => isObject(entry) ? { ...entry, classId: entry.id } : entry)
+      : raw.characters,
+  };
+}
 
 /** v0（旧键位档）→ v1 骨架：characters: Record<id, {keybinds, slots}> → characters[]；认不出的顶层字段进 _legacy */
 export function migrateV0ToV1(raw: Record<string, unknown>): unknown {
@@ -138,7 +150,7 @@ export function migrateSave(rawText: string, hooks: MigrateHooks = {}): MigrateO
 }
 
 /**
- * 把旧键位档并入一份已有的 v1 存档（只导一次的「一次」由调用方用 meta.legacyKeybindsImported 记录）：
+ * 把旧键位档并入一份已有的存档（由 meta.legacyKeybindsImported 记录是否已导入）：
  * 存档里已有的角色 → 键位 / 技能槽以旧档为准（旧档技能槽全空时保留存档里的）；没有的角色 → 建一条空记录（物品由新建角色流程补）。
  */
 export function importLegacyKeybinds(data: SaveData, legacyRaw: unknown): { data: SaveData; imported: readonly string[] } {
@@ -146,20 +158,19 @@ export function importLegacyKeybinds(data: SaveData, legacyRaw: unknown): { data
   if (!isLegacy || data.meta.legacyKeybindsImported) return { data, imported: [] };
   const imported: string[] = [];
   const characters = data.characters.map((character) => ({ ...character }));
-  const migrated = migrateV0ToV1(legacyRaw as Record<string, unknown>);
-  const normalized = normalizeSaveData(migrated);
-  if (!normalized) return { data, imported };
-  for (const legacy of normalized.data.characters) {
+  const migrated = migrateSave(JSON.stringify(legacyRaw));
+  if (!migrated.ok) return { data, imported };
+  for (const legacy of migrated.data.characters) {
     const target = characters.find((character) => character.id === legacy.id);
     if (target) {
       target.keybinds = legacy.keybinds;
       if (legacy.slots.some((slot) => slot !== null)) target.slots = legacy.slots;
       // 旧档的 uid 序列没有记录：至少不要和已有实例撞号
       target.nextUid = Math.max(target.nextUid, legacy.nextUid);
-    } else {
+    } else if (characters.length < MAX_CHARACTERS) {
       // 旧档里只有键位记录、存档里还没有的角色：建一条空进度（等级 1 / 空背包），第一次进游戏时由新建角色流程补初始装备
       characters.push({ ...legacy, level: 1, stats: legacy.stats });
-    }
+    } else continue;
     imported.push(legacy.id);
   }
   return {

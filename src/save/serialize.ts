@@ -20,6 +20,7 @@ import { LEVEL_CAP } from '../sim/stats/types';
 import { MAX_FATIGUE } from './normalize';
 import {
   DEFAULT_SETTINGS,
+  SAVE_SCHEMA_VERSION,
   emptyStats,
   normalizeSlots,
   type CharacterSave,
@@ -34,6 +35,8 @@ import {
 /** 游戏运行时的角色进度（流程层 / 角色模块按这个形状喂给 toSaveData） */
 export interface CharacterRuntime {
   readonly id: string;
+  readonly classId?: string;
+  readonly gender?: CharacterSave['gender'];
   readonly name: string;
   readonly level: number;
   readonly exp: number;
@@ -47,6 +50,9 @@ export interface CharacterRuntime {
   readonly fatigue: number;
   readonly slots: SavedSlots;
   readonly keybinds: Keybinds;
+  readonly quests?: CharacterSave['quests'];
+  readonly wardrobe?: CharacterSave['wardrobe'];
+  readonly commandLocks?: CharacterSave['commandLocks'];
 }
 
 export interface ToSaveInput {
@@ -105,6 +111,8 @@ export function toSaveDataDetailed(input: ToSaveInput): ToSaveResult {
     }
     return {
       id: runtime.id,
+      ...(runtime.gender ? { gender: runtime.gender } : {}),
+      classId: runtime.classId ?? runtime.id,
       name: runtime.name,
       level: clampLevel(runtime.level),
       exp: nonNegInt(runtime.exp),
@@ -121,12 +129,15 @@ export function toSaveDataDetailed(input: ToSaveInput): ToSaveResult {
       slots: normalizeSlots(runtime.slots),
       keybinds: normalizeKeybinds(runtime.keybinds),
       nextUid: Math.max(1, nonNegInt(runtime.bag.nextUid)),
+      ...(runtime.quests && { quests: runtime.quests }),
+      ...(runtime.wardrobe && { wardrobe: runtime.wardrobe }),
+      ...(runtime.commandLocks && { commandLocks: runtime.commandLocks }),
     };
   });
   const meta: SaveMeta = { createdAt: 0, lastSavedAt: 0, playTimeSeconds: 0, ...(input.meta ?? {}) };
   return {
     data: {
-      schemaVersion: 1,
+      schemaVersion: SAVE_SCHEMA_VERSION,
       characters,
       items,
       settings: { ...DEFAULT_SETTINGS, ...(input.settings ?? {}) },
@@ -188,6 +199,8 @@ export function characterRuntimeFromSave(data: SaveData, characterId: string): C
 
 export interface NewCharacterSpec {
   readonly id: string;
+  readonly classId?: string;
+  readonly gender?: CharacterSave['gender'];
   readonly name?: string;
   /** 初始背包（缺省空背包：0 金币 / 无物品）；给演示配装时传 createStarterBag 的 state */
   readonly bag?: BagState;
@@ -203,6 +216,8 @@ export function createNewSaveData(specs: readonly NewCharacterSpec[], now = 0, s
   return toSaveData({
     characters: specs.map((spec) => ({
       id: spec.id,
+      gender: spec.gender,
+      classId: spec.classId,
       name: spec.name ?? spec.id,
       level: spec.level ?? LEVEL_CAP,
       exp: 0,

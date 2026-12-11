@@ -153,7 +153,7 @@ export function getOrCreateCostumeSheet(
       if (wSrc) {
         const wW = (wSrc as HTMLImageElement).naturalWidth || wSrc.width;
         const wH = (wSrc as HTMLImageElement).naturalHeight || wSrc.height;
-        const typeScale = appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : 1;
+        const typeScale = (appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : undefined) ?? 1;
         const enhStyle = enhanceGlowStyle(Math.max(appearance.weaponEnhance, appearance.weaponAmplify));
         for (const entry of bladeSpans) {
           drawWeaponOnCanvas2D(

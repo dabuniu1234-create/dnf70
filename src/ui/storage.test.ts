@@ -7,7 +7,9 @@ import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_REGISTRY, LOADOUT_PRESETS, MATERIAL } from '../data/equipment';
 import { EquipmentBag, type BagState } from '../sim/equipment/inventory';
 import { SLOT_COUNT } from '../sim/combat/skills';
-import { SAVE_BACKUP_KEY, SAVE_SCHEMA_VERSION, SAVE_STORAGE_KEY, validateSaveData, type SaveData } from '../save';
+import { MAX_CHARACTERS, PREVIOUS_SAVE_STORAGE_KEY, SAVE_BACKUP_KEY, SAVE_SCHEMA_VERSION, SAVE_STORAGE_KEY, validateSaveData, type SaveData } from '../save';
+import { createEpic12Bag } from './inventory-data';
+import { createInitialWardrobeState } from '../data/cash-shop';
 import { createKeybindStore } from './keybind-store';
 import {
   MemoryStorage,
@@ -23,6 +25,64 @@ import {
 
 const LEGACY_KEY = 'dnf70.keybinds.v2';
 const NOW = 1_700_000_000_000;
+
+describe('本地角色位', () => {
+  const open = (storage: MemoryStorage) => new SaveStore({ storage, registry: EQUIPMENT_REGISTRY, now: () => NOW });
+  const spec = (name: string) => (id: string) => ({ id, name, classId: 'berserker', bag: createEpic12Bag('berserker', id).toJSON() });
+
+  it('读取 v1 浏览器存档，保留旧的角色 ID、装备、金币和通关记录', () => {
+    const storage = new MemoryStorage();
+    const current = sampleSave();
+    const old = JSON.stringify({
+      ...current,
+      schemaVersion: 1,
+      characters: current.characters.map(({ classId: _classId, ...profile }) => profile),
+    });
+    storage.setItem(PREVIOUS_SAVE_STORAGE_KEY, old);
+    const store = open(storage);
+    expect(store.load).toMatchObject({ status: 'loaded', fromVersion: 1, migrated: true });
+    expect(store.data.characters).toEqual(current.characters);
+    expect(store.data.items).toEqual(current.items);
+    expect(storage.getItem(PREVIOUS_SAVE_STORAGE_KEY)).toBe(old);
+    expect(open(storage).load).toMatchObject({ status: 'loaded', migrated: false });
+  });
+
+  it('分开保存同职业角色的背包、疲劳和扩展进度，并拒绝第六个角色和重名', () => {
+    const storage = new MemoryStorage();
+    const store = open(storage);
+    for (let n = 1; n <= MAX_CHARACTERS; n++) expect(store.createProfile(spec(`角色${n}`)).ok).toBe(true);
+    const [first, second] = store.characterIds() as [string, string, ...string[]];
+    expect(store.bagFor(first).loadout.weapon?.uid).not.toBe(store.bagFor(second).loadout.weapon?.uid);
+    store.bagFor(first).spendGold(123);
+    store.setFatigue(first, 126);
+    store.patch(first, {
+      quests: { active: { q_selia_linus: { progress: [1] } }, completed: {}, exp: 20 },
+      wardrobe: { ...createInitialWardrobeState(), cera: 1234 },
+      skillLevels: { bz_bengshan: 5 }, commandLocks: { bz_bengshan: true },
+    });
+    expect(store.flushIfDirty()?.ok).toBe(true);
+
+    const reloaded = open(storage);
+    expect(reloaded.characterIds()).toHaveLength(5);
+    expect(reloaded.bagFor(second).wallet.gold - reloaded.bagFor(first).wallet.gold).toBe(123);
+    expect(reloaded.progressOf(first)).toMatchObject({ fatigue: 126, quests: { exp: 20 }, wardrobe: { cera: 1234 }, skillLevels: { bz_bengshan: 5 }, commandLocks: { bz_bengshan: true } });
+    expect(reloaded.progressOf(second)).toMatchObject({ fatigue: 156, skillLevels: {} });
+    expect(reloaded.createProfile(spec('第六人'))).toMatchObject({ ok: false, reason: expect.stringContaining('已满') });
+    const empty = open(new MemoryStorage());
+    empty.createProfile(spec('角色A'));
+    expect(empty.createProfile(spec('角色ａ'))).toMatchObject({ ok: false, reason: expect.stringContaining('同名') });
+  });
+
+  it('旧页面不能覆盖另一页面建立的角色，写入失败也不占用角色位', () => {
+    const storage = new MemoryStorage();
+    const first = open(storage);
+    const stale = open(storage);
+    expect(first.createProfile(spec('先写角色')).ok).toBe(true);
+    expect(stale.createProfile(spec('旧页角色'))).toMatchObject({ ok: false, reason: expect.stringContaining('另一个游戏页面') });
+    expect(stale.characterIds()).toHaveLength(0);
+    expect(open(storage).data.characters.map((character) => character.name)).toEqual(['先写角色']);
+  });
+});
 
 function starterBag(characterId: string): BagState {
   const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 70 }, { gold: 1_000_000, materials: { [MATERIAL.luyan]: 120 }, uidPrefix: `bag_${characterId}` });
@@ -51,7 +111,7 @@ describe('writeSave · 先备份后写主档', () => {
     const first = writeSave(sampleSave(), storage, NOW);
     expect(first).toMatchObject({ ok: true, backupWritten: false });
     expect(storage.getItem(SAVE_BACKUP_KEY)).toBeNull();
-    expect(read(storage, SAVE_STORAGE_KEY)).toMatchObject({ schemaVersion: 1, meta: { lastSavedAt: NOW } });
+    expect(read(storage, SAVE_STORAGE_KEY)).toMatchObject({ schemaVersion: SAVE_SCHEMA_VERSION, meta: { lastSavedAt: NOW } });
 
     const changed: SaveData = { ...first.data, settings: { ...first.data.settings, volume: 0.1 } };
     const second = writeSave(changed, storage, NOW + 1000);

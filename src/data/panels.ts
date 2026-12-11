@@ -30,15 +30,17 @@ import { buildLoadout, EQUIPMENT_REGISTRY, type LoadoutSpec } from './equipment/
  * 角色 id（与 src/data/characters/index.ts 的 CharacterId 同步；这里独立声明以避免
  * characters/index → panels → characters/index 的循环引用：角色数据文件要在模块顶层读 GRADUATION_*）。
  */
-export type CharacterId = 'swordmaster' | 'berserker' | 'asura';
-const CHARACTER_IDS: readonly CharacterId[] = ['swordmaster', 'berserker', 'asura'];
+import type { CharacterId, LegacyCharacterId } from './characters';
+import { BASE_PROFESSION_LIST, baseProfessionBaseLayer, baseProfessionBlock, isBaseProfessionId, mapBaseProfessions } from './characters/base-professions';
+export type { CharacterId } from './characters';
+const CHARACTER_IDS: readonly LegacyCharacterId[] = ['swordmaster', 'berserker', 'asura'];
 
 function isCharacterId(value: unknown): value is CharacterId {
-  return typeof value === 'string' && (CHARACTER_IDS as readonly string[]).includes(value);
+  return isBaseProfessionId(value) || (typeof value === 'string' && (CHARACTER_IDS as readonly string[]).includes(value));
 }
 
 /** 1 级成长种子（= 各角色数据文件的 *_SEED 常量；str/int/vit/spr + hp/mp 为体力/精神加成前基础值，formulas-impl.md §5） */
-const SEEDS: Readonly<Record<CharacterId, { str: number; int: number; vit: number; spr: number; hp: number; mp: number }>> = Object.freeze({
+const SEEDS: Readonly<Record<LegacyCharacterId, { str: number; int: number; vit: number; spr: number; hp: number; mp: number }>> = Object.freeze({
   swordmaster: { str: 70, int: 40, vit: 60, spr: 45, hp: 1050, mp: 420 },
   berserker: { str: 78, int: 35, vit: 68, spr: 40, hp: 1250, mp: 380 },
   asura: { str: 50, int: 75, vit: 55, spr: 60, hp: 1000, mp: 520 },
@@ -49,6 +51,7 @@ const SEEDS: Readonly<Record<CharacterId, { str: number; int: number; vit: numbe
  * ignoreAtk 字段 = §7 文档当年按 +12 口径列出的无视（剑神 232 / 固伤职业 0），**只用来算目标面板**（见文件头），不进游戏面板。
  */
 export const GRADUATION_TEMPLATES: Readonly<Record<CharacterId, GraduationTemplate>> = Object.freeze({
+  ...mapBaseProfessions((def) => def.graduationTemplate),
   swordmaster: {
     id: 'swordmaster',
     name: '剑神',
@@ -146,14 +149,14 @@ const blueGear = (armor: 'light' | 'heavy' | 'plate'): LoadoutSpec => ({
  * 武器是 65 粉毕业武器（数值反推自 §7 面板，见 equipment/weapons.ts）；换任意一件，buildGraduationBlock 的面板都会变。
  * LOADOUT_PRESETS.graduate65（equipment/index.ts）用同一处方另建一套实例给背包演示。
  */
-export const GRADUATION_LOADOUT_SPEC: Readonly<Record<CharacterId, LoadoutSpec>> = Object.freeze({
+export const GRADUATION_LOADOUT_SPEC: Readonly<Record<LegacyCharacterId, LoadoutSpec>> = Object.freeze({
   swordmaster: { ...blueGear('light'), weapon: 'wp_hanguang' },
   berserker: { ...blueGear('heavy'), weapon: 'wp_lieyue' },
   asura: { ...blueGear('plate'), weapon: 'wp_youying' },
 });
 
 /** 每角色一套毕业 Loadout（uid 前缀 grad_*） */
-export const GRADUATION_LOADOUT: Readonly<Record<CharacterId, Loadout>> = Object.freeze({
+export const GRADUATION_LOADOUT: Readonly<Record<LegacyCharacterId, Loadout>> = Object.freeze({
   swordmaster: buildLoadout(GRADUATION_LOADOUT_SPEC.swordmaster, 'grad_sm'),
   berserker: buildLoadout(GRADUATION_LOADOUT_SPEC.berserker, 'grad_bz'),
   asura: buildLoadout(GRADUATION_LOADOUT_SPEC.asura, 'grad_as'),
@@ -162,7 +165,12 @@ export const GRADUATION_LOADOUT: Readonly<Record<CharacterId, Loadout>> = Object
 /** 某角色 70 级裸身成长层（= GRADUATION_BLOCKS[id].base；heroStatsFor 也用它做 base） */
 export function graduationBaseOf(id: CharacterId): StatBlock['base'] {
   const template = GRADUATION_TEMPLATES[id];
-  return growthLayer(SEEDS[id], template, template.level);
+  return characterBaseOf(id, template.level);
+}
+
+export function characterBaseOf(id: CharacterId, level: number): StatBlock['base'] {
+  if (isBaseProfessionId(id)) return baseProfessionBaseLayer(id, level);
+  return growthLayer(SEEDS[id], GRADUATION_TEMPLATES[id], level);
 }
 
 /**
@@ -181,7 +189,7 @@ export function buildGraduationBlock(id: CharacterId, loadout: Loadout, registry
  * 「毕业基准」用的面板：毕业 Loadout 的面板 + 残差层，使 HP / MP / 副属性 / 速度 / 暴击逐项等于 §7 模板。
  * 残差代表 60 蓝 → 真正毕业防具之间的差距（※ 设计值，一期没有完整 65 防具表），放在 equipment 层里随存档重算校验。
  */
-function buildBaselineBlock(id: CharacterId): StatBlock {
+function buildBaselineBlock(id: LegacyCharacterId): StatBlock {
   const template = GRADUATION_TEMPLATES[id];
   const want = computePanel(graduationBlock(SEEDS[id], template));
   let block = buildGraduationBlock(id, GRADUATION_LOADOUT[id], EQUIPMENT_REGISTRY);
@@ -221,6 +229,11 @@ function buildAll(): { blocks: Record<CharacterId, StatBlock>; templatePanels: R
     blocks[id] = buildBaselineBlock(id);
     templatePanels[id] = computePanel(graduationBlock(SEEDS[id], GRADUATION_TEMPLATES[id]));
     stats[id] = entityStatsFromBlock(blocks[id]); // 与 blocks 共用同一个对象
+  }
+  for (const { id } of BASE_PROFESSION_LIST) {
+    blocks[id] = baseProfessionBlock(id);
+    templatePanels[id] = computePanel(blocks[id]);
+    stats[id] = entityStatsFromBlock(blocks[id]);
   }
   return { blocks: Object.freeze(blocks), templatePanels: Object.freeze(templatePanels), stats: Object.freeze(stats) };
 }

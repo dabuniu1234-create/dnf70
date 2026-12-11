@@ -1,3 +1,4 @@
+import { mapBaseProfessions } from '../data/characters/base-professions';
 /**
  * 统一 DOM 角色换装预览组件（商城试穿 & 个人信息面板共用）：
  * 1. 脚底光环（./assets/aura/<id>.webp）
@@ -32,6 +33,7 @@ interface HeroCropSpec {
 }
 
 const HERO_CROPS: Readonly<Record<CharacterId, HeroCropSpec>> = {
+  ...mapBaseProfessions<HeroCropSpec>(({ id }) => ({ file: `${id}-idle`, crop: [0, 0, 384, 288], facePct: [0.5, 0.28], backPct: [0.46, 0.45] })),
   swordmaster: {
     file: 'swordmaster-c',
     crop: [56, 4, 102, 134],
@@ -275,7 +277,7 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
     ctx.putImageData(imgData, 0, 0);
 
     if (bladeSpan && weaponImg) {
-      const typeScale = appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : 1;
+      const typeScale = (appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : undefined) ?? 1;
       drawWeaponOnCanvas2D(ctx, weaponImg, weaponImg.naturalWidth, weaponImg.naturalHeight, bladeSpan, typeScale, enhStyle);
     }
   });

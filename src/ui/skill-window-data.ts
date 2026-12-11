@@ -1,3 +1,4 @@
+import { mapBaseProfessions } from '../data/characters/base-professions';
 /**
  * 技能窗口数据（纯 TS：不碰 DOM、不 import phaser；layering.test.ts 守护）。
  *
@@ -7,7 +8,7 @@
  * - 角色技能表的来源按角色 id 查表（SOURCES）：三角色都已接入；角色表里标了「未实装」的被动（如阿修罗绝对感知 P2）按 implemented=false 显示。
  */
 
-import { getCharacter, type CharacterId } from '../data/characters';
+import { getCharacter, BASE_PROFESSION_DEFS, isBaseProfessionId, type CharacterId } from '../data/characters';
 import { ASURA_PASSIVES, ASURA_SKILL_META, ASURA_SKILL_IDS } from '../data/characters/asura';
 import { BERSERKER_PASSIVES, BERSERKER_SKILL_IDS, BERSERKER_SKILL_META } from '../data/characters/berserker';
 import { skillIconFor } from '../data/icons';
@@ -83,6 +84,7 @@ interface SkillSource {
 }
 
 const SOURCES: Readonly<Record<CharacterId, () => SkillSource>> = Object.freeze({
+  ...mapBaseProfessions((def) => () => ({ ids: def.skillIds, passives: [], note: '基础职业技能' })),
   swordmaster: () => ({
     ids: SWORDMASTER_ACTIVE_SKILL_IDS,
     passives: SWORDMASTER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: null, level: passive.presetLevel, maxLevel: passive.maxLevel, effect: passive.effect, implemented: passive.implemented })),
@@ -111,9 +113,8 @@ export function cooldownText(ticks: number): string {
 export function defaultSlotsFor(characterId: CharacterId): SkillSlots {
   if (characterId === 'berserker') return BERSERKER_SLOTS;
   if (characterId === 'asura') return ASURA_SLOTS;
-  if (characterId === 'swordmaster') return SWORDMASTER_SLOTS;
-  if (characterId === 'asura') return ASURA_SLOTS;
-  return [];
+  if (isBaseProfessionId(characterId)) return BASE_PROFESSION_DEFS[characterId].defaultSlots;
+  return SWORDMASTER_SLOTS;
 }
 
 export function skillRowOf(def: SkillDef, slot: number | null, keybinds: Keybinds): SkillRow {

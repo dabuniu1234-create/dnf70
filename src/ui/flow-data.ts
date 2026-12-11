@@ -11,7 +11,7 @@
  * 本文件是纯 TS：不碰 DOM、不 import phaser，可在 vitest（node）里直接测。
  */
 
-import { getCharacter, type CharacterId } from '../data/characters';
+import { getCharacter, isCharacterId, type CharacterId } from '../data/characters';
 import { DUNGEON_LIST, type DungeonDef } from '../data/dungeons';
 
 // ---------------------------------------------------------------------------
@@ -245,7 +245,7 @@ export function launchFor(entry: DungeonEntry, characterId: CharacterId, charact
 export function readGameLaunch(data: unknown): GameLaunch {
   if (!data || typeof data !== 'object') return TRAINING_LAUNCH;
   const raw = data as Partial<Record<keyof GameLaunch, unknown>>;
-  const characterId: CharacterId = raw.characterId === 'berserker' || raw.characterId === 'asura' ? raw.characterId : DEFAULT_CHARACTER_ID;
+  const characterId: CharacterId = isCharacterId(raw.characterId) ? raw.characterId : DEFAULT_CHARACTER_ID;
   const entry = typeof raw.dungeonId === 'string' ? getDungeonEntry(raw.dungeonId) : undefined;
   const fallback = entry ? launchFor(entry, characterId, typeof raw.characterName === 'string' && raw.characterName ? raw.characterName : characterNameOf(characterId)) : TRAINING_LAUNCH;
   const num = (value: unknown, fallbackValue: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallbackValue);

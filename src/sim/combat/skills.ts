@@ -106,12 +106,18 @@ export interface SkillDef {
   area?: AreaSpec;
   /** 施放时给自己上的 buff */
   selfBuffId?: string;
+  /** 开关型自身 buff：已持有时再次施放即关闭该 buff */
+  toggleSelfBuff?: boolean;
   charge?: ChargeSpec;
   /** 施放期间霸体 / 无敌 tick */
   superArmorTicks?: number;
   invulnerableTicks?: number;
   /** 空中可用 */
   airOk?: boolean;
+  /** 受击硬直 / 倒地中也可施放（替身草人等脱身技） */
+  castWhileHit?: boolean;
+  /** 仅在受击硬直 / 倒地中才能施放 */
+  onlyWhileHit?: boolean;
   /** 普攻连段：取消窗口内再按攻击时接的下一招 */
   comboNext?: string;
   /** 数据来源与占位标记 */

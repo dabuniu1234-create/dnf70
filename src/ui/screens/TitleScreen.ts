@@ -1,27 +1,23 @@
-/**
- * 标题 / 主菜单（版本 B · 暮色道场居中剧场版）：
- * - 去掉居中遮挡画面大黑盒，采用顶部对称剑翼标题区 + 中段全透明舞台聚焦暗夜孤影 + 底部胶囊主按钮；
- * - Enter / Space / 点击「踏入阿拉德」（[data-action="start"]）→ 选角。
- */
-
 import { button, el, isConfirmKey } from '../dom';
 import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
+export type TitleAction = 'start' | 'settings';
+
 export interface TitleScreenOptions extends ScreenOptions {
   title: string;
+  initialFocus: TitleAction;
   onStart: () => void;
+  onSettings: () => void;
 }
 
 export function showTitleScreen(options: TitleScreenOptions): ScreenHandle {
   const mount = mountScreen({ parent: options.parent, className: 'is-title' });
   const { wrap } = mount;
-  // 移除居中遮挡大黑盒，改为剧场上下分层布局
   mount.panel.remove();
 
   const spotlight = el('div', 'title-spotlight');
   const stage = el('div', 'title-stage');
 
-  // —— 顶部剧场标题区（剑菱装饰 + 70级版金属徽章） ——
   const top = el('header', 'title-top');
   const banner = el('div', 'title-banner');
 
@@ -71,16 +67,18 @@ export function showTitleScreen(options: TitleScreenOptions): ScreenHandle {
   banner.append(topOrnament, heroRow, bottomOrnament);
   top.appendChild(banner);
 
-  // —— 底部居中主按钮区 ——
-  const bottom = el('footer', 'title-bottom');
-  const ctaRow = el('div', 'title-cta-row');
+  const bottom = el('nav', 'title-bottom');
+  bottom.setAttribute('aria-label', '主菜单');
+  const preview = new URLSearchParams(window.location.search).get('title-menu');
+  bottom.dataset.skin = preview === 'brass' || preview === 'portal' ? preview : 'lacquer';
 
-  const start = button('', 'btn-title-primary');
-  start.setAttribute('data-action', 'start');
-  start.append(el('span', undefined, '踏入阿拉德'), el('kbd', 'title-kbd', 'ENTER'));
-
-  ctaRow.appendChild(start);
-  bottom.appendChild(ctaRow);
+  const highlight = el('span', 'title-menu-highlight');
+  highlight.setAttribute('aria-hidden', 'true');
+  const start = button('开始游戏', 'title-menu-button');
+  start.dataset.action = 'start';
+  const settings = button('设置', 'title-menu-button');
+  settings.dataset.action = 'title-settings';
+  bottom.append(highlight, start, settings);
 
   stage.append(top, bottom);
   wrap.append(spotlight, stage);
@@ -91,15 +89,33 @@ export function showTitleScreen(options: TitleScreenOptions): ScreenHandle {
   const startGame = (): void => {
     if (done) return;
     done = true;
-    mount.dispose();
+    start.disabled = true;
+    settings.disabled = true;
     options.onStart();
   };
 
   start.addEventListener('click', startGame);
+  settings.addEventListener('click', options.onSettings);
+
+  const actions = { start, settings };
+  let focused = options.initialFocus;
+  bottom.dataset.focus = focused;
+  for (const action of ['start', 'settings'] as const) {
+    actions[action].addEventListener('focus', () => {
+      focused = action;
+      bottom.dataset.focus = action;
+    });
+  }
+  actions[focused].focus({ preventScroll: true });
+
   mount.addKeyHandler((event) => {
-    if (isConfirmKey(event)) {
+    if (done) return;
+    if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault();
-      startGame();
+      if (!event.repeat) actions[focused === 'start' ? 'settings' : 'start'].focus({ preventScroll: true });
+    } else if (isConfirmKey(event)) {
+      event.preventDefault();
+      if (!event.repeat) actions[focused].click();
     }
   });
 

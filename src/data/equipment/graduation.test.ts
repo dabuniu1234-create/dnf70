@@ -16,7 +16,9 @@ import type { StatKey } from '../../sim/stats/types';
 import type { ItemDef } from '../../sim/equipment/types';
 import { ALL_ITEMS, EQUIPMENT_REGISTRY, LOADOUT_PRESETS, heroStatsFor, loadoutResultOf } from './index';
 import { WEAPON_TIER_RULES, WEAPON_TYPE_RATIO, scaleByLevel, scalePurpleFromPink, scaleSsFromPink, weaponResidualFor } from './graduation';
-import { GRADUATION_BLOCKS, GRADUATION_LOADOUT, GRADUATION_LOADOUT_SPEC, GRADUATION_STATS, GRADUATION_TEMPLATE_PANELS, GRADUATION_TEMPLATES, buildGraduationBlock, type CharacterId } from '../panels';
+import { GRADUATION_BLOCKS, GRADUATION_LOADOUT, GRADUATION_LOADOUT_SPEC, GRADUATION_STATS, GRADUATION_TEMPLATE_PANELS, GRADUATION_TEMPLATES, buildGraduationBlock } from '../panels';
+
+import type { LegacyCharacterId as CharacterId } from '../characters';
 
 const CHARACTERS: readonly CharacterId[] = ['swordmaster', 'berserker', 'asura'];
 /** 65 粉毕业武器（按类型） */

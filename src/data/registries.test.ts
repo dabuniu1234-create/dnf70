@@ -1,15 +1,57 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CHARACTER_LIST, getCharacter, isCharacterId } from './characters';
+import { PROFESSIONS, professionForCombat } from './characters/careers';
+import { PREVIEW_DESIGNS } from './characters/preview-designs';
 import { DUNGEON_LIST, getDungeon, isDungeonId } from './dungeons';
+import { skillIconFor } from './icons';
 
 describe('注册表', () => {
-  it('三个角色 id 稳定且唯一', () => {
-    expect(CHARACTER_LIST.map((c) => c.id)).toEqual(['swordmaster', 'berserker', 'asura']);
-    expect(new Set(CHARACTER_LIST.map((c) => c.id)).size).toBe(3);
+  it('八个角色 id 稳定且唯一', () => {
+    expect(CHARACTER_LIST.map((c) => c.id)).toEqual(['swordmaster', 'berserker', 'asura', 'sword', 'gun', 'mage', 'fighter', 'priest']);
+    expect(new Set(CHARACTER_LIST.map((c) => c.id)).size).toBe(8);
     expect(isCharacterId('swordmaster')).toBe(true);
     expect(isCharacterId('dark-knight')).toBe(false);
     expect(getCharacter('berserker')?.name).toBe('狂战士');
     expect(getCharacter('nope')).toBeUndefined();
+  });
+
+  it('五个基础职业共 23 个转职，开放路线与战斗注册表一致', () => {
+    const careers = PROFESSIONS.flatMap((profession) => profession.careers);
+    expect(PROFESSIONS.map((profession) => profession.id)).toEqual(['sword', 'gun', 'mage', 'fighter', 'priest']);
+    expect(careers).toHaveLength(23);
+    expect(new Set(careers.map((career) => career.id)).size).toBe(23);
+    expect(careers.flatMap((career) => career.combatId ? [career.combatId] : [])).toEqual(['swordmaster', 'berserker', 'asura']);
+    expect(professionForCombat('berserker')?.id).toBe('sword');
+    expect(professionForCombat('paramedic')).toBeUndefined();
+  });
+
+  it('每个基础职业都有背景故事、5个带可用图标的基础技能与说明', () => {
+    for (const profession of PROFESSIONS) {
+      expect(profession.story.trim().length).toBeGreaterThanOrEqual(20);
+      expect(profession.basicSkills).toHaveLength(5);
+      expect(profession.basicSkills.map((s) => s.name)).toEqual([...profession.basics]);
+      for (const skill of profession.basicSkills) {
+        expect(skill.description.trim().length).toBeGreaterThan(0);
+        const iconPath = skillIconFor(skill.id);
+        expect(iconPath).toMatch(/^\.\/assets\/icons\/skills\/.+\.webp$/);
+        const diskPath = join(process.cwd(), 'public', iconPath.slice(2));
+        expect(existsSync(diskPath)).toBe(true);
+      }
+    }
+  });
+
+  it('每个基础职业与规划中的转职都有独立的动作预览形象', () => {
+    const models = PROFESSIONS.flatMap((profession) => [
+      profession.id,
+      ...profession.careers.filter((career) => !career.combatId).map((career) => career.id),
+    ]);
+    expect(Object.keys(PREVIEW_DESIGNS).sort()).toEqual(models.sort());
+    const silhouettes = Object.values(PREVIEW_DESIGNS).map(({ outfit, weapon, detail, cloth, hairStyle }) =>
+      [outfit, weapon, detail, cloth, hairStyle].join('/'),
+    );
+    expect(new Set(silhouettes).size).toBe(25);
   });
 
   it('五个地下城 id 稳定且唯一', () => {

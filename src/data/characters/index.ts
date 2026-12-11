@@ -11,7 +11,11 @@ import { SWORDMASTER } from './swordmaster';
 import { BERSERKER } from './berserker';
 import { ASURA } from './asura';
 
-export type CharacterId = 'swordmaster' | 'berserker' | 'asura';
+import type { ProfessionId } from './careers';
+import { mapBaseProfessions } from './base-professions';
+
+export type CharacterId = LegacyCharacterId | ProfessionId;
+export type LegacyCharacterId = 'swordmaster' | 'berserker' | 'asura';
 
 /** 1 级裸属性（占位；70 级成长曲线由角色成员补） */
 export interface CharacterBaseStats {
@@ -54,17 +58,31 @@ export interface CharacterDef {
   notes?: string;
 }
 
-const CHARACTERS: Record<CharacterId, CharacterDef> = {
+export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   swordmaster: SWORDMASTER,
   berserker: BERSERKER,
   asura: ASURA,
+  ...mapBaseProfessions((def) => ({ ...def, awakening1Name: '', awakening2Name: '', stub: false })),
 };
 
-export const CHARACTER_LIST: readonly CharacterDef[] = [CHARACTERS.swordmaster, CHARACTERS.berserker, CHARACTERS.asura];
+export const CHARACTER_LIST: readonly CharacterDef[] = Object.values(CHARACTERS);
 
 export function isCharacterId(value: unknown): value is CharacterId {
-  return typeof value === 'string' && value in CHARACTERS;
+  return typeof value === 'string' && Object.hasOwn(CHARACTERS, value);
 }
+
+export {
+  BASE_PROFESSION_DEFS,
+  BASE_PROFESSION_LIST,
+  baseProfessionBaseLayer,
+  baseProfessionBlock,
+  baseProfessionSeedOf,
+  baseProfessionStats,
+  getBaseProfessionDef,
+  isBaseProfessionId,
+  type BaseProfessionDef,
+  type DamageArchetype,
+} from './base-professions';
 
 export function getCharacter(id: string): CharacterDef | undefined {
   return isCharacterId(id) ? CHARACTERS[id] : undefined;

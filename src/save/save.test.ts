@@ -19,6 +19,7 @@ import {
   importLegacyKeybinds,
   migrateSave,
   migrateV0ToV1,
+  migrateV1ToV2,
   normalizeSaveData,
   reconcileStats,
   recordDungeonAttempt,
@@ -75,7 +76,7 @@ describe('validateSaveData · 结构校验（不修补）', () => {
     expect(validateSaveData(makeSave()).ok).toBe(true);
     expect(validateSaveData(null)).toMatchObject({ ok: false });
     expect(validateSaveData('save')).toMatchObject({ ok: false, reason: '存档不是对象' });
-    expect(validateSaveData({ ...makeSave(), schemaVersion: 2 })).toMatchObject({ ok: false, reason: expect.stringContaining('存档版本不是 1') });
+    expect(validateSaveData({ ...makeSave(), schemaVersion: 1 })).toMatchObject({ ok: false, reason: expect.stringContaining(`存档版本不是 ${SAVE_SCHEMA_VERSION}`) });
     expect(validateSaveData({ ...makeSave(), items: 'x' })).toMatchObject({ ok: false });
   });
 
@@ -168,10 +169,10 @@ describe('normalizeSaveData · 读档修补（永不抛错）', () => {
     expect(result.data._legacy?.surprise).toEqual({ from: 'future-version' });
   });
 
-  it('不是 v1 对象 → null（交给迁移 / 损坏流程）；空对象也能修成合法空档', () => {
+  it('不是当前版本对象 → null；当前版本的空对象能修成合法空档', () => {
     expect(normalizeSaveData({ foo: 1 })).toBeNull();
     expect(normalizeSaveData(null)).toBeNull();
-    const empty = normalizeSaveData({ schemaVersion: 1 })!;
+    const empty = normalizeSaveData({ schemaVersion: SAVE_SCHEMA_VERSION })!;
     expect(empty.data).toMatchObject({ characters: [], items: [] });
     expect(validateSaveData(empty.data).ok).toBe(true);
   });
@@ -180,7 +181,7 @@ describe('normalizeSaveData · 读档修补（永不抛错）', () => {
 describe('migrateSave · 迁移链（只升不降，失败不覆盖）', () => {
   const legacy = { schemaVersion: 1, characters: { swordmaster: { characterId: 'swordmaster', keybinds: { jump: ['KeyB'] }, slots: ['sm_basic_1'] }, bogus: 1 } };
 
-  it('v0（旧键位档）→ v1：角色键位 / 技能槽并入，认不出的进 _legacy.v0', () => {
+  it('旧键位档迁移到当前版本并保留键位、技能槽和 _legacy.v0', () => {
     expect(detectSaveVersion(legacy)).toBe(0);
     expect(MIGRATIONS[0]).toBe(migrateV0ToV1);
     const outcome = migrateSave(JSON.stringify(legacy));
@@ -197,7 +198,7 @@ describe('migrateSave · 迁移链（只升不降，失败不覆盖）', () => {
 
   it('当前版本原样通过（migrated=false）；高于当前版本 → 拒绝且不许覆盖', () => {
     const current = JSON.stringify(makeSave());
-    expect(migrateSave(current)).toMatchObject({ ok: true, fromVersion: 1, migrated: false });
+    expect(migrateSave(current)).toMatchObject({ ok: true, fromVersion: SAVE_SCHEMA_VERSION, migrated: false });
     const newer = JSON.stringify({ ...makeSave(), schemaVersion: SAVE_SCHEMA_VERSION + 1 });
     expect(migrateSave(newer)).toMatchObject({ ok: false, overwriteAllowed: false, fromVersion: SAVE_SCHEMA_VERSION + 1 });
     expect(migrateSave('{not json')).toMatchObject({ ok: false, overwriteAllowed: false, reason: expect.stringContaining('JSON') });
@@ -219,16 +220,20 @@ describe('migrateSave · 迁移链（只升不降，失败不覆盖）', () => {
     const failing = migrateSave(JSON.stringify(legacy), { migrations: { 0: () => { throw new Error('disk on fire'); } } });
     expect(failing).toMatchObject({ ok: false, overwriteAllowed: false, reason: expect.stringContaining('disk on fire') });
 
-    // 注入自定义链：v0 这一步先打点再走真实迁移（v2 落地后，多步链 = 表里按版本号顺序的多个纯函数）
+    // 注入自定义链，确认步骤按版本号顺序运行。
     const order: number[] = [];
     const chain = {
       0: (raw: Record<string, unknown>) => {
         order.push(0);
         return migrateV0ToV1(raw);
       },
+      1: (raw: Record<string, unknown>) => {
+        order.push(1);
+        return migrateV1ToV2(raw);
+      },
     };
     const stepped = migrateSave(JSON.stringify(legacy), { migrations: chain });
-    expect(order).toEqual([0]);
+    expect(order).toEqual([0, 1]);
     expect(stepped).toMatchObject({ ok: true, migrated: true, fromVersion: 0 });
     // 链里缺步骤 → 拒绝覆盖
     expect(migrateSave(JSON.stringify(legacy), { migrations: {} })).toMatchObject({ ok: false, overwriteAllowed: false, reason: expect.stringContaining('缺少 v0') });

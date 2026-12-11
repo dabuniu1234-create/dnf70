@@ -10,6 +10,20 @@ import { ARMOR_TYPE_KEY, SLOT_FAMILY, type ArmorType, type EquipSlot, type SlotF
 
 const SKILL_ICON_BASE = './assets/icons/skills/';
 const ITEM_ICON_BASE = './assets/icons/items/';
+const CLASS_ICON_BASE = './assets/icons/classes/';
+
+const CLASS_ICON_FILES: Readonly<Record<string, string>> = Object.freeze({
+  sword: 'sword.webp',
+  gun: 'gun.webp',
+  mage: 'mage.webp',
+  fighter: 'fighter.webp',
+  priest: 'priest.webp',
+});
+
+export function professionIconFor(professionId: string): string {
+  const file = CLASS_ICON_FILES[professionId] ?? 'sword.webp';
+  return CLASS_ICON_BASE + file;
+}
 
 const SKILL_ICON_FILES: Readonly<Record<string, string>> = Object.freeze({
   // —— 剑魂（wm_*）——
@@ -100,6 +114,72 @@ const SKILL_ICON_FILES: Readonly<Record<string, string>> = Object.freeze({
   as_will: 'as_will.webp',
   as_mind: 'as_mind.webp',
   as_eye: 'as_eye.webp',
+
+  // —— 创角基础职业展示 & 基础职业战斗技能 ——
+  base_sword_atk: 'w_sword.webp',
+  base_sword_upslash: 'upslash.webp',
+  base_sword_guard: 'guard.webp',
+  base_sword_ghost: 'ghost.webp',
+  base_sword_silver: 'silver.webp',
+  sw_basic_1: 'w_sword.webp',
+  sw_basic_2: 'w_sword.webp',
+  sw_basic_3: 'w_sword.webp',
+  sw_upslash: 'upslash.webp',
+  sw_guard: 'guard.webp',
+  sw_ghost: 'ghost.webp',
+  sw_silver: 'silver.webp',
+  base_gun_knee: 'g_knee.webp',
+  base_gun_launch: 'g_launch.webp',
+  base_gun_stomp: 'g_stomp.webp',
+  base_gun_flash: 'g_flash.webp',
+  base_gun_spin: 'g_spin.webp',
+  gn_basic_1: 'w_gun.webp',
+  gn_basic_2: 'w_gun.webp',
+  gn_basic_3: 'w_gun.webp',
+  gn_basic_4: 'w_gun.webp',
+  gn_knee: 'g_knee.webp',
+  gn_launch: 'g_launch.webp',
+  gn_stomp: 'g_stomp.webp',
+  gn_flash: 'g_flash.webp',
+  gn_spin: 'g_spin.webp',
+  base_mage_atk: 'w_mage.webp',
+  base_mage_orb: 'mg_orb.webp',
+  base_mage_sky: 'mg_sky.webp',
+  base_mage_shield: 'mg_shield.webp',
+  base_mage_phase: 'mg_phase.webp',
+  mg_basic_1: 'w_mage.webp',
+  mg_basic_2: 'w_mage.webp',
+  mg_basic_3: 'w_mage.webp',
+  mg_orb: 'mg_orb.webp',
+  mg_sky: 'mg_sky.webp',
+  mg_shield: 'mg_shield.webp',
+  mg_phase: 'mg_phase.webp',
+  base_fighter_atk: 'w_fighter.webp',
+  base_fighter_highkick: 'f_highkick.webp',
+  base_fighter_hammer: 'f_hammer.webp',
+  base_fighter_lowkick: 'f_lowkick.webp',
+  base_fighter_flash: 'f_flash.webp',
+  fg_basic_1: 'w_fighter.webp',
+  fg_basic_2: 'w_fighter.webp',
+  fg_basic_3: 'w_fighter.webp',
+  fg_basic_4: 'w_fighter.webp',
+  fg_highkick: 'f_highkick.webp',
+  fg_hammer: 'f_hammer.webp',
+  fg_lowkick: 'f_lowkick.webp',
+  fg_flash: 'f_flash.webp',
+  base_priest_atk: 'p_crest.webp',
+  base_priest_launcher: 'p_launcher.webp',
+  base_priest_smasher: 'p_smasher.webp',
+  base_priest_lucky: 'p_lucky.webp',
+  base_priest_slowheal: 'p_slowheal.webp',
+  pr_basic_1: 'p_crest.webp',
+  pr_basic_2: 'p_crest.webp',
+  pr_basic_3: 'p_crest.webp',
+  pr_basic_4: 'p_crest.webp',
+  pr_launcher: 'p_launcher.webp',
+  pr_smasher: 'p_smasher.webp',
+  pr_lucky: 'p_lucky.webp',
+  pr_slowheal: 'p_slowheal.webp',
 });
 
 function normalizeSkillId(skillId: string): string {
@@ -118,11 +198,36 @@ export function skillIconFor(skillId: string, _skillType?: string): string {
 }
 
 const WEAPON_TYPE_ICON: Readonly<Record<WeaponType, string>> = Object.freeze({
+  // 鬼剑士
   光剑: 'item_w_lightsaber.webp',
   太刀: 'item_w_katana.webp',
   巨剑: 'item_w_greatsword.webp',
   短剑: 'item_w_shortsword.webp',
   钝器: 'item_w_club.webp',
+  // 神枪手
+  左轮枪: 'item_w_revolver.webp',
+  手炮: 'item_w_hand_cannon.webp',
+  自动手枪: 'item_w_automatic_pistol.webp',
+  步枪: 'item_w_rifle.webp',
+  手弩: 'item_w_hand_crossbow.webp',
+  // 魔法师
+  法杖: 'item_w_staff.webp',
+  魔杖: 'item_w_wand.webp',
+  矛: 'item_w_spear.webp',
+  棍棒: 'item_w_rod.webp',
+  扫把: 'item_w_broom.webp',
+  // 格斗家
+  手套: 'item_w_glove.webp',
+  臂铠: 'item_w_gauntlet.webp',
+  爪: 'item_w_claw.webp',
+  拳套: 'item_w_boxing_glove.webp',
+  东方棍: 'item_w_tonfa.webp',
+  // 圣职者
+  十字架: 'item_w_cross.webp',
+  念珠: 'item_w_rosary.webp',
+  图腾: 'item_w_totem.webp',
+  战斧: 'item_w_battle_axe.webp',
+  镰刀: 'item_w_scythe.webp',
 });
 
 const SLOT_ARMOR_SUFFIX: Readonly<Partial<Record<SlotFamily, string>>> = Object.freeze({

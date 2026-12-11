@@ -24,7 +24,7 @@ import { showNpcDialogScreen, type NpcDialogHandle } from './NpcDialogScreen';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
 
 export interface TownScreenOptions extends ScreenOptions {
-  player: { name: string; characterId: CharacterId };
+  player: { name: string; characterId: CharacterId; level?: number };
   fatigue: { value: number; max: number };
   movement?: TouchHandlers;
   /** 当前角色键位表（选图键的响应与提示；缺省原版默认） */
@@ -100,7 +100,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   const defaultTitle = getCharacter(options.player.characterId)?.title ?? '';
   function refreshPlayerStats(): void {
-    const stats = heroStatsFor(options.player.characterId, options.bag.loadout);
+    const stats = heroStatsFor(options.player.characterId, options.bag.loadout, { level: options.player.level });
     const equippedTitle = options.bag.loadout.title;
     title.textContent = equippedTitle ? itemViewOf(equippedTitle).name : defaultTitle;
     level.textContent = `Lv. ${stats.level}`;
@@ -129,7 +129,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     { id: 'enhance', label: '强化', action: 'open-enhance', activate: options.onOpenEnhance, iconSrc: './assets/cash/tk_enh10.webp' },
     { id: 'shop', label: '商城', action: 'open-shop', activate: options.onOpenCashShop ?? (() => openNpcDialog('linus', true)), iconSrc: './assets/ui/town-shop.png' },
     { id: 'settings', label: '设置', action: 'open-settings', activate: options.onOpenSettings, iconSrc: './assets/ui/town-settings.png' },
-    { id: 'exit', label: '返回标题', action: 'back-title', activate: () => finish(options.onBackTitle), iconSrc: './assets/ui/town-exit.png' },
+    { id: 'exit', label: '返回角色选择', action: 'back-title', activate: () => finish(options.onBackTitle), iconSrc: './assets/ui/town-exit.png' },
   ];
   for (const item of actions) {
     if (!item.activate) continue;

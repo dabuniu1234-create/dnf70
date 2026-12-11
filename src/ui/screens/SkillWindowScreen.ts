@@ -60,8 +60,8 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
   });
   const { panel } = mount;
 
-  let activeTab: SkillCategoryTab = 'job';
-  let selectedId: string = catalog.find((n) => n.tab === 'job')?.id ?? catalog[0]?.id ?? '';
+  let activeTab: SkillCategoryTab = catalog.some(node => node.tab === 'job') ? 'job' : 'base';
+  let selectedId: string = catalog.find((n) => n.tab === activeTab)?.id ?? catalog[0]?.id ?? '';
   let notice = '';
   let disposed = false;
 
@@ -89,6 +89,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
     ['base', '基础技能'],
     ['job', `转职技能 · ${charDef?.awakening2Name ?? charDef?.name ?? ''}`],
   ] as const) {
+    if (!catalog.some(node => node.tab === id)) continue;
     const tabBtn = button(label, 'skillwin-tab');
     tabBtn.addEventListener('click', () => {
       if (activeTab === id) return;

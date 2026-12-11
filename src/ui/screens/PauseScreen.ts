@@ -11,6 +11,7 @@ import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from '
 export interface PauseScreenOptions extends ScreenOptions {
   stageName: string;
   stageSubtitle: string;
+  trial?: boolean;
   /** 当前角色 pause 动作的键码（KeyboardEvent.code，如 ['Escape']）：显示与「继续」匹配都用它；缺省 Esc */
   pauseKeys?: readonly string[];
   onResume: () => void;
@@ -58,12 +59,13 @@ export function showPauseScreen(options: PauseScreenOptions): ScreenHandle {
   const town = button('回城', 'btn btn-ghost');
   town.setAttribute('data-action', 'town');
   town.addEventListener('click', act(options.onTown));
-  const title = button('返回标题', 'btn btn-ghost btn-sm');
+  const title = button(options.trial ? '返回职业选择' : '返回标题', 'btn btn-ghost btn-sm');
   title.setAttribute('data-action', 'title');
   title.addEventListener('click', act(options.onTitle));
 
   const menu = el('div', 'menu-list');
-  menu.append(resume, keybinds, restart, finish, town, title);
+  if (options.trial) menu.append(resume, restart, title);
+  else menu.append(resume, keybinds, restart, finish, town, title);
   panel.appendChild(menu);
   const hints = el('div', 'screen-hints');
   hints.append(keyHintRow(pauseKeys.map(keyLabel), '继续'), keyHintRow(['Enter'], '继续'));

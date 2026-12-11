@@ -49,6 +49,7 @@ import '../panels.css';
 export interface CharacterStatusOptions extends ScreenOptions {
   characterId: CharacterId;
   name: string;
+  level?: number;
   bag: EquipmentBag;
   fatigue: { value: number; max: number };
   wardrobe?: CashWardrobeState;
@@ -465,7 +466,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
 
   function renderStats(): void {
-    const stats = computePanel(heroStatsFor(options.characterId, options.bag.loadout).block);
+    const stats = computePanel(heroStatsFor(options.characterId, options.bag.loadout, { level: options.level }).block);
     const equippedTitle = options.bag.loadout.title;
     const titleText = equippedTitle ? itemViewOf(equippedTitle).name : (charDef?.title ?? '');
     const combatPower = computeCombatPower(stats);

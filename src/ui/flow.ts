@@ -19,7 +19,8 @@
 
 import { resolveAppearance, type ResolvedAppearance } from '../data/appearance';
 import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
-import type { CharacterId } from '../data/characters';
+import { isCharacterId, type CharacterId } from '../data/characters';
+import { NEW_CHARACTER_GOLD, NEW_CHARACTER_LEVEL } from '../data/characters/creation';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
 import { EQUIPMENT_REGISTRY } from '../data/equipment';
 import type { SkillSlots } from '../sim/combat/skills';
@@ -27,15 +28,16 @@ import type { EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
 import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
-import { spendFatigue } from '../save';
+import { MAX_CHARACTERS, spendFatigue, type CharacterSave } from '../save';
 import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollDrops, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
-import { createEpic12Bag } from './inventory-data';
+import { createStarterBag, createEpic12Bag } from './inventory-data';
 import { createKeybindStore, KEYBIND_STORAGE_KEY, type KeybindStore } from './keybind-store';
 import type { CurrentRun, RoomState } from './map-window-data';
 import { createRunTracker, type RunStats } from './run-stats';
 import { showCashShopScreen } from './screens/CashShopScreen';
-import { showCharacterScreen, type CharacterChoice } from './screens/CharacterScreen';
+import { showCharacterScreen, type CareerDraft, type CharacterChoice } from './screens/CharacterScreen';
+import { showCharacterRosterScreen } from './screens/CharacterRosterScreen';
 import { showCharacterStatusScreen } from './screens/CharacterStatusScreen';
 import { showEnhanceScreen } from './screens/EnhanceScreen';
 import { showInventoryScreen } from './screens/InventoryScreen';
@@ -46,14 +48,14 @@ import { showResultScreen, type RunOutcome, type RunResult } from './screens/Res
 import type { ScreenHandle } from './screens/screen';
 import { showSkillWindowScreen } from './screens/SkillWindowScreen';
 import { createInitialSkillTree, type SkillTreeState } from './skill-tree-data';
-import { showTitleScreen } from './screens/TitleScreen';
+import { showTitleScreen, type TitleAction } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { showWeaponCodexScreen } from './screens/WeaponCodexScreen';
-import { SaveStore, browserStorage } from './storage';
+import { SaveStore, browserStorage, type CharacterProgress } from './storage';
 import type { TouchHandlers } from './touch';
 import { defaultSlotsFor } from './skill-window-data';
 
-export type FlowScreen = 'boot' | 'title' | 'select' | 'town' | 'game' | 'pause' | 'keybinds' | 'result';
+export type FlowScreen = 'boot' | 'title' | 'select' | 'create' | 'town' | 'game' | 'pause' | 'keybinds' | 'result';
 
 /** 小地图房间状态（HUD 与状态窗口共用；副本框架 setRoom 推进） */
 export type { RoomState };
@@ -141,15 +143,17 @@ class FlowController {
   private session: GameSession | null = null;
   private host: GameHost | null = null;
   private townHandle: TownScreenHandle | null = null;
+  private activeProfileId: string | null = null;
+  private careerTrial: { draft: CareerDraft; selectedId: string | null; bag: EquipmentBag; wardrobe: CashWardrobeState; keybinds: Keybinds } | null = null;
   /** t13 面板（背包 / 技能窗口 / 状态窗口 / 武器图鉴）：同一时间只开一个；战斗中不暂停，城镇里也不挡场景 */
   private panel: (ScreenHandle & { refresh?: () => void }) | null = null;
   private panelKind: PanelKind | null = null;
   /** 技能加点与快捷栏状态（按角色存储） */
-  private readonly skillTrees = new Map<CharacterId, SkillTreeState>();
+  private readonly skillTrees = new Map<string, SkillTreeState>();
   /** 商城点券与穿戴衣柜状态（按角色存储） */
-  private readonly wardrobes = new Map<CharacterId, CashWardrobeState>();
+  private readonly wardrobes = new Map<string, CashWardrobeState>();
   /** 城镇任务状态（按角色存储） */
-  private readonly questStates = new Map<CharacterId, QuestState>();
+  private readonly questStates = new Map<string, QuestState>();
   /** 存档（t19）：背包 / 键位 / 疲劳 / 通关记录的唯一来源；标题页 / 设置页可直接读它（load 提示、settings） */
   readonly save: SaveStore = new SaveStore({
     storage: browserStorage(),
@@ -163,9 +167,10 @@ class FlowController {
    * 读档提示（null = 正常）：主档损坏 / 来自更新版本 / 浏览器禁用本地存储。前两种情况进度只在内存里、不覆盖原档
    * （SaveStore.persistent = false），标题页应把它显示给玩家；玩家确认后调 flow.save.startNewGame() 重开。
    */
-  readonly saveNotice: string | null;
+  saveNotice: string | null;
   /** 键位表按角色持久化（进版本化存档；浏览器禁用存储时退回内存：本局有效） */
-  private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage(), backing: this.save, defaultSlots: (characterId) => defaultSlotsFor(characterId as CharacterId) });
+  private readonly keybindStore: KeybindStore = createKeybindStore({ storage: browserStorage(), backing: this.save, defaultSlots: (id) => defaultSlotsFor(this.classFor(id)) });
+  private readonly newRoleKeybinds = createKeybindStore({ storage: null });
   /** 定时写盘（切页 / 关面板之外的兜底：面板开着时改了背包也会在 3 秒内落盘）；attach() 时才启动，node 测试不受影响 */
   private autosaveTimer: ReturnType<typeof setInterval> | undefined;
   /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
@@ -182,15 +187,12 @@ class FlowController {
     const load = this.save.load;
     this.saveNotice =
       load.status === 'corrupt'
-        ? `本地存档已损坏（${load.reason ?? '原因未知'}）。为避免覆盖坏档，本局进度暂时不会保存；确认不要旧档后可点「重新开始」新建存档。`
+        ? `本地存档已损坏（${load.reason ?? '原因未知'}）。原档已保留，暂时无法创建角色。`
         : load.status === 'newer-version'
-          ? `${load.reason ?? '存档来自更新版本'}。为避免降级损坏，本局进度暂时不会保存。`
-            : load.status === 'unavailable'
-              ? '浏览器禁用了本地存储：本局进度只在内存里，关闭页面会丢失。'
-              : null;
-    // 选角页的名字输入框预填存档里的角色名（已有角色不被随机名覆盖）
-    const savedName = this.save.progressOf(this.state.characterId)?.name;
-    if (savedName) this.state.characterName = savedName;
+          ? `${load.reason ?? '存档来自更新版本'}。原档已保留，暂时无法创建角色。`
+          : load.status === 'unavailable'
+              ? '浏览器本地存储不可用，无法保存新角色。'
+              : load.reason ?? null;
     this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
     const self = this;
     this.rngView = {
@@ -215,9 +217,7 @@ class FlowController {
   private startAutosave(): void {
     if (this.autosaveTimer !== undefined) return;
     if (typeof globalThis.addEventListener === 'function') {
-      const flush = (): void => {
-        this.save.flushIfDirty();
-      };
+      const flush = (): void => this.flushProgress();
       globalThis.addEventListener('pagehide', flush);
       globalThis.addEventListener('visibilitychange', flush);
       this.autosaveTimer = setInterval(flush, AUTOSAVE_INTERVAL_MS);
@@ -233,14 +233,36 @@ class FlowController {
     return this.state.screen;
   }
 
+  private saveIdFor(characterId: string): string {
+    return characterId === this.state.characterId ? this.activeProfileId ?? characterId : characterId;
+  }
+
+  private classFor(id: string): CharacterId {
+    const classId = this.save.progressOf(id)?.classId ?? id;
+    return isCharacterId(classId) ? classId : DEFAULT_CHARACTER_ID;
+  }
+
+  characterLevelFor(characterId: CharacterId): number | undefined {
+    if (this.careerTrial) return undefined;
+    return this.save.progressOf(this.saveIdFor(characterId))?.level;
+  }
+
   /** 某角色当前键位表（永远合法；同一份引用直到该角色改键）。战斗场景的输入映射与 HUD、各页面的键位提示都用它 */
   keybindsFor(characterId: string): Keybinds {
-    let keybinds = this.keybindCache.get(characterId);
+    if (this.careerTrial) return this.careerTrial.keybinds;
+    const id = this.saveIdFor(characterId);
+    let keybinds = this.keybindCache.get(id);
     if (!keybinds) {
-      keybinds = this.keybindStore.get(characterId).keybinds;
-      this.keybindCache.set(characterId, keybinds);
+      keybinds = this.keybindStore.get(id).keybinds;
+      this.keybindCache.set(id, keybinds);
     }
     return keybinds;
+  }
+
+  configuredSkillSlots(characterId: CharacterId): SkillSlots | undefined {
+    if (this.careerTrial) return undefined;
+    const saved = this.save.progressOf(this.saveIdFor(characterId));
+    return saved && Object.keys(saved.skillLevels).length > 0 ? saved.slots : undefined;
   }
 
   /** 当前角色键位表（页面提示用；选角前 = 默认角色） */
@@ -252,15 +274,17 @@ class FlowController {
 
   /** 某角色的背包（存档里没有这个角色时发一套 +12 史诗全身毕业配装作为初始装备；穿脱直接改它） */
   bagFor(characterId: string): EquipmentBag {
-    return this.save.bagFor(characterId);
+    return this.careerTrial?.bag ?? this.save.bagFor(this.saveIdFor(characterId));
   }
 
   /** 某角色的城镇任务进度 */
   questStateFor(characterId: string): QuestState {
-    let qs = this.questStates.get(characterId as CharacterId);
+    const id = this.saveIdFor(characterId);
+    let qs = this.questStates.get(id);
     if (!qs) {
-      qs = createInitialQuestState();
-      this.questStates.set(characterId as CharacterId, qs);
+      const saved = this.save.progressOf(id)?.quests;
+      qs = saved ? structuredClone(saved) : createInitialQuestState();
+      this.questStates.set(id, qs);
     }
     return qs;
   }
@@ -272,20 +296,30 @@ class FlowController {
 
   /** 某角色的技能树状态（SP 加点 / 指令锁 / 技能栏配置） */
   skillTreeFor(characterId: string): SkillTreeState {
-    let tree = this.skillTrees.get(characterId as CharacterId);
+    const id = this.saveIdFor(characterId);
+    let tree = this.skillTrees.get(id);
     if (!tree) {
-      tree = createInitialSkillTree(characterId as CharacterId);
-      this.skillTrees.set(characterId as CharacterId, tree);
+      const saved = this.save.progressOf(id);
+      tree = createInitialSkillTree(this.classFor(id), this.keybindStore.get(id).slots);
+      if (saved && Object.keys(saved.skillLevels).length) {
+        tree.levels = { ...tree.levels, ...saved.skillLevels };
+        tree.sp = saved.sp;
+      }
+      tree.cmdLocked = { ...saved?.commandLocks };
+      this.skillTrees.set(id, tree);
     }
     return tree;
   }
 
   /** 某角色的商城衣柜状态（点券 / 时装 / 宠物 / 光环） */
   wardrobeFor(characterId: string): CashWardrobeState {
-    let wardrobe = this.wardrobes.get(characterId as CharacterId);
+    if (this.careerTrial) return this.careerTrial.wardrobe;
+    const id = this.saveIdFor(characterId);
+    let wardrobe = this.wardrobes.get(id);
     if (!wardrobe) {
-      wardrobe = createInitialWardrobeState();
-      this.wardrobes.set(characterId as CharacterId, wardrobe);
+      const saved = this.save.progressOf(id)?.wardrobe;
+      wardrobe = saved ? structuredClone(saved) : createInitialWardrobeState();
+      this.wardrobes.set(id, wardrobe);
     }
     return wardrobe;
   }
@@ -316,13 +350,13 @@ class FlowController {
       this.panelKind = null;
       delete this.root?.dataset.panel;
       // 页面自己关掉自己（再按一次开关键 / 页内 Esc）：面板里改了背包 / 键位，同样立即写盘
-      this.save.flushIfDirty();
+      this.flushProgress();
     };
     const common = { parent, keybinds, keyMode: options.keyMode, onClose } as const;
     if (kind === 'inventory') {
       this.panel = showInventoryScreen({
         ...common,
-        character: { name: characterName, characterId },
+        character: { name: characterName, characterId, level: this.characterLevelFor(characterId) },
         bag: this.bagFor(characterId),
         fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
         wardrobe: this.wardrobeFor(characterId),
@@ -334,6 +368,7 @@ class FlowController {
         parent,
         characterId,
         name: characterName,
+        level: this.characterLevelFor(characterId),
         bag: this.bagFor(characterId),
         fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
         wardrobe: this.wardrobeFor(characterId),
@@ -345,7 +380,7 @@ class FlowController {
       });
     } else if (kind === 'settings') {
       this.panel = showKeybindScreen({
-        parent, characterId, characterName, store: this.keybindStore, onBack: () => this.showTown(),
+        parent, characterId: this.saveIdFor(characterId), characterName, store: this.keybindStore, onBack: () => this.showTown(),
       });
     } else if (kind === 'skillPanel') {
       const tree = this.skillTreeFor(characterId);
@@ -397,7 +432,7 @@ class FlowController {
     delete this.root?.dataset.panel;
     panel?.dispose();
     // 面板里改了背包 / 键位：关面板即写盘（main-design §7.3）
-    this.save.flushIfDirty();
+    this.flushProgress();
   }
 
   /** 再按一次开关键 = 关闭 */
@@ -408,8 +443,14 @@ class FlowController {
 
   // ---------------------------------------------------------------- 页面
 
-  showTitle(): void {
+  showTitle(initialFocus: TitleAction = 'start'): void {
     this.detachGame();
+    if (this.careerTrial) {
+      const { selectedId, draft } = this.careerTrial;
+      this.careerTrial = null;
+      this.showCreate(selectedId, draft);
+      return;
+    }
     this.setScreen('title');
     this.driver?.setMenuMode?.('title', 'swordmaster');
     this.show(
@@ -417,30 +458,80 @@ class FlowController {
         showTitleScreen({
           parent: this.container(),
           title: GAME_TITLE,
-          onStart: () => {
-            const ready = (): void => this.showSelect();
-            if (this.driver?.prepareSelect) this.driver.prepareSelect(ready);
-            else ready();
+          initialFocus,
+          onStart: () => this.showSelect(),
+          onSettings: () => {
+            const profile = this.save.data.characters.find((entry) => entry.id === this.activeProfileId)
+              ?? this.save.data.characters.find((entry) => isCharacterId(entry.classId));
+            this.setScreen('keybinds');
+            this.show(() => showKeybindScreen({
+              parent: this.container(),
+              characterId: profile?.id ?? 'new-character',
+              characterName: profile?.name ?? '新角色默认键位',
+              store: profile ? this.keybindStore : this.newRoleKeybinds,
+              onBack: () => this.showTitle('settings'),
+            }));
           },
         }),
     );
   }
 
-  showSelect(): void {
+  showSelect(selectedId = this.activeProfileId): void {
     this.detachGame();
     this.setScreen('select');
-    this.driver?.setMenuMode?.('select', this.state.characterId);
-    this.show(
-      () =>
-        showCharacterScreen({
-          parent: this.container(),
-          initialId: this.state.characterId,
-          initialName: this.state.characterName,
-          onPreview: (id) => this.driver?.previewCharacter?.(id),
-          onConfirm: (choice: CharacterChoice) => this.enterTown(choice),
-          onBack: () => this.showTitle(),
-        }),
-    );
+    this.show(() => showCharacterRosterScreen({
+      parent: this.container(),
+      profiles: this.save.data.characters,
+      selectedId,
+      notice: this.saveNotice,
+      canCreate: this.save.persistent && this.save.data.characters.length < MAX_CHARACTERS,
+      onStart: (id) => {
+        const profile = this.save.data.characters.find((entry) => entry.id === id);
+        if (profile) this.enterTown(profile);
+      },
+      onCreate: (id) => this.showCreate(id),
+      onBack: () => this.showTitle(),
+    }));
+  }
+
+  private showCreate(selectedId: string | null, draft?: CareerDraft): void {
+    if (!this.save.persistent || this.save.data.characters.length >= MAX_CHARACTERS) return;
+    this.setScreen('create');
+    this.show(() => showCharacterScreen({
+      parent: this.container(),
+      draft,
+      onTrial: (characterId, nextDraft) => {
+        if (!this.driver || this.careerTrial) return;
+        this.setScreen('boot');
+        this.closeScreen();
+        this.careerTrial = {
+          draft: nextDraft,
+          selectedId,
+          bag: createEpic12Bag(characterId, 'career-trial'),
+          wardrobe: createInitialWardrobeState(),
+          keybinds: this.newRoleKeybinds.get('new-character').keybinds,
+        };
+        const launch = launchFor(TRAINING_ENTRY, characterId, nextDraft.name.trim() || '转职试玩');
+        this.driver.start(FLOW_SCENE.game, { ...launch, dungeonName: '转职试玩', subtitle: '修炼道场 · 可随时返回职业选择' });
+      },
+      onConfirm: (choice: CharacterChoice) => {
+        const legacy = this.save.progressOf(choice.characterId);
+        const result = this.save.createProfile((id) => ({
+          id,
+          classId: choice.characterId,
+          name: choice.name,
+          gender: choice.gender,
+          level: NEW_CHARACTER_LEVEL,
+          bag: createStarterBag(choice.characterId, id, NEW_CHARACTER_GOLD).toJSON(),
+          slots: defaultSlotsFor(choice.characterId),
+          keybinds: legacy?.keybinds ?? this.newRoleKeybinds.get('new-character').keybinds,
+        }));
+        if (!result.ok) return result.reason;
+        this.showSelect(result.character.id);
+        return null;
+      },
+      onBack: () => this.showSelect(selectedId),
+    }));
   }
 
   showTown(): void {
@@ -451,7 +542,7 @@ class FlowController {
       () =>
         showTownScreen({
           parent: this.container(),
-          player: { name: this.state.characterName, characterId: this.state.characterId },
+          player: { name: this.state.characterName, characterId: this.state.characterId, level: this.characterLevelFor(this.state.characterId) },
           fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
           movement: this.driver?.townMovement,
           keybinds,
@@ -491,26 +582,27 @@ class FlowController {
 
   // ---------------------------------------------------------------- 进本 / 回城
 
-  private enterTown(choice: CharacterChoice): void {
-    // 已有角色保留存档里的名字（选角页的随机名只给新角色）；角色记录 / 等级 / 疲劳随存档走，没有这个角色 = 新建
-    const name = this.save.progressOf(choice.characterId)?.name || choice.name;
-    this.state.characterId = choice.characterId;
-    this.state.characterName = name;
-    this.state.fatigue = this.save.ensureCharacter(choice.characterId, name).fatigue;
-    this.save.flushIfDirty();
-    this.driver?.start(FLOW_SCENE.town, { characterId: choice.characterId, characterName: choice.name });
+  private enterTown(profile: CharacterSave): void {
+    if (!isCharacterId(profile.classId)) return;
+    this.flushProgress();
+    this.activeProfileId = profile.id;
+    this.state.characterId = profile.classId;
+    this.state.characterName = profile.name;
+    this.state.fatigue = profile.fatigue;
+    this.driver?.start(FLOW_SCENE.town, { characterId: profile.classId, characterName: profile.name });
   }
 
   private enterDungeon(entry: DungeonEntry): void {
     this.state.fatigue = spendFatigue(this.state.fatigue, entry.fatigue);
-    this.save.setFatigue(this.state.characterId, this.state.fatigue);
-    this.save.flush();
+    this.save.setFatigue(this.saveIdFor(this.state.characterId), this.state.fatigue);
+    this.flushProgress();
     const launch = launchFor(entry, this.state.characterId, this.state.characterName);
     this.driver?.start(FLOW_SCENE.game, launch);
   }
 
   private toTitle(): void {
-    this.driver?.start(FLOW_SCENE.menu);
+    this.flushProgress();
+    this.driver?.start(FLOW_SCENE.menu, { openRoster: true });
   }
 
   // ---------------------------------------------------------------- 战斗挂钩
@@ -537,7 +629,7 @@ class FlowController {
       setTick: (tick) => tracker.setTick(tick),
       requestPause: () => this.openPause(session),
       requestPanel: (kind) => {
-        if (this.session !== session || this.state.screen !== 'game') return;
+        if (this.session !== session || this.state.screen !== 'game' || this.careerTrial) return;
         this.togglePanel(kind, { keyMode: 'scene', current: this.currentRunOf(session), onTown: () => {
           this.closePanel();
           host.controls.toTown();
@@ -602,6 +694,7 @@ class FlowController {
           parent: this.container(),
           stageName: session.launch.dungeonName,
           stageSubtitle: session.launch.subtitle,
+          trial: Boolean(this.careerTrial),
           pauseKeys,
           onResume: () => {
             this.closeScreen();
@@ -635,7 +728,7 @@ class FlowController {
       () =>
         showKeybindScreen({
           parent: this.container(),
-          characterId,
+          characterId: this.saveIdFor(characterId),
           characterName,
           store: this.keybindStore,
           onBack: () => this.showPauseMenu(session),
@@ -647,6 +740,11 @@ class FlowController {
     if (this.session !== session || !this.host) return;
     if (this.state.screen !== 'game' && this.state.screen !== 'pause' && this.state.screen !== 'keybinds') return;
     const host = this.host;
+    if (this.careerTrial) {
+      this.closeScreen();
+      host.controls.toTitle();
+      return;
+    }
     const launch = session.launch;
     const stats = session.stats;
     const cleared = outcome === 'clear';
@@ -662,9 +760,9 @@ class FlowController {
     this.state.lastResult = result;
     // 通关记录进存档（训练场不算地下城记录）；结算即写盘
     if (launch.category !== 'training') {
-      this.save.recordDungeonRun(launch.characterId, { dungeonId: launch.dungeonId, difficulty: 'normal', ticks: stats.elapsedTicks, cleared });
+      this.save.recordDungeonRun(this.saveIdFor(launch.characterId), { dungeonId: launch.dungeonId, difficulty: 'normal', ticks: stats.elapsedTicks, cleared });
     }
-    this.save.flushIfDirty();
+    this.flushProgress();
     this.setScreen('result');
     this.show(
       () =>
@@ -706,10 +804,34 @@ class FlowController {
   }
 
   private setScreen(screen: FlowScreen): void {
-    // 切页前把改动写盘（背包 / 键位 / 疲劳 / 通关记录；main-design §7.3「改变后立即写」）
-    this.save.flushIfDirty();
+    this.flushProgress();
     this.state.screen = screen;
     this.container().dataset.screen = screen;
+  }
+
+  private flushProgress(): void {
+    if (this.careerTrial) return;
+    const id = this.activeProfileId;
+    const saved = id === null ? undefined : this.save.progressOf(id);
+    if (saved) {
+      const tree = this.skillTrees.get(saved.id);
+      const quests = this.questStates.get(saved.id);
+      const wardrobe = this.wardrobes.get(saved.id);
+      const changes: Partial<CharacterProgress> = {
+        ...(tree && {
+          sp: tree.sp,
+          skillLevels: tree.levels,
+          slots: tree.slots.map((skill) => skill || null),
+          commandLocks: tree.cmdLocked,
+        }),
+        ...(quests && { quests }),
+        ...(wardrobe && { wardrobe }),
+      };
+      const previous = Object.fromEntries(Object.keys(changes).map((key) => [key, saved[key as keyof CharacterProgress]]));
+      if (JSON.stringify(previous) !== JSON.stringify(changes)) this.save.patch(saved.id, structuredClone(changes));
+    }
+    const result = this.save.flushIfDirty();
+    if (result && !result.ok && this.save.persistent) this.saveNotice = result.reason ?? '本次进度未写入浏览器存档。';
   }
 
   /** 先撤掉当前页面，再挂新页面（新页面的 DOM 不会被 replaceChildren 误删） */

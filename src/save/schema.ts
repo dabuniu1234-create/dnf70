@@ -1,10 +1,10 @@
 /**
- * 存档结构 · SaveData v1（纯规则层）。
+ * 存档结构（纯规则层）。
  *
  * 依据 docs/design/70/main-design.md §7.1（必须持久化的数据清单）/ §7.2（ItemInstance）/ §7.4（迁移原则）。
- * - 一份存档 = 三个角色各一条（等级 / 经验 / 面板快照 / SP·TP / 技能等级 / 装备 / 背包 / 金币 / 材料 / 通关记录 / 疲劳 / 技能槽 / 键位）
+ * - 一份存档最多五个独立角色（等级 / 经验 / 面板快照 / SP·TP / 技能等级 / 装备 / 背包 / 金币 / 材料 / 通关记录 / 疲劳 / 技能槽 / 键位）
  *   + 全局物品实例表 items[]（角色与背包只存实例 uid）+ 全局设置 + 元信息 + `_legacy`（迁移时无法映射的字段）。
- * - 本文件只有类型与「结构校验」validateSaveData()：判断一份未知数据是不是合法的 v1 存档（不做修补）。
+ * - 本文件只有类型与「结构校验」validateSaveData()（不做修补）。
  *   修补（缺字段补默认、引用完整性）在 normalize.ts，版本迁移在 migrations.ts，与游戏模型互转在 serialize.ts。
  * - 读档永不抛错：任何入口都先 validate / normalize，失败按「损坏」处理而不是让游戏崩掉。
  *
@@ -17,6 +17,8 @@ import type { ItemInstance, RedStat } from '../sim/equipment/types';
 import { EQUIP_SLOTS, type EquipSlot } from '../sim/equipment/types';
 import { validateKeybinds, type Keybinds } from '../sim/keybinds';
 import { LEVEL_CAP, type StatPanel } from '../sim/stats/types';
+import type { CashWardrobeState } from '../data/cash-shop';
+import type { QuestState } from '../data/quests';
 
 // ---------------------------------------------------------------------------
 // 角色进度
@@ -98,8 +100,11 @@ export function normalizeSlots(slots: readonly unknown[]): SavedSlots {
 
 /** 一个角色的全部进度（main-design §7.1 2.x） */
 export interface CharacterSave {
-  /** 角色 id（src/data/characters 的 id，永不改） */
+  /** 存档角色实例 ID；旧档沿用原 ID。 */
   id: string;
+  /** 职业数据表 ID（src/data/characters）。 */
+  classId: string;
+  gender?: 'male' | 'female';
   /** 角色名（选角时随机 / 玩家可改） */
   name: string;
   level: number;
@@ -124,6 +129,9 @@ export interface CharacterSave {
   keybinds: Keybinds;
   /** 该角色背包的实例 uid 序列（`${prefix}_${n}` 的 n；落盘防重进后 uid 重复） */
   nextUid: number;
+  quests?: QuestState;
+  wardrobe?: CashWardrobeState;
+  commandLocks?: Record<string, boolean>;
 }
 
 // ---------------------------------------------------------------------------
@@ -145,8 +153,8 @@ export interface SaveMeta {
   legacyKeybindsImported?: boolean;
 }
 
-export interface SaveDataV1 {
-  schemaVersion: 1;
+export interface SaveData {
+  schemaVersion: typeof SAVE_SCHEMA_VERSION;
   characters: CharacterSave[];
   /** 全局物品实例表：角色与背包只存 uid；所有实例（含已装备 / 仓库）都在这里 */
   items: ItemInstance[];
@@ -156,10 +164,9 @@ export interface SaveDataV1 {
   _legacy?: Record<string, unknown>;
 }
 
-export type SaveData = SaveDataV1;
-
 /** 存档格式版本（迁移依据；升版本时在这里 +1 并在 migrations.ts 追加 vN → vN+1） */
-export const SAVE_SCHEMA_VERSION = 1;
+export const SAVE_SCHEMA_VERSION = 2;
+export const MAX_CHARACTERS = 5;
 
 export const SAVE_QUALITIES: readonly SaveSettings['quality'][] = ['low', 'medium', 'high'];
 
@@ -181,7 +188,7 @@ export type ValidationResult = { readonly ok: true; readonly data: SaveData } | 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isNonNegInt = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
 
-/** 结构校验：数据必须已经是完整、自洽的 v1 存档（不做修补）。最多收集 20 条问题，第一条作为 reason。 */
+/** 结构校验：数据必须完整、自洽。最多收集 20 条问题，第一条作为 reason。 */
 export function validateSaveData(raw: unknown): ValidationResult {
   const errors: string[] = [];
   const fail = (message: string): void => {
@@ -189,7 +196,7 @@ export function validateSaveData(raw: unknown): ValidationResult {
   };
 
   if (!isObject(raw)) return { ok: false, reason: '存档不是对象', errors: ['存档不是对象'] };
-  if (raw.schemaVersion !== 1) return { ok: false, reason: `存档版本不是 1（实际 ${String(raw.schemaVersion)}）`, errors: [`schemaVersion=${String(raw.schemaVersion)}`] };
+  if (raw.schemaVersion !== SAVE_SCHEMA_VERSION) return { ok: false, reason: `存档版本不是 ${SAVE_SCHEMA_VERSION}（实际 ${String(raw.schemaVersion)}）`, errors: [`schemaVersion=${String(raw.schemaVersion)}`] };
 
   // —— 物品实例表 ——
   const items: ItemInstance[] = [];
@@ -225,12 +232,16 @@ export function validateSaveData(raw: unknown): ValidationResult {
   };
   if (!Array.isArray(raw.characters)) fail('characters 不是数组');
   else {
+    if (raw.characters.length > MAX_CHARACTERS) fail(`存档最多允许 ${MAX_CHARACTERS} 个角色`);
     raw.characters.forEach((entry, index) => {
       const at = `characters[${index}]`;
       if (!isObject(entry)) return fail(`${at} 不是对象`);
       if (typeof entry.id !== 'string' || entry.id.length === 0) return fail(`${at}.id 不是非空字符串`);
       const id: string = entry.id;
       const atId = `characters[${id}]`;
+      if (entry.gender !== undefined && entry.gender !== 'male' && entry.gender !== 'female') fail(`${atId}.gender 无效`);
+      if (typeof entry.classId !== 'string' || !entry.classId) fail(`${atId}.classId 不是非空字符串`);
+      if (typeof entry.name !== 'string' || !entry.name) fail(`${atId}.name 不是非空字符串`);
       if (ids.has(entry.id)) return fail(`${atId}: id 重复`);
       ids.add(entry.id);
       for (const key of ['level', 'exp', 'sp', 'tp', 'gold', 'fatigue', 'nextUid'] as const) {
@@ -312,7 +323,7 @@ export function validateSaveData(raw: unknown): ValidationResult {
   return {
     ok: true,
     data: {
-      schemaVersion: 1,
+      schemaVersion: SAVE_SCHEMA_VERSION,
       characters,
       items,
       settings: { volume: settings.volume as number, quality: settings.quality as SaveSettings['quality'], showDamage: settings.showDamage as boolean },

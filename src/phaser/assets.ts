@@ -9,6 +9,8 @@ import type { CombatEntity } from '../sim/core/entity';
 import type { ActorAnim } from './pixel/actor';
 import type { CastPose } from './pixel/actor-view';
 
+export { ROSTER_MOTION_ART_IDS, hasRosterMotionArt } from '../data/characters/preview-designs';
+
 export const SWORDMASTER_SHEET_KEY = 'actor:swordmaster-c';
 export const SWORDMASTER_SHEET_PATH = './assets/actors/swordmaster-c.png';
 
@@ -274,17 +276,17 @@ export function npcSheetPath(npcId: string): string {
 }
 
 /** 已接入高精 4 帧待机精灵表的鬼剑士职业 ID（狂战士 / 阿修罗；剑魂使用全动作图集 swordmaster-c） */
-export const HERO_IDLE_ART_IDS = ['berserker', 'asura'] as const;
+export const HERO_IDLE_ART_IDS = ['berserker', 'asura', 'sword', 'gun', 'mage', 'fighter', 'priest'] as const;
 
 const HERO_IDLE_SET = new Set<string>(HERO_IDLE_ART_IDS);
 
 /** 已接入高精 4 帧奔跑精灵表的鬼剑士职业 ID */
-export const HERO_MOVE_ART_IDS = ['berserker', 'asura'] as const;
+export const HERO_MOVE_ART_IDS = HERO_IDLE_ART_IDS;
 
 const HERO_MOVE_SET = new Set<string>(HERO_MOVE_ART_IDS);
 
 /** 已接入高精 4 帧走动精灵表的鬼剑士职业 ID */
-export const HERO_WALK_ART_IDS = ['swordmaster', 'berserker', 'asura'] as const;
+export const HERO_WALK_ART_IDS = ['swordmaster', ...HERO_IDLE_ART_IDS] as const;
 
 const HERO_WALK_SET = new Set<string>(HERO_WALK_ART_IDS);
 

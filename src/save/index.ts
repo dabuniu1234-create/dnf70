@@ -6,7 +6,7 @@
  * 必须持久化的数据清单、写入时机与迁移原则见 docs/design/70/main-design.md §7；接线清单见 docs/api/save.md。
  *
  * 目录：
- *   schema.ts      SaveData v1 结构 + validateSaveData()（结构校验，不修补）+ 面板快照工具
+ *   schema.ts      SaveData 结构 + validateSaveData()（结构校验，不修补）+ 面板快照工具
  *   normalize.ts   normalizeSaveData()：读档修补（逐字段补默认、引用完整性、孤儿归还、_legacy 保留），永不抛错
  *   migrations.ts  migrateSave()：版本识别 + vN → vN+1 迁移链（只升不降、迁移失败不覆盖）+ 旧键位档并入
  *   serialize.ts   toSaveData() / bagFromSave() 等：SaveData ⇄ EquipmentBag / 角色进度；通关记录 / 疲劳更新
@@ -28,6 +28,7 @@ export * from './serialize';
 
 /** Web 期持久化存储的主档 key（随 schemaVersion 升级换 key，旧档保留；真正的读写只在 src/ui/storage.ts） */
 export const SAVE_STORAGE_KEY = `dnf70.save.v${SAVE_SCHEMA_VERSION}`;
+export const PREVIOUS_SAVE_STORAGE_KEY = 'dnf70.save.v1';
 
 /** 迁移 / 覆盖前的上一版本备份 key */
 export const SAVE_BACKUP_KEY = 'dnf70.save.backup';

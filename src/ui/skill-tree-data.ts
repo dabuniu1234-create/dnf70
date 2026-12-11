@@ -8,7 +8,7 @@
  * - 技能栏配置：14 格（0 = 普攻，1..12 = 快捷栏，13 = Z 指令槽），支持放入/交换/清空并同步给表现层
  */
 
-import type { CharacterId } from '../data/characters';
+import { BASE_PROFESSION_DEFS, isBaseProfessionId, type CharacterId } from '../data/characters';
 import { ASURA_PASSIVES, ASURA_SKILL_IDS, ASURA_SKILL_META } from '../data/characters/asura';
 import { BERSERKER_PASSIVES, BERSERKER_SKILL_IDS, BERSERKER_SKILL_META } from '../data/characters/berserker';
 import { skillIconFor } from '../data/icons';
@@ -189,7 +189,10 @@ function buildCatalogFor(characterId: CharacterId): SkillNode[] {
     });
   };
 
-  if (characterId === 'swordmaster') {
+  if (isBaseProfessionId(characterId)) {
+    const def = BASE_PROFESSION_DEFS[characterId];
+    for (const id of def.skillIds) pushActive(id, 'base', 1, id === def.basicAttackId ? 1 : 20, 25);
+  } else if (characterId === 'swordmaster') {
     for (const id of SWORDMASTER_ACTIVE_SKILL_IDS) {
       const tab: SkillCategoryTab = SWORDMASTER_BASE_IDS.has(id) ? 'base' : 'job';
       const learnLv = LEARN_LV_SM[id] ?? 25;

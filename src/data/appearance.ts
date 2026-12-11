@@ -1,3 +1,4 @@
+import { mapBaseProfessions } from './characters/base-professions';
 /**
  * 统一角色外观解析与锚点配置（纯数据 + 纯函数，供 UI 预览与 Phaser 场景共用）。
  *
@@ -44,12 +45,14 @@ export interface ArmorMaterialMod {
 }
 
 export const ARMOR_MATERIAL_MODS: Readonly<Record<ArmorType, ArmorMaterialMod>> = Object.freeze({
+  布甲: { lumaMul: 1.08, strengthBoost: -0.06 },
+  皮甲: { lumaMul: 0.98, strengthBoost: 0.0 },
   轻甲: { lumaMul: 1.06, strengthBoost: -0.04 },
   重甲: { lumaMul: 0.92, strengthBoost: 0.06 },
   板甲: { lumaMul: 1.12, strengthBoost: 0.08 },
 });
 
-export const WEAPON_STEM_BY_TYPE: Readonly<Record<WeaponType, string>> = Object.freeze({
+export const WEAPON_STEM_BY_TYPE: Readonly<Partial<Record<WeaponType, string>>> = Object.freeze({
   光剑: 'lightsaber',
   太刀: 'katana',
   巨剑: 'greatsword',
@@ -57,7 +60,7 @@ export const WEAPON_STEM_BY_TYPE: Readonly<Record<WeaponType, string>> = Object.
   钝器: 'club',
 });
 
-export const WEAPON_TYPE_SCALE: Readonly<Record<WeaponType, number>> = Object.freeze({
+export const WEAPON_TYPE_SCALE: Readonly<Partial<Record<WeaponType, number>>> = Object.freeze({
   巨剑: 1.26,
   太刀: 1.14,
   光剑: 1.06,
@@ -203,6 +206,8 @@ export interface HeroAnchorSpec {
 }
 
 export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = Object.freeze({
+  ...mapBaseProfessions(() => ({ headDx: 0, headDy: -84, backDx: -8, backDy: -56,
+    cutTop: 0.26, cutChest: 0.37, cutBelt: 0.51, cutBottom: 0.60, cutShoes: 0.82 })),
   swordmaster: {
     headDx: 5,
     headDy: -86,

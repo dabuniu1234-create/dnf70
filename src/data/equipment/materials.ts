@@ -18,6 +18,10 @@ export const MATERIAL = Object.freeze({
 });
 
 export const MATERIALS: readonly ItemDef[] = [
+  ...(['hp_potion', 'mp_potion'] as const).map((id): ItemDef => ({
+    id, name: id === 'hp_potion' ? '生命药剂' : '魔力药剂', category: 'material', rarity: 'white',
+    level: 1, slot: undefined, layer: {}, maxStack: 99, source: '新手补给', confidence: 'design',
+  })),
   { id: MATERIAL.wuse, name: '无色小晶块', category: 'material', slot: undefined, rarity: 'white', level: 0, layer: {}, maxStack: 999, source: 'main-design §7.1', confidence: 'high' },
   { id: MATERIAL.luyan, name: '炉岩碳', category: 'material', slot: undefined, rarity: 'white', level: 0, layer: {}, maxStack: 999, source: 'formulas §3.4（S22 中）', confidence: 'mid' },
   { id: MATERIAL.maodun, name: '矛盾的结晶体', category: 'material', slot: undefined, rarity: 'blue', level: 0, layer: {}, maxStack: 999, source: 'formulas §4.1（S22 中）', confidence: 'mid' },
