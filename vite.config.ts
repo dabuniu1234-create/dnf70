@@ -10,7 +10,14 @@ const port = Number(process.env.PORT) || 5173;
 
 export default defineConfig({
   base: './',
-  server: { host, port, strictPort: false },
+  server: {
+    host,
+    port,
+    strictPort: false,
+    // 编辑器 / 代理写文件时先落临时目录（.<文件名>.<pid>.<uuid>.tmpdir\*.tmp）；Windows 上 Vite 去监听它会报 EBUSY 直接崩掉，
+    // 所以这类临时文件不监听（2026-12-11）
+    watch: { ignored: ['**/.*.tmpdir/**', '**/*.tmp'] },
+  },
   preview: { host, port: Number(process.env.PORT) || 4173 },
   build: {
     target: 'es2022',
