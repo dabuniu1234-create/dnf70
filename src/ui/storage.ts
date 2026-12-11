@@ -1,4 +1,5 @@
 import { isBaseProfessionId } from '../data/characters/base-professions';
+import { createInitialWardrobeState } from '../data/cash-shop';
 /**
  * 浏览器存储适配器：localStorage 的实际读写只允许发生在 src/ui（规则层 / 存档规则见 src/save， purity 测试守护）。
  *
@@ -496,6 +497,25 @@ export class SaveStore implements KeybindBacking {
     const record = recordDungeonAttempt(progress.dungeonRecords[run.dungeonId], run);
     this.patch(characterId, { dungeonRecords: { ...progress.dungeonRecords, [run.dungeonId]: record } });
     return record;
+  }
+
+  // ---------- 测试补给（仅 dev 入口调用，见 src/dev-grant.ts） ----------
+
+  /**
+   * 把一个角色的金币 / 点券 / 指定材料直接**设为**给定数量（不是「加」）并立即写盘；没给的字段不动。
+   * 点券在角色的商城衣柜里。返回写盘后的钱包摘要（saved = 是否已落盘）。
+   */
+  setWallet(characterId: string, wallet: { readonly gold?: number; readonly cera?: number; readonly materials?: Readonly<Record<string, number>> }): { gold: number; cera: number; materials: Record<string, number>; saved: boolean } {
+    const bag = this.bagFor(characterId);
+    if (wallet.gold !== undefined) bag.state.gold = Math.max(0, Math.round(wallet.gold));
+    for (const [itemId, count] of Object.entries(wallet.materials ?? {})) bag.state.materials[itemId] = Math.max(0, Math.round(count));
+    if (wallet.cera !== undefined) {
+      const current = this.progressOf(characterId)?.wardrobe ?? createInitialWardrobeState();
+      this.patch(characterId, { wardrobe: { ...current, cera: Math.max(0, Math.round(wallet.cera)) } });
+    }
+    this.markDirty();
+    const result = this.flush();
+    return { gold: bag.state.gold, cera: this.progressOf(characterId)?.wardrobe?.cera ?? 0, materials: { ...bag.state.materials }, saved: result.ok };
   }
 
   // ---------- 设置 / 元信息 ----------

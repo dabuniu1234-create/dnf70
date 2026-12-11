@@ -78,7 +78,7 @@ interface CharacterSave {
 | `loadSave(storage?, { legacyKeybindsKey?, now? })` | 读档，永不抛错：`{ status: 'loaded' \| 'empty' \| 'corrupt' \| 'newer-version' \| 'unavailable', data, reason?, fromVersion, migrated, repaired, recoveredFromBackup, importedLegacyKeybinds }` |
 | `writeSave(data, storage?, now?)` | 写档：① `validateSaveData` 不过不写；② 现有主档**原文先进备份 key**（备份失败 → 不写）；③ 现有主档损坏 → 原文隔离到 `dnf70.save.corrupt`（好备份不动）；来自更新版本 → 拒绝覆盖；④ 写主档（失败 → 原档不变）。返回 `{ ok, reason?, backupWritten, data }` |
 | `clearSave(storage?)` | 删主档 / 备份 / 隔离档（旧键位档不动） |
-| `SaveStore`（`new SaveStore({ storage?, registry, bagDeps?, newCharacter?, defaultSlots?, legacyKeybindsKey?, now? })`） | 内存主档，流程层唯一入口：`data` / `load` / `persistent` / `isDirty`；`bagFor(id)`、`ensureCharacter(id, name?)`、`progressOf(id)`、`patch(id, changes)`、`getKeybinds / setKeybinds`（= `KeybindBacking`：`get / set`）、`subscribe`、`setFatigue`、`recordDungeonRun`、`patchSettings`、`markDirty`、`sync`、`flush`、`flushIfDirty`、`startNewGame` |
+| `SaveStore`（`new SaveStore({ storage?, registry, bagDeps?, newCharacter?, defaultSlots?, legacyKeybindsKey?, now? })`） | 内存主档，流程层唯一入口：`data` / `load` / `persistent` / `isDirty`；`bagFor(id)`、`ensureCharacter(id, name?)`、`progressOf(id)`、`patch(id, changes)`、`getKeybinds / setKeybinds`（= `KeybindBacking`：`get / set`）、`subscribe`、`setFatigue`、`recordDungeonRun`、`setWallet`（测试补给：把金币 / 点券 / 指定材料**设为**给定值并立即写盘，仅 dev 入口 `src/dev-grant.ts` 调用）、`patchSettings`、`markDirty`、`sync`、`flush`、`flushIfDirty`、`startNewGame` |
 
 `loadSave` 优先读取 v2 主档，其次读取 v1 主档，最后导入旧键位档。迁移前备份原文，v1 主档原键保留。来自更新版本的档返回 `newer-version`，损坏时尝试备份，恢复失败返回 `corrupt`。
 

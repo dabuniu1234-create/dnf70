@@ -37,6 +37,7 @@ D:\DNF
    ├─ ui/                  # DOM 覆盖层（唯一允许直接碰 DOM 的地方）：flow 流程控制器 / screens 页面 / overlay HUD / keys + keybind-store 键位 / storage 适配器
    ├─ tuning.ts            # 浏览器侧：fetch tuning.json + window.__OHMYGAME_TUNING__
    ├─ playtest.ts          # 浏览器侧：window.__OHMYGAME_PLAYTEST__
+   ├─ dev-grant.ts         # 浏览器侧（仅 dev 构建）：?devgrant=<数量> / window.__DNF70_DEV__.grant —— 测试补给（金币 / 点券 / 炉岩碳 / 矛盾设为给定值），生产构建摇掉
    └─ main.ts              # 入口
 ```
 

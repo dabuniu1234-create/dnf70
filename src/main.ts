@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { createGameConfig } from './phaser/config';
+import { installDevGrant } from './dev-grant';
 import { installPlaytestBridge } from './playtest';
 import { installTuningBridge, loadTuning } from './tuning';
 import { getGameRoot, getUiRoot, showFatal } from './ui/dom';
+import { flow } from './ui/flow';
 import { hideLoading } from './ui/loading';
 import './ui/style.css';
 
@@ -19,6 +21,8 @@ async function boot(): Promise<void> {
   const tuning = await loadTuning();
   installTuningBridge(tuning);
   installPlaytestBridge();
+  // 开发期测试补给：?devgrant=<数量> 或控制台 __DNF70_DEV__.grant(<数量>)（生产构建里这个分支被整段摇掉）
+  if (import.meta.env.DEV) installDevGrant({ grant: (amount) => flow.devGrantWallet(amount) });
 
   // 让 Phaser 实例可被调试工具找到（不参与玩法）
   const game = new Phaser.Game(createGameConfig({ parent: gameRoot.id, tuning }));

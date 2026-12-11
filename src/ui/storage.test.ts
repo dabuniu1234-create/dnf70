@@ -348,4 +348,23 @@ describe('SaveStore · 内存主档（背包 / 键位 / 通关记录 → 写盘 
     expect(store.data.settings.volume).toBe(0.25);
     expect(store.progressOf('asura')?.slots).toHaveLength(SLOT_COUNT);
   });
+
+  it('setWallet 测试补给：金币 / 材料 / 点券「设为」给定值并立即写盘，重开读回一致；没给的字段不动', () => {
+    const storage = new MemoryStorage();
+    const store = new SaveStore({ storage, registry: EQUIPMENT_REGISTRY, now: () => NOW });
+    expect(store.createProfile((id) => ({ id, name: '土豪', classId: 'berserker', bag: createEpic12Bag('berserker', id).toJSON() })).ok).toBe(true);
+    const id = store.characterIds()[0]!;
+    store.bagFor(id).addMaterial(MATERIAL.wuse, 7);
+    const wuseBefore = store.bagFor(id).wallet.materials[MATERIAL.wuse];
+    const result = store.setWallet(id, { gold: 500_000_000, cera: 500_000_000, materials: { [MATERIAL.luyan]: 500_000_000, [MATERIAL.maodun]: 500_000_000 } });
+    expect(result).toMatchObject({ saved: true, gold: 500_000_000, cera: 500_000_000 });
+    expect(result.materials).toMatchObject({ [MATERIAL.wuse]: wuseBefore, [MATERIAL.luyan]: 500_000_000, [MATERIAL.maodun]: 500_000_000 });
+    // 已落盘：重开读回同样的钱包，点券在角色的商城衣柜里
+    const reopened = new SaveStore({ storage, registry: EQUIPMENT_REGISTRY, now: () => NOW });
+    expect(reopened.bagFor(id).wallet).toMatchObject({ gold: 500_000_000, materials: { [MATERIAL.wuse]: wuseBefore, [MATERIAL.luyan]: 500_000_000, [MATERIAL.maodun]: 500_000_000 } });
+    expect(reopened.progressOf(id)?.wardrobe?.cera).toBe(500_000_000);
+    // 只改点券：金币 / 材料不动
+    expect(store.setWallet(id, { cera: 1 })).toMatchObject({ gold: 500_000_000, cera: 1 });
+    expect(store.bagFor(id).wallet.materials[MATERIAL.luyan]).toBe(500_000_000);
+  });
 });

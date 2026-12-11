@@ -22,7 +22,7 @@ import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash
 import { isCharacterId, type CharacterId } from '../data/characters';
 import { NEW_CHARACTER_GOLD, NEW_CHARACTER_LEVEL } from '../data/characters/creation';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
-import { EQUIPMENT_REGISTRY } from '../data/equipment';
+import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
 import type { SkillSlots } from '../sim/combat/skills';
 import type { EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
@@ -275,6 +275,22 @@ class FlowController {
   /** 某角色的背包（存档里没有这个角色时发一套 +12 史诗全身毕业配装作为初始装备；穿脱直接改它） */
   bagFor(characterId: string): EquipmentBag {
     return this.careerTrial?.bag ?? this.save.bagFor(this.saveIdFor(characterId));
+  }
+
+  /**
+   * 测试补给（仅 dev 入口调用：`?devgrant=<数量>` 或控制台 `__DNF70_DEV__.grant(<数量>)`，见 src/dev-grant.ts）：
+   * 把存档里**全部角色**的金币 / 点券 / 炉岩碳 / 矛盾设为 amount 并立即写盘。返回被改动的角色 id（空档 = 空数组）。
+   */
+  devGrantWallet(amount: number): readonly string[] {
+    const value = Math.max(0, Math.round(amount));
+    const ids = [...this.save.characterIds()];
+    for (const id of ids) {
+      // 衣柜已缓存在内存里：原地改（flushProgress 会把它写回主档），避免被缓存里的旧值盖掉
+      const cached = this.wardrobes.get(id);
+      if (cached) cached.cera = value;
+      this.save.setWallet(id, { gold: value, cera: value, materials: { [MATERIAL.luyan]: value, [MATERIAL.maodun]: value } });
+    }
+    return ids;
   }
 
   /** 某角色的城镇任务进度 */
