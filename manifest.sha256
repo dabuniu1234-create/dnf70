@@ -480,7 +480,7 @@ ce501e301c9ae0b36df04d245a9b30f902cadd050eb0e698b71ff378792b5f78  ./assets/icons
 dc0fa405182b4908dd18a586ee36de8f49c336d2edbf0cf532bb791facd8c279  ./assets/icons/skills/wm_swap.webp
 ed31612f912b5dee63812feed5b1400b9eedb67f741eb29fab72a9424fd23fb9  ./assets/icons/skills/wm_swap2.webp
 1f43f92a3e5b19c9fc30556a0fa459464c4f0093c6f438a2cfd978f6bca7d6fa  ./assets/icons/skills/wm_zantetsu.webp
-9b4a2a06f3fcedbe1ef43492779de20f234bdbfde944355a78101b548934c8aa  ./assets/index-DH63IGS_.js
+ed71beb9a7712938468f431fde6025ec5445ea9f099810f3286f0f5618355804  ./assets/index-DVvrkHPE.js
 f071efa10229fe8113d9dc7ce030b207243f3c8e391f8323d0054cfaae7a0e62  ./assets/index-Ddl34P2a.css
 fcbf2123262cc060b17a8938ab6b643eb63d2271301a4fa30cb6aee160fc25e9  ./assets/pet/fox_0.webp
 12fec16b7e7f9b35700c9b9607ea106e42d2100afe3f0d7c1aa18e04173f5fa5  ./assets/pet/fox_1.webp
@@ -537,7 +537,7 @@ db0e40619c972fffb04dec7aa667182836b8c76605788a405f7e59c4cd8f5524  ./assets/ui/eq
 2fb19a2ab8bf6cb4bfe3cecb0686570892c4c9e81084f72cf83c952581d81b28  ./assets/ui/town-settings.png
 76512adf71d70ae1e933274b74213bde5801d6b84299d207040793c91b509db2  ./assets/ui/town-shop.png
 654f67bcf062125af550b82bce7461f1c557079ad8862882840a74136d2b2e51  ./assets/ui/town-skills.png
-d4dec9bed6bd46576a7271bae280241d4f5de8ad16caa72b9285f075a0ba2171  ./assets/weapon-icon-DMr4AwT-.js
+ae8aaa88596a1cab702df07201b84fe706fdbfc0d88f824995b0ecc1c8c8c6ce  ./assets/weapon-icon-BULjsXUI.js
 3d30aef2033c1576b7e7912c552b2c8f849934d5059a5fb22201aa7cd3da9697  ./assets/weapon/academy_club.webp
 8ff83d2b7798972cd9abab95ea85b8e2fa67ee9a808dd198f82b031feb27ea1f  ./assets/weapon/academy_greatsword.webp
 702d0e51957d6c0f342cfdbca5ffebd6644f4b80bd6dcd3a4739a1b46eb24bd1  ./assets/weapon/academy_katana.webp
@@ -595,6 +595,6 @@ d7550b4437c6a5fb8bb847df19c3f9d4557c7cffc119497f89b5e5ffe73a59e7  ./assets/weapo
 cecd0f5aed570a0e4756959780cde5c7fc626184e86bf99d7ae8962289b0c863  ./assets/weapon/summer_lightsaber.webp
 e6196a971c05a5f5d554ccd3ae1d272ccef7873ed2eb58b1fee47359e71c7a64  ./assets/weapon/summer_shortsword.webp
 25994c1447f3992d62dcc7d9eaa2509989e800054d62e4b2d38f4defcde035e0  ./favicon.svg
-798fadcbe91fb361da9e9a8596f5edcc4573f014980773c7f9f05e82cf64cbef  ./index.html
+50ce1cb352e0e3d91477128be61343ba8f807d282aec3c7d861e63a6845b5106  ./index.html
 822b9d0361b950450c558ca7b37674f2ff3127abc0af8a141a0744587387e827  ./tuning.json
-4d156436177503b3c9731917ff1057045ed962531248baf59aeed41f81d8442a  ./version.txt
+9110b146d24e0f6a6a3fe60436775234f41bbbe0d787a3429beb2e80d245f223  ./version.txt
