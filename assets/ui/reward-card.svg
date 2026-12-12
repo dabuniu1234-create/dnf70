@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 240">
+  <defs>
+    <linearGradient id="gold" x2=".35" y2="1">
+      <stop stop-color="#fff1bf"/><stop offset=".32" stop-color="#b78042"/><stop offset=".5" stop-color="#ffe7a0"/><stop offset=".76" stop-color="#99603b"/><stop offset="1" stop-color="#efc27a"/>
+    </linearGradient>
+    <radialGradient id="sky">
+      <stop stop-color="#7654a7"/><stop offset=".48" stop-color="#372858"/><stop offset="1" stop-color="#141322"/>
+    </radialGradient>
+    <linearGradient id="gem" x2=".25" y2="1">
+      <stop stop-color="#fff5ff"/><stop offset=".45" stop-color="#cf9aff"/><stop offset="1" stop-color="#5121ae"/>
+    </linearGradient>
+    <pattern id="tile" width="22" height="32" patternUnits="userSpaceOnUse">
+      <path d="M11 0L22 16 11 32 0 16Z" fill="none" stroke="#ba96ff" stroke-opacity=".11"/>
+      <circle cx="11" r="1" fill="#e2c3ff" opacity=".4"/>
+    </pattern>
+    <g id="corner" fill="url(#gold)">
+      <path d="M7 54V7H54L38 11H21L11 21V38Z"/>
+      <path d="M16 39V25L25 16H39L27 20 20 27Z"/>
+      <path d="M22 22L32 26 26 32Z"/>
+    </g>
+    <g id="wing" fill="url(#gold)" stroke="#291d3c" stroke-width="1.5">
+      <path d="M77 111C61 101 38 109 20 83Q22 111 45 113L72 119Z"/>
+      <path d="M75 118L31 107Q40 132 72 126Z"/>
+      <path d="M74 124L44 126Q55 142 75 130Z"/>
+    </g>
+  </defs>
+  <rect x="2" y="2" width="176" height="236" rx="10" fill="url(#sky)" stroke="url(#gold)" stroke-width="3"/>
+  <rect x="7" y="7" width="166" height="226" rx="5" fill="url(#tile)" stroke="#947551"/>
+  <path d="M12 42L42 12H138L168 42V198L138 228H42L12 198Z" fill="none" stroke="#ae8451"/>
+  <use href="#corner"/><use href="#corner" transform="translate(180) scale(-1 1)"/>
+  <use href="#corner" transform="translate(0 240) scale(1 -1)"/><use href="#corner" transform="translate(180 240) scale(-1)"/>
+  <g stroke="url(#gold)" fill="none">
+    <path d="M90 22L155 116 90 210 25 116Z" opacity=".65"/>
+    <circle cx="90" cy="116" r="57" opacity=".5"/>
+    <circle cx="90" cy="116" r="52" stroke-dasharray="1 6" stroke-width="3"/>
+    <circle cx="90" cy="116" r="39" stroke-width="2"/>
+    <path d="M90 31V69M90 162V201"/>
+  </g>
+  <use href="#wing"/><use href="#wing" transform="translate(180) scale(-1 1)"/>
+  <path d="M90 51L100 94 119 83 108 110 134 116 108 122 119 149 100 138 90 181 80 138 61 149 72 122 46 116 72 110 61 83 80 94Z" fill="url(#gold)" stroke="#2e2037" stroke-width="2"/>
+  <path d="M90 71L116 116 90 161 64 116Z" fill="#231538" stroke="#ffe2a2" stroke-width="2"/>
+  <path d="M90 82L108 116 90 150 72 116Z" fill="url(#gem)"/>
+  <path d="M90 82V116H72Z" fill="#fff4ff"/><path d="M90 150V116H108Z" fill="#8041cb"/>
+  <path d="M90 96L94 112 104 116 94 120 90 136 86 120 76 116 86 112Z" fill="#fff"/>
+  <path d="M90 14L96 24 90 34 84 24Z" fill="url(#gold)"/>
+</svg>
