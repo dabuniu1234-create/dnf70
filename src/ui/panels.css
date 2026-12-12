@@ -2595,7 +2595,13 @@
   object-fit: contain;
 }
 
+.bag-action-bar:empty { display: none; }
 .bag-action-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: auto;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2603,7 +2609,7 @@
   min-height: 34px;
   padding: 4px 8px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
+  background: #1a191f;
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -2622,15 +2628,35 @@
   flex: none;
 }
 
-.bag-hint,
-.bag-notice {
-  margin: 0;
-  font-size: 11px;
-  color: var(--muted);
+.bag-toast {
+  position: absolute;
+  z-index: 20;
+  inset: 15% 12px auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
 }
-
-.bag-notice {
-  color: #ffd98e;
+.bag-toast > span {
+  max-width: min(480px, 100%);
+  padding: 9px 22px;
+  border: 1px solid #b5955a;
+  border-radius: 8px;
+  background: linear-gradient(#302732fa, #151219fa);
+  box-shadow: 0 5px 22px #0009, inset 0 0 12px #d9a55614;
+  color: #ffe1a1;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+  animation: bag-toast-show 2s ease-out both;
+}
+@keyframes bag-toast-show {
+  0% { opacity: 0; transform: translateY(6px); }
+  10%, 82% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bag-toast > span { animation: none; }
 }
 
 /* ---------- 悬浮装备提示 Tooltip ---------- */

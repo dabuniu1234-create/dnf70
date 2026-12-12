@@ -125,7 +125,16 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   const pages: Record<BagTab, number> = { equip: 0, material: 0 };
   let selectedUid: string | null = null;
   let selectedMaterialId: string | null = null;
-  let notice = '';
+  const toast = el('div', 'bag-toast');
+  toast.setAttribute('role', 'status');
+  toast.setAttribute('aria-atomic', 'true');
+  mount.wrap.appendChild(toast);
+  let toastTimer: number | undefined;
+  function notify(message: string): void {
+    window.clearTimeout(toastTimer);
+    toast.replaceChildren(el('span', '', message));
+    toastTimer = window.setTimeout(() => toast.replaceChildren(), 2000);
+  }
   let disposed = false;
 
   // 宠物帧动画定时器（仅在宠物页或穿戴宠物时驱动）
@@ -144,6 +153,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
 
   mount.addCleanup(() => {
     window.clearInterval(petTimer);
+    window.clearTimeout(toastTimer);
     hideItemTooltip();
   });
 
@@ -210,9 +220,10 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
   statHeader.appendChild(statTabsNav);
   const values = el('dl', 'character-stat-grid');
-  summary.append(overview, statHeader, values);
+  const actionBar = el('div', 'bag-action-bar');
+  summary.append(overview, statHeader, values, actionBar);
 
-  // —— 右栏：物品栏（装备 / 材料、对比标记、金币/点券、操作栏） ——
+  // —— 右栏：物品栏（装备 / 材料、对比标记、金币/点券） ——
   const bagSection = el('section', 'character-bag');
   bagSection.setAttribute('aria-label', '物品栏');
 
@@ -239,7 +250,10 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
     control.dataset.slot = spec.slot;
     control.setAttribute('aria-label', `${spec.label} · ${item?.name ?? '未装备'}`);
     control.setAttribute('aria-pressed', String(isSelected));
-    if (item) control.dataset.rarity = item.rarity;
+    if (item) {
+      control.dataset.rarity = item.rarity;
+      control.dataset.uid = item.uid;
+    }
 
     const iconBox = el('span', 'character-slot-icon');
     if (item) {
@@ -267,18 +281,13 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       }));
     }
 
-    control.addEventListener('click', () => {
-      selectedUid = item ? item.uid : null;
-      selectedMaterialId = null;
-      notice = '';
-      renderAll();
-    });
+    control.addEventListener('click', () => selectEquipment(item?.uid ?? null));
 
     const handleUnequip = (ev: Event) => {
       ev.preventDefault();
       if (!item) return;
       const res = unequipSafely(options.bag, spec.slot);
-      notice = res.message;
+      notify(res.message);
       if (res.ok) selectedUid = null;
       options.onChange?.();
       renderAll();
@@ -358,9 +367,9 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
           const nextSet = ownedSets[curIdx + 1];
           if (nextSet) {
             const goods = findCashGoods(`av_${slotKey}_${nextSet}`);
-            if (goods) notice = equipCashGoods(wardrobe, goods);
+            if (goods) notify(equipCashGoods(wardrobe, goods));
           } else {
-            notice = unequipAvatarSlot(wardrobe, slotKey);
+            notify(unequipAvatarSlot(wardrobe, slotKey));
           }
           options.onChange?.();
           renderAll();
@@ -368,7 +377,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         const onRemove = (ev: Event) => {
           ev.preventDefault();
           if (!wardrobe || !setId) return;
-          notice = unequipAvatarSlot(wardrobe, slotKey);
+          notify(unequipAvatarSlot(wardrobe, slotKey));
           options.onChange?.();
           renderAll();
         };
@@ -389,7 +398,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         const stripBtn = button('卸下时装', 'btn btn-ghost btn-sm character-avatar-strip');
         stripBtn.dataset.action = 'unequip-avatar-all';
         stripBtn.addEventListener('click', () => {
-          notice = unequipCashCosmetic(wardrobe, 'avatar');
+          notify(unequipCashCosmetic(wardrobe, 'avatar'));
           options.onChange?.();
           renderAll();
         });
@@ -471,7 +480,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         if (petGoods) {
           const btn = button('卸下宠物', 'btn btn-ghost btn-sm');
           btn.addEventListener('click', () => {
-            notice = unequipCashCosmetic(wardrobe, 'pet');
+            notify(unequipCashCosmetic(wardrobe, 'pet'));
             options.onChange?.();
             renderAll();
           });
@@ -480,7 +489,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         if (auraGoods) {
           const btn = button('卸下光环', 'btn btn-ghost btn-sm');
           btn.addEventListener('click', () => {
-            notice = unequipCashCosmetic(wardrobe, 'aura');
+            notify(unequipCashCosmetic(wardrobe, 'aura'));
             options.onChange?.();
             renderAll();
           });
@@ -601,7 +610,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       if (ra !== rb) return ra - rb;
       return (b.enhance || b.amplify) - (a.enhance || a.amplify);
     });
-    notice = '已按品级与强化等级整理物品栏';
+    notify('已按品级与强化等级整理物品栏');
     renderBag();
   }
 
@@ -622,7 +631,6 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       btn.setAttribute('aria-pressed', String(activeBagTab === id));
       btn.addEventListener('click', () => {
         selectedUid = selectedMaterialId = null;
-        notice = '';
         activeBagTab = id;
         renderBag();
       });
@@ -676,16 +684,11 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
           instance: inst,
         }));
 
-        cell.addEventListener('click', () => {
-          selectedUid = item.uid;
-          selectedMaterialId = null;
-          notice = '';
-          renderAll();
-        });
+        cell.addEventListener('click', () => selectEquipment(item.uid));
         const handleEquip = (ev: Event) => {
           ev.preventDefault();
           const res = equipFromBagSafely(options.bag, item.uid);
-          notice = res.message;
+          notify(res.message);
           if (res.ok) selectedUid = item.uid;
           options.onChange?.();
           renderAll();
@@ -729,8 +732,8 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         cell.addEventListener('click', () => {
           selectedMaterialId = mat.id;
           selectedUid = null;
-          notice = `${mat.name} ×${formatNumber(mat.count)}`;
-          renderBag();
+          notify(`${mat.name} ×${formatNumber(mat.count)}`);
+          syncSelection();
         });
         grid.appendChild(cell);
       }
@@ -746,7 +749,6 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       btn.onclick = () => {
         pages[activeBagTab] = target;
         selectedUid = selectedMaterialId = null;
-        notice = '';
         renderBag();
         bagSection.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus({ preventScroll: true });
       };
@@ -778,10 +780,25 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
     walletBar.appendChild(sortBtn);
     bagSection.appendChild(walletBar);
 
-    // 选中操作栏（只在选中装备时显示快捷按钮）
+    syncSelection();
+  }
+
+  // 保留点击目标，避免第一次 click 重建节点后浏览器无法派发 dblclick。
+  function selectEquipment(uid: string | null): void {
+    selectedUid = uid;
+    selectedMaterialId = null;
+    syncSelection();
+  }
+
+  function syncSelection(): void {
+    for (const slot of panel.querySelectorAll<HTMLElement>('.character-slot[data-slot], .bag-cell[data-uid], .bag-cell[data-material]')) {
+      const selected = slot.dataset.material ? slot.dataset.material === selectedMaterialId : slot.dataset.uid === selectedUid;
+      slot.classList.toggle('is-selected', selected);
+      slot.setAttribute('aria-pressed', String(selected));
+    }
+    actionBar.replaceChildren();
     const selectedInst = selectedUid ? options.bag.find(selectedUid) : undefined;
     if (selectedInst) {
-      const actionBar = el('div', 'bag-action-bar');
       const item = itemViewOf(selectedInst);
       const where = options.bag.whereIs(selectedInst.uid);
       const def = EQUIPMENT_REGISTRY.items.get(selectedInst.itemId);
@@ -795,7 +812,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         equipBtn.dataset.action = 'equip';
         equipBtn.addEventListener('click', () => {
           const res = equipFromBagSafely(options.bag, selectedInst.uid);
-          notice = res.message;
+          notify(res.message);
           options.onChange?.();
           renderAll();
         });
@@ -805,7 +822,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         unequipBtn.dataset.action = 'unequip';
         unequipBtn.addEventListener('click', () => {
           const res = unequipSafely(options.bag, where);
-          notice = res.message;
+          notify(res.message);
           if (res.ok) selectedUid = selectedInst.uid;
           options.onChange?.();
           renderAll();
@@ -822,11 +839,6 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
         btns.appendChild(enhBtn);
       }
       actionBar.appendChild(btns);
-      bagSection.appendChild(actionBar);
-    }
-
-    if (notice) {
-      bagSection.appendChild(el('p', 'bag-notice', notice));
     }
   }
 

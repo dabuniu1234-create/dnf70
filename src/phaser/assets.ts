@@ -228,11 +228,19 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
 }
 
 /** 已生成高精无缝视差图层的舞台主题 ID */
-export const ART_STAGE_THEMES = ['training', 'ghost-train', 'town'] as const;
+export const ART_STAGE_THEMES = ['training', 'ghost-train', 'ghost-train-2', 'ghost-train-3', 'town'] as const;
 export const TOWN_SKY_KEY = 'artstage:sky:town';
 export const TOWN_SKY_PATH = './assets/stages/town/sky.png';
+export const GATE_BASE_KEY = 'artstage:gate-base:town';
 export const TOWN_PORTAL_KEY = 'artstage:portal:town';
-export const TOWN_PORTAL_PATH = './assets/stages/town/portal.png';
+export function gateTheme(search: string) {
+  const gate = new URLSearchParams(search).get('gate');
+  if (gate === 'solar') return { path: './assets/stages/town/gate-solar.png', glow: 0xffaf38 };
+  if (gate === 'azure') return { path: './assets/stages/town/gate-azure.png', glow: 0x42deff };
+  return { path: './assets/stages/town/gate-lunar.png', glow: 0x993aff };
+}
+export const TOWN_GATE = gateTheme(globalThis.location?.search ?? '');
+export const TOWN_PORTAL_PATH = TOWN_GATE.path;
 
 const ART_STAGE_SET = new Set<string>(ART_STAGE_THEMES);
 

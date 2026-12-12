@@ -21,6 +21,36 @@
       "path": "docs/design/concepts/alternate-base-classes/priest-female-v2.png",
       "description": "女圣职者参考形象（亚麻长辫、象牙白肩披与石板灰长袍、镂空金框暖白晶石神圣长法杖）"
     },
+    "ref_ghost_train_backdrop": {
+      "name": "幽灵列车场景一背景参考图",
+      "path": "public/assets/stages/ghost-train/backdrop.png",
+      "description": "幽灵列车场景一（1720x512）哥特式夜色列车站台与拱柱像素背景参考图"
+    },
+    "ref_ghost_train_floor": {
+      "name": "幽灵列车场景一地面参考图",
+      "path": "public/assets/stages/ghost-train/floor.png",
+      "description": "幽灵列车场景一（2048x216）2.5D透视石砖站台地面像素参考图"
+    },
+    "stage_gt2_backdrop": {
+      "name": "幽灵列车场景二背景（车厢中段）",
+      "path": "public/assets/stages/ghost-train-2/backdrop.png",
+      "description": "幽灵列车场景二（1416x512）哥特暗胡桃木客车厢内壁与夜窗无缝背景"
+    },
+    "stage_gt2_floor": {
+      "name": "幽灵列车场景二地面（车厢木板红毯）",
+      "path": "public/assets/stages/ghost-train-2/floor.png",
+      "description": "幽灵列车场景二（2048x216）暗胡桃木板与破旧绛红暗金边走廊地毯地面"
+    },
+    "stage_gt3_backdrop": {
+      "name": "幽灵列车场景三背景（末节车头）",
+      "path": "public/assets/stages/ghost-train-3/backdrop.png",
+      "description": "幽灵列车场景三（1600x512）破顶蒸汽锅炉引擎舱与幽冥炉火无缝背景"
+    },
+    "stage_gt3_floor": {
+      "name": "幽灵列车场景三地面（黑铁甲板）",
+      "path": "public/assets/stages/ghost-train-3/floor.png",
+      "description": "幽灵列车场景三（2048x216）铆接黑铁车头甲板与微弱幽冥炉光铁栅地面"
+    },
     "55dfc86c-f360-4323-a8f8-fd1e79d19d81": {
       "name": "Create-a-clean-2D-dark-fantasy-action-RP.png",
       "path": ".ohmygame/media/imported/Create-a-clean-2D-dark-fantasy-action-RP.png",

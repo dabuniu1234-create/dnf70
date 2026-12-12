@@ -101,8 +101,10 @@ export function mountTouchControls(root: HTMLElement, handlers: TouchHandlers, o
     button.addEventListener('pointerup', up);
     button.addEventListener('pointercancel', up);
     button.addEventListener('pointerleave', up);
-    button.addEventListener('contextmenu', (event) => event.preventDefault());
+    const preventMenu = (event: Event): void => event.preventDefault();
+    button.addEventListener('contextmenu', preventMenu);
     cleanups.push(() => {
+      button.removeEventListener('contextmenu', preventMenu);
       button.removeEventListener('pointerdown', down);
       button.removeEventListener('pointerup', up);
       button.removeEventListener('pointercancel', up);
@@ -120,20 +122,32 @@ export function mountTouchControls(root: HTMLElement, handlers: TouchHandlers, o
   layer.appendChild(pad);
   if (!options.movementOnly) {
     const actions = el('div', 'touch-actions');
-    const skills = el('div', 'touch-skills');
     for (const item of ACTIONS) {
       const button = el('div', 'touch-btn touch-action', item.label);
       bind(button, item.action);
       actions.appendChild(button);
     }
-    for (const action of TOUCH_SKILL_ACTIONS) {
-      const label = options.labels?.[action] ?? FALLBACK_LABELS[action];
-      const button = el('div', `touch-btn touch-skill${action === 'command' ? ' is-command' : ''}${options.empty?.[action] ? ' is-empty' : ''}`, label);
-      button.dataset.touchAction = action;
-      bind(button, action);
-      skills.appendChild(button);
+    layer.appendChild(actions);
+    // 战斗直接点按两排 HUD 图标，避免再叠一排虚拟技能键。
+    const slots = root.querySelectorAll<HTMLElement>('.hud .skillbar [data-slot]');
+    if (slots.length === SLOT_ACTIONS.length) {
+      slots.forEach((slot) => {
+        const action = SLOT_ACTIONS[Number(slot.dataset.slot)];
+        if (!action) return;
+        slot.dataset.touchAction = action;
+        bind(slot, action);
+      });
+    } else {
+      const skills = el('div', 'touch-skills');
+      for (const action of TOUCH_SKILL_ACTIONS) {
+        const label = options.labels?.[action] ?? FALLBACK_LABELS[action];
+        const button = el('div', `touch-btn touch-skill${action === 'command' ? ' is-command' : ''}${options.empty?.[action] ? ' is-empty' : ''}`, label);
+        button.dataset.touchAction = action;
+        bind(button, action);
+        skills.appendChild(button);
+      }
+      layer.appendChild(skills);
     }
-    layer.append(actions, skills);
   }
   root.appendChild(layer);
 

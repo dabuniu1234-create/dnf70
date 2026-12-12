@@ -3,13 +3,14 @@ import { PREVIEW_DESIGNS } from '../data/characters/preview-designs';
 import {
   ROSTER_MOTION_ART_IDS,
   TOWN_PORTAL_KEY,
-  TOWN_PORTAL_PATH,
+  gateTheme,
   baseSkillId,
   hasHeroIdleArt,
   hasHeroMoveArt,
   hasHeroWalkArt,
   hasNpcArt,
   hasRosterMotionArt,
+  hasStageArt,
   heroIdleSheetKey,
   heroIdleSheetPath,
   heroMoveSheetKey,
@@ -18,8 +19,11 @@ import {
   heroWalkSheetPath,
   npcSheetKey,
   npcSheetPath,
+  stageBackdropPath,
+  stageFloorPath,
   swordmasterFrameFor,
 } from './assets';
+import { stageThemesForDungeon, themeForDungeonRoom } from './pixel/themes';
 import { createEntity, type CombatEntity } from '../sim/core/entity';
 
 function entity(partial: Partial<CombatEntity> = {}): CombatEntity {
@@ -108,7 +112,11 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
 
   it('城镇传送阵像素资源键与相对路径配置正确', () => {
     expect(TOWN_PORTAL_KEY).toBe('artstage:portal:town');
-    expect(TOWN_PORTAL_PATH).toBe('./assets/stages/town/portal.png');
+    for (const variant of ['azure', 'solar', 'lunar']) {
+      expect(gateTheme('?gate=' + variant).path).toBe('./assets/stages/town/gate-' + variant + '.png');
+    }
+    expect(gateTheme('?gate=unknown')).toEqual(gateTheme(''));
+    expect(gateTheme('')).toEqual(gateTheme('?gate=lunar'));
   });
 
   it('已完成站立/行走/跑动动作图集的新职业清单与预览设计注册表一致', () => {
@@ -119,5 +127,19 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
       expect(hasRosterMotionArt(id)).toBe(true);
     }
     expect(hasRosterMotionArt('unknown')).toBe(false);
+  });
+
+  it('幽灵列车 3 段车厢各自映射到独立的舞台主题与贴图路径', () => {
+    for (const id of ['ghost-train', 'ghost-train-2', 'ghost-train-3']) {
+      expect(hasStageArt(id)).toBe(true);
+      expect(stageBackdropPath(id)).toBe(`./assets/stages/${id}/backdrop.png`);
+      expect(stageFloorPath(id)).toBe(`./assets/stages/${id}/floor.png`);
+    }
+    expect(themeForDungeonRoom('ghost-train', 0).id).toBe('ghost-train');
+    expect(themeForDungeonRoom('ghost-train', 1).id).toBe('ghost-train-2');
+    expect(themeForDungeonRoom('ghost-train', 2).id).toBe('ghost-train-3');
+    expect(stageThemesForDungeon('ghost-train').map((t) => t.id)).toEqual(['ghost-train', 'ghost-train-2', 'ghost-train-3']);
+    expect(themeForDungeonRoom('pirates-train', 1).id).toBe('pirates-train');
+    expect(stageThemesForDungeon('pirates-train').map((t) => t.id)).toEqual(['pirates-train']);
   });
 });

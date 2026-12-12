@@ -529,27 +529,28 @@ await step('城镇：M 选图 → Enter 进训练场', async () => {
 await step('战斗：HUD 内容', async () => {
   await sleep(500);
   const hud = await evaluate(`({
-    name: document.querySelector('.hud-name')?.textContent,
-    hp: document.querySelector('.hp-text')?.textContent,
-    mpFill: document.querySelector('.mp-fill')?.style.width,
+    hp: document.querySelector('.hud .hp-text')?.textContent,
+    mp: document.querySelector('.hud .mp-text')?.textContent,
+    xp: document.querySelector('.hud-exp-label')?.textContent,
+    player: !!document.querySelector('.hud-map .is-here .map-player'),
+    potions: document.querySelectorAll('.hud .potion-slot').length,
+    rows: getComputedStyle(document.querySelector('.hud .skillbar')).gridTemplateRows.split(' ').length,
     slots: document.querySelectorAll('.hud .slot').length,
     keys: [...document.querySelectorAll('.hud .slot .key')].map((n) => n.textContent),
     stage: document.querySelector('.hud-stage-name')?.textContent,
-    objective: document.querySelector('.hud-stage-objective')?.textContent,
     rooms: document.querySelectorAll('.hud-map .map-room').length,
-    fatigue: document.querySelector('.hud .fatigue-text')?.textContent,
     bossHidden: document.querySelector('.hud-boss').classList.contains('is-hidden'),
     comboHidden: document.querySelector('.hud-combo').classList.contains('is-hidden'),
     hints: document.querySelector('.hud-hint')?.textContent,
   })`);
   check(
-    'HUD：角色名 / HP / MP / 关卡与目标 / 小地图 / 疲劳',
-    hud.name === '灰盒剑士' && !!hud.hp && !!hud.mpFill && hud.stage === '修炼道场' && !!hud.objective && hud.rooms === 1 && !!hud.fatigue,
+    'HUD：生命 / 魔力 / 经验 / 关卡 / 地图定位',
+    !!hud.hp && !!hud.mp && !!hud.xp && hud.stage === '修炼道场' && hud.rooms === 1 && hud.player,
     JSON.stringify(hud),
   );
   check('HUD：14 格技能槽 + 键位角标', hud.slots === 14 && hud.keys.filter(Boolean).length === 14, hud.keys.join(' '));
   check('HUD：无 Boss 时 Boss 条隐藏；无连击时连击隐藏', hud.bossHidden && hud.comboHidden === true, JSON.stringify({ bossHidden: hud.bossHidden, comboHidden: hud.comboHidden }));
-  check('HUD 左下键位提示含「J 图鉴」', hud.hints.includes('J') && hud.hints.includes('图鉴'), hud.hints);
+  check('HUD：两排技能与两个药品，无左侧说明', hud.rows === 2 && hud.potions === 2 && !hud.hints, JSON.stringify(hud));
   await shot('1280-06-game');
   await checkNoOverflow('战斗 HUD');
 });
@@ -790,20 +791,14 @@ await step('900×600 · 选图 → 战斗 HUD → 暂停 → 键盘设置', asyn
   await sleep(400);
   const touch = await evaluate(`({
     shown: getComputedStyle(document.querySelector('.touch')).display !== 'none',
-    skills: document.querySelectorAll('.touch-skill').length,
-    empty: document.querySelectorAll('.touch-skill.is-empty').length,
-    hudEmpty: [...document.querySelectorAll('.hud .slot')].filter((s) => Number(s.dataset.slot) >= 7 && s.classList.contains('is-empty')).length,
-    command: document.querySelector('.touch-skill.is-command')?.textContent,
-    commandHud: document.querySelector('.hud .slot[data-slot="13"] .name')?.textContent,
-    actions: [...document.querySelectorAll('.touch-skill')].map((b) => b.dataset.touchAction).join(','),
-    xs: [...document.querySelectorAll('.touch-skill')].map((b) => Math.round(b.getBoundingClientRect().left)),
+    actions: [...document.querySelectorAll('.hud .slot')].map((b) => b.dataset.touchAction).join(','),
+    extra: document.querySelectorAll('.touch-skill').length,
+    xs: [...document.querySelectorAll('.hud .slot')].map((b) => Math.round(b.getBoundingClientRect().left)),
   })`);
-  // 键面 = HUD 上行（槽 7–13）同一批技能：HUD 空槽数 = 触屏空槽数；指令键面 = HUD 指令槽技能名前 2 字（空槽则回退「指令」）
-  const expectCommand = touch.commandHud && touch.commandHud !== '—' ? touch.commandHud.replace(/[\s·・,，。]/g, '').slice(0, 2) : '指令';
   check(
-    '触屏虚拟键：技能行 7 键（skill7–12 + command），键面与 HUD 上行一致，空槽变淡',
-    touch.shown && touch.skills === 7 && touch.actions === 'skill7,skill8,skill9,skill10,skill11,skill12,command' && touch.empty === touch.hudEmpty && touch.command === expectCommand && new Set(touch.xs).size === 7,
-    JSON.stringify({ ...touch, expectCommand }),
+    '触屏直接复用 HUD 两排技能图标',
+    touch.shown && touch.extra === 0 && touch.actions === 'attack,skill1,skill2,skill3,skill4,skill5,skill6,skill7,skill8,skill9,skill10,skill11,skill12,command' && new Set(touch.xs).size === 7,
+    JSON.stringify(touch),
   );
   await settle();
   await shot('900-04a-touch');

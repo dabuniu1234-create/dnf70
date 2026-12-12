@@ -7,7 +7,8 @@
 import Phaser from 'phaser';
 import type { CombatEntity } from '../../sim/core/entity';
 import type { MoveGait } from '../../sim/locomotion';
-import type { MonsterRole } from '../../sim/monster-ai';
+import type { GhostArt } from '../ghost-train-art';
+import type { MonsterAiState, MonsterRole } from '../../sim/monster-ai';
 import { ActorSprite, type CastPose } from '../pixel/actor-view';
 import type { ActorLibrary } from '../pixel/actor-library';
 import type { ActorSkin } from '../pixel/actor';
@@ -140,6 +141,7 @@ export class MonsterView {
   private readonly namePlaced: Placed;
   private readonly ringPlaced: Placed;
   private readonly scaleFactor: number;
+  private readonly labelHeight: number;
 
   constructor(
     scene: Phaser.Scene,
@@ -148,13 +150,16 @@ export class MonsterView {
     projection: StageProjection,
     entity: CombatEntity,
     role: MonsterRole,
+    art?: GhostArt,
   ) {
     this.entity = entity;
     this.role = role;
     this.projection = projection;
     this.scaleFactor = skin.scale;
-    library.preload(skin.id, skin.palette);
-    this.sprite = new ActorSprite(scene, library, skin, projection, entity, role === 'boss' ? 'pxshadow-lg' : 'pxshadow');
+    const sheet = art && scene.textures.exists(art.key) ? art : undefined;
+    if (!sheet) library.preload(skin.id, skin.palette);
+    this.labelHeight = sheet ? sheet.height + sheet.hover + 10 : Math.round(68 * skin.scale) + 8;
+    this.sprite = new ActorSprite(scene, library, skin, projection, entity, role === 'boss' ? 'pxshadow-lg' : 'pxshadow', sheet);
     this.hpBar = scene.add.graphics();
     const color = role === 'boss' ? '#ffd27a' : role === 'elite' ? '#c89cff' : '#e9edf3';
     this.nameText = scene.add
@@ -170,7 +175,7 @@ export class MonsterView {
       .setOrigin(0.5, 1);
     this.windupRing = scene.add.graphics();
 
-    const zTop = Math.round(68 * this.scaleFactor) + 8;
+    const zTop = this.labelHeight;
     this.ringPlaced = { object: this.windupRing, y: entity.pos.y, z: 0, depthOffset: -0.35 };
     this.hpPlaced = { object: this.hpBar, y: entity.pos.y, z: zTop, depthOffset: 0.75 };
     this.namePlaced = { object: this.nameText, y: entity.pos.y, z: zTop + 10, depthOffset: 0.8 };
@@ -179,12 +184,12 @@ export class MonsterView {
     projection.add(this.namePlaced);
   }
 
-  sync(projection: StageProjection, isWindingUp: boolean): void {
-    this.sprite.sync(this.entity, undefined);
-    void projection;
+  sync(ai: MonsterAiState, corpseAlpha = 1): void {
+    const { isWindingUp } = ai;
+    this.sprite.sync(this.entity, undefined, undefined, ai);
     const e = this.entity;
     const alive = e.state !== 'dead';
-    const zTop = e.pos.z + Math.round(68 * this.scaleFactor) + 8;
+    const zTop = e.pos.z + this.labelHeight;
     this.hpBar.x = e.pos.x;
     this.nameText.x = e.pos.x;
     this.windupRing.x = e.pos.x;
@@ -197,7 +202,11 @@ export class MonsterView {
     this.hpBar.setVisible(alive);
     this.nameText.setVisible(alive);
     this.windupRing.clear();
-    if (!alive) return;
+    if (!alive) {
+      this.sprite.body.setAlpha(.75 * corpseAlpha);
+      this.sprite.shadow.setAlpha(corpseAlpha);
+      return;
+    }
 
     const width = Math.round(46 * Math.min(1.5, this.scaleFactor));
     const ratio = e.maxHp > 0 ? Math.max(0, Math.min(1, e.hp / e.maxHp)) : 0;

@@ -1,5 +1,5 @@
 /**
- * 像素舞台：一个场景的整套装景（天空 / 远景 / 中景 / 地面 / 前景雾 / 暗角）。
+ * 像素舞台：一个场景的整套装景（天空 / 远景 / 中景 / 地面 / 前景雾）。
  *
  * - 所有层都是屏幕固定（scrollFactor 0）的 TileSprite，用 tilePositionX 做视差：
  *   天空 0.03 · 远景 0.12 · 中景 0.4 · 地面 1.0 · 前景雾 1.25（+ 自漂移）；
@@ -12,7 +12,7 @@ import Phaser from 'phaser';
 import { DEFAULT_BOUNDS, ROOM } from '../../sim/player';
 import { hasStageArt, stageBackdropKey, stageFloorKey, TOWN_SKY_KEY } from '../assets';
 import { FLOOR_TEXTURE_HEIGHT, FLOOR_TILE_WIDTH, paintFloor } from './floor';
-import { FOG_TILE_HEIGHT, FOG_TILE_WIDTH, paintFog, paintVignette } from './fog';
+import { FOG_TILE_HEIGHT, FOG_TILE_WIDTH, paintFog } from './fog';
 import { MID_TILE_WIDTH, paintMid } from './mid';
 import { Px } from './px';
 import { FAR_TILE_WIDTH, paintFar, paintSky, SKY_TILE_WIDTH } from './sky';
@@ -35,7 +35,7 @@ export const DEFAULT_STAGE: StageSpec = {
 /** 视差系数 */
 export const PARALLAX = { sky: 0.03, far: 0.12, mid: 0.4, floor: 1, fog: 1.25 } as const;
 /** 层深度（实体 depth = round(y) ∈ 0..140，调试框 -500，飘字 10000） */
-export const STAGE_DEPTH = { sky: -1000, far: -990, mid: -980, floor: -970, floorFill: -975, fog: 300, vignette: 5000 } as const;
+export const STAGE_DEPTH = { sky: -1000, far: -990, mid: -980, floor: -970, floorFill: -975, fog: 300 } as const;
 
 /** 把帧缓冲上传成 Phaser 纹理（已存在则跳过） */
 function uploadTexture(scene: Phaser.Scene, key: string, px: Px): void {
@@ -81,7 +81,6 @@ export class PixelStage {
   private readonly townSky?: Phaser.GameObjects.TileSprite;
   private readonly floorFill: Phaser.GameObjects.Rectangle;
   private readonly fog?: Phaser.GameObjects.TileSprite;
-  private readonly vignette?: Phaser.GameObjects.Image;
   private fogDrift = 0;
   private skyBucket = 0;
 
@@ -121,10 +120,6 @@ export class PixelStage {
 
     this.floorFill = scene.add.rectangle(0, 0, 1, 1, theme.floor.apron, 1).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.floorFill);
     this.fog = theme.fog ? fixed(this.fogKey, STAGE_DEPTH.fog).setAlpha(theme.fog.alpha) : undefined;
-    if (theme.id !== 'town') {
-      this.ensureVignette();
-      this.vignette = scene.add.image(0, 0, this.vignetteKey).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.vignette);
-    }
     scene.cameras.main.setBackgroundColor(theme.sky.top);
     this.layout();
   }
@@ -160,9 +155,6 @@ export class PixelStage {
   private get fogKey(): string {
     return `pxfog:${this.theme.id}`;
   }
-  private get vignetteKey(): string {
-    return `pxvig:${this.scene.scale.width}x${this.scene.scale.height}`;
-  }
 
   // ---------- 生成 ----------
 
@@ -196,21 +188,6 @@ export class PixelStage {
     const px = new Px(FOG_TILE_WIDTH, FOG_TILE_HEIGHT, this.theme.seed + 41);
     paintFog(px, this.theme.fog?.color ?? 0xffffff);
     return px;
-  }
-
-  /** 暗角按视口尺寸生成；尺寸变化时删旧建新并重新绑定 */
-  private ensureVignette(): void {
-    const key = this.vignetteKey;
-    if (this.scene.textures.exists(key)) return;
-    // 只保留一个尺寸的暗角，避免反复 resize 堆积纹理
-    for (const existing of this.scene.textures.getTextureKeys()) {
-      if (existing.startsWith('pxvig:')) this.scene.textures.remove(existing);
-    }
-    const width = Math.max(1, this.scene.scale.width);
-    const height = Math.max(1, this.scene.scale.height);
-    const px = new Px(width, height, 99);
-    paintVignette(px, 0.6);
-    uploadTexture(this.scene, key, px);
   }
 
   // ---------- 布局与同步 ----------
@@ -261,10 +238,6 @@ export class PixelStage {
       this.floorFill.setSize(width, fillHeight).setPosition(0, groundY + floorHeight).setVisible(fillHeight > 0);
     }
     this.fog?.setSize(width, 150).setPosition(0, groundY + 46);
-    if (this.vignette) {
-      this.ensureVignette();
-      this.vignette.setTexture(this.vignetteKey).setPosition(0, 0).setDisplaySize(width, height);
-    }
   }
 
   /** 每帧：按镜头横向滚动做视差；deltaMs 用于雾带自漂移 */
@@ -298,6 +271,5 @@ export class PixelStage {
     this.townSky?.destroy();
     this.floorFill.destroy();
     this.fog?.destroy();
-    this.vignette?.destroy();
   }
 }

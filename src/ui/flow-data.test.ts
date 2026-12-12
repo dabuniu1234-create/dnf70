@@ -1,4 +1,6 @@
+import { EquipmentBag } from '../sim/equipment/inventory';
 import { describe, expect, it } from 'vitest';
+import { createDungeonRun } from '../sim/dungeon-run';
 import { DUNGEON_LIST, getDungeon } from '../data/dungeons';
 import { EQUIPMENT_REGISTRY } from '../data/equipment/catalog';
 import { createRng } from '../sim/rng';
@@ -9,8 +11,10 @@ import {
   MAX_FATIGUE,
   objectiveFor,
   readGameLaunch,
+  prepareClearRewards,
   rollClearRewards,
   rollDrops,
+  resultGrade,
   scoreRun,
   TOWN_NPCS,
   TRAINING_ENTRY,
@@ -29,7 +33,7 @@ describe('flow-data（UI 流程占位数据）', () => {
       expect(entry?.fatigue).toBe(dungeon.fatigue);
       expect(entry?.recommendedLevel).toBe(dungeon.recommendedLevel);
       expect(entry?.bossName).toBe(dungeon.bossName);
-      expect(entry?.roomCount).toBeGreaterThanOrEqual(1);
+      expect(entry?.roomCount).toBe(createDungeonRun(dungeon.id).rooms.length);
     }
   });
 
@@ -106,4 +110,33 @@ describe('flow-data（UI 流程占位数据）', () => {
     expect(TOWN_NPCS.length).toBe(8);
     expect(new Set(TOWN_NPCS.map((n) => n.id)).size).toBe(8);
   });
+});
+
+it('四张暗牌只发放选中的一整组奖励，非法下标和重复翻牌不发奖', () => {
+  const rng = createRng(777);
+  const expected = Array.from({ length: 4 }, () => rollClearRewards('normal', 'S', rng, EQUIPMENT_REGISTRY));
+  const bag = EquipmentBag.create(EQUIPMENT_REGISTRY);
+  const deck = prepareClearRewards('normal', 'S', createRng(777), EQUIPMENT_REGISTRY);
+  expect(deck.count).toBe(4);
+  expect(deck.claim(-1, bag)).toEqual([]);
+  expect(bag.list()).toHaveLength(0);
+  expect(bag.wallet.materials).toEqual({});
+  expect(deck.claim(2, bag)).toEqual(expected[2]);
+  expect(deck.claim(2, bag)).toEqual([]);
+  expect(deck.claim(1, bag)).toEqual([]);
+  const chosen = expected[2]!;
+  expect(bag.wallet.materials).toEqual(Object.fromEntries(chosen.filter((item) => item.kind === 'material').map((item) => [item.itemId, item.count])));
+  expect(bag.list().map((item) => item.itemId)).toEqual(chosen.filter((item) => item.kind === 'equipment').map((item) => item.itemId));
+  expect(prepareClearRewards('training', 'S', rng, EQUIPMENT_REGISTRY).count).toBe(1);
+  expect(prepareClearRewards('normal', 'F', rng, EQUIPMENT_REGISTRY).count).toBe(0);
+});
+
+it('结算展示副本字母评级，旧翻牌档位不受影响', () => {
+  const stats = { elapsedTicks: 3600, maxCombo: 30, hitsTaken: 5 };
+  const score = scoreRun({ cleared: true, ...stats });
+  expect(resultGrade('ghost-train', score, stats)).toBe('SSS');
+  expect(resultGrade('ghost-train', score, { ...stats, hitsTaken: 6 })).toBe('SS');
+  expect(resultGrade('ghost-train', score, { ...stats, maxCombo: 10, hitsTaken: 12 })).toBe('S');
+  expect(resultGrade('pirates-train', score, stats)).toBe('SSS');
+  expect(score.grade).toBe('S');
 });

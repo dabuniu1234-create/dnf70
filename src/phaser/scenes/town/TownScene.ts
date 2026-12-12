@@ -19,7 +19,7 @@ import {
 import { flow } from '../../../ui/flow';
 import { TOWN_NPCS, townFacilityLabel, type TownNpc } from '../../../ui/flow-data';
 import { SCENE_KEYS } from '../../config';
-import { TOWN_PORTAL_KEY, hasHeroIdleArt, hasNpcArt } from '../../assets';
+import { GATE_BASE_KEY, TOWN_GATE, TOWN_PORTAL_KEY, hasHeroIdleArt, hasNpcArt } from '../../assets';
 import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
 import { HeroAppearanceOverlay } from '../../pixel/actor-appearance';
 import { ActorSprite, IdleActor } from '../../pixel/actor-view';
@@ -121,12 +121,12 @@ interface NpcPlacement {
 interface PortalView {
   groundGfx: Phaser.GameObjects.Graphics;
   groundPlaced: Placed;
+  base?: Phaser.GameObjects.Image;
   sprite?: Phaser.GameObjects.Image;
   spritePlaced?: Placed;
   fxGfx: Phaser.GameObjects.Graphics;
   fxPlaced: Placed;
   zone: Phaser.GameObjects.Zone;
-  label: Phaser.GameObjects.Text;
   hovered: boolean;
 }
 
@@ -141,7 +141,7 @@ interface TownLaunch {
  * 城镇场景：可横向卷轴滚动的铁匠街和集市街（3100px）+ 8 位 NPC 沿街排开 +
  * 右侧地下城传送阵 + 玩家 WASD 行走与 Space 交互 + NPC 站街气泡（每 6–10 秒随机一句 barks）。
  * 面板（角色 / 疲劳 / NPC 对话 / 选图）走 DOM 覆盖层 src/ui/screens/TownScreen.ts；
- * Space 走近 NPC → flow.openNpcDialog(id)，对话 / 面板开着时（flow.isTownModalOpen）场景不响应按键、不暂停。
+ * Space 走近 NPC → flow.openNpcDialog(id)，对话和手动面板锁定移动，传送阵自动选图时允许走出。
  */
 export class TownScene extends Phaser.Scene {
   private room?: PixelStage;
@@ -321,14 +321,18 @@ export class TownScene extends Phaser.Scene {
   private placePortal(): void {
     if (!this.projection) return;
     const groundGfx = this.add.graphics({ x: PORTAL_X, y: 0 });
-    const groundPlaced: Placed = { object: groundGfx, y: PORTAL_Y, z: 0, depthOffset: -0.35 };
+    const groundPlaced: Placed = { object: groundGfx, y: PORTAL_Y, z: 0, depthOffset: -150 };
     this.projection.add(groundPlaced);
 
+    const base = this.textures.exists(GATE_BASE_KEY)
+      ? this.add.image(PORTAL_X, 0, GATE_BASE_KEY).setOrigin(0.5, 0.52).setDisplaySize(162, 80)
+      : undefined;
+    if (base) this.projection.add({ object: base, y: PORTAL_Y, z: 0, depthOffset: -149.5 });
     let sprite: Phaser.GameObjects.Image | undefined;
     let spritePlaced: Placed | undefined;
     if (this.textures.exists(TOWN_PORTAL_KEY)) {
-      sprite = this.add.image(PORTAL_X, 0, TOWN_PORTAL_KEY).setOrigin(0.5, 0.93);
-      spritePlaced = { object: sprite, y: PORTAL_Y, z: 0, depthOffset: -0.1 };
+      sprite = this.add.image(PORTAL_X, 0, TOWN_PORTAL_KEY).setOrigin(0.5).setDisplaySize(129, 33);
+      spritePlaced = { object: sprite, y: PORTAL_Y, z: 0, depthOffset: -149 };
       this.projection.add(spritePlaced);
     }
 
@@ -336,9 +340,8 @@ export class TownScene extends Phaser.Scene {
     const fxPlaced: Placed = { object: fxGfx, y: PORTAL_Y, z: 0, depthOffset: 0.15 };
     this.projection.add(fxPlaced);
 
-    const label = this.add.text(0, 0, '传送阵 · 开始冒险', { ...LABEL_STYLE, resolution: this.cameras.main.zoom, color: '#9fe8ff' }).setOrigin(0.5, 1).setDepth(1000);
     const zone = this.add
-      .zone(PORTAL_X, 0, 168, 200)
+      .zone(PORTAL_X, 0, 164, 198)
       .setInteractive({ useHandCursor: true })
       .on('pointerdown', () => flow.openDungeonList())
       .on('pointerover', () => {
@@ -349,7 +352,7 @@ export class TownScene extends Phaser.Scene {
         if (this.portal) this.portal.hovered = false;
         this.refreshTargetLabels();
       });
-    this.portal = { groundGfx, groundPlaced, sprite, spritePlaced, fxGfx, fxPlaced, zone, label, hovered: false };
+    this.portal = { groundGfx, groundPlaced, sprite, spritePlaced, fxGfx, fxPlaced, zone, base, hovered: false };
     this.drawPortal(0, false);
   }
 
@@ -388,50 +391,55 @@ export class TownScene extends Phaser.Scene {
     g.clear();
     fx.clear();
 
-    const pulse = 0.78 + 0.22 * Math.sin(t * 1.4);
-    const boost = active || portal.hovered ? 1.18 : 1;
-
-    // 石板地面贴合投影 + 朝左台阶前缘柔和符文光阵
-    const gx = -14;
-    const gy = -2;
-    g.fillStyle(0x0b0e18, 0.5).fillEllipse(gx + 10, gy + 4, 184, 38);
-    g.lineStyle(2, 0x5ce1ff, 0.44 * pulse * Math.min(1.2, boost)).strokeEllipse(gx - 8, gy + 4, 152, 32);
-    g.lineStyle(1.5, 0xa87cff, 0.52 * pulse).strokeEllipse(gx - 8, gy + 4, 120, 24);
-    for (let i = 0; i < 8; i++) {
-      const angle = t * 0.65 + (i * Math.PI) / 4;
-      const rx = gx - 8 + Math.cos(angle) * 68;
-      const ry = gy + 4 + Math.sin(angle) * 13;
-      g.fillStyle(i % 2 === 0 ? 0x9fe8ff : 0xf4d896, 0.8 * pulse).fillRect(Math.round(rx) - 2, Math.round(ry) - 1, 3, 3);
+    const lit = active || portal.hovered;
+    const pulse = (1 + Math.sin(t * 0.9)) / 2;
+    const glow = TOWN_GATE.glow;
+    g.fillStyle(0x0d101c, 0.55).fillEllipse(0, 21, 162, 42);
+    if (portal.sprite) portal.sprite.setAlpha(lit ? 1 : 0.81 + pulse * 0.16);
+    else {
+      for (const width of [106, 90, 60]) g.lineStyle(2, glow, 0.85).strokeEllipse(0, 0, width, width * 0.34);
     }
-
-    if (portal.sprite) {
-      if (active || portal.hovered) {
-        portal.sprite.setTint(0xf2fbff);
-      } else {
-        portal.sprite.clearTint();
-      }
-      // 朝左门洞旋涡中心的动态时空光晕与上升魔力微粒（偏移对齐 dx=-9, dy=-90）
-      const vx = -9;
-      const vy = -90;
-      fx.fillStyle(0x7be4ff, 0.14 * pulse * boost).fillEllipse(vx, vy, 46, 82);
-      fx.fillStyle(0xd8b4ff, 0.1 * pulse).fillEllipse(vx + Math.sin(t * 1.5) * 2, vy, 28, 56);
-      for (let i = 0; i < 7; i++) {
-        const phase = (timeMs * 0.0005 + i / 7) % 1;
-        const mx = vx + Math.sin(t * 1.2 + i * 2.1) * 20;
-        const my = -32 - phase * 110;
-        const alpha = (1 - Math.abs(phase - 0.5) * 2) * 0.85 * Math.min(1.15, boost);
-        fx.fillStyle(i % 2 === 0 ? 0xcff6ff : 0xffe2a8, alpha).fillRect(Math.round(mx) - 1, Math.round(my) - 1, 3, 3);
-      }
-      return;
+    const sweep = (timeMs % 2400) / 2400;
+    const radius = 30 + sweep * 24;
+    g.lineStyle(1, glow, 1 - sweep).strokeEllipse(0, 0, radius * 2, radius * 0.5);
+    // 阵面向上收束的光幕，旋转光带沿椭圆轨迹升起后逐渐消散。
+    const height = (lit ? 192 : 168) + pulse * 8;
+    const bands = 64;
+    for (let i = 0; i < bands; i++) {
+      const u = i / bands;
+      const width = 91 - u * 26;
+      fx.fillStyle(glow, (1 - u) ** 1.15 * (lit ? 0.64 : 0.48))
+        .fillRect(-width / 2, -(i + 1) * height / bands, width, height / bands);
     }
-
-    // 纹理缺失时的程序化图形回退
-    g.fillStyle(0x283044, 0.96).fillRect(-44, -18, 12, 20).fillRect(32, -18, 12, 20);
-    g.lineStyle(1.5, 0xd8bf8c, 0.7).strokeRect(-44, -18, 12, 20).strokeRect(32, -18, 12, 20);
-    const centerY = -56;
-    fx.fillStyle(0x22467a, 0.42 * pulse).fillEllipse(0, centerY, 64 * boost, 102);
-    fx.fillStyle(0x52c4ff, 0.28 * pulse * boost).fillEllipse(0, centerY, 44, 82);
-    fx.lineStyle(2, 0x9fe8ff, 0.78 * pulse).strokeEllipse(0, centerY, 54, 92);
+    for (let strand = 0; strand < 3; strand++) {
+      const offset = timeMs * 0.002 + strand * Math.PI * 2 / 3;
+      let x = 47 * Math.cos(offset);
+      let y = 11 * Math.sin(offset);
+      for (let i = 1; i <= 36; i++) {
+        const u = i / 36;
+        const angle = offset + u * 4.5;
+        const nextX = (47 - u * 19) * Math.cos(angle);
+        const nextY = 11 * Math.sin(angle) - height * u;
+        const alpha = (1 - u * u) * (lit ? 0.85 : 0.58);
+        fx.lineStyle(8, glow, alpha * 0.26).lineBetween(x, y, nextX, nextY);
+        fx.lineStyle(2.2, 0xf6e6ff, alpha).lineBetween(x, y, nextX, nextY);
+        x = nextX;
+        y = nextY;
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const width = 18 + i * 4;
+      fx.fillStyle(glow, (1 - i / 12) * (lit ? 0.08 : 0.045)).fillEllipse(0, -height * 0.32, width, height * 0.75);
+    }
+    for (let i = 0; i < 18; i++) {
+      const angle = i * 2.4 + t * 0.23;
+      const phase = (timeMs / (lit ? 1400 : 2200) + i / 18) % 1;
+      const x = Math.round(Math.cos(angle) * (i % 3 ? 48 : 26));
+      const y = Math.round(Math.sin(angle) * 12 - phase * height * 0.82);
+      const alpha = Math.sin(phase * Math.PI);
+      fx.fillStyle(glow, alpha * 0.18).fillRect(x - 2, y - 3, 5, 7);
+      fx.fillStyle(i % 3 ? glow : 0xfff7df, alpha).fillRect(x - 1, y - 1, 2, 3);
+    }
   }
 
   // ———————————————————————— 站街气泡（npc-dialogue-spec §1） ————————————————————————
@@ -543,8 +551,8 @@ export class TownScene extends Phaser.Scene {
     if (keyboard) {
       keyboard.addCapture('UP,DOWN,LEFT,RIGHT');
       const onKeyDown = (event: KeyboardEvent): void => {
-        if (flow.currentScreen !== 'town' || flow.currentPanel !== null || flow.isTownModalOpen) return;
-        if (event.code === 'Space' && !event.repeat && this.nearbyTarget) {
+        if (!flow.canMoveInTown) return;
+        if (!flow.isTownModalOpen && event.code === 'Space' && !event.repeat && this.nearbyTarget) {
           event.preventDefault();
           releaseAll(this.keys);
           resetGaitTracker(this.heroGait);
@@ -576,7 +584,7 @@ export class TownScene extends Phaser.Scene {
 
   override update(_time: number, delta: number): void {
     if (!this.heroSprite || !this.room) return;
-    if (flow.currentScreen !== 'town' || flow.currentPanel !== null || flow.isTownModalOpen) {
+    if (!flow.canMoveInTown) {
       releaseAll(this.keys);
       resetGaitTracker(this.heroGait);
     }
@@ -620,6 +628,13 @@ export class TownScene extends Phaser.Scene {
     if (Math.abs(targetScrollX - cam.scrollX) < 0.5) cam.scrollX = targetScrollX;
     this.room.sync(cam.scrollX, delta);
 
+    // 角色脚点进入台面时触发，边界处留少量余量，避免反复开关。
+    if (flow.canMoveInTown) {
+      const dx = (this.heroPos.x - PORTAL_X) / 78;
+      const dy = (this.heroPos.y - PORTAL_Y) / 33;
+      const radius = flow.isTownModalOpen ? 1.12 : 1;
+      flow.setTownPortalInside(dx * dx + dy * dy <= radius * radius);
+    }
     this.updateNearbyTarget();
     this.updateQuestMarkers(this.portalTimeMs);
     this.updateBarks(delta);
@@ -710,10 +725,7 @@ export class TownScene extends Phaser.Scene {
     for (const entry of this.npcs) {
       entry.label.setColor(entry.npc.id === activeNpcId ? '#ffe2a8' : '#e9edf3');
     }
-    if (this.portal) {
-      const portalActive = this.portal.hovered || this.nearbyTarget?.kind === 'portal';
-      this.portal.label.setColor(portalActive ? '#fff4d6' : '#9fe8ff');
-    }
+
   }
 
   private syncHeroPlacement(): void {
@@ -756,9 +768,7 @@ export class TownScene extends Phaser.Scene {
     });
 
     if (this.portal) {
-      const hasPortalArt = Boolean(this.portal.sprite);
-      this.portal.zone.setPosition(PORTAL_X, groundY + PORTAL_Y - (hasPortalArt ? 98 : 56));
-      this.portal.label.setPosition(PORTAL_X, groundY + PORTAL_Y - (hasPortalArt ? 210 : 118));
+      this.portal.zone.setPosition(PORTAL_X, groundY + PORTAL_Y - 59);
       this.drawPortal(this.portalTimeMs, this.nearbyTarget?.kind === 'portal');
     }
 
@@ -789,7 +799,7 @@ export class TownScene extends Phaser.Scene {
     this.portal?.sprite?.destroy();
     this.portal?.fxGfx.destroy();
     this.portal?.zone.destroy();
-    this.portal?.label.destroy();
+    this.portal?.base?.destroy();
     this.portal = undefined;
     this.npcPrompt?.destroy();
     this.npcPrompt = undefined;

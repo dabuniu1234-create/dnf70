@@ -17,6 +17,7 @@ export interface RunStats {
   hits: number;
   damageDealt: number;
   damageTaken: number;
+  hitsTaken: number;
   combo: number;
   maxCombo: number;
   /** 距上一次命中的 tick 数（≥ 窗口即视为连击结束） */
@@ -45,6 +46,7 @@ export function createRunTracker(events: SimEventBus, heroId: number, options: R
     hits: 0,
     damageDealt: 0,
     damageTaken: 0,
+    hitsTaken: 0,
     combo: 0,
     maxCombo: 0,
     comboIdleTicks: COMBO_WINDOW_TICKS,
@@ -67,7 +69,10 @@ export function createRunTracker(events: SimEventBus, heroId: number, options: R
         stats.comboIdleTicks = 0;
         stats.maxCombo = Math.max(stats.maxCombo, stats.combo);
       }
-      if (hit.targetId === heroId) stats.damageTaken += hit.damage;
+      if (hit.targetId === heroId) {
+        stats.hitsTaken++;
+        stats.damageTaken += hit.damage;
+      }
     }),
     events.on('entity:died', (died) => {
       if (died.kind === 'player') {

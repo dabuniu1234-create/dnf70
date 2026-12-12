@@ -20,6 +20,7 @@ describe('run-stats（进本统计）', () => {
     // 被打：目标是我
     hit(500, 2, 1, 50);
     expect(tracker.stats.damageTaken).toBe(50);
+    expect(tracker.stats.hitsTaken).toBe(1);
     expect(tracker.stats.combo).toBe(1);
     tracker.dispose();
   });

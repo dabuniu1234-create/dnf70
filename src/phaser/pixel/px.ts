@@ -115,7 +115,8 @@ export class Px {
     const p = this.buf[index]!;
     const ea = (p >>> 24) / 255;
     if (ea === 0) {
-      this.buf[index] = c | (Math.round(alpha * 255) << 24);
+      // pack 返回不透明色，先清除原有 alpha 再写入实际透明度。
+      this.buf[index] = (c & 0x00ffffff) | (Math.round(alpha * 255) << 24);
       return;
     }
     const outA = alpha + ea * (1 - alpha);

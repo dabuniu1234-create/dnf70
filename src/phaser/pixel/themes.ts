@@ -17,8 +17,8 @@ export type FloorKind = 'stones' | 'bricks' | 'planks' | 'metal' | 'dirt';
 export interface SkySpec {
   top: number;
   bottom: number;
-  /** 渐变色阶数（越少越「像素」） */
-  levels: number;
+  /** 渐变色阶数，省略时逐行平滑过渡 */
+  levels?: number;
   stars?: { density: number; color: number; bright: number };
   moon?: { x: number; y: number; radius: number; color: number; glow: number };
   clouds?: { color: number; alpha: number; count: number; yMin: number; yMax: number; scale: number };
@@ -106,15 +106,37 @@ const TRAINING: StageTheme = T('training', '修炼道场', {
   seed: 7001,
 });
 
-/** 幽灵列车：夜色冷蓝 + 暖灯笼，石砌站台 + 拱门 */
+/** 幽灵列车（场景一 · 站台与前段）：夜色冷蓝 + 暖灯笼，石砌站台 + 拱门 */
 const GHOST_TRAIN: StageTheme = T('ghost-train', '幽灵列车', {
-  sky: { top: 0x070a18, bottom: 0x1c2c4e, levels: 14, stars: { density: 0.0016, color: 0xdfe8ff, bright: 0xffffff }, moon: { x: 120, y: 90, radius: 18, color: 0xe8eeff, glow: 0x8aa0d8 } },
+  sky: { top: 0x070a18, bottom: 0x1c2c4e, stars: { density: 0.0016, color: 0xdfe8ff, bright: 0xffffff } },
   far: { kind: 'ridges', color: 0x0f1a33, color2: 0x182848, height: 190, detail: 0x0a1226 },
   mid: { kind: 'station', wall: 0x1c2438, wallDark: 0x121828, wallLight: 0x2a3550, trim: 0x0c101c, window: 0x081420, windowLit: 0x3f8f9c, litChance: 0.5, accent: 0x7fd1c8, height: 200, lantern: { color: 0xffb347, glow: 0xff9a2e, spacing: 192, y: 78 } },
   floor: { kind: 'stones', base: 0x2a3142, variants: [0x2a3142, 0x303849, 0x262c3c, 0x333b4d], grout: 0x141824, edge: 0x4a5670, apron: 0x0b0e18 },
   fog: { color: 0x6a8aa8, alpha: 0.16, speed: 9 },
   bounds: 0x7fd1c8,
   seed: 7013,
+});
+
+/** 幽灵列车（场景二 · 车厢中段）：暗胡桃木客车厢内壁 + 破旧绛红地毯 + 月夜山岚窗景 */
+const GHOST_TRAIN_2: StageTheme = T('ghost-train-2', '幽灵列车 · 车厢中段', {
+  sky: { top: 0x090b16, bottom: 0x1c253d, stars: { density: 0.0012, color: 0xdfe8ff, bright: 0xffffff } },
+  far: { kind: 'ridges', color: 0x121829, color2: 0x1c263e, height: 185, detail: 0x0b101d },
+  mid: { kind: 'train', wall: 0x2e211b, wallDark: 0x1c1411, wallLight: 0x463228, trim: 0x242834, window: 0x0c1626, windowLit: 0xffb347, litChance: 0.65, accent: 0x8fd6cc, height: 205, lantern: { color: 0xffb347, glow: 0xff8a2e, spacing: 192, y: 80 } },
+  floor: { kind: 'planks', base: 0x36261d, variants: [0x36261d, 0x3e2c22, 0x2e2018, 0x453024], grout: 0x140e0c, edge: 0x5c4738, apron: 0x0b0a12 },
+  fog: { color: 0x5f8f99, alpha: 0.18, speed: 11 },
+  bounds: 0x8fd6cc,
+  seed: 7023,
+});
+
+/** 幽灵列车（场景三 · 末节车头）：破顶蒸汽锅炉引擎舱 + 幽冥青紫炉火 + 铆接黑铁甲板 */
+const GHOST_TRAIN_3: StageTheme = T('ghost-train-3', '幽灵列车 · 末节车头', {
+  sky: { top: 0x090818, bottom: 0x211e42, stars: { density: 0.0014, color: 0xd8d6ff, bright: 0xffffff }, moon: { x: 240, y: 82, radius: 22, color: 0xe8eeff, glow: 0x7b78c8 } },
+  far: { kind: 'spires', color: 0x121328, color2: 0x1c1e38, height: 200, detail: 0x6cd8c8 },
+  mid: { kind: 'train', wall: 0x1d212c, wallDark: 0x12151e, wallLight: 0x2f3647, trim: 0x0c0f18, window: 0x091620, windowLit: 0x5ce0c8, litChance: 0.55, accent: 0xa98bff, height: 215 },
+  floor: { kind: 'metal', base: 0x212632, variants: [0x212632, 0x272d3b, 0x1b202a, 0x2c3242], grout: 0x0c0f16, edge: 0x454f64, apron: 0x090a14 },
+  fog: { color: 0x7a66a8, alpha: 0.22, speed: 14 },
+  bounds: 0xa98bff,
+  seed: 7033,
 });
 
 /** 列车上的海贼：黄昏海面 + 钢制车厢 + 金色饰条 */
@@ -183,6 +205,8 @@ const MENU: StageTheme = T('menu', '标题 · 城门', {
 const THEMES: Readonly<Record<string, StageTheme>> = {
   training: TRAINING,
   'ghost-train': GHOST_TRAIN,
+  'ghost-train-2': GHOST_TRAIN_2,
+  'ghost-train-3': GHOST_TRAIN_3,
   'pirates-train': PIRATES_TRAIN,
   'painful-village': PAINFUL_VILLAGE,
   'creeping-city': CREEPING_CITY,
@@ -191,9 +215,25 @@ const THEMES: Readonly<Record<string, StageTheme>> = {
   menu: MENU,
 };
 
-/** 地下城 id（GameLaunch.dungeonId）→ 主题；未知 id 回退训练场 */
+/** 地下城 id（GameLaunch.dungeonId）→ 默认主题；未知 id 回退训练场 */
 export function themeForDungeon(dungeonId: string | undefined): StageTheme {
   return (dungeonId && THEMES[dungeonId]) || TRAINING;
+}
+
+/** 地下城 id + 当前房间序号 → 对应场景主题（幽灵列车 3 段车厢独立主题） */
+export function themeForDungeonRoom(dungeonId: string | undefined, roomIndex: number): StageTheme {
+  if (dungeonId === 'ghost-train') {
+    if (roomIndex <= 0) return GHOST_TRAIN;
+    if (roomIndex === 1) return GHOST_TRAIN_2;
+    return GHOST_TRAIN_3;
+  }
+  return themeForDungeon(dungeonId);
+}
+
+/** 地下城预加载所需全部舞台主题（单主题本只返回 1 项） */
+export function stageThemesForDungeon(dungeonId: string | undefined): readonly StageTheme[] {
+  if (dungeonId === 'ghost-train') return [GHOST_TRAIN, GHOST_TRAIN_2, GHOST_TRAIN_3];
+  return [themeForDungeon(dungeonId)];
 }
 
 export function getTheme(id: string): StageTheme {

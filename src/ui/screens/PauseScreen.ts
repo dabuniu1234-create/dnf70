@@ -4,13 +4,10 @@
  * 「菜单键」= 当前角色键位表里 pause 动作的键（默认 Esc，改键后跟着变；Esc 永远也能继续）。
  */
 
-import { keyLabel } from '../../sim/keybinds';
 import { button, el, isConfirmKey, isEscapeKey } from '../dom';
-import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
+import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
 export interface PauseScreenOptions extends ScreenOptions {
-  stageName: string;
-  stageSubtitle: string;
   trial?: boolean;
   /** 当前角色 pause 动作的键码（KeyboardEvent.code，如 ['Escape']）：显示与「继续」匹配都用它；缺省 Esc */
   pauseKeys?: readonly string[];
@@ -30,11 +27,7 @@ export function showPauseScreen(options: PauseScreenOptions): ScreenHandle {
   const { panel } = mount;
   const pauseKeys = options.pauseKeys && options.pauseKeys.length > 0 ? options.pauseKeys : DEFAULT_PAUSE_KEYS;
 
-  const head = el('div', 'screen-head');
-  head.appendChild(el('p', 'menu-kicker', '已暂停'));
-  head.appendChild(el('h2', 'screen-title', options.stageName));
-  head.appendChild(el('p', 'screen-sub', options.stageSubtitle));
-  panel.appendChild(head);
+  panel.appendChild(el('h2', 'pause-heading', '已暂停'));
 
   let done = false;
   const act = (action: () => void) => (): void => {
@@ -44,32 +37,29 @@ export function showPauseScreen(options: PauseScreenOptions): ScreenHandle {
     action();
   };
 
-  const resume = button('继续', 'btn btn-primary');
-  resume.setAttribute('data-action', 'resume');
-  resume.addEventListener('click', act(options.onResume));
-  const keybinds = button('键盘设置', 'btn btn-ghost');
-  keybinds.setAttribute('data-action', 'keybinds');
-  keybinds.addEventListener('click', act(options.onKeybinds));
-  const restart = button('重新开始', 'btn btn-ghost');
-  restart.setAttribute('data-action', 'restart');
-  restart.addEventListener('click', act(options.onRestart));
-  const finish = button('结束并结算', 'btn btn-ghost');
-  finish.setAttribute('data-action', 'finish');
-  finish.addEventListener('click', act(options.onFinish));
-  const town = button('回城', 'btn btn-ghost');
-  town.setAttribute('data-action', 'town');
-  town.addEventListener('click', act(options.onTown));
-  const title = button(options.trial ? '返回职业选择' : '返回标题', 'btn btn-ghost btn-sm');
-  title.setAttribute('data-action', 'title');
-  title.addEventListener('click', act(options.onTitle));
-
-  const menu = el('div', 'menu-list');
-  if (options.trial) menu.append(resume, restart, title);
-  else menu.append(resume, keybinds, restart, finish, town, title);
+  const menu = el('div', 'pause-actions');
+  const add = (id: string, label: string, file: string, action: () => void): HTMLButtonElement => {
+    const control = button('', 'town-shortcut');
+    control.dataset.action = id;
+    const frame = el('span', 'plate town-shortcut-icon');
+    const icon = el('img', 'town-shortcut-art');
+    icon.src = './assets/ui/' + file;
+    icon.alt = '';
+    frame.appendChild(icon);
+    control.append(frame, el('span', 'town-shortcut-label', label));
+    control.addEventListener('click', act(action));
+    menu.appendChild(control);
+    return control;
+  };
+  const resume = add('resume', '继续游戏', 'pause-resume.svg', options.onResume);
+  if (!options.trial) add('keybinds', '键盘设置', 'town-settings.png', options.onKeybinds);
+  add('restart', '重新开始', 'pause-restart.svg', options.onRestart);
+  if (!options.trial) {
+    add('finish', '结束并结算', 'pause-finish.svg', options.onFinish);
+    add('town', '回城', 'pause-town.svg', options.onTown);
+  }
+  add('title', options.trial ? '返回职业选择' : '返回标题', 'town-exit.png', options.onTitle);
   panel.appendChild(menu);
-  const hints = el('div', 'screen-hints');
-  hints.append(keyHintRow(pauseKeys.map(keyLabel), '继续'), keyHintRow(['Enter'], '继续'));
-  panel.appendChild(hints);
 
   mount.addKeyHandler((event) => {
     if (isEscapeKey(event) || isConfirmKey(event) || pauseKeys.includes(event.code)) {

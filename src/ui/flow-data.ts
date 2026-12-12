@@ -12,8 +12,10 @@
  */
 
 import { getCharacter, isCharacterId, type CharacterId } from '../data/characters';
-import { DUNGEON_LIST, type DungeonDef } from '../data/dungeons';
-import type { EquipmentRegistry, ItemDef, Rarity as EquipRarity } from '../sim/equipment';
+import { createDungeonRun } from '../sim/dungeon-run';
+import { evaluate } from '../sim/dungeon/score';
+import { DUNGEON_LIST, getPlayableDungeon, type DungeonDef } from '../data/dungeons';
+import type { EquipmentBag, EquipmentRegistry, ItemDef, Rarity as EquipRarity } from '../sim/equipment';
 import type { Rng } from '../sim/rng';
 
 // ---------------------------------------------------------------------------
@@ -145,7 +147,7 @@ export interface DungeonEntry {
   recommendedLevel: number;
   fatigue: number;
   bossName?: string;
-  /** 房间数（stub 地下城 rooms 为空时按 1 间显示） */
+  /** 与战斗场景使用同一份房间计划 */
   roomCount: number;
   /** 一期占位通关条件：击倒多少个敌人（※，副本框架落地后替换为「Boss 房清空」） */
   clearKills: number;
@@ -183,7 +185,7 @@ function dungeonEntryFrom(dungeon: DungeonDef): DungeonEntry {
     recommendedLevel: dungeon.recommendedLevel,
     fatigue: dungeon.fatigue,
     bossName: dungeon.bossName,
-    roomCount: Math.max(1, dungeon.rooms.length),
+    roomCount: createDungeonRun(dungeon.id).rooms.length,
     clearKills: STUB_CLEAR_KILLS,
   };
 }
@@ -310,6 +312,14 @@ export interface ScoreInput {
   cleared: boolean;
   elapsedTicks: number;
   maxCombo: number;
+}
+
+/** 副本展示评级独立于翻牌掉落档位。未配置专用评分表的副本沿用百分制。 */
+export function resultGrade(dungeonId: string, score: ScoreResult, stats: { elapsedTicks: number; maxCombo: number; hitsTaken: number }): Grade | 'SS' | 'SSS' {
+  if (score.grade === 'F' || dungeonId === 'training') return score.grade;
+  const scoring = getPlayableDungeon(dungeonId)?.scoring;
+  if (scoring) return evaluate({ ticks: stats.elapsedTicks, maxCombo: stats.maxCombo, hitsTaken: stats.hitsTaken }, scoring).grade;
+  return score.total === 100 ? 'SSS' : score.total >= 95 ? 'SS' : score.grade;
 }
 
 export function scoreRun(input: ScoreInput): ScoreResult {
@@ -457,4 +467,27 @@ export function rollClearRewards(
   }
 
   return out;
+}
+
+/** 每张牌独立使用原通关掉落表。仅在选牌时发放一次，训练场直接发放。 */
+export function prepareClearRewards(category: DungeonCategory, grade: Grade, rng: Rng, registry: EquipmentRegistry) {
+  const count = grade === 'F' ? 0 : category === 'training' ? 1 : 4;
+  const cards = Array.from({ length: count }, () => rollClearRewards(category, grade, rng, registry));
+  let claimed = false;
+  return {
+    count,
+    claim(index: number, bag: Pick<EquipmentBag, 'add' | 'addMaterial'>): readonly DropItem[] {
+      const rewards = cards[index];
+      if (claimed || !Number.isInteger(index) || !rewards) return [];
+      claimed = true;
+      for (const item of rewards) {
+        if (!item.itemId) continue;
+        if (item.kind === 'material') bag.addMaterial(item.itemId, item.count);
+        else if (item.kind === 'equipment') {
+          for (let i = 0; i < item.count; i++) bag.add(item.itemId);
+        }
+      }
+      return rewards;
+    },
+  };
 }

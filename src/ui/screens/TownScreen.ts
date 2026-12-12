@@ -1,7 +1,7 @@
 /**
  * 城镇覆盖层：左上角色 / 疲劳，右上快捷图标，底部 dock（NPC 入口 + 背包 / 技能 / 图鉴 / 商城 + 选择地下城）。
  * NPC 对话（NpcDialogScreen：选项 → 出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板）与地下城列表
- * 都是本页内部的模态卡片（不用 alert / confirm）；对话开着时 `flow.isTownModalOpen = true`，表现层不再响应 Space / WASD。
+ * 都是本页内部的模态卡片（不用 alert / confirm）；对话开着时 `flow.isTownModalOpen = true`，仅自动选图时允许移动离阵。
  * 「选图」键 = 当前角色键位表里 map 动作的键（默认 M，改键后跟着变）；Esc 固定 = 关闭弹层 / 返回标题（对话 / 面板自己先接 Esc）。
  */
 
@@ -9,6 +9,7 @@ import { getCharacter, type CharacterId } from '../../data/characters';
 import { heroStatsFor } from '../../data/equipment';
 import { getNpcDialogue } from '../../data/npcs';
 import type { QuestState } from '../../data/quests';
+import { createDungeonRun } from '../../sim/dungeon-run';
 import type { EquipmentBag } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
 import type { Rng } from '../../sim/rng';
@@ -22,6 +23,24 @@ import { characterArt } from '../panel-art';
 import { mountTouchControls, type TouchHandlers } from '../touch';
 import { showNpcDialogScreen, type NpcDialogHandle } from './NpcDialogScreen';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
+
+// 新场景设定图集，两列三行。每格裁入少量边距，防止缩放时露出相邻场景。
+const REGIONS: Record<string, [number, string]> = {
+  training: [0, '枫林深处，钟声回荡在山间。道场的木桩会反复出现，适合练习连招、测试伤害。'],
+  'ghost-train': [1, '月光照亮了废弃的海上站台，一列无人驾驶的列车缓缓进站。穿过幽魂聚集的车厢，突破列车长的封锁。'],
+  'pirates-train': [2, '黑鳞海贼趁落日登上了海上列车。从货舱甲板一路夺回动力室，赶在列车失控前抵达驾驶舱。'],
+  'painful-village': [3, '疫雾从列瑟芬的石缝中涌出，曾经的村民在废墟间游荡。穿过被鼠群占据的广场，寻找瘟疫的源头。'],
+  'creeping-city': [4, '巨龙石像守着通往浮空城的长桥。穿越异次元裂隙，冲破献祭走廊里的傀儡阵，直抵混沌王座。'],
+  'goblin-kingdom': [5, '层层木栅与林间哨塔拱卫着哥布林王国。突破营地前哨，穿过布满油罐的防线，挑战王座上的高格。'],
+};
+
+function sceneArt(entry: DungeonEntry) {
+  const frame = el('span', 'adventure-art');
+  const index = REGIONS[entry.id]?.[0] ?? 0;
+  frame.style.backgroundPosition = (index % 2 ? '99.6%' : '0.4%') + ' ' + [0.4, 48.3, 96.5][Math.floor(index / 2)] + '%';
+  frame.setAttribute('aria-hidden', 'true');
+  return frame;
+}
 
 export interface TownScreenOptions extends ScreenOptions {
   player: { name: string; characterId: CharacterId; modelId?: string; level?: number; getLevel?: () => number | undefined };
@@ -55,6 +74,8 @@ export interface TownScreenHandle extends ScreenHandle {
   openNpcDialog(id: string): void;
   /** 表现层点中传送阵或按 Space 交互时调用：打开地下城列表 */
   openDungeonList(): void;
+  setPortalInside(inside: boolean): void;
+  isPortalSelectionOpen(): boolean;
   /** 当前是否正打开着 NPC 对话或地下城列表弹层 */
   isModalOpen(): boolean;
 }
@@ -156,9 +177,13 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   let modal: ScreenMount | null = null;
   let npcDialog: NpcDialogHandle | null = null;
   const isModalOpen = () => modal !== null || npcDialog !== null;
+  let insidePortal = false;
+  let portalSelection = false;
   let modalOpenedAt = 0;
   let disposed = false;
   const closeModal = (): void => {
+    portalSelection = false;
+    wrap.classList.remove('is-portal-selection');
     modal?.dispose();
     modal = null;
   };
@@ -210,51 +235,125 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   const entries = listDungeonEntries();
   let selectedEntry: DungeonEntry = entries[0] ?? TRAINING_ENTRY;
 
+  let eventTab = false;
+  function setPortalInside(inside: boolean): void {
+    if (inside === insidePortal || disposed) return;
+    insidePortal = inside;
+    if (!inside) {
+      if (portalSelection) closeModal();
+      return;
+    }
+    if (isModalOpen() || options.overlayOpen?.()) return;
+    openDungeonList();
+    portalSelection = modal !== null;
+    wrap.classList.toggle('is-portal-selection', portalSelection);
+  }
+
   function openDungeonList(): void {
     if (disposed || isModalOpen() || options.overlayOpen?.()) return;
     modalOpenedAt = performance.now();
     modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dungeon-panel' });
     const { panel: list } = modal;
     const closeBtn = createCloseCircleButton(closeModal);
-    const head = el('div', 'screen-head');
-    head.appendChild(el('h2', 'screen-title', '选择地下城'));
-    list.append(closeBtn, head);
+    eventTab = false;
+    const head = el('div', 'adventure-head');
+    const controls = el('div', 'adventure-controls');
+    const daily = button('日常', 'btn adventure-daily');
+    const events = button('限时活动', 'btn adventure-events');
+    controls.append(daily, events);
+    head.append(el('h2', 'screen-title', '选择地下城'), controls,
+      el('span', 'adventure-fatigue', '疲劳  ' + options.fatigue.value + ' / ' + options.fatigue.max));
 
-    const rows = new Map<string, HTMLButtonElement>();
-    const listEl = el('div', 'dungeon-list');
-    const sync = (): void => {
-      for (const [id, row] of rows) row.classList.toggle('is-selected', id === selectedEntry.id);
-    };
-    for (const entry of entries) {
-      const row = button('', 'dungeon-row');
-      row.setAttribute('data-dungeon', entry.id);
-      const left = el('span', 'dungeon-main');
-      left.appendChild(el('span', 'dungeon-name', entry.name));
-      left.appendChild(el('span', 'dungeon-sub', entry.subtitle));
-      const right = el('span', 'dungeon-meta');
-      right.appendChild(el('span', '', `Lv ${entry.recommendedLevel}`));
-      right.appendChild(el('span', '', entry.fatigue > 0 ? `疲劳 ${entry.fatigue}` : '不消耗疲劳'));
-      right.appendChild(el('span', '', `房间 ${entry.roomCount}`));
-      right.appendChild(el('span', 'dungeon-boss', entry.bossName ? `Boss ${entry.bossName}` : ''));
-      row.append(left, right);
-      row.addEventListener('click', () => {
-        selectedEntry = entry;
-        sync();
-      });
-      row.addEventListener('dblclick', () => enter(entry));
-      rows.set(entry.id, row);
-      listEl.appendChild(row);
+    const filters = el('nav', 'adventure-filters');
+    filters.setAttribute('aria-label', '按推荐等级筛选');
+    const layout = el('div', 'adventure-layout');
+    const grid = el('div', 'dungeon-list');
+    const actions = el('div', 'adventure-actions');
+    const summary = el('div', 'adventure-summary');
+    const enterButton = button('进入地下城', 'btn adventure-enter');
+    enterButton.dataset.action = 'enter-dungeon';
+    enterButton.onclick = () => { if (!eventTab) enter(selectedEntry); };
+    actions.append(summary, enterButton);
+    layout.append(filters, grid, actions);
+    const empty = el('section', 'adventure-empty');
+    const back = button('返回日常', 'btn adventure-daily');
+    back.onclick = () => daily.click();
+    empty.append(el('h3', '', '限时活动'), el('p', '', '暂无开放的限时活动'), back);
+    list.append(closeBtn, head, layout, empty);
+
+    function band(entry: DungeonEntry) {
+      if (entry.category === 'training') return '修炼场';
+      return Math.max(10, Math.floor(entry.recommendedLevel / 10) * 10) + '级';
     }
-    list.appendChild(listEl);
+    const bands = ['全部', '修炼场'];
+    for (let level = 10; level <= LEVEL_CAP; level += 10) bands.push(level + '级');
+    let filter = '全部';
+    function sync() {
+      for (const card of grid.querySelectorAll<HTMLButtonElement>('[data-dungeon]')) {
+        const selected = card.dataset.dungeon === selectedEntry.id;
+        card.classList.toggle('is-selected', selected);
+        card.setAttribute('aria-pressed', String(selected));
+      }
+      const entry = selectedEntry;
+      const training = entry.category === 'training';
+      const rooms = training ? [{ name: entry.name, isBoss: false }] : createDungeonRun(entry.id).rooms;
+      const map = el('ol', training ? 'adventure-map is-training' : 'adventure-map');
+      map.setAttribute('aria-label', '地下城路线');
+      for (const [index, room] of rooms.entries()) {
+        const node = el('li', 'adventure-room' + (room.isBoss ? ' is-boss' : index === 0 ? ' is-start' : ''));
+        node.title = room.name;
+        const tile = el('span', 'adventure-tile', training ? '➜' : '');
+        tile.setAttribute('role', 'img');
+        tile.setAttribute('aria-label', room.isBoss ? '首领房' : index === 0 ? '入口' : '普通房间');
+        node.append(tile, el('span', 'adventure-room-name', room.name.split(' · ')[0]));
+        map.append(node);
+      }
+      const facts = el('dl', 'adventure-facts');
+      for (const [label, value] of [
+        ['推荐等级', 'LV' + entry.recommendedLevel],
+        ['疲劳消耗', entry.fatigue ? String(entry.fatigue) : '无消耗'],
+        [training ? '训练目标' : '首领', entry.bossName ?? '训练木桩'],
+      ] as const) facts.append(el('dt', '', label), el('dd', '', value));
+      summary.replaceChildren(map, el('h3', '', entry.name), el('small', '', entry.subtitle),
+        el('p', '', REGIONS[entry.id]?.[1] ?? entry.subtitle), facts);
+      summary.scrollTop = 0;
+      enterButton.textContent = entry.category === 'training' ? '进入修炼场' : '进入地下城';
+    }
 
-    const enterButton = button('进入', 'btn btn-primary');
-    enterButton.setAttribute('data-action', 'enter-dungeon');
-    enterButton.addEventListener('click', () => enter(selectedEntry));
-    const actions = el('div', 'btn-row');
-    actions.append(enterButton);
-    list.appendChild(actions);
+    function draw() {
+      layout.hidden = enterButton.disabled = eventTab;
+      empty.hidden = !eventTab;
+      if (eventTab) {
+        back.focus({ preventScroll: true });
+        return;
+      }
+      grid.replaceChildren();
+      grid.scrollTop = 0;
+      for (const btn of filters.querySelectorAll('button')) btn.setAttribute('aria-pressed', String(btn.textContent === filter));
+      const visible = entries.filter(entry => filter === '全部' || band(entry) === filter);
+      if (!visible.includes(selectedEntry)) selectedEntry = visible[0] ?? TRAINING_ENTRY;
+      for (const entry of visible) {
+        const card = button('', 'dungeon-row');
+        card.dataset.dungeon = entry.id;
+        card.append(sceneArt(entry), el('span', 'adventure-level', 'LV' + entry.recommendedLevel),
+          el('span', 'dungeon-name', entry.name));
+        card.onclick = () => { selectedEntry = entry; sync(); };
+        card.ondblclick = () => { if (!eventTab) enter(entry); };
+        grid.append(card);
+      }
+      sync();
+    }
+    for (const label of bands) {
+      const btn = button(label, 'adventure-filter');
+      btn.disabled = label !== '全部' && !entries.some(entry => band(entry) === label);
+      if (btn.disabled) btn.title = '暂无该等级的地下城';
+      btn.onclick = () => { filter = label; draw(); };
+      filters.append(btn);
+    }
+    daily.onclick = () => { eventTab = false; draw(); enterButton.focus({ preventScroll: true }); };
+    events.onclick = () => { eventTab = true; draw(); };
+    draw();
     modal.stagger();
-    sync();
     enterButton.focus({ preventScroll: true });
   }
 
@@ -302,7 +401,13 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
       if (!modal) return;
       event.preventDefault();
       if (performance.now() - modalOpenedAt < 120) return;
-      if (modal.panel.classList.contains('dungeon-panel')) enter(selectedEntry);
+      if (modal.panel.classList.contains('dungeon-panel')) {
+        if (event.target instanceof HTMLButtonElement && modal.panel.contains(event.target)
+          && !event.target.matches('[data-action="enter-dungeon"]')) {
+          if (event.target.dataset.dungeon === selectedEntry.id && !eventTab) enter(selectedEntry);
+          else event.target.click();
+        } else if (!eventTab) enter(selectedEntry);
+      }
       else closeModal();
     }
   });
@@ -312,6 +417,8 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     refreshPlayerStats,
     openNpcDialog,
     openDungeonList,
+    setPortalInside,
+    isPortalSelectionOpen: () => portalSelection,
     isModalOpen,
     dispose(): void {
       disposed = true;

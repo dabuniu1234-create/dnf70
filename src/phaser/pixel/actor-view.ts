@@ -8,6 +8,8 @@
  */
 
 import Phaser from 'phaser';
+import type { MonsterAiState } from '../../sim/monster-ai';
+import { GHOST_FRAME, ghostFrameFor, type GhostArt } from '../ghost-train-art';
 import type { CombatEntity } from '../../sim/core/entity';
 import type { MoveGait } from '../../sim/locomotion';
 import {
@@ -59,7 +61,7 @@ export function ensureShadowTextures(scene: Phaser.Scene): void {
       for (let x = -rx; x <= rx; x++) {
         const d = Math.sqrt((x * x) / (rx * rx) + (y * y) / (ry * ry));
         if (d > 1) continue;
-        const edge = d > 0.8 ? 0.3 : d > 0.6 ? 0.55 : 0.75;
+        const edge = 0.55 * (1 - d * d) ** 2;
         px.set(cx + x, cy + y, 0x000000, edge);
       }
     }
@@ -140,6 +142,7 @@ export class ActorSprite {
     projection: StageProjection,
     entity: Pick<CombatEntity, 'pos' | 'facing'>,
     shadowKey = 'pxshadow',
+    private readonly monsterArt?: GhostArt,
   ) {
     this.scene = scene;
     this.projection = projection;
@@ -167,7 +170,14 @@ export class ActorSprite {
     ensureShadowTextures(scene);
     this.shadow = scene.add.image(0, 0, shadowKey);
     this.aura = scene.add.graphics();
-    if (this.sheetMode) {
+    if (monsterArt) {
+      this.shadowScale = skin.scale * (monsterArt.height < 55 ? 0.68 : 1.12);
+      this.baseScale = monsterArt.height / GHOST_FRAME.artHeight;
+      this.body = scene.add.image(0, 0, monsterArt.key, 0)
+        .setOrigin(0.5, GHOST_FRAME.anchorY / GHOST_FRAME.height)
+        .setScale(this.baseScale);
+      this.currentKey = monsterArt.key;
+    } else if (this.sheetMode) {
       this.shadowScale = skin.scale * 1.28;
       this.baseScale = skin.scale * SWORDMASTER_FRAME.scale;
       this.body = scene.add
@@ -196,7 +206,7 @@ export class ActorSprite {
     this.currentSheetKey = this.currentKey;
     this.currentBaseSheetKey = this.currentKey;
     this.shadow.setScale(this.shadowScale);
-    this.body.setFlipX(entity.facing === -1);
+    this.body.setFlipX(monsterArt ? entity.facing === 1 : entity.facing === -1);
     this.shadowPlaced = { object: this.shadow, y: entity.pos.y, z: 0, depthOffset: -0.5 };
     this.auraPlaced = { object: this.aura, y: entity.pos.y, z: entity.pos.z, depthOffset: -0.2 };
     this.bodyPlaced = { object: this.body, y: entity.pos.y, z: entity.pos.z };
@@ -321,7 +331,7 @@ export class ActorSprite {
   }
 
   /** 每帧：位置 / 朝向 / 动画 / 动作微表现 / 残影 / 状态光效 / 白闪 / 无敌闪烁 */
-  sync(entity: CombatEntity, cast?: CastPose, gait?: MoveGait): void {
+  sync(entity: CombatEntity, cast?: CastPose, gait?: MoveGait, ai?: MonsterAiState): void {
     const baseId = cast?.skillId ? baseSkillId(cast.skillId) : '';
     const f = cast?.frame ?? entity.stateTicks;
     const isWindup = cast?.phase === 'startup' || (cast?.chargedTicks ?? 0) > 0;
@@ -383,9 +393,18 @@ export class ActorSprite {
     const totalZ = entity.pos.z + visualZOffset;
     const lift = Math.min(1, totalZ / 240);
     this.shadow.setScale(this.shadowScale * (1 - lift * 0.35)).setAlpha(1 - lift * 0.5);
-    this.body.setFlipX(entity.facing === -1);
+    this.body.setFlipX(this.monsterArt ? entity.facing === 1 : entity.facing === -1);
 
-    if (this.sheetMode) {
+    if (this.monsterArt && ai) {
+      const index = ghostFrameFor(entity, ai);
+      if (this.currentSheetFrame !== index) {
+        this.body.setFrame(index);
+        this.currentSheetFrame = index;
+      }
+      if (this.monsterArt.hover && index !== 11) {
+        this.bodyPlaced.z += this.monsterArt.hover + 2 * Math.sin((entity.stateTicks + entity.id) / 9);
+      }
+    } else if (this.sheetMode) {
       if (entity.state === 'move' && gait === 'walk' && this.walkSheetKey) {
         this.setSheetTextureAndFrame(this.walkSheetKey, mod(Math.floor(entity.stateTicks / 9), 4));
       } else {

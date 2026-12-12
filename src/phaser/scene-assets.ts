@@ -1,11 +1,12 @@
 import Phaser from 'phaser';
+import { GHOST_FRAME, GHOST_TRAIN_ART } from './ghost-train-art';
 import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
   AURA_ART_IDS, AVATAR_ACC_KEYS, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
   HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
-  TOWN_NPC_ART_IDS, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
+  TOWN_NPC_ART_IDS, GATE_BASE_KEY, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
   auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, combatFxKey, combatFxPath,
   hasHeroIdleArt, hasHeroMoveArt, hasHeroWalkArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
   heroMoveSheetKey, heroMoveSheetPath, heroWalkSheetKey, heroWalkSheetPath, npcSheetKey, npcSheetPath,
@@ -15,6 +16,11 @@ import {
 
 function queueImage(scene: Phaser.Scene, key: string, path: string): void {
   if (!scene.textures.exists(key)) scene.load.image(key, path);
+}
+
+export function queueDungeonMonsters(scene: Phaser.Scene, dungeonId: string): void {
+  if (dungeonId !== 'ghost-train') return;
+  for (const spec of GHOST_TRAIN_ART) queueSheet(scene, spec.key, spec.path, GHOST_FRAME);
 }
 
 function queueSheet(scene: Phaser.Scene, key: string, path: string, frame: { width: number; height: number }): void {
@@ -70,6 +76,7 @@ export function queueAppearanceArt(scene: Phaser.Scene): void {
 export function queueTownArt(scene: Phaser.Scene, characterId: string): void {
   queueStageArt(scene, 'town');
   queueImage(scene, TOWN_SKY_KEY, TOWN_SKY_PATH);
+  queueImage(scene, GATE_BASE_KEY, './assets/stages/town/gate-base.png');
   queueImage(scene, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH);
   queueHeroArt(scene, characterId, true);
   queueAppearanceArt(scene);

@@ -13,7 +13,7 @@
  * - t13 面板：背包 / 装备栏（I）、技能窗口（K）、状态窗口 / 选图（M）、武器图鉴（J）在战斗与城镇都能开；战斗中不暂停（DNF 口径），
  *   键盘动作由战斗场景转发到 session.requestPanel()；面板开着时 Esc / 菜单键 = 先关面板。背包按角色存在存档里
  *   （第一次取用时发一套演示配装作为新角色的初始装备，之后退出重进不丢）。
- * - NPC 对话（NpcDialogScreen）：openNpcDialog(id) 由表现层 Space 走近 NPC / 点击 NPC 调用，isTownModalOpen 期间表现层不响应按键；
+ * - NPC 对话（NpcDialogScreen）：openNpcDialog(id) 由表现层 Space 走近 NPC / 点击 NPC 调用，NPC 对话期间表现层不响应按键；
  *   对话里的出售 / 购买 / 强化 / 增幅等直接改 bagFor(characterId)，强化 / 增幅的随机用流程持有的带种子 townRng。
  */
 
@@ -32,7 +32,7 @@ import { createRng, type Rng } from '../sim/rng';
 import { LEVEL_CAP } from '../sim/stats/types';
 import { MAX_CHARACTERS, spendFatigue, type CharacterSave } from '../save';
 import { el, getUiRoot } from './dom';
-import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollClearRewards, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
+import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, prepareClearRewards, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
 import { createStarterBag, createEpic12Bag } from './inventory-data';
 import { createKeybindStore, KEYBIND_STORAGE_KEY, type KeybindStore } from './keybind-store';
 import {
@@ -742,7 +742,16 @@ class FlowController {
     this.townHandle?.openDungeonList();
   }
 
-  /** 城镇弹层和流程面板均屏蔽场景移动。 */
+  setTownPortalInside(inside: boolean): void {
+    this.townHandle?.setPortalInside(inside);
+  }
+
+  get canMoveInTown(): boolean {
+    return this.state.screen === 'town' && this.panelKind === null
+      && (!this.isTownModalOpen || !!this.townHandle?.isPortalSelectionOpen());
+  }
+
+  /** 保持弹层交互隔离，只有传送阵自动选图时例外允许移动。 */
   get isTownModalOpen(): boolean {
     return this.state.screen === 'town' && (this.panelKind !== null || (this.townHandle?.isModalOpen() ?? false));
   }
@@ -798,7 +807,7 @@ class FlowController {
       roomIndex: launch.roomIndex,
       objective: launch.objective,
       slots: host.slots,
-      setTick: (tick) => tracker.setTick(tick),
+      setTick: (tick) => { if (!tracker.stats.cleared) tracker.setTick(tick); },
       requestPause: () => this.openPause(session),
       requestPanel: (kind) => {
         if (this.session !== session || this.state.screen !== 'game' || this.careerTrial) return;
@@ -814,7 +823,13 @@ class FlowController {
         if (objective) session.objective = objective;
         if (this.panelKind === 'map') this.panel?.refresh?.();
       },
-      requestClear: () => this.finishRun(session, 'clear'),
+      requestClear: () => {
+        if (this.session !== session || tracker.stats.cleared) return;
+        tracker.stats.cleared = true;
+        tracker.stats.combo = 0;
+        tracker.dispose();
+        this.finishRun(session, 'clear');
+      },
       dispose: () => {
         tracker.dispose();
         if (this.session === session) {
@@ -864,8 +879,6 @@ class FlowController {
       () =>
         showPauseScreen({
           parent: this.container(),
-          stageName: session.launch.dungeonName,
-          stageSubtitle: session.launch.subtitle,
           trial: Boolean(this.careerTrial),
           pauseKeys,
           onResume: () => {
@@ -926,23 +939,15 @@ class FlowController {
     host.controls.pause();
     const score = scoreRun({ cleared, elapsedTicks: stats.elapsedTicks, maxCombo: stats.maxCombo });
     const rewardSeed = ((Date.now() ^ Math.imul(Math.floor(Math.random() * 0xffffffff), 0x85ebca6b) ^ stats.elapsedTicks) >>> 0) || 1;
-    const clearDrops = cleared ? rollClearRewards(launch.category, score.grade, createRng(rewardSeed), EQUIPMENT_REGISTRY) : [];
-    if (clearDrops.length > 0) {
-      const bag = this.bagFor(launch.characterId);
-      for (const reward of clearDrops) {
-        if (!reward.itemId) continue;
-        if (reward.kind === 'material') bag.addMaterial(reward.itemId, reward.count);
-        else if (reward.kind === 'equipment') {
-          for (let i = 0; i < reward.count; i++) bag.add(reward.itemId);
-        }
-      }
-    }
+    const rng = createRng(rewardSeed);
+    const deck = prepareClearRewards(launch.category, score.grade, rng, EQUIPMENT_REGISTRY);
+    const bag = this.bagFor(launch.characterId);
     const result: RunResult = {
       outcome,
       launch,
       stats: { ...stats },
       score,
-      drops: clearDrops,
+      drops: deck.count === 1 ? deck.claim(0, bag) : [],
     };
     this.state.lastResult = result;
     // 通关记录进存档（训练场不算地下城记录）；结算即写盘
@@ -956,15 +961,32 @@ class FlowController {
         showResultScreen({
           parent: this.container(),
           result,
+          cardCount: deck.count > 1 ? deck.count : 0,
+          randomCard: () => rng.int(0, deck.count - 1),
+          onCollect: () => {
+            if (this.session === session && this.state.lastResult === result) host.controls.resume();
+          },
+          onClaim: (index) => {
+            if (this.session !== session || this.state.screen !== 'result' || this.state.lastResult !== result) return [];
+            const rewards = deck.claim(index, bag);
+            if (rewards.length) {
+              result.drops = rewards;
+              this.flushProgress();
+            }
+            return rewards;
+          },
           onTown: () => {
+            this.flushProgress();
             this.closeScreen();
             host.controls.toTown();
           },
           onRetry: () => {
+            this.flushProgress();
             this.closeScreen();
             host.controls.restart();
           },
           onTitle: () => {
+            this.flushProgress();
             this.closeScreen();
             host.controls.toTitle();
           },

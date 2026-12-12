@@ -93,6 +93,94 @@
         },
         "assetId": "c2d22843-d73f-43cd-926a-dacddc841da1"
       }
+    },
+    {
+      "id": "gen_stage_gt2_backdrop",
+      "type": "image",
+      "title": "幽灵列车 场景二背景（车厢中段）",
+      "description": "生成幽灵列车场景二：哥特木质与铆接铁柱幽灵客车厢内壁与夜窗像素背景",
+      "data": {
+        "prompt": "Create a seamless horizontal side-scrolling 2D dark-fantasy beat-em-up game stage backdrop ONLY, matching the exact 16-bit/32-bit pixel art style, crisp dark outlines, shading density, and gothic haunted atmosphere of the attached reference backdrop. Strictly NO characters, NO monsters, NO ground or floor plane, NO UI, NO text. Depict the interior wall of a haunted Victorian gothic ghost-train passenger carriage: dark weathered walnut wood wainscoting and riveted black-iron arched rib pillars framing tall gothic arched carriage windows overlooking a midnight-blue moonlit misty night sky and dark mountain silhouettes with eerie pale cyan-teal ghostly mist drifting outside the panes; warm amber brass wall sconces mounted on the iron pillars between windows, tattered deep-burgundy velvet curtains, antique brass overhead luggage racks, and ornate gothic carriage archway trim. Keep architectural rhythm balanced across the frame with a clean horizontal dark wood and riveted iron baseboard trim along the very bottom edge.",
+        "resolution": "2K",
+        "aspectRatio": "16:9",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_ghost_train_backdrop"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "stage_gt2_backdrop"
+      }
+    },
+    {
+      "id": "gen_stage_gt2_floor",
+      "type": "image",
+      "title": "幽灵列车 场景二地面（车厢木板红毯）",
+      "description": "生成幽灵列车场景二：2.5D透视古旧橡木地板与暗红地毯像素地面",
+      "data": {
+        "prompt": "Create a wide horizontal 2.5D side-scrolling beat-em-up ground floor strip ONLY, matching the exact pixel art style, crisp outlines, horizontal perspective row foreshortening, and bottom curb/apron framing of the attached reference floor. Strictly NO sky, NO walls, NO characters, NO UI, NO text. Depict the interior floor of a haunted gothic train carriage: dark weathered oak wood floorboards running horizontally with riveted black-iron brace strips, and a worn dark burgundy-plum woven aisle carpet runner with subtle faded muted-gold border running horizontally across the center rows; dark shadowed back edge along the top and a thick riveted dark wood and iron carriage sill curb along the bottom edge with a dark shadow apron beneath.",
+        "resolution": "2K",
+        "aspectRatio": "21:9",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_ghost_train_floor"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "stage_gt2_floor"
+      }
+    },
+    {
+      "id": "gen_stage_gt3_backdrop",
+      "type": "image",
+      "title": "幽灵列车 场景三背景（末节幽灵车头）",
+      "description": "生成幽灵列车场景三：诅咒蒸汽锅炉车头与破顶夜空领主舞台像素背景",
+      "data": {
+        "prompt": "Create a seamless horizontal side-scrolling 2D dark-fantasy beat-em-up Boss stage backdrop ONLY, matching the exact 16-bit/32-bit pixel art style, crisp dark outlines, and gothic haunted atmosphere of the attached reference backdrop. Strictly NO characters, NO boss, NO monsters, NO ground or floor plane, NO UI, NO text. Depict the cursed phantom locomotive engine cabin and open-roof boss carriage: massive riveted black-iron gothic steam boilers and towering iron arch ribs with a shattered open roof exposing a stormy deep indigo-violet night sky, large ominous pale full moon, and swirling storm clouds; eerie cyan-green and abyssal-purple spectral furnace flames glowing behind heavy iron grates and exhaust vents, tangled hanging rusted chains, weathered dark runic seal pillars, and riveted steam pipes running horizontally. Keep overall luminance dark and atmospheric so foreground combat characters stand out clearly, with a clean horizontal dark riveted iron baseboard trim along the very bottom edge.",
+        "resolution": "2K",
+        "aspectRatio": "16:9",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_ghost_train_backdrop"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "stage_gt3_backdrop"
+      }
+    },
+    {
+      "id": "gen_stage_gt3_floor",
+      "type": "image",
+      "title": "幽灵列车 场景三地面（铆接黑铁甲板）",
+      "description": "生成幽灵列车场景三：2.5D透视重型铆接黑铁车头甲板与微弱幽光缝隙像素地面",
+      "data": {
+        "prompt": "Create a wide horizontal 2.5D side-scrolling beat-em-up ground floor strip ONLY, matching the exact pixel art style, crisp outlines, horizontal perspective row foreshortening, and bottom curb/apron framing of the attached reference floor. Strictly NO sky, NO walls, NO characters, NO UI, NO text. Depict the heavy steel deck of a cursed phantom locomotive: weathered dark charcoal-iron and riveted steel deck plates with recessed metal grate strips and very subtle eerie cyan-teal and muted violet furnace glow peeking narrowly from deep dark plate seams; dark shadowed back edge along the top and a thick bolted black-iron train chassis curb along the bottom edge with a dark shadow apron beneath.",
+        "resolution": "2K",
+        "aspectRatio": "21:9",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_ghost_train_floor"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "stage_gt3_floor"
+      }
     }
   ],
   "edges": []

@@ -1,7 +1,7 @@
 /**
  * 天空层与远景剪影层（程序化像素，按种子生成，横向无缝可平铺）。
  *
- * - 天空：竖向抖动渐变 + 星星 / 月亮 / 云；高度随视口（地面后缘以上全部是天空）。
+ * - 天空：竖向渐变 + 星星 / 月亮 / 云；高度随视口（地面后缘以上全部是天空）。
  * - 远景：山脊 / 城市轮廓 / 森林 / 桅杆 / 丘陵废墟 / 尖塔，底边贴地面后缘，以上透出天空。
  * 所有周期函数都用 2π·k·x/W（k 为整数），保证纹理在 x = W 处无缝。
  */
@@ -17,7 +17,13 @@ const TAU = Math.PI * 2;
 // ———————————————————————————————— 天空 ————————————————————————————————
 
 export function paintSky(px: Px, spec: SkySpec): void {
-  px.gradientV(0, 0, px.width, px.height, spec.top, spec.bottom, spec.levels);
+  if (spec.levels === undefined) {
+    for (let y = 0; y < px.height; y++) {
+      px.rect(0, y, px.width, 1, mix(spec.top, spec.bottom, y / Math.max(1, px.height - 1)));
+    }
+  } else {
+    px.gradientV(0, 0, px.width, px.height, spec.top, spec.bottom, spec.levels);
+  }
   if (spec.stars) paintStars(px, spec.stars, spec.top);
   if (spec.moon) paintMoon(px, spec.moon);
   if (spec.clouds) paintClouds(px, spec.clouds);
