@@ -15,7 +15,6 @@
  */
 
 import type { FrameData } from '../../core/frame-data';
-import { totalFrames } from '../../core/frame-data';
 import type { SkillDef } from '../../combat/skills';
 import { S, SM, perHit, scaledPercent, sec } from './common';
 import { KAZAN_STRENGTH } from './buffs';
@@ -33,24 +32,31 @@ export const SM_UPPERCUT: SkillDef = {
   source: 'S01 提及 上挑（文档 cb_uppercut）※ 满级 207%（重构规格 §2，原 300%）+ 浮空 / CD 2s / MP 15',
 };
 
-/** 三段斩每段击退（※）：英雄每 7 帧前进约 33px，击退 60 时目标在这 7 帧内被推开约 36px —— 被推着走而不脱身；150 会让第 2 段起空刀 */
-export const TRIPLE_KNOCKBACK = 60;
-/** 三段斩位移（※ 150）铺满整个动作（32 帧）：核心只在 dash.frames 内赋速度且之后不清零，位移帧数少于动作帧数会在收招里继续滑行 */
-export const TRIPLE_FRAME = { startup: 5, active: 3, recovery: 10, hits: 3, hitInterval: 4, cancelFrom: 5, cancelInto: ['attack', 'skill', 'jump'] } as const satisfies FrameData;
-export const TRIPLE_DASH = { distance: 150, frames: totalFrames(TRIPLE_FRAME) } as const;
+/** 五段斩每段击退（剑魂专属逐段可控方向跑图位移，轻擦而过不卡怪） */
+export const TRIPLE_KNOCKBACK = 20;
+/** 剑魂五段斩：5 段逐段斩击（支持按住连发 + 方向键实时转向 + 攻速挂钩），单段 285px × 5 = 1425px 横跨整图，CD 5s */
+export const TRIPLE_HITS = 5;
+export const TRIPLE_MAX_STAGES = 5;
+export const TRIPLE_PERCENT_PER_HIT = 72;
+export const TRIPLE_STAGE_DISTANCE = 285;
+/** 单段结束后的连段等待窗（0.6s = 36 tick），窗内续按或副本按住连发可转向接下一段，超时自动进 5s CD */
+export const TRIPLE_CHAIN_WINDOW_TICKS = 36;
+export const TRIPLE_FRAME = { startup: 12, active: 9, recovery: 24, hits: 1, cancelFrom: 39, cancelInto: ['attack', 'skill', 'jump'] } as const satisfies FrameData;
+export const TRIPLE_DASH = { distance: TRIPLE_STAGE_DISTANCE, frames: 39 } as const;
 
-/** 三段斩：3×120%，近战位移，可强制取消 */
+/** 五段斩（剑魂专属强化版三段斩）：每段 72%（5 段合计 360% 非主力伤害），可按住连发并随时按方向键转向，攻速挂钩，CD 5s */
 export const SM_TRIPLE: SkillDef = {
   id: SM.triple,
-  name: '三段斩',
+  name: '五段斩',
   type: 'dash',
   frame: TRIPLE_FRAME,
-  cooldownTicks: sec(4),
+  cooldownTicks: sec(5),
   mpCost: 20,
   dash: TRIPLE_DASH,
-  hit: { damagePercent: scaledPercent(120), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: TRIPLE_KNOCKBACK },
-  range: { reach: 60, depth: 44, z0: 0, z1: 60 },
-  source: '常识 三段斩（文档 cb_triple）※ 满级 3×120%（重构规格 §2，原 3×200%）/ CD 4s / MP 20（※ 位移 150 铺满 32 帧 / 每段击退 60 / 帧数据）',
+  scaleWithAspd: true,
+  hit: { damagePercent: scaledPercent(TRIPLE_PERCENT_PER_HIT), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: TRIPLE_KNOCKBACK },
+  range: { offset: -20, reach: 104, depth: 52, z0: 0, z1: 68 },
+  source: '剑魂专属五段斩（文档 cb_triple 强化）：5×72%（总 360% 非主力位移技）/ 逐段 285px×5 横跨整图 / 攻速挂钩+方向键转向+副本连发 / CD 5s / MP 20',
 };
 
 /** 后跳：向后位移（dash.distance 取负），无敌 0.3s ※；取消窗内按攻击接后跳斩 */

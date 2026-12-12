@@ -24,8 +24,17 @@ import { CombatWorld, type CastAttempt, type CombatWorldOptions, type HitOutcome
 import { NO_MODIFIERS, type HitSpec, type SkillDef, type SkillModifiers } from '../../combat/skills';
 import { SM, baseSkillIdOf, scaledPercent, type WeaponType } from './common';
 import { SWORDMASTER_BUFFS } from './buffs';
-import { SM_BADAO_PHASES, SM_MENGLONG_PHASES, SM_POJUN_PHASES } from './arts';
-import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES } from './awakening';
+import {
+  MENGLONG_CHAIN_WINDOW_TICKS,
+  MENGLONG_MAX_STAGES,
+  MENGLONG_SHORTSWORD_STAGES,
+  SM_BADAO_PHASES,
+  SM_MENGLONG_PHASES,
+  SM_MENGLONG_SHORTSWORD_PHASES,
+  SM_POJUN_PHASES,
+} from './arts';
+import { TRIPLE_CHAIN_WINDOW_TICKS, TRIPLE_MAX_STAGES } from './guards';
+import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES, ZHANLONG_TURN_FRAME } from './awakening';
 import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES, WANJIAN_CHUANYUN_PERCENT, WANJIAN_WANJIUE_PERCENT } from './second';
 import { jixianExtraFlatBase, quickhandProcOnSwitch, tryQuickGetup } from './passives';
 import { buffDefList, createSwordmasterRules, type SwordmasterRules } from './rules';
@@ -87,6 +96,37 @@ export interface WanjianFinisherState {
   exploded: boolean;
 }
 
+/** 猛龙断空斩三段手动连放状态（单段释放后开启 1 秒等待窗，窗口内再按可转向续放，超时自动进冷却） */
+export interface MenglongComboState {
+  readonly skillId: string;
+  readonly slot: number;
+  /** 当前已释放段数（1..maxStages） */
+  stage: number;
+  readonly maxStages: number;
+  readonly cooldownTicks: number;
+  /** 冲刺结束后的 1 秒等待窗剩余 tick（冲刺进行中为 0，动作结束即置 60） */
+  windowTicks: number;
+  /** 本段冲刺的纵深方向（-1 上 / 0 水平 / 1 下） */
+  dirY: -1 | 0 | 1;
+  /** 是否仍在执行当前段冲刺 */
+  dashing: boolean;
+}
+
+/** 五段斩逐段可控方向连放状态（支持副本按住连发 + 每段按方向键实时转向/斜冲，超时或满 5 段进 5s CD） */
+export interface TripleComboState {
+  readonly skillId: string;
+  readonly slot: number;
+  /** 当前已释放段数（1..5） */
+  stage: number;
+  readonly maxStages: number;
+  readonly cooldownTicks: number;
+  /** 单段结束后的连段等待窗剩余 tick（0.6s = 36 tick） */
+  windowTicks: number;
+  /** 本段斩击的纵深方向（-1 上 / 0 水平 / 1 下） */
+  dirY: -1 | 0 | 1;
+  /** 是否仍在执行当前段冲刺 */
+  dashing: boolean;
+}
 function targetPriorityScore(entity: CombatEntity): number {
   if (entity.rank === 'boss') return 3;
   if (entity.rank === 'elite') return 2;
@@ -176,6 +216,40 @@ export class SwordmasterCombatWorld extends CombatWorld {
   activeWanjianFinisher: WanjianFinisherState | null = null;
   /** 最近一次万剑归宗二段「万剑诀·天剑镇魂」的触发快照（供表现层启动全套 3.3s 演出） */
   lastWanjianFinisher: { id: number; tick: number; casterId: number; targetId: number | null; x: number; y: number; facing: 1 | -1 } | null = null;
+  /** 猛龙断空斩三段手动连放状态（按施放者 id） */
+  readonly menglongCombos = new Map<number, MenglongComboState>();
+  /** 五段斩逐段可控方向连放状态（按施放者 id） */
+  readonly tripleCombos = new Map<number, TripleComboState>();
+  /** 破军升龙击前冲霸体肩撞期间被顶推在身前的目标集合（按施放者 id） */
+  private readonly pojunCarried = new Map<number, Set<number>>();
+  /** 破军斩龙击来回两次突进期间被聚拢拖曳在身前的目标集合（按施放者 id） */
+  private readonly zhanlongCarried = new Map<number, Set<number>>();
+  /** 最近一帧方向输入（供猛龙 / 五段斩转向与斜冲读取） */
+  private inputDir: { x: -1 | 0 | 1; y: -1 | 0 | 1 } = { x: 0, y: 0 };
+
+  /** 同步最新方向键输入（GameScene 在 tryCast 前调用，确保猛龙与五段斩每段按当前方向键立即转向） */
+  setInputDirection(moveX: -1 | 0 | 1, moveY: -1 | 0 | 1): void {
+    this.inputDir = { x: moveX, y: moveY };
+  }
+
+  /** 查询当前猛龙连段状态（表现层判断第 3 段升龙终结 & HUD 连段提示用） */
+  menglongStateOf(casterId: number): Readonly<MenglongComboState> | undefined {
+    return this.menglongCombos.get(casterId);
+  }
+
+  /** 查询当前五段斩连段状态（表现层绘制对应段数弧光 & 副本连发判定用） */
+  tripleStateOf(casterId: number): Readonly<TripleComboState> | undefined {
+    return this.tripleCombos.get(casterId);
+  }
+
+  /** 当前是否处于五段斩可无缝续放下一段的窗口（供副本按住连发判定，避免空刷 rejected） */
+  canChainTripleNow(casterId: number): boolean {
+    const existing = this.tripleCombos.get(casterId);
+    if (!existing || existing.stage >= existing.maxStages) return false;
+    const curCast = this.casts.get(casterId);
+    if (!curCast) return existing.windowTicks > 0;
+    return baseSkillIdOf(curCast.skillId) === SM.triple && curCast.frame >= (curCast.def.dash?.frames ?? 39);
+  }
 
   constructor(options: SwordmasterWorldOptions) {
     const buffs = mergeBuffRegistry(options.buffs);
@@ -229,20 +303,137 @@ export class SwordmasterCombatWorld extends CombatWorld {
   override tryCast(casterId: number, slot: number): CastAttempt {
     const caster = this.get(casterId);
     const slotSkillId = caster?.skills?.slots[slot] ?? null;
+    const curCastForWanjian = this.casts.get(casterId);
+    const isJustStartedWanjian =
+      !!curCastForWanjian && baseSkillIdOf(curCastForWanjian.skillId) === SM.wanjian && curCastForWanjian.frame < 16;
     if (
       caster &&
       slotSkillId &&
       baseSkillIdOf(slotSkillId) === SM.wanjian &&
       caster.buffs.has(SM.wanjianAura) &&
-      (caster.skills?.remaining(slotSkillId) ?? 0) > 0 &&
-      !this.casts.has(casterId)
+      !this.activeWanjianFinisher &&
+      !isJustStartedWanjian
     ) {
+      // 脱手触发万剑归宗二段：释放任意其他技能期间均可立即吊起怪物并执行万剑穿心终结，绝不打断当前技能
       this.triggerWanjianFinisher(casterId);
       return { rejected: 'cooldown', skillId: slotSkillId };
     }
+
+    // 猛龙断空斩：1 秒等待窗内（或上一段冲刺末期）再次按键 → 结合当前方向键转向发动下一段，不重复耗 MP
+    if (caster && slotSkillId && baseSkillIdOf(slotSkillId) === SM.menglong) {
+      const existing = this.menglongCombos.get(casterId);
+      if (existing && existing.stage < existing.maxStages) {
+        const curCast = this.casts.get(casterId);
+        // 上一段冲刺前 14 帧内防止误连点瞬吞两段；14 帧后或冲刺结束的 1 秒等待窗内立即续段
+        if (curCast && baseSkillIdOf(curCast.skillId) === SM.menglong && curCast.frame < 14) {
+          return { rejected: 'busy', skillId: slotSkillId };
+        }
+        if (this.inputDir.x !== 0) caster.facing = this.inputDir.x;
+        const dirY = this.inputDir.y;
+        const def = this.skills.get(slotSkillId);
+        if (def) {
+          this.casts.delete(casterId);
+          caster.skills?.clearCooldown(slotSkillId);
+          const nextStage = existing.stage + 1;
+          existing.stage = nextStage;
+          existing.windowTicks = 0;
+          existing.dirY = dirY;
+          existing.dashing = true;
+          // 强制状态回到可施放再借用基类建新段（不重复扣 MP）
+          const savedMp = caster.mp;
+          caster.state = caster.onGround ? 'idle' : 'jump';
+          const attempt = super.tryCast(casterId, slot);
+          caster.mp = savedMp;
+          if (!('rejected' in attempt)) {
+            if (nextStage >= existing.maxStages) {
+              // 末段已放出：立即进入正式 20s CD（状态保留至本段冲刺结束以供 applyHit/特效读取末段序号）
+              caster.skills?.startCooldown(slotSkillId, existing.cooldownTicks);
+            } else {
+              // 尚有后续段：暂不进 CD，等本段结束后开启 1 秒等待窗
+              caster.skills?.clearCooldown(slotSkillId);
+            }
+          }
+          return attempt;
+        }
+      }
+      // 首次起手猛龙：按当前方向键设定初段朝向
+      if (this.inputDir.x !== 0) caster.facing = this.inputDir.x;
+    }
+
+    // 五段斩：逐段可控方向连放（支持手动连按或副本内按住连发），单段冲完 285px 或等待窗内续出下一段，不重复耗 MP
+    if (caster && slotSkillId && baseSkillIdOf(slotSkillId) === SM.triple) {
+      const existing = this.tripleCombos.get(casterId);
+      if (existing && existing.stage < existing.maxStages) {
+        const curCast = this.casts.get(casterId);
+        const minChainFrame = curCast?.def.dash?.frames ?? 39;
+        if (curCast && baseSkillIdOf(curCast.skillId) === SM.triple && curCast.frame < minChainFrame) {
+          return { rejected: 'busy', skillId: slotSkillId };
+        }
+        if (this.inputDir.x !== 0) caster.facing = this.inputDir.x;
+        const dirY = this.inputDir.y;
+        const def = this.skills.get(slotSkillId);
+        if (def) {
+          this.casts.delete(casterId);
+          caster.skills?.clearCooldown(slotSkillId);
+          const nextStage = existing.stage + 1;
+          existing.stage = nextStage;
+          existing.windowTicks = 0;
+          existing.dirY = dirY;
+          existing.dashing = true;
+          const savedMp = caster.mp;
+          caster.state = caster.onGround ? 'idle' : 'jump';
+          const attempt = super.tryCast(casterId, slot);
+          caster.mp = savedMp;
+          if (!('rejected' in attempt)) {
+            if (nextStage >= existing.maxStages) {
+              // 第 5 段已放出：立即进入正式 5s CD
+              caster.skills?.startCooldown(slotSkillId, existing.cooldownTicks);
+            } else {
+              caster.skills?.clearCooldown(slotSkillId);
+            }
+          }
+          return attempt;
+        }
+      }
+      // 首次起手五段斩：按当前方向键设定初段朝向
+      if (this.inputDir.x !== 0) caster.facing = this.inputDir.x;
+    }
+
     const attempt = super.tryCast(casterId, slot);
-    if (!('rejected' in attempt) && caster && baseSkillIdOf(attempt.skillId) === SM.wanjian && this.buffs.has(SM.wanjianAura)) {
-      this.applyBuff(caster, caster, SM.wanjianAura);
+    if (!('rejected' in attempt) && caster) {
+      const base = baseSkillIdOf(attempt.skillId);
+      if (base === SM.wanjian && this.buffs.has(SM.wanjianAura)) {
+        this.applyBuff(caster, caster, SM.wanjianAura);
+      } else if (base === SM.menglong) {
+        const maxStages = attempt.skillId.endsWith('@shortsword') ? MENGLONG_SHORTSWORD_STAGES : MENGLONG_MAX_STAGES;
+        const fullCd = caster.skills?.remaining(attempt.skillId) ?? attempt.def.cooldownTicks;
+        // 首次施放第 1 段：暂不进正式 CD，等 1 秒等待窗耗尽或放完 3 段再进 CD
+        caster.skills?.clearCooldown(attempt.skillId);
+        this.menglongCombos.set(casterId, {
+          skillId: attempt.skillId,
+          slot,
+          stage: 1,
+          maxStages,
+          cooldownTicks: fullCd,
+          windowTicks: 0,
+          dirY: this.inputDir.y,
+          dashing: true,
+        });
+      } else if (base === SM.triple) {
+        const fullCd = caster.skills?.remaining(attempt.skillId) ?? attempt.def.cooldownTicks;
+        // 五段斩第 1 段起手：暂不进正式 CD，待满 5 段或 0.6s 连段窗超时再进 5s CD
+        caster.skills?.clearCooldown(attempt.skillId);
+        this.tripleCombos.set(casterId, {
+          skillId: attempt.skillId,
+          slot,
+          stage: 1,
+          maxStages: TRIPLE_MAX_STAGES,
+          cooldownTicks: fullCd,
+          windowTicks: 0,
+          dirY: this.inputDir.y,
+          dashing: true,
+        });
+      }
     }
     return attempt;
   }
@@ -327,9 +518,14 @@ export class SwordmasterCombatWorld extends CombatWorld {
     return true;
   }
 
-  /** 流星落冲天滞空期 & 万剑诀被吊起悬空控制目标跳过重力与击退 */
+  /** 幻影剑舞原地站桩锁定 + 流星落冲天滞空期 + 万剑诀悬空吊起目标跳过重力与位移 */
   override stepBody(entity: CombatEntity, dt: number, frictionPerTick?: number): void {
     const cast = this.casts.get(entity.id);
+    if (cast && baseSkillIdOf(cast.skillId) === SM.jianwu) {
+      entity.vel.x = 0;
+      entity.vel.y = 0;
+      return;
+    }
     if (cast && baseSkillIdOf(cast.skillId) === SM.liuxing && cast.frame >= 1 && cast.frame <= 164) {
       return;
     }
@@ -343,6 +539,11 @@ export class SwordmasterCombatWorld extends CombatWorld {
   // ---------- 推进 ----------
 
   override step(dt: number, held?: ReadonlySet<Action>): void {
+    if (held) {
+      const hx = ((held.has('right') ? 1 : 0) - (held.has('left') ? 1 : 0)) as -1 | 0 | 1;
+      const hy = ((held.has('down') ? 1 : 0) - (held.has('up') ? 1 : 0)) as -1 | 0 | 1;
+      this.inputDir = { x: hx, y: hy };
+    }
     // 常驻 buff 到期前 1s 自动续（顿帧期间 buff 计时本就冻结，放在 super.step 之前不会多计一次）
     if (this.persistentBuffsEnabled) {
       for (const entity of this.entities) {
@@ -353,6 +554,76 @@ export class SwordmasterCombatWorld extends CombatWorld {
     super.step(dt, held);
     // 顿帧冻结时不重复推进剑魂异步计时器
     if (this.hitStopTicks > 0) return;
+
+    // 推进猛龙断空斩三段连放的 1 秒等待窗（冲刺结束开启 60 tick，超时自动进正式冷却）
+    for (const [casterId, combo] of [...this.menglongCombos]) {
+      const caster = this.get(casterId);
+      if (!caster || !isAlive(caster)) {
+        this.menglongCombos.delete(casterId);
+        continue;
+      }
+      const curCast = this.casts.get(casterId);
+      const isDashingNow = !!curCast && baseSkillIdOf(curCast.skillId) === SM.menglong;
+      if (isDashingNow) {
+        combo.dashing = true;
+        if (curCast.def.dash && curCast.frame <= curCast.def.dash.frames) {
+          caster.vel.y = combo.dirY * 180;
+        } else {
+          caster.vel.y = 0;
+        }
+        continue;
+      }
+      if (combo.dashing) {
+        combo.dashing = false;
+        caster.vel.y = 0;
+        if (combo.stage >= combo.maxStages) {
+          this.menglongCombos.delete(casterId);
+          continue;
+        }
+        combo.windowTicks = MENGLONG_CHAIN_WINDOW_TICKS;
+      } else if (combo.windowTicks > 0) {
+        combo.windowTicks--;
+        if (combo.windowTicks <= 0) {
+          caster.skills?.startCooldown(combo.skillId, combo.cooldownTicks);
+          this.menglongCombos.delete(casterId);
+        }
+      }
+    }
+
+    // 推进五段斩逐段连放的 0.6 秒等待窗（冲刺期随 dirY 斜冲，动作结束开启 36 tick 等待窗，超时自动进 5s CD）
+    for (const [casterId, combo] of [...this.tripleCombos]) {
+      const caster = this.get(casterId);
+      if (!caster || !isAlive(caster)) {
+        this.tripleCombos.delete(casterId);
+        continue;
+      }
+      const curCast = this.casts.get(casterId);
+      const isTripleNow = !!curCast && baseSkillIdOf(curCast.skillId) === SM.triple;
+      if (isTripleNow) {
+        combo.dashing = true;
+        if (curCast.def.dash && curCast.frame <= curCast.def.dash.frames) {
+          caster.vel.y = combo.dirY * 48 * this.attackSpeedScaleOf(caster);
+        } else {
+          caster.vel.y = 0;
+        }
+        continue;
+      }
+      if (combo.dashing) {
+        combo.dashing = false;
+        caster.vel.y = 0;
+        if (combo.stage >= combo.maxStages) {
+          this.tripleCombos.delete(casterId);
+          continue;
+        }
+        combo.windowTicks = TRIPLE_CHAIN_WINDOW_TICKS;
+      } else if (combo.windowTicks > 0) {
+        combo.windowTicks--;
+        if (combo.windowTicks <= 0) {
+          caster.skills?.startCooldown(combo.skillId, combo.cooldownTicks);
+          this.tripleCombos.delete(casterId);
+        }
+      }
+    }
 
     // 推进天降流星剑冷却与延迟落地伤害结算
     for (const [id, cd] of this.wanjianMeteorCd) {
@@ -391,14 +662,51 @@ export class SwordmasterCombatWorld extends CombatWorld {
       if (!caster || !isAlive(caster)) continue;
       const base = baseSkillIdOf(cast.skillId);
 
-      // 1. 猛龙断空斩：按住方向键时加速跨屏穿梭，并在每段前窜间隙自由掉头折返
-      if (base === SM.menglong && cast.def.dash && cast.frame <= cast.def.dash.frames) {
-        const moveX = (held?.has('right') ? 1 : 0) - (held?.has('left') ? 1 : 0);
-        const moveY = (held?.has('down') ? 1 : 0) - (held?.has('up') ? 1 : 0);
-        if (moveX !== 0 || moveY !== 0) {
-          if (moveX !== 0 && cast.frame % 10 === 1) caster.facing = moveX > 0 ? 1 : -1;
-          caster.vel.x = caster.facing * 295;
-          caster.vel.y = moveY * 130;
+      // 1. 破军升龙击前冲肩撞：将已撞上的非霸体目标持续顶推在身前，确保高速前冲 3 段稳中
+      if (base === SM.pojun) {
+        const carried = this.pojunCarried.get(casterId);
+        if (carried && carried.size > 0) {
+          if (!cast.def.dash || cast.frame > cast.def.dash.frames) {
+            this.pojunCarried.delete(casterId);
+          } else {
+            const frontX = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + caster.facing * 44));
+            for (const tid of [...carried]) {
+              const target = this.get(tid);
+              if (!target || !isAlive(target) || target.superArmor) {
+                carried.delete(tid);
+                continue;
+              }
+              target.pos.x = frontX;
+              target.pos.y += (caster.pos.y - target.pos.y) * 0.35;
+              target.vel.x = 0;
+            }
+          }
+        }
+      }
+
+      // 1.5 破军斩龙击：第 1 段去程前冲聚怪 → 第 19 帧自动掉头回程折返再聚怪 → 第 37 帧转回初始方向，第 38 帧正面巨型重斩轰飞
+      if (base === SM.zhanlong) {
+        if (cast.frame === ZHANLONG_TURN_FRAME || cast.frame === 37) {
+          caster.facing = caster.facing === 1 ? -1 : 1;
+        }
+        const carried = this.zhanlongCarried.get(casterId);
+        if (carried && carried.size > 0) {
+          if (cast.frame >= 39) {
+            this.zhanlongCarried.delete(casterId);
+          } else {
+            const frontX = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + caster.facing * 46));
+            for (const tid of [...carried]) {
+              const target = this.get(tid);
+              if (!target || !isAlive(target) || target.superArmor) {
+                carried.delete(tid);
+                continue;
+              }
+              target.pos.x = frontX;
+              target.pos.y += (caster.pos.y - target.pos.y) * 0.45;
+              target.vel.x = 0;
+              target.vel.y = 0;
+            }
+          }
         }
       }
 
@@ -434,6 +742,19 @@ export class SwordmasterCombatWorld extends CombatWorld {
         }
       }
     }
+    // 清理已结束破军 / 斩龙动作的顶推聚怪记录
+    for (const casterId of [...this.pojunCarried.keys()]) {
+      const cast = this.casts.get(casterId);
+      if (!cast || baseSkillIdOf(cast.skillId) !== SM.pojun) {
+        this.pojunCarried.delete(casterId);
+      }
+    }
+    for (const casterId of [...this.zhanlongCarried.keys()]) {
+      const cast = this.casts.get(casterId);
+      if (!cast || baseSkillIdOf(cast.skillId) !== SM.zhanlong) {
+        this.zhanlongCarried.delete(casterId);
+      }
+    }
   }
 
   private stepWanjianFinisher(): void {
@@ -448,10 +769,10 @@ export class SwordmasterCombatWorld extends CombatWorld {
     const locked = fin.targetId !== null ? this.get(fin.targetId) : undefined;
     const targetAlive = locked !== undefined && isAlive(locked);
 
-    // 阶段 1 & 2：将锁定目标持续悬空吊起（z=96）并完全强控定身
+    // 阶段 1 & 2：将锁定目标持续悬空吊起（z=68，视觉明显凌空悬吊且不超出幻影剑舞/拔刀等地面技垂直判定框）并完全强控定身
     if (targetAlive && fin.elapsedTicks < fin.explodeTick) {
       const liftRatio = Math.min(1, fin.elapsedTicks / fin.liftTicks);
-      const targetZ = Math.round(96 * (1 - (1 - liftRatio) * (1 - liftRatio)));
+      const targetZ = Math.round(68 * (1 - (1 - liftRatio) * (1 - liftRatio)));
       locked.pos.z = targetZ;
       locked.vel.x = 0;
       locked.vel.y = 0;
@@ -556,7 +877,19 @@ export class SwordmasterCombatWorld extends CombatWorld {
     knockDir: 1 | -1 = attacker.facing,
   ): HitOutcome {
     const swordmaster = skill !== null && this.rules.isSwordmaster(attacker);
-    const resolved = skill && swordmaster ? resolveSwordmasterHitSpec(skill, spec, hitIndex, chargeBonusPct, this.rules) : spec;
+    let resolved = skill && swordmaster ? resolveSwordmasterHitSpec(skill, spec, hitIndex, chargeBonusPct, this.rules) : spec;
+    // 猛龙断空斩三段（短剑四段）按当前连段 stage 取对应段伤害与终结浮空
+    if (swordmaster && skill && baseSkillIdOf(skill.id) === SM.menglong) {
+      const combo = this.menglongCombos.get(attacker.id);
+      const stageIdx = Math.max(0, (combo?.stage ?? 1) - 1);
+      const phases = skill.id.endsWith('@shortsword') ? SM_MENGLONG_SHORTSWORD_PHASES : SM_MENGLONG_PHASES;
+      const stagePhase = phases[Math.min(stageIdx, phases.length - 1)];
+      if (stagePhase) {
+        const jixianFlat = jixianExtraFlatBase(SM.menglong, this.rules.levels);
+        const extraFlat = jixianFlat > 0 ? jixianFlat / phases.length : 0;
+        resolved = { ...spec, ...stagePhase, damageFlat: (stagePhase.damageFlat ?? spec.damageFlat ?? 0) + extraFlat };
+      }
+    }
     const outcome = super.applyHit(attacker, target, resolved, skill, mods, chargeBonusPct, hitIndex, knockDir);
     if (swordmaster && !outcome.missed && !outcome.skipped) {
       // 终结段（浮空且不再抓取）释放抓取，避免目标被浮空后仍跟随抓取者
@@ -565,13 +898,39 @@ export class SwordmasterCombatWorld extends CombatWorld {
       if (outcome.damage.crit && this.rules.hasPassive('sm_zhantie') && attacker.team !== target.team && isAlive(target)) {
         this.applyBuff(target, attacker, SM.zhantie);
       }
+      // 破军升龙击前两段肩撞将非霸体敌人纳入持续顶推列表，第 3 段升龙上挑时释放浮空
+      if (skill && baseSkillIdOf(skill.id) === SM.pojun) {
+        if (hitIndex < 2 && !target.superArmor && isAlive(target)) {
+          let carried = this.pojunCarried.get(attacker.id);
+          if (!carried) {
+            carried = new Set<number>();
+            this.pojunCarried.set(attacker.id, carried);
+          }
+          carried.add(target.id);
+        } else if (hitIndex >= 2) {
+          this.pojunCarried.get(attacker.id)?.delete(target.id);
+        }
+      }
+      // 破军斩龙击来回两次突进将碰到的非霸体敌人聚在一起，第 3 段终点重斩释放高浮空
+      if (skill && baseSkillIdOf(skill.id) === SM.zhanlong) {
+        if (hitIndex < 2 && !target.superArmor && isAlive(target)) {
+          let carried = this.zhanlongCarried.get(attacker.id);
+          if (!carried) {
+            carried = new Set<number>();
+            this.zhanlongCarried.set(attacker.id, carried);
+          }
+          carried.add(target.id);
+        } else if (hitIndex >= 2) {
+          this.zhanlongCarried.get(attacker.id)?.delete(target.id);
+        }
+      }
       // 聚怪手感：破军/斩龙前段拖拽聚怪 + 暴风式剑阵向心轻聚拢（仅作用于可移动怪物，不动静态木桩）
       if (skill && target.motion === 'world' && !target.superArmor && isAlive(target)) {
         const base = baseSkillIdOf(skill.id);
         if ((base === SM.pojun || base === SM.zhanlong) && hitIndex < 2) {
           const idealX = attacker.pos.x + attacker.facing * 44;
-          target.pos.x += (idealX - target.pos.x) * 0.45;
-          target.pos.y += (attacker.pos.y - target.pos.y) * 0.45;
+          target.pos.x += (idealX - target.pos.x) * 0.78;
+          target.pos.y += (attacker.pos.y - target.pos.y) * 0.55;
         } else if (base === SM.baofeng) {
           target.pos.x += (attacker.pos.x - target.pos.x) * 0.22;
           target.pos.y += (attacker.pos.y - target.pos.y) * 0.22;

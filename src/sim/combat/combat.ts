@@ -58,6 +58,10 @@ export interface AreaEffect {
   readonly z0: number;
   readonly z1: number;
   readonly radius: number;
+  readonly startRadius?: number;
+  readonly depthRatio: number;
+  readonly hitOncePerTarget: boolean;
+  readonly totalTicks: number;
   remainingTicks: number;
   readonly hitInterval: number;
   counter: number;
@@ -172,6 +176,14 @@ export class CombatWorld {
     return 1000 / 60;
   }
 
+  /** 角色有效攻速倍率（1 + 有效攻速% / 100，钳位 [0.6, 2.0]；无 block 且无速度 buff 时恒为 1） */
+  attackSpeedScaleOf(entity: CombatEntity): number {
+    const block = entity.block;
+    const blockAspd = block ? (block.base.aspd ?? 0) + (block.equipment.aspd ?? 0) + (block.buff.aspd ?? 0) : 0;
+    const buffSpeed = entity.buffs.aggregate(this.buffs).speedPct;
+    return Math.max(0.6, Math.min(2.0, 1 + (blockAspd + buffSpeed) / 100));
+  }
+
   /** 换种子（试玩桥 setSeed 用）：影响暴击等后续随机 */
   reseed(seed: number): void {
     this.rng = createRng(seed);
@@ -272,8 +284,11 @@ export class CombatWorld {
       this.transition(caster, 'idle');
     }
     this.transition(caster, resolvedSlot === 0 ? 'attack' : 'skill');
-    // 起手清掉水平残余速度：跑步、上一个冲刺（含冲刺中取消）留下的 vel.x 不带进这次施放；空中施放保留跳跃动量
-    if (caster.onGround) caster.vel.x = 0;
+    // 起手清掉水平与纵深残余速度：跑步、斜走、上一个冲刺留下的速度不带进原地技能（如幻影剑舞）；空中施放保留跳跃动量
+    if (caster.onGround) {
+      caster.vel.x = 0;
+      caster.vel.y = 0;
+    }
     if (def.superArmorTicks) caster.superArmor = true;
     if (def.invulnerableTicks) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
     if (def.selfBuffId) {
@@ -403,19 +418,36 @@ export class CombatWorld {
         cast.chargedTicks++;
         continue;
       }
-      cast.frame++;
-      if (def.superArmorTicks && cast.frame <= def.superArmorTicks) caster.superArmor = true;
-      if (def.invulnerableTicks && cast.frame === 1) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
-      // 位移：冲刺帧内匀速赋速度；冲刺帧结束后清零 —— 否则取消到下一个技能时会以冲刺速度滑完整个后续施放
-      if (def.dash) caster.vel.x = cast.frame <= def.dash.frames ? (caster.facing * def.dash.distance) / (def.dash.frames * dt) : 0;
-      const info = phaseAt(def.frame, cast.frame, cast.hits);
-      if (!cast.spawned && info.phase === 'active') {
-        cast.spawned = true;
-        if (def.projectile) this.spawnProjectiles(caster, cast);
-        if (def.area) this.spawnArea(caster, cast);
+      const speedScale = def.scaleWithAspd ? this.attackSpeedScaleOf(caster) : 1;
+      const prevProgress = cast.frameProgress ?? cast.frame;
+      const nextProgress = def.scaleWithAspd ? prevProgress + speedScale : cast.frame + 1;
+      if (def.scaleWithAspd) cast.frameProgress = nextProgress;
+      const targetFrame = def.scaleWithAspd ? Math.floor(nextProgress) : cast.frame + 1;
+
+      // 位移：按本 tick 跨过的冲刺帧分数匀速赋速，保证高/低攻速下总位移严格等于 def.dash.distance
+      if (def.dash) {
+        const dashEnd = def.dash.frames;
+        const deltaDashFrames = Math.max(0, Math.min(dashEnd, nextProgress) - Math.min(dashEnd, prevProgress));
+        caster.vel.x = deltaDashFrames > 0 ? (caster.facing * (def.dash.distance / dashEnd) * deltaDashFrames) / dt : 0;
       }
-      if (info.phase === 'active' && def.hit && def.range) this.resolveMeleeWindow(caster, cast, info.hitIndex);
-      if (cast.frame >= totalFrames(def.frame, cast.hits)) {
+
+      const limit = totalFrames(def.frame, cast.hits);
+      const startFrame = cast.frame + 1;
+      for (let f = startFrame; f <= targetFrame; f++) {
+        cast.frame = f;
+        if (def.superArmorTicks && cast.frame <= def.superArmorTicks) caster.superArmor = true;
+        if (def.invulnerableTicks && cast.frame === 1) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
+        const info = phaseAt(def.frame, cast.frame, cast.hits);
+        if (!cast.spawned && info.phase === 'active') {
+          cast.spawned = true;
+          if (def.projectile) this.spawnProjectiles(caster, cast);
+          if (def.area) this.spawnArea(caster, cast);
+        }
+        if (info.phase === 'active' && def.hit && def.range) this.resolveMeleeWindow(caster, cast, info.hitIndex);
+        if (cast.frame >= limit) break;
+      }
+
+      if (cast.frame >= limit) {
         this.casts.delete(casterId);
         if (caster.state === 'attack' || caster.state === 'skill') this.transition(caster, caster.onGround ? 'idle' : 'jump');
         caster.superArmor = caster.superArmorBase || caster.buffs.aggregate(this.buffs).superArmor;
@@ -492,11 +524,23 @@ export class CombatWorld {
       if (area.counter >= area.hitInterval) {
         area.counter = 0;
         const skill = this.skills.get(area.skillId) ?? null;
+        const progress = area.totalTicks > 1 ? Math.min(1, Math.max(0, (area.totalTicks - area.remainingTicks) / area.totalTicks)) : 1;
+        const curRadius = area.startRadius !== undefined ? area.startRadius + (area.radius - area.startRadius) * progress : area.radius;
+        const curDepth = curRadius * area.depthRatio;
         for (const target of this.entities) {
           if (target.team === owner.team || !isAlive(target)) continue;
-          if (Math.abs(target.pos.x - area.pos.x) > area.radius + target.body.hw) continue;
-          if (Math.abs(target.pos.y - area.pos.y) > area.radius + target.body.hd) continue;
+          const dx = Math.abs(target.pos.x - area.pos.x);
+          const dy = Math.abs(target.pos.y - area.pos.y);
+          if (area.depthRatio < 1) {
+            const rx = Math.max(1, curRadius + target.body.hw);
+            const ry = Math.max(1, curDepth + target.body.hd);
+            if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) > 1) continue;
+          } else {
+            if (dx > curRadius + target.body.hw) continue;
+            if (dy > curDepth + target.body.hd) continue;
+          }
           const registered = area.hitRegistered.get(target.id);
+          if (area.hitOncePerTarget && registered && registered.size > 0) continue;
           if (registered?.has(area.hitIndex)) continue;
           const outcome = this.applyHit(owner, target, area.hit, skill, area.mods, area.chargeBonusPct, area.hitIndex, owner.facing);
           if (outcome.missed || outcome.skipped) continue;
@@ -567,7 +611,9 @@ export class CombatWorld {
     const spec = cast.def.area;
     if (!spec || !cast.def.hit) return;
     const mods = this.effectiveModifiers(caster, cast.skillId);
-    const reach = (cast.def.range?.reach ?? 0) * (1 + mods.rangePct / 100);
+    const scale = 1 + mods.rangePct / 100;
+    const reach = (cast.def.range?.reach ?? 0) * scale;
+    const centerOffset = spec.followCaster ? 0 : spec.startRadius !== undefined ? caster.facing * 20 : caster.facing * reach * 0.5;
     const area: AreaEffect = {
       id: this.nextId++,
       ownerId: caster.id,
@@ -575,10 +621,14 @@ export class CombatWorld {
       hit: cast.def.hit,
       mods,
       chargeBonusPct: this.chargeBonusOf(cast),
-      pos: { x: caster.pos.x + (spec.followCaster ? 0 : caster.facing * reach * 0.5), y: caster.pos.y, z: 0 },
+      pos: { x: caster.pos.x + centerOffset, y: caster.pos.y, z: 0 },
       z0: spec.z0 ?? 0,
       z1: spec.z1 ?? 120,
-      radius: spec.radius * (1 + mods.rangePct / 100),
+      radius: spec.radius * scale,
+      startRadius: spec.startRadius !== undefined ? spec.startRadius * scale : undefined,
+      depthRatio: spec.depthRatio ?? 1,
+      hitOncePerTarget: spec.hitOncePerTarget ?? false,
+      totalTicks: spec.ticks,
       remainingTicks: spec.ticks,
       hitInterval: Math.max(1, spec.hitInterval),
       counter: 0,
@@ -793,6 +843,7 @@ export class CombatWorld {
       killed,
       hitstopTicks,
       targetState: target.state,
+      element: damage.breakdown?.element ?? null,
     });
     handleWeaponOnHit(this, attacker, target, skill, hitIndex, counter);
     return { skipped: false, missed: false, damage, killed, hitstopTicks, armorBroken, targetState: target.state };

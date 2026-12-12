@@ -57,6 +57,7 @@ import {
   type Vec3,
 } from '../../sim';
 import { RARITY_COLORS, type Rarity } from '../../sim/equipment';
+import { canCancelAt } from '../../sim/core/frame-data';
 import type { Keybinds } from '../../sim/keybinds';
 import { createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
 import {
@@ -70,7 +71,7 @@ import {
   type SwordmasterCombatWorld,
   type WeaponType,
 } from '../../sim/skills/swordmaster';
-import { addLayers, defineLayer, withLayer } from '../../sim/stats/block';
+import { addLayers, defineLayer, withLayer, withWeaponElement } from '../../sim/stats/block';
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
@@ -258,6 +259,12 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       } else if (launch.characterId === 'asura') {
         heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, asuraPassiveLayer()));
       }
+      const equippedWeapon = bag.loadout.weapon;
+      if (equippedWeapon) {
+        const wDef = EQUIPMENT_REGISTRY.items.get(equippedWeapon.itemId);
+        const enchantEl = equippedWeapon.enchantId ? EQUIPMENT_REGISTRY.enchants.get(equippedWeapon.enchantId)?.elementAttack : undefined;
+        heroBlock = withWeaponElement(heroBlock, enchantEl ?? wDef?.weaponElement);
+      }
     }
     this.hero = this.world.spawn({
       kind: 'player',
@@ -432,9 +439,41 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       resetGaitTracker(this.heroGait);
       this.world.stepBody(this.hero, dt, isStunned(this.hero.state) ? KNOCKBACK_FRICTION : undefined);
     }
-    if (frame.pressed.has('attack')) this.world.tryCast(this.hero.id, 0);
+    if (this.swordmaster) this.swordmaster.setInputDirection(frame.moveX, frame.moveY);
+    const inDungeon = this.dungeonRun !== null && flow.currentScreen === 'game' && flow.currentPanel === null;
+    const curCast = this.world.casts.get(this.hero.id);
+
+    // 普攻 X：单按立即施放；仅在副本战斗中支持按住连发（空闲或进入攻击取消窗自动衔接，受攻速控制）
+    if (frame.pressed.has('attack')) {
+      if (frame.moveX !== 0 && !curCast) this.hero.facing = frame.moveX;
+      this.world.tryCast(this.hero.id, 0);
+    } else if (inDungeon && frame.held.has('attack')) {
+      const readyToStart = canAct(this.hero) && !curCast;
+      const readyToChain = !!curCast && curCast.slot === 0 && canCancelAt(curCast.def.frame, curCast.frame, 'attack');
+      if (readyToStart || readyToChain) {
+        if (frame.moveX !== 0 && readyToStart) this.hero.facing = frame.moveX;
+        this.world.tryCast(this.hero.id, 0);
+      }
+    }
+
+    // 技能槽：单按立即施放；仅在副本战斗中对三段斩 / 五段斩开启按住连发（可随方向键实时转向）
     for (let slot = 1; slot < SLOT_COUNT; slot++) {
-      if (frame.pressed.has(SLOT_ACTIONS[slot]!)) this.world.tryCast(this.hero.id, slot);
+      const action = SLOT_ACTIONS[slot]!;
+      if (frame.pressed.has(action)) {
+        this.world.tryCast(this.hero.id, slot);
+        continue;
+      }
+      if (!inDungeon || !frame.held.has(action)) continue;
+      const slotSkillId = this.hero.skills?.slots[slot];
+      if (!slotSkillId) continue;
+      const baseId = slotSkillId.split('@')[0]!;
+      if (!baseId.endsWith('_triple')) continue;
+      const activeCast = this.world.casts.get(this.hero.id);
+      const canStartFresh = canAct(this.hero) && !activeCast && (this.hero.skills?.isReady(slotSkillId) ?? false);
+      const canChainSmTriple = baseId === 'sm_triple' && (this.swordmaster?.canChainTripleNow(this.hero.id) ?? false);
+      if (canStartFresh || canChainSmTriple) {
+        this.world.tryCast(this.hero.id, slot);
+      }
     }
     endStep(this.keys);
     this.tickRespawns();
@@ -873,17 +912,20 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.hudElapsedMs = 0;
     const skills: HudSkill[] = [];
     const slots = this.hero.skills?.slots ?? [];
+    const hasWanjianAura = this.hero.buffs.has('sm_wanjian_aura');
     for (let i = 0; i < SLOT_COUNT; i++) {
       const id = slots[i];
       const def = id ? SKILL_REGISTRY.get(id) : undefined;
-      const cooldownTicks = id ? (this.hero.skills?.remaining(id) ?? 0) : 0;
+      const isWanjianReady = !!id && id.split('@')[0] === 'sm_wanjian' && hasWanjianAura;
+      const cooldownTicks = isWanjianReady ? 0 : id ? (this.hero.skills?.remaining(id) ?? 0) : 0;
       skills.push({
         name: def?.name ?? '—',
         icon: def ? skillIconFor(def.id, def.type) : undefined,
         assigned: !!def,
         cooldownTicks,
         cooldownMaxTicks: def?.cooldownTicks ?? 0,
-        affordable: !def || this.hero.mp >= def.mpCost,
+        affordable: isWanjianReady || !def || this.hero.mp >= def.mpCost,
+        activeReady: isWanjianReady,
       });
     }
     const session = this.session;

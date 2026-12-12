@@ -37,8 +37,8 @@ describe('破军斩龙击 · 60EX', () => {
     expect(hits.length).toBe(1);
     expect(hits[0]?.damage).toBe(pct(410));
     expect(dummy.buffs.has('sm_stun_long')).toBe(true);
-    // 首段在 drive 第 9 tick 命中并上 buff；随后 7 tick 顿帧整个世界冻结（buff 不倒计时），第 17 tick 计时走一次 → 264 − 1
-    expect(dummy.buffs.remainingOf('sm_stun_long')).toBe(263);
+    // 首段在 drive 第 6 tick 命中并上 buff；随后 7 tick 顿帧冻结，第 14~17 tick 计时走 4 次 → 264 − 4 = 260
+    expect(dummy.buffs.remainingOf('sm_stun_long')).toBe(260);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 90)).toBe(true);
     expect(hits.map((hit) => hit.damage)).toEqual([pct(410), pct(616), pct(1026)]);
     expect(dummy.state).toBe('airborne');

@@ -77,6 +77,12 @@ export interface AreaSpec {
   z1?: number;
   /** 区域跟随施放者 */
   followCaster?: boolean;
+  /** 外扩区域起始半径（设置后在 ticks 期间由 startRadius 线性外扩到 radius，如破空拔刀斩） */
+  startRadius?: number;
+  /** 2.5D 纵深压缩比（默认 1；设 0.48 时按 2.5D 透视椭圆判定） */
+  depthRatio?: number;
+  /** true 时整个区域存续期间每个目标最多命中一次（用于外扩剑气环由近到远扫中一次） */
+  hitOncePerTarget?: boolean;
 }
 
 export interface DashSpec {
@@ -118,6 +124,8 @@ export interface SkillDef {
   castWhileHit?: boolean;
   /** 仅在受击硬直 / 倒地中才能施放 */
   onlyWhileHit?: boolean;
+  /** 动作帧推进随角色攻速（aspd）缩放（普攻 / 三段斩等，默认 false 保持固定帧数） */
+  scaleWithAspd?: boolean;
   /** 普攻连段：取消窗口内再按攻击时接的下一招 */
   comboNext?: string;
   /** 数据来源与占位标记 */
@@ -148,6 +156,8 @@ export interface ActiveCast {
   startTick: number;
   /** 已进行的 tick（0 起） */
   frame: number;
+  /** 攻速缩放用的浮点帧进度（仅 scaleWithAspd 技能使用） */
+  frameProgress?: number;
   /** 实际段数（受 hitsPct 影响） */
   hits: number;
   /** 已蓄力 tick */
@@ -216,6 +226,11 @@ export class SkillRuntime {
 
   startCooldown(skillId: string, ticks: number): void {
     if (ticks > 0) this.cooldowns.set(skillId, Math.max(this.remaining(skillId), Math.ceil(ticks)));
+  }
+
+  /** 清除指定技能的冷却（用于猛龙断空斩等多段手动连放技能在连段窗口内暂缓进入正式冷却） */
+  clearCooldown(skillId: string): void {
+    this.cooldowns.delete(skillId);
   }
 
   tickCooldowns(): void {

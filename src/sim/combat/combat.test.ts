@@ -346,21 +346,29 @@ describe('CombatWorld · 技能运行时', () => {
   });
 
   it('投射物：起手后生成，飞行命中远处目标；穿透可连中两个', () => {
-    const { world, events } = makeWorld();
-    const hero = spawnHero(world);
+    const pierceProj: SkillDef = {
+      ...MULTI,
+      id: 't_pierce_proj',
+      type: 'projectile',
+      frame: { startup: 12, active: 2, recovery: 12 },
+      hit: { damagePercent: 7.2, damageType: 'physical', hitstunTicks: 10, hitstopTicks: 0, knockbackDistance: 0 },
+      projectile: { speed: 720, radius: 36, lifetimeTicks: 60, pierce: true },
+    };
+    const { world, events } = makeWorld({}, [pierceProj]);
+    const hero = spawnHero(world, 200, 70, ['t_pierce_proj', null, null, null, null, null, null]);
     const far1 = spawnDummy(world, 520);
     const far2 = spawnDummy(world, 760);
     const hits = collect<HitEvent>(events, 'combat:hit');
     const spawned = collect<SimEvents['projectile:spawn']>(events, 'projectile:spawn');
     const ended = collect<SimEvents['projectile:end']>(events, 'projectile:end');
-    world.tryCast(hero.id, 6); // G 破空拔刀斩
+    world.tryCast(hero.id, 0);
     drive(world, hero, 15);
     expect(world.projectiles.length).toBe(1);
     drive(world, hero, 8);
     expect(spawned).toHaveLength(1);
     drive(world, hero, 90);
     expect(hits.map((h) => h.targetId).sort()).toEqual([far1.id, far2.id].sort());
-    expect(hits.every((h) => h.damage === 72)).toBe(true); // 1000 物攻 × 大拔刀（文档值 1178% × BOSS_HP_SCALE = 7.2049%）；剑气固伤按独立 0 → 0
+    expect(hits.every((h) => h.damage === 72)).toBe(true); // 1000 物攻 × 7.2%
     expect(world.projectiles.length).toBe(0);
     expect(ended).toHaveLength(1);
   });

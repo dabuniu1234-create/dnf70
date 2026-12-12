@@ -27,20 +27,22 @@ describe('破极兵刃', () => {
 });
 
 describe('破军升龙击', () => {
-  it('分段：肩撞 230% ×2（硬直）→ 上挑 346%（浮空）；全程霸体', () => {
+  it('分段：前冲霸体 ~200px 肩撞顶推 230% ×2 → 终点上挑 346%（浮空）', () => {
     const rig = makeRig({ slots: slotsWith('sm_pojun') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
+    const startX = rig.hero.pos.x;
+    const dummy = spawnDummy(rig.world, startX + 80);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 12);
-    expect(hits.length).toBe(1);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 1, 20)).toBe(true);
     expect(hits[0]?.damage).toBe(pct(230));
     expect(dummy.state).toBe('hit');
     expect(rig.hero.superArmor).toBe(true);
-    drive(rig.world, rig.hero, 40);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 50)).toBe(true);
     expect(hits.map((hit) => hit.damage)).toEqual([pct(230), pct(230), pct(346)]);
     expect(dummy.state).toBe('airborne');
-    expect(rig.hero.pos.x).toBeGreaterThan(200);
+    drive(rig.world, rig.hero, 30);
+    expect(rig.hero.pos.x - startX).toBeGreaterThanOrEqual(170);
+    expect(rig.hero.pos.x - startX).toBeLessThanOrEqual(230);
   });
 });
 
@@ -60,43 +62,68 @@ describe('拔刀斩', () => {
 });
 
 describe('猛龙断空斩', () => {
-  it('分段：4 段 268% → 终结 537% 浮空', () => {
+  it('三段手动可控方向霸体穿怪：450% → 转向 550% → 转向 609% 浮空（总 1609%）', () => {
     const rig = makeRig({ slots: slotsWith('sm_menglong') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
+    rig.hero.pos.x = 300;
+    const dummy = spawnToughDummy(rig.world, 500);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
+    // 第 1 段向右穿怪
+    rig.world.setInputDirection(1, 0);
     rig.world.tryCast(rig.hero.id, 6);
-    // 卡在终结段命中当拍：浮空约 33 tick 后落地转倒地，drive 固定 120 tick 时已是 down
-    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 5, 120)).toBe(true);
-    expect(hits.map((hit) => hit.damage)).toEqual([pct(268), pct(268), pct(268), pct(268), pct(537)]);
-    expect(hits[4]?.targetState).toBe('airborne');
+    expect(rig.hero.superArmor).toBe(true);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(0); // 1s 连段窗内未进正式 CD
+    drive(rig.world, rig.hero, 30);
+    expect(rig.hero.pos.x).toBeGreaterThan(700); // 单段约 480px 半屏穿透
+    expect(hits.length).toBe(1);
+    expect(hits[0]?.damage).toBe(pct(450));
+
+    // 1 秒等待窗内按左方向键发动第 2 段折返穿怪
+    rig.world.setInputDirection(-1, 0);
+    expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
+    drive(rig.world, rig.hero, 30);
+    expect(rig.hero.pos.x).toBeLessThan(360);
+    expect(hits.length).toBe(2);
+    expect(hits[1]?.damage).toBe(pct(550));
+
+    // 第 3 段向右终结穿怪并浮空，同时进入 20s CD
+    rig.world.setInputDirection(1, 0);
+    expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(1200);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 40)).toBe(true);
+    expect(hits.map((hit) => hit.damage)).toEqual([pct(450), pct(550), pct(609)]);
+    expect(hits[2]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
   });
 
-  it('突进段击退 30：目标全程留在判定框内，5 段全中', () => {
+  it('单段释放后 1 秒内未继续按则自动进入 20s 冷却', () => {
     const rig = makeRig({ slots: slotsWith('sm_menglong') });
-    const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 44);
-    const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
-    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 5, 140)).toBe(true);
-    expect(hits.length).toBe(5);
-    expect(dummy.pos.x - rig.hero.pos.x).toBeLessThan(145);
-    expect(dummy.pos.x - rig.hero.pos.x).toBeGreaterThan(0);
+    drive(rig.world, rig.hero, 28); // 第 1 段动作结束，开启 60 tick 等待窗
+    expect(rig.world.menglongStateOf(rig.hero.id)?.windowTicks).toBeGreaterThan(0);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(0);
+    drive(rig.world, rig.hero, 65); // 超过 1 秒未按 → 自动进 20s CD
+    expect(rig.world.menglongStateOf(rig.hero.id)).toBeUndefined();
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBeGreaterThan(1100);
   });
 
-  it('极限境界：猛龙旋风 独立×1.29（重构规格按 §1 系数缩放，原 3.89；固伤同乘 BOSS_HP_SCALE）均摊到 5 段（独立 1200、力量 1800）', () => {
+  it('极限境界：猛龙旋风 独立×1.29（重构规格按 §1 系数缩放，固伤同乘 BOSS_HP_SCALE）均摊到 3 段（独立 1200、力量 1800）', () => {
     const run = (jixian: number): number[] => {
       const rig = makeRig({ stats: presetStats(), slots: slotsWith('sm_menglong'), rules: { passives: { sm_jixian: jixian } } });
-      spawnDummy(rig.world, rig.hero.pos.x + 44);
+      rig.hero.pos.x = 300;
+      spawnToughDummy(rig.world, 500);
       const hits = collect<HitEvent>(rig.events, 'combat:hit');
-      rig.world.tryCast(rig.hero.id, 6);
-      drive(rig.world, rig.hero, 120);
+      for (const dir of [1, -1, 1] as const) {
+        rig.world.setInputDirection(dir, 0);
+        rig.world.tryCast(rig.hero.id, 6);
+        drive(rig.world, rig.hero, 32);
+      }
       return hits.map((hit) => hit.damage);
     };
     const withPassive = run(4);
     const without = run(0);
-    expect(withPassive.length).toBe(5);
-    const extraPerHit = ((1.29 * 1000 * BOSS_HP_SCALE) / 5) * PRESET_FLAT * STR_MULT;
-    for (let i = 0; i < 5; i++) expect(Math.abs(withPassive[i]! - without[i]! - extraPerHit)).toBeLessThanOrEqual(1);
+    expect(withPassive.length).toBe(3);
+    const extraPerHit = ((1.29 * 1000 * BOSS_HP_SCALE) / 3) * PRESET_FLAT * STR_MULT;
+    for (let i = 0; i < 3; i++) expect(Math.abs(withPassive[i]! - without[i]! - extraPerHit)).toBeLessThanOrEqual(1);
   });
 });
 

@@ -10,7 +10,6 @@ import { defaultTuningValues, resolveTuning } from '../../../tuning';
 import { SLOT_COUNT, SkillRuntime, NO_MODIFIERS } from '../../../combat/skills';
 import { entityStatsFromBlock } from '../../../stats/panel';
 import {
-  BOSS_HP_SCALE,
   createSwordmasterWorld,
   nextSwordmasterLoadoutId,
   phaseSpecForHit,
@@ -50,30 +49,37 @@ describe('SwordmasterCombatWorld · 换武器 / 换技能页', () => {
     rig.hero.buffs.remove('sm_quickhand'); // 换武器触发的疾影手（+10% 伤害 / +10% 暴击）不参与分段断言
   });
 
-  it('短剑猛龙：7 段 = 268% × 6 + 537%（总 2145%），第 7 段才浮空', () => {
+  it('短剑猛龙：4 段手动折返 = 450% + 550% + 550% + 595%（总 2145%），第 4 段才浮空', () => {
     const variant = swordmasterSkillRegistry().get('sm_menglong@shortsword')!;
-    expect(variant.frame.hits).toBe(7);
-    expect(Math.round((variant.hit!.damagePercent! * 7) / BOSS_HP_SCALE)).toBe(268 * 6 + 537); // 直接用通用 CombatWorld 时的回退口径（文档值 306.43 × 7，再乘 BOSS_HP_SCALE）
+    expect(variant.frame.hits).toBe(1);
     const rig = makeRig({ slots: slotsWith('sm_menglong@shortsword') });
-    const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 44);
+    rig.hero.pos.x = 300;
+    const dummy = spawnToughDummy(rig.world, 500);
     const hits: HitEvent[] = [];
     rig.events.on('combat:hit', (hit) => hits.push(hit as HitEvent));
-    rig.world.tryCast(rig.hero.id, 6);
-    // 卡在第 7 段（终结）命中当拍：此刻目标刚被浮空
-    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 7, 150)).toBe(true);
-    expect(hits.map((hit) => hit.damage)).toEqual([...Array.from({ length: 6 }, () => pct(268)), pct(537)]);
-    expect(hits[6]?.targetState).toBe('airborne');
+    for (const [idx, dir] of ([1, -1, 1, -1] as const).entries()) {
+      rig.world.setInputDirection(dir, 0);
+      expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
+      if (idx < 3) {
+        drive(rig.world, rig.hero, 32);
+      } else {
+        expect(driveUntil(rig.world, rig.hero, () => hits.length >= 4, 40)).toBe(true);
+      }
+    }
+    expect(hits.map((hit) => hit.damage)).toEqual([pct(450), pct(550), pct(550), pct(595)]);
+    expect(hits[3]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne'); // 终结段浮空
   });
 
   it('phaseSpecForHit：表长 = 段数逐段对应；变体段数 ≠ 表长时只有最后一击取终结段；frame.hits 缺省以表长为准', () => {
-    // 太刀猛龙 5 段：越界沿用末段
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 0, 5)).toMatchObject({ damagePercent: scaled(268), launchHeight: 0 });
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 4, 5)).toMatchObject({ damagePercent: scaled(537), launchHeight: 70 });
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 9, 5)).toMatchObject({ damagePercent: scaled(537) });
-    // 短剑猛龙 7 段：前 6 段都是突进段（不浮空），第 7 段才是终结
-    for (let i = 0; i < 6; i++) expect(phaseSpecForHit(SM_MENGLONG_PHASES, i, 7)).toMatchObject({ damagePercent: scaled(268), launchHeight: 0 });
-    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 6, 7)).toMatchObject({ damagePercent: scaled(537), launchHeight: 70 });
+    // 太刀猛龙 3 段：越界沿用末段
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 0, 3)).toMatchObject({ damagePercent: scaled(450), launchHeight: 0 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 1, 3)).toMatchObject({ damagePercent: scaled(550), launchHeight: 0 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 2, 3)).toMatchObject({ damagePercent: scaled(609), launchHeight: 85 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 9, 3)).toMatchObject({ damagePercent: scaled(609) });
+    // 变体段数 ≠ 表长（如 4 段）：前 3 段取首段（不浮空），第 4 段取终结
+    for (let i = 0; i < 3; i++) expect(phaseSpecForHit(SM_MENGLONG_PHASES, i, 4)).toMatchObject({ damagePercent: scaled(450), launchHeight: 0 });
+    expect(phaseSpecForHit(SM_MENGLONG_PHASES, 3, 4)).toMatchObject({ damagePercent: scaled(609), launchHeight: 85 });
     // 段数少于表长同理
     expect(phaseSpecForHit(SM_BAOFENG_PHASES, 0, 3)).toMatchObject({ damagePercent: scaled(272) });
     expect(phaseSpecForHit(SM_BAOFENG_PHASES, 1, 3)).toMatchObject({ damagePercent: scaled(272) });

@@ -37,8 +37,8 @@ export class CombatEffects {
   private readonly unsub: (() => void)[] = [];
   private readonly projectiles = new Map<number, Phaser.GameObjects.Image>();
   private readonly areas = new Map<number, AreaSpriteEntry>();
-  /** 按 casterId 记录已派发过的最大 cast.frame，确保同一帧不重复出刀光且顿帧期间完全冻结 */
-  private readonly lastCastKey = new Map<number, string>();
+  /** 按 casterId 记录当前施放与已派发过的最大 cast.frame（兼容高攻速单拍跨帧不漏刀光，顿帧期间完全冻结） */
+  private readonly lastCastState = new Map<number, { castKey: string; frame: number }>();
   /** 已播放过的最近一次万剑诀二段终结 id（防重播） */
   private lastWanjianFinisherId = 0;
   /** 已播放过的最近一次天降流星剑事件 id（防重播、防漏播） */
@@ -63,6 +63,9 @@ export class CombatEffects {
         this.damageText(hit);
         const facing: 1 | -1 = hit.attackerId <= hit.targetId ? 1 : -1;
         this.swordFx.playHitSpark(hit.x, hit.y, hit.z, hit.crit, hooks.weaponOf?.(hit.attackerId));
+        if (hit.element) {
+          this.swordFx.playElementHitOrb(hit.x, hit.y, hit.z, hit.element);
+        }
         this.dbFx.playHitSpark(hit.x, hit.y, hit.z, facing, hit.crit);
         this.scene.cameras.main.shake(60, hit.crit ? 0.0032 : 0.0014);
       }),
@@ -137,6 +140,8 @@ export class CombatEffects {
     this.unsub.push(
       events.on('area:spawn', (spawn) => {
         const base = baseSkillId(spawn.skillId);
+        // 破空拔刀斩使用专属 2.5D 透视椭圆拔刀外扩环（swordmaster-fx.ts），不叠加静态符文法阵
+        if (base === 'sm_dabadao') return;
         const palette = base === 'sm_kazan' ? FX_PALETTES.kazan : base === 'sm_liuxing' ? FX_PALETTES.lightsabre : FX_PALETTES.swordmaster;
         const rx = Math.max(48, Math.round(spawn.radius * 0.85));
         const ry = Math.max(20, Math.round(rx * 0.4));
@@ -259,22 +264,30 @@ export class CombatEffects {
   sync(world: CombatWorld): void {
     const gy = this.groundY();
 
+    const smWorld = world as Partial<SwordmasterCombatWorld>;
     for (const [casterId, cast] of world.casts) {
       const caster = world.get(casterId);
       if (!caster) continue;
-      const frameKey = `${cast.startTick}:${cast.skillId}:${cast.frame}`;
-      if (this.lastCastKey.get(casterId) === frameKey) continue;
-      this.lastCastKey.set(casterId, frameKey);
-      if (cast.frame > 0) {
+      const castKey = `${cast.startTick}:${cast.skillId}`;
+      const prev = this.lastCastState.get(casterId);
+      const prevFrame = prev && prev.castKey === castKey ? prev.frame : 0;
+      if (cast.frame <= prevFrame) continue;
+      this.lastCastState.set(casterId, { castKey, frame: cast.frame });
+      const ml = smWorld.menglongStateOf?.(casterId);
+      const menglongFinal = !!ml && ml.stage >= ml.maxStages;
+      const tripleStage = smWorld.tripleStateOf?.(casterId)?.stage ?? 1;
+      for (let f = prevFrame + 1; f <= cast.frame; f++) {
         this.swordFx.playCastFrame(
           cast.skillId,
-          cast.frame,
+          f,
           caster.pos.x,
           caster.pos.y,
           caster.pos.z,
           caster.facing,
           this.hooks.weaponOf?.(casterId),
           cast.def.range?.reach ?? 64,
+          menglongFinal,
+          tripleStage,
         );
       }
     }
@@ -297,7 +310,6 @@ export class CombatEffects {
     }
 
     // 万剑归宗 30s 背剑浮游态：规则层高概率（75%）触发的天降流星剑穿插攻击
-    const smWorld = world as Partial<SwordmasterCombatWorld>;
     if (smWorld.wanjianMeteorEvents) {
       for (const strike of smWorld.wanjianMeteorEvents) {
         if (strike.id <= this.lastWanjianMeteorId) continue;
@@ -367,7 +379,7 @@ export class CombatEffects {
   destroy(): void {
     for (const unsubscribe of this.unsub) unsubscribe();
     this.unsub.length = 0;
-    this.lastCastKey.clear();
+    this.lastCastState.clear();
     this.swordFx.destroy();
     this.dbFx.destroy();
     for (const img of this.projectiles.values()) {

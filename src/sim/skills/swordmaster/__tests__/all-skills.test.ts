@@ -45,7 +45,7 @@ const DOC: Record<string, DocRow> = {
   sm_basic_3: { name: '里·鬼剑术·三式', cd: 0, mp: 0, total: 206, hits: 1 },
   sm_basic_4: { name: '里·鬼剑术·四式', cd: 0, mp: 0, total: 240, hits: 1 },
   sm_uppercut: { name: '上挑', cd: 120, mp: 15, total: 207, hits: 1 },
-  sm_triple: { name: '三段斩', cd: 240, mp: 20, total: 120 * 3, hits: 3 },
+  sm_triple: { name: '五段斩', cd: 300, mp: 20, total: 72 * 5, hits: 5 },
   sm_backstep: { name: '后跳', cd: 0, mp: 0, total: 0, hits: 0 },
   sm_backstep_slash: { name: '后跳斩', cd: 0, mp: 0, total: 300, hits: 1 },
   sm_block: { name: '格挡', cd: 120, mp: 10, total: 0, hits: 0 },
@@ -54,9 +54,9 @@ const DOC: Record<string, DocRow> = {
   sm_wave: { name: '裂波斩', cd: 420, mp: 25, total: 145 + 217 + 174, hits: 3, flatK: 5.4 },
   sm_kazan: { name: '刀魂之卡赞', cd: 1800, mp: 40, total: 0, hits: 0 },
   sm_poji: { name: '破极兵刃', cd: 1800, mp: 60, total: 0, hits: 0 },
-  sm_pojun: { name: '破军升龙击', cd: 600, mp: 40, total: 230 * 2 + 346, hits: 3 },
+  sm_pojun: { name: '破军升龙击', cd: 180, mp: 40, total: 230 * 2 + 346, hits: 3 },
   sm_badao: { name: '拔刀斩', cd: 900, mp: 50, total: 1542, hits: 2 },
-  sm_menglong: { name: '猛龙断空斩', cd: 1200, mp: 60, total: 268 * 4 + 537, hits: 5 },
+  sm_menglong: { name: '猛龙断空斩', cd: 1200, mp: 60, total: 450 + 550 + 609, hits: 3 },
   sm_jianwu: { name: '幻影剑舞', cd: 2700, mp: 100, total: 85 * 20, hits: 20 },
   sm_baofeng: { name: '极·鬼剑术（暴风式）', cd: 8700, mp: 200, total: 272 * 2 + 181 * 8 + 1088, hits: 11 },
   sm_zhanlong: { name: '破军斩龙击', cd: 1800, mp: 80, total: 410 + 616 + 1026, hits: 3 },
@@ -79,22 +79,64 @@ describe('剑魂 · 全技能表驱动校验（重构规格 §2）', () => {
   for (const [id, row] of Object.entries(DOC)) {
     it(`${row.name}（${id}）：CD ${row.cd} / MP ${row.mp} / ${row.hits} 段 / 总 ${row.total}%${row.flatK ? ` + 独立×${row.flatK}` : ''}`, () => {
       const rig = makeRig({ slots: slotsWith(id) });
-      const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
+      const dummyIds = new Set<number>();
+      if (id === 'sm_triple') {
+        // 五段斩：5 段逐段折返连放，起手扣 20 MP、满 5 段进 5s CD
+        rig.hero.pos.x = 300;
+        dummyIds.add(spawnDummy(rig.world, 420).id);
+      } else if (id === 'sm_menglong') {
+        rig.hero.pos.x = 300;
+        dummyIds.add(spawnDummy(rig.world, 500).id);
+      } else {
+        dummyIds.add(spawnDummy(rig.world, rig.hero.pos.x + 44).id);
+      }
       const mpBefore = rig.hero.mp;
-      const cast = rig.world.tryCast(rig.hero.id, 6);
-      expect('rejected' in cast, 'rejected' in cast ? cast.rejected : '').toBe(false);
+      const hits = collect<SimEvents['combat:hit']>(rig.events, 'combat:hit');
       const def = getSwordmasterSkill(id)!;
-      // 冷却与 MP 在施放瞬间生效
-      expect(rig.hero.mp).toBe(mpBefore - row.mp);
-      expect(rig.hero.skills?.remaining(id)).toBe(row.cd > 0 ? row.cd : 0);
+      if (id === 'sm_triple') {
+        for (const [idx, dir] of ([1, -1, 1, -1, 1] as const).entries()) {
+          rig.world.setInputDirection(dir, 0);
+          const c = rig.world.tryCast(rig.hero.id, 6);
+          expect('rejected' in c, 'rejected' in c ? c.rejected : '').toBe(false);
+          if (idx === 0) {
+            expect(rig.hero.mp).toBe(mpBefore - row.mp);
+            expect(rig.hero.skills?.remaining(id)).toBe(0);
+          } else if (idx === 4) {
+            expect(rig.hero.skills?.remaining(id)).toBe(row.cd);
+          }
+          drive(rig.world, rig.hero, 50);
+        }
+        drive(rig.world, rig.hero, 60);
+      } else if (id === 'sm_menglong') {
+        // 猛龙三段手动折返连放：第 1 段起手扣 MP、第 3 段起手进 20s 冷却
+        rig.world.setInputDirection(1, 0);
+        const c1 = rig.world.tryCast(rig.hero.id, 6);
+        expect('rejected' in c1, 'rejected' in c1 ? c1.rejected : '').toBe(false);
+        expect(rig.hero.mp).toBe(mpBefore - row.mp);
+        expect(rig.hero.skills?.remaining(id)).toBe(0);
+        drive(rig.world, rig.hero, 32);
+        rig.world.setInputDirection(-1, 0);
+        const c2 = rig.world.tryCast(rig.hero.id, 6);
+        expect('rejected' in c2, 'rejected' in c2 ? c2.rejected : '').toBe(false);
+        drive(rig.world, rig.hero, 32);
+        rig.world.setInputDirection(1, 0);
+        const c3 = rig.world.tryCast(rig.hero.id, 6);
+        expect('rejected' in c3, 'rejected' in c3 ? c3.rejected : '').toBe(false);
+        expect(rig.hero.skills?.remaining(id)).toBe(row.cd);
+        drive(rig.world, rig.hero, 60);
+      } else {
+        const cast = rig.world.tryCast(rig.hero.id, 6);
+        expect('rejected' in cast, 'rejected' in cast ? cast.rejected : '').toBe(false);
+        // 冷却与 MP 在施放瞬间生效
+        expect(rig.hero.mp).toBe(mpBefore - row.mp);
+        expect(rig.hero.skills?.remaining(id)).toBe(row.cd > 0 ? row.cd : 0);
+        const ticks = Math.max(400, totalFrames(def.frame) + (def.area?.ticks ?? 0) + (def.projectile?.lifetimeTicks ?? 0) + row.hits * 6);
+        drive(rig.world, rig.hero, ticks);
+      }
       expect(def.cooldownTicks).toBe(row.cd);
       expect(def.mpCost).toBe(row.mp);
       expect(def.name).toBe(row.name);
-      // 推进到动作结束（含顿帧与区域持续）
-      const ticks = Math.max(400, totalFrames(def.frame) + (def.area?.ticks ?? 0) + (def.projectile?.lifetimeTicks ?? 0) + row.hits * 6);
-      const hits = collect<SimEvents['combat:hit']>(rig.events, 'combat:hit');
-      drive(rig.world, rig.hero, ticks);
-      const landed = hits.filter((hit) => hit.targetId === dummy.id);
+      const landed = hits.filter((hit) => dummyIds.has(hit.targetId));
       expect(landed.length).toBe(row.hits);
       if (row.hits > 0) {
         const total = landed.reduce((sum, hit) => sum + hit.damage, 0);
@@ -163,10 +205,10 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     expect(hasWeaponVariant('sm_lx_ci', 'blunt')).toBe(false);
   });
 
-  it('武器变体数值与规格 §2 同步：短剑猛龙 268×6 + 537、短剑剑气 187、钝器冲击波 915', () => {
+  it('武器变体数值与规格 §2 同步：短剑猛龙 4 段 2145%、短剑剑气 187、钝器冲击波 915', () => {
     const menglong = getSwordmasterSkill('sm_menglong@shortsword')!;
-    expect(menglong.frame.hits).toBe(7);
-    expect(Math.round((menglong.hit!.damagePercent! * 7) / BOSS_HP_SCALE)).toBe(268 * 6 + 537); // 文档值口径
+    expect(menglong.frame.hits).toBe(1);
+    expect(menglong.hit!.damagePercent).toBeCloseTo(450 * BOSS_HP_SCALE, 4);
     expect(getSwordmasterSkill('sm_jianwu@shortsword')?.hit?.damagePercent).toBeCloseTo(187 * BOSS_HP_SCALE, 4);
     expect(getSwordmasterSkill('sm_jianwu@blunt')?.hit?.damagePercent).toBeCloseTo(915 * BOSS_HP_SCALE, 3);
     expect(getSwordmasterSkill('sm_jianwu@light')?.frame.hits).toBe(24);

@@ -25,6 +25,8 @@ export interface HudSkill {
   cooldownMaxTicks: number;
   /** MP 够不够 */
   affordable: boolean;
+  /** 二段待激活高亮（如万剑归宗一段开启后，图标保持亮色并呼吸发光提示可随时按二段） */
+  activeReady?: boolean;
 }
 
 export interface HudBuff {
@@ -396,6 +398,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         slot.root.classList.toggle('has-icon', !!iconSrc);
         slot.name.textContent = skill?.name ?? '—';
         slot.root.classList.toggle('cooling', cooling);
+        slot.root.classList.toggle('is-active-ready', !!skill?.activeReady && !cooling);
         slot.root.classList.toggle('no-mp', !!skill && skill.assigned && !skill.affordable && !cooling);
         slot.root.classList.toggle('is-empty', !skill?.assigned);
         slot.cd.textContent = cooling ? (cooldownTicks / 60).toFixed(cooldownTicks > 600 ? 0 : 1) : '';

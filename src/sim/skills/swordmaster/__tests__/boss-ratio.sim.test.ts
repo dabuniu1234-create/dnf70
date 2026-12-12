@@ -120,8 +120,41 @@ function summarizeHits(hits: readonly HitEvent[]): MeasureResult {
 /** 单放一个技能（G 格）到动作结束，返回落在木桩上的段数与伤害总和 */
 function measureSkill(id: string): MeasureResult {
   const rig = makeRig({ stats: presetStats(), slots: slotsWith(id) });
-  const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44, 70, { stats: { ...BOSS_DUMMY_STATS } });
-  const hits = collectDummyHits(rig, dummy.id);
+  const dummyIds = new Set<number>();
+  if (id === 'sm_triple') {
+    rig.hero.pos.x = 300;
+    dummyIds.add(spawnDummy(rig.world, 420, 70, { stats: { ...BOSS_DUMMY_STATS } }).id);
+  } else if (id === 'sm_menglong') {
+    rig.hero.pos.x = 300;
+    dummyIds.add(spawnDummy(rig.world, 500, 70, { stats: { ...BOSS_DUMMY_STATS } }).id);
+  } else {
+    dummyIds.add(spawnDummy(rig.world, rig.hero.pos.x + 44, 70, { stats: { ...BOSS_DUMMY_STATS } }).id);
+  }
+  const hits: HitEvent[] = [];
+  rig.events.on('combat:hit', (payload) => {
+    const hit = payload as HitEvent;
+    if (dummyIds.has(hit.targetId)) hits.push(hit);
+  });
+  if (id === 'sm_triple') {
+    for (const dir of [1, -1, 1, -1, 1] as const) {
+      rig.world.setInputDirection(dir, 0);
+      const cast = rig.world.tryCast(rig.hero.id, 6);
+      if ('rejected' in cast) return { ok: false, reason: `施放被拒（${cast.rejected}）` };
+      drive(rig.world, rig.hero, 50);
+    }
+    driveUntilSettled(rig);
+    return summarizeHits(hits);
+  }
+  if (id === 'sm_menglong') {
+    for (const dir of [1, -1, 1] as const) {
+      rig.world.setInputDirection(dir, 0);
+      const cast = rig.world.tryCast(rig.hero.id, 6);
+      if ('rejected' in cast) return { ok: false, reason: `施放被拒（${cast.rejected}）` };
+      drive(rig.world, rig.hero, 32);
+    }
+    driveUntilSettled(rig);
+    return summarizeHits(hits);
+  }
   const cast = rig.world.tryCast(rig.hero.id, 6);
   if ('rejected' in cast) return { ok: false, reason: `施放被拒（${cast.rejected}）` };
   driveUntilSettled(rig);

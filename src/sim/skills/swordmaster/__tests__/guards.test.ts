@@ -27,18 +27,21 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     expect(dummy.invulnerableTicks).toBeGreaterThan(0);
   });
 
-  it('三段斩：向前突进，3 段各 120%，目标被推着走', () => {
+  it('五段斩：剑魂逐段可控方向跑图技，5 段合计横跨整图（~1425px），末段进 CD 5s，每段 72%', () => {
     const rig = makeRig({ slots: slotsWith('sm_triple') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
+    rig.hero.pos.x = 70;
+    // 沿 1425px 跑图路径放置 5 个目标，逐段连放验证 5 段全程贯穿
+    for (const dx of [100, 385, 670, 955, 1240]) spawnDummy(rig.world, rig.hero.pos.x + dx);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
-    rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 60);
-    expect(hits.length).toBe(3); // 顿帧期间英雄也冻结（与场景一致）：击退 60 才能三段全中，150 会从第 2 段起空刀
-    expect(hits.every((hit) => hit.damage === pct(120))).toBe(true);
-    expect(rig.hero.pos.x).toBeGreaterThan(200 + 100);
-    expect(dummy.pos.x).toBeGreaterThan(240 + 100);
-    expect(dummy.pos.x).toBeGreaterThan(rig.hero.pos.x); // 始终在英雄身前被推着走
-    expect(dummy.pos.x - rig.hero.pos.x).toBeLessThan(16 + 60 + 18); // 最后一段仍在判定框内
+    for (let s = 0; s < 5; s++) {
+      rig.world.setInputDirection(1, 0);
+      expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
+      drive(rig.world, rig.hero, 50);
+    }
+    expect(rig.hero.skills?.remaining('sm_triple')).toBeGreaterThan(250); // 满 5 段进入 5s CD
+    expect(hits.length).toBe(5);
+    expect(hits.every((hit) => hit.damage === pct(72))).toBe(true);
+    expect(rig.hero.pos.x - 70).toBeGreaterThanOrEqual(1300); // 横跨整图
   });
 
   it('后跳：向后位移 60、无敌 0.3s；取消窗内按攻击接后跳斩', () => {

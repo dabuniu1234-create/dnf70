@@ -10,8 +10,8 @@
 
 import type { FrameData } from '../../core/frame-data';
 import type { AttackRange, ChargeSpec, HitSpec, ProjectileSpec, SkillDef } from '../../combat/skills';
-import { WEAPON_NAMES, baseSkillIdOf, perHit, scaledPercent, variantIdOf, type WeaponType } from './common';
-import { JIANWU_BLUNT_SHOCKWAVE_PERCENT, JIANWU_SHORTSWORD_QI_PERCENT, MENGLONG_DASH_PERCENT, MENGLONG_FINISH_PERCENT, MENGLONG_SHORTSWORD_DASH_HITS } from './arts';
+import { WEAPON_NAMES, baseSkillIdOf, scaledPercent, variantIdOf, type WeaponType } from './common';
+import { JIANWU_BLUNT_SHOCKWAVE_PERCENT, JIANWU_SHORTSWORD_QI_PERCENT, MENGLONG_SHORTSWORD_STAGES, MENGLONG_SHORTSWORD_STAGE_PERCENTS } from './arts';
 
 export interface WeaponDef {
   type: WeaponType;
@@ -122,9 +122,8 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
   sm_menglong: {
     light: { note: '光剑感电', hit: { debuffId: 'sm_electrocuted' } },
     shortsword: {
-      note: `冲刺 +2 → ${MENGLONG_SHORTSWORD_DASH_HITS} 段突进 + 终结（文档值总 ${MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT}%，进 HitSpec 乘 BOSS_HP_SCALE；本体按 7 段均摊只是直接用通用 CombatWorld 时的回退口径，分段伤害由 world.ts phaseSpecForHit 取 ${MENGLONG_DASH_PERCENT} × ${MENGLONG_SHORTSWORD_DASH_HITS} + ${MENGLONG_FINISH_PERCENT}）`,
-      frame: { hits: MENGLONG_SHORTSWORD_DASH_HITS + 1 },
-      hit: { damagePercent: perHit(scaledPercent(MENGLONG_DASH_PERCENT * MENGLONG_SHORTSWORD_DASH_HITS + MENGLONG_FINISH_PERCENT), MENGLONG_SHORTSWORD_DASH_HITS + 1) },
+      note: `可额外追加至 ${MENGLONG_SHORTSWORD_STAGES} 段霸体穿怪冲击（总 ${MENGLONG_SHORTSWORD_STAGE_PERCENTS.reduce((a, b) => a + b, 0)}%），每段 1s 窗口内可转向连放`,
+      hit: { damagePercent: scaledPercent(MENGLONG_SHORTSWORD_STAGE_PERCENTS[0]) },
     },
   },
   sm_jianwu: {

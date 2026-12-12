@@ -93,9 +93,9 @@ describe('万剑归宗', () => {
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(false);
     expect(rig.world.lastWanjianFinisher).not.toBeNull();
-    // 推进至悬空吊起控制阶段：目标被强制悬空吊在 z=96
+    // 推进至悬空吊起控制阶段：目标被强制悬空吊在 z=68（既明显悬空又在幻影剑舞等地面技能垂直判定框内）
     drive(rig.world, rig.hero, 40);
-    expect(dummy.pos.z).toBe(96);
+    expect(dummy.pos.z).toBe(68);
     expect(dummy.state).toBe('airborne');
     // 完整跑完 9 段流星剑穿插 + 终结大爆炸
     drive(rig.world, rig.hero, 240);

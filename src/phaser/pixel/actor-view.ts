@@ -275,6 +275,7 @@ export class ActorSprite {
       .image(this.body.x + offsetX, this.body.y, this.resolveSheetKey(SWORDMASTER_SHEET_KEY), frame)
       .setOrigin(this.body.originX, this.body.originY)
       .setScale(this.body.scaleX, this.body.scaleY)
+      .setAngle(this.body.angle)
       .setFlipX(this.body.flipX)
       .setDepth(this.body.depth - 0.1)
       .setTint(tint)
@@ -339,10 +340,34 @@ export class ActorSprite {
     const blinkStep = isBaofengBlink ? Math.floor((f - 42) / 9) : 0;
     const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 124 : 0;
     const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 32 : 0;
+
+    // 三段斩 / 五段斩原版鬼剑士姿态：压低重心大幅前倾贴地疾冲 + 水平速度拉伸 + 收刀平滑回正（绝不倒立旋转）
+    const isTripleDash = baseId === 'sm_triple' && f >= 1 && f <= 44;
+    let tripleLeanDeg = 0;
+    let tripleScaleX = 1;
+    let tripleScaleY = 1;
+    if (isTripleDash) {
+      if (f <= 8) {
+        const p = f / 8;
+        tripleLeanDeg = entity.facing * 12 * p;
+        tripleScaleX = 1 + 0.06 * p;
+        tripleScaleY = 1 - 0.1 * p;
+      } else if (f <= 34) {
+        tripleLeanDeg = entity.facing * 22;
+        tripleScaleX = 1.12;
+        tripleScaleY = 0.88;
+      } else {
+        const p = Math.min(1, (f - 34) / 10);
+        tripleLeanDeg = entity.facing * 22 * (1 - p);
+        tripleScaleX = 1 + 0.12 * (1 - p);
+        tripleScaleY = 1 - 0.12 * (1 - p);
+      }
+    }
+
     const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX;
     // 流星落滞空已由规则层 entity.pos.z（0 → 330 → 0）精确控制；暴风式终结瞬间跃起劈斩
     const visualZOffset = baseId === 'sm_baofeng' && f >= 155 && f <= 168 ? 58 : 0;
-    const scaleYFactor = isWindup && (entity.state === 'attack' || entity.state === 'skill') ? 0.96 : 1;
+    const scaleYFactor = isTripleDash ? tripleScaleY : isWindup && (entity.state === 'attack' || entity.state === 'skill') ? 0.96 : 1;
 
     this.body.x = entity.pos.x + visualXOffset;
     this.shadow.x = entity.pos.x + blinkX;
@@ -352,7 +377,8 @@ export class ActorSprite {
     this.auraPlaced.y = entity.pos.y + blinkY;
     this.auraPlaced.z = entity.pos.z + visualZOffset;
     this.shadowPlaced.y = entity.pos.y + blinkY;
-    this.body.setScale(this.baseScale, this.baseScale * scaleYFactor);
+    this.body.setScale(this.baseScale * tripleScaleX, this.baseScale * scaleYFactor);
+    this.body.setAngle(tripleLeanDeg);
 
     const totalZ = entity.pos.z + visualZOffset;
     const lift = Math.min(1, totalZ / 240);
@@ -378,6 +404,10 @@ export class ActorSprite {
         // 猛龙化身苍蓝剑气巨龙来回前窜：本体化作电光虚影 + 霜蓝龙影残像
         this.lastAfterimageTick = tickKey;
         this.spawnAfterimage(-entity.facing * 12, tickKey % 6 === 0 ? 0xffffff : 0x70e4ff, 0.52);
+      } else if (baseId === 'sm_triple' && f >= 6 && f <= 36 && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        // 三段斩 / 五段斩：低身贴地疾冲密集银蓝残影拖尾（还原端游经典拖影拉丝感）
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(-entity.facing * 10, tickKey % 4 === 0 ? 0xe8fbff : 0x6cd8ff, 0.48);
       } else {
         const fastSkill =
           baseId === 'sm_triple' ||

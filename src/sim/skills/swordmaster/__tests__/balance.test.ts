@@ -79,11 +79,40 @@ interface Measured {
 /** 单放一个技能（G 格）到动作结束（含区域 / 投射物 / 顿帧），返回命中事件 */
 function castSkillOnce(id: string, stats: EntityStats = presetStats()): { rig: ReturnType<typeof makeRig>; hits: HitEvent[] } {
   const rig = makeRig({ stats, slots: slotsWith(id) });
-  const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44, 70, { stats: { ...DUMMY_STATS } });
+  const dummyIds = new Set<number>();
+  if (id === 'sm_triple') {
+    rig.hero.pos.x = 300;
+    dummyIds.add(spawnDummy(rig.world, 420, 70, { stats: { ...DUMMY_STATS } }).id);
+  } else if (id === 'sm_menglong') {
+    rig.hero.pos.x = 300;
+    dummyIds.add(spawnDummy(rig.world, 500, 70, { stats: { ...DUMMY_STATS } }).id);
+  } else {
+    dummyIds.add(spawnDummy(rig.world, rig.hero.pos.x + 44, 70, { stats: { ...DUMMY_STATS } }).id);
+  }
   const hits: HitEvent[] = [];
   rig.events.on('combat:hit', (hit) => {
-    if (hit.targetId === dummy.id) hits.push(hit as HitEvent);
+    if (dummyIds.has(hit.targetId)) hits.push(hit as HitEvent);
   });
+  if (id === 'sm_triple') {
+    for (const dir of [1, -1, 1, -1, 1] as const) {
+      rig.world.setInputDirection(dir, 0);
+      const cast = rig.world.tryCast(rig.hero.id, 6);
+      if ('rejected' in cast) throw new Error(`${id} 施放被拒绝：${cast.rejected}`);
+      drive(rig.world, rig.hero, 50);
+    }
+    drive(rig.world, rig.hero, 60);
+    return { rig, hits };
+  }
+  if (id === 'sm_menglong') {
+    for (const dir of [1, -1, 1] as const) {
+      rig.world.setInputDirection(dir, 0);
+      const cast = rig.world.tryCast(rig.hero.id, 6);
+      if ('rejected' in cast) throw new Error(`${id} 施放被拒绝：${cast.rejected}`);
+      drive(rig.world, rig.hero, 32);
+    }
+    drive(rig.world, rig.hero, 60);
+    return { rig, hits };
+  }
   const cast = rig.world.tryCast(rig.hero.id, 6);
   if ('rejected' in cast) throw new Error(`${id} 施放被拒绝：${cast.rejected}`);
   const def = getSwordmasterSkill(id)!;

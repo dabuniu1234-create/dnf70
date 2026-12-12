@@ -47,32 +47,33 @@ export const SM_BAOFENG_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(BAOFENG_FINISH_PERCENT), hitstopTicks: 10, launchHeight: 110, knockdownTicks: 45, hitstunTicks: 26 },
 ];
 
-/** 破军斩龙击：410% / 616% / 1026% */
+/** 破军斩龙击：去程霸体突进聚怪 410%（眩晕）→ 回程掉头折返聚怪 616% → 终点巨型重斩 1026%（高浮空） */
 export const ZHANLONG_STUN_PERCENT = 410;
 export const ZHANLONG_GATHER_PERCENT = 616;
 export const ZHANLONG_LAUNCH_PERCENT = 1026;
 export const ZHANLONG_TOTAL_PERCENT = ZHANLONG_STUN_PERCENT + ZHANLONG_GATHER_PERCENT + ZHANLONG_LAUNCH_PERCENT;
+export const ZHANLONG_TURN_FRAME = 19;
 export const SM_ZHANLONG: SkillDef = {
   id: SM.zhanlong,
   name: '破军斩龙击',
   type: 'dash',
-  frame: { startup: 9, active: 3, recovery: 18, hits: 3, hitInterval: 8, cancelFrom: 30, cancelInto: ['skill', 'jump'] },
+  frame: { startup: 6, active: 3, recovery: 16, hits: 3, hitInterval: 13, cancelFrom: 44, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(30),
   mpCost: 80,
-  dash: { distance: 60, frames: 44 },
-  superArmorTicks: 52,
+  dash: { distance: 440, frames: 36 },
+  superArmorTicks: 54,
   hit: {
     damagePercent: perHit(scaledPercent(ZHANLONG_TOTAL_PERCENT), 3),
     damageType: 'physical',
     hitstopTicks: 7,
     hitstunTicks: 22,
-    knockbackDistance: 60,
+    knockbackDistance: 40,
     launchHeight: 120,
     knockdownTicks: 45,
     debuffId: SM.stunLong,
   },
-  range: { reach: 76, depth: 50, z0: 0, z1: 110 },
-  source: 'S01 破军斩龙击 LV13 410% / 616% / 1026%，眩晕 4.4s Lv84 100%（重构规格 §2 由 2116 / 3174 / 5290 缩放；第 1 段眩晕、第 2 段聚怪、第 3 段浮空；聚怪待 engine 支持）',
+  range: { offset: -24, reach: 120, depth: 66, z0: 0, z1: 118 },
+  source: 'S01 破军斩龙击 LV13 410% / 616% / 1026%，眩晕 4.4s Lv84 100%（来回突进两次聚怪 + 第 3 段终点巨型斩击高浮空）',
 };
 
 /** 破军斩龙击分段：410%（眩晕）→ 616%（聚怪）→ 1026%（浮空） */
@@ -82,20 +83,22 @@ export const SM_ZHANLONG_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(ZHANLONG_LAUNCH_PERCENT), debuffId: undefined, launchHeight: 120, knockdownTicks: 45, hitstunTicks: 20, knockbackDistance: 60 },
 ];
 
-/** 破空拔刀斩（大拔刀）：1178% + 剑气 独立×7.66，蓄力 +57%（40 tick × 1.425% ※） */
+/** 破空拔刀斩（大拔刀）：拔刀斩巨型放大版，拔刀后自动呈 2.5D 透视椭圆向外扩张（1178% + 独立×7.66，蓄力 +57%） */
 export const DABADAO_PERCENT = 1178;
 export const DABADAO_SWORD_QI_INDEPENDENT = 7.66;
 export const SM_DABADAO: SkillDef = {
   id: SM.dabadao,
   name: '破空拔刀斩',
-  type: 'projectile',
-  frame: { startup: 15, active: 4, recovery: 24, cancelFrom: 22, cancelInto: ['jump'] },
+  type: 'area',
+  frame: { startup: 15, active: 4, recovery: 24, cancelFrom: 26, cancelInto: ['jump'] },
   cooldownTicks: sec(50),
   mpCost: 120,
+  superArmorTicks: 28,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
-  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 10, hitstunTicks: 24, knockbackDistance: 120 },
-  projectile: { speed: 860, lifetimeTicks: 46, radius: 64, pierce: true },
-  source: 'S01 破空拔刀斩 LV8 1178%，剑气 独立×7.66，蓄力 +57%（重构规格 §2 由 7097 + 独立×46.13 缩放；※ 蓄力 40 tick × 1.425%；剑气固伤 = 7.66 × 1000 基准，按独立 / 力量放大）',
+  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 10, hitstunTicks: 24, knockbackDistance: 130 },
+  // 2.5D 透视椭圆外扩剑气环：以角色为中心由 150px 自动外扩至 440px（纵深压缩 0.26 贴合 2.5D 走廊透视），每目标扫中结算 1 次
+  area: { startRadius: 150, radius: 440, depthRatio: 0.26, ticks: 26, hitInterval: 2, z0: 0, z1: 120, followCaster: false, hitOncePerTarget: true },
+  source: 'S01 破空拔刀斩 LV8 1178% + 独立×7.66，蓄力 +57%（拔刀斩放大版，拔刀后自动 2.5D 椭圆外扩覆盖全场）',
 };
 
 export const SWORDMASTER_AWAKEN_SKILLS: readonly SkillDef[] = [SM_BAOFENG, SM_ZHANLONG, SM_DABADAO];
