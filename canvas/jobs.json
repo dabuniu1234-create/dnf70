@@ -1,0 +1,142 @@
+[
+  {
+    "recoveryId": "d4792225-0674-42ee-a9d1-2c5ef4278238",
+    "inputRevision": "d1588d5aa255199c6da8db95d37d6145261b647c40833d0f764a5352ea0589fd",
+    "id": "5b496dd5-206e-48c1-8349-e7c1544deba6",
+    "toolId": "generate-image",
+    "createdAt": "2026-12-12T03:24:26.728Z",
+    "status": "succeeded",
+    "title": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uni",
+    "context": {
+      "projectId": "b1b030c4-8088-4536-bbac-a8f3081489c3",
+      "boardId": "main",
+      "nodeId": "gen_sheet_priest_female"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "run": {
+      "id": "6e099ff0-5d89-4feb-bd7a-bae457f29e73",
+      "toolId": "generate-image",
+      "model": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "createdAt": "2026-12-12T03:25:37.694Z",
+      "files": [
+        {
+          "name": "output.png",
+          "mediaType": "image/png",
+          "assetId": "c2d22843-d73f-43cd-926a-dacddc841da1"
+        }
+      ]
+    }
+  },
+  {
+    "recoveryId": "adc5d4d5-2d97-4943-a930-e2a546d3fd08",
+    "inputRevision": "bc625c3da943a49a920a43e45893ed86ac255d4d70259b223fd388f172249fe2",
+    "id": "abe2e62e-fc6f-470d-ab7e-16f88649e239",
+    "toolId": "generate-image",
+    "createdAt": "2026-12-12T03:24:26.693Z",
+    "status": "succeeded",
+    "title": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uni",
+    "context": {
+      "projectId": "b1b030c4-8088-4536-bbac-a8f3081489c3",
+      "boardId": "main",
+      "nodeId": "gen_sheet_gun_male"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "run": {
+      "id": "f41f581c-a101-44a5-868f-32c0e08010aa",
+      "toolId": "generate-image",
+      "model": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "createdAt": "2026-12-12T03:25:34.748Z",
+      "files": [
+        {
+          "name": "output.png",
+          "mediaType": "image/png",
+          "assetId": "55dfc86c-f360-4323-a8f8-fd1e79d19d81"
+        }
+      ]
+    }
+  },
+  {
+    "recoveryId": "76682da1-ab5a-41f1-b503-e71bc13e8f30",
+    "inputRevision": "023832c2e062158efa273e064b299f3ea20ca0883f312d0503f73f9ed561f7a1",
+    "id": "0751e76a-1dad-42e0-b70a-0a7560f608e2",
+    "toolId": "generate-image",
+    "createdAt": "2026-12-12T03:24:26.657Z",
+    "status": "succeeded",
+    "title": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uni",
+    "context": {
+      "projectId": "b1b030c4-8088-4536-bbac-a8f3081489c3",
+      "boardId": "main",
+      "nodeId": "gen_sheet_mage_male"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "run": {
+      "id": "26a25705-2e23-4c09-8eba-3ce2257dd0d6",
+      "toolId": "generate-image",
+      "model": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "createdAt": "2026-12-12T03:25:36.896Z",
+      "files": [
+        {
+          "name": "output.png",
+          "mediaType": "image/png",
+          "assetId": "2c9e28da-4d42-4266-87cd-ade543130bd1"
+        }
+      ]
+    }
+  },
+  {
+    "recoveryId": "d42bbf5a-78c3-4796-a67b-b3d8095e2832",
+    "inputRevision": "6cba5a6d2b356a5e465415e279b986a3f2984cc2fb9d1b1713754074afdadf51",
+    "id": "909c0b40-0606-46e1-bce4-a4c83ea9ea22",
+    "toolId": "generate-image",
+    "createdAt": "2026-12-12T03:24:26.605Z",
+    "status": "succeeded",
+    "title": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uni",
+    "context": {
+      "projectId": "b1b030c4-8088-4536-bbac-a8f3081489c3",
+      "boardId": "main",
+      "nodeId": "gen_sheet_sword_female"
+    },
+    "upstream": {},
+    "model": {
+      "provider": "codex-cli",
+      "id": "codex-image"
+    },
+    "run": {
+      "id": "b29eb027-b3f0-4b6d-837f-c3652c9462a9",
+      "toolId": "generate-image",
+      "model": {
+        "provider": "codex-cli",
+        "id": "codex-image"
+      },
+      "createdAt": "2026-12-12T03:26:33.474Z",
+      "files": [
+        {
+          "name": "output.png",
+          "mediaType": "image/png",
+          "assetId": "440df36e-bf7a-4185-a4b4-5e2ce0acb0c7"
+        }
+      ]
+    }
+  }
+]

@@ -73,19 +73,24 @@ export function panelIcon(kind: Icon, tone = 0xe7c58b): HTMLElement {
 }
 
 // Source rectangles refer to the idle frame in the existing character sheets.
-const art = {
+const art: Readonly<Record<string, readonly [string, readonly [number, number, number, number], readonly [number, number, number, number]]>> = {
   sword: ['portraits/sword.webp', [0, 0, 512, 600], [198, 25, 120, 120]],
+  'sword-female': ['portraits/sword-female.webp', [0, 0, 512, 600], [182, 10, 120, 120]],
   gun: ['portraits/gun.webp', [0, 0, 512, 600], [218, 76, 120, 120]],
+  'gun-male': ['portraits/gun-male.webp', [0, 0, 512, 600], [207, 14, 120, 120]],
   mage: ['portraits/mage.webp', [0, 0, 512, 600], [218, 91, 120, 120]],
+  'mage-male': ['portraits/mage-male.webp', [0, 0, 512, 600], [210, 52, 120, 120]],
   fighter: ['portraits/fighter.webp', [0, 0, 512, 600], [202, 91, 120, 120]],
+  'fighter-female': ['portraits/fighter-female.webp', [0, 0, 512, 600], [205, 80, 120, 120]],
   priest: ['portraits/priest.webp', [0, 0, 512, 600], [213, 130, 120, 120]],
+  'priest-female': ['portraits/priest-female.webp', [0, 0, 512, 600], [195, 0, 120, 120]],
   swordmaster: ['swordmaster-c.png', [56, 4, 102, 134], [78, 19, 35, 35]],
   berserker: ['berserker-idle.png', [92, 48, 194, 224], [176, 54, 68, 68]],
   asura: ['asura-idle.png', [83, 38, 220, 236], [169, 51, 68, 68]],
-} as const;
+};
 
-export function characterArt(id: CharacterId, portrait = false): HTMLCanvasElement {
-  const [file, body, head] = art[id];
+export function characterArt(id: CharacterId | string, portrait = false): HTMLCanvasElement {
+  const [file, body, head] = art[id] ?? art.sword!;
   const [x, y, width, height] = portrait ? head : body;
   const canvas = el('canvas', 'character-art');
   canvas.width = width;

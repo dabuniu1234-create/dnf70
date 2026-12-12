@@ -33,6 +33,7 @@ import '../panels.css';
 
 export interface CashShopOptions extends ScreenOptions {
   characterId: CharacterId;
+  modelId?: string;
   bag: EquipmentBag;
   wardrobe: CashWardrobeState;
   onSetLevel?: (level: number) => void;
@@ -297,17 +298,25 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
     const sel = findCashGoods(selectedId) ?? visibleGoods()[0];
 
     const stage = el('div', 'cash-tryon-stage');
-    const tryApp = resolveAppearance(options.characterId, bag, wardrobe, tryOn.slots, {
-      weaponCosmetic: tryOn.weaponCosmetic,
-      auraId: tryOn.auraId,
-      petId: tryOn.petId,
-    });
+    const tryApp = resolveAppearance(
+      options.characterId,
+      bag,
+      wardrobe,
+      tryOn.slots,
+      {
+        weaponCosmetic: tryOn.weaponCosmetic,
+        auraId: tryOn.auraId,
+        petId: tryOn.petId,
+      },
+      options.modelId,
+    );
     const domSet = dominantAvatarSet(tryOn.slots);
     if (domSet) {
       stage.style.setProperty('--try-glow', AVATAR_SET_THEMES[domSet].glowColor);
     }
     previewHandle = renderHeroPreview({
       characterId: options.characterId,
+      modelId: options.modelId,
       appearance: tryApp,
       compact: true,
     });

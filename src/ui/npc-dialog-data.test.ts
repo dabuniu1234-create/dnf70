@@ -54,6 +54,7 @@ import {
   equippedSlotLabel,
   groupEnchants,
   groupShopEquipment,
+  shopCategory,
   listAmplifiable,
   listApplicableCards,
   listAssignRed,
@@ -93,31 +94,31 @@ describe('NPC 对话 · 选项 kind → 动作', () => {
     for (const action of NPC_ACTIONS) expect(used.has(action), `${action} 没有任何 kind 会触发`).toBe(true);
     // 规格 §2 的特殊项
     expect(NPC_ACTION_FOR_KIND.leave).toBe('close');
-    expect(NPC_ACTION_FOR_KIND.shop).toBe('placeholder-shop');
+    expect(NPC_ACTION_FOR_KIND.shop).toBe('shop');
     expect(NPC_ACTION_FOR_KIND.materials).toBe('placeholder-materials');
     expect(NPC_ACTION_FOR_KIND.skillWindow).toBe('open-skill-window');
     expect(NPC_ACTION_FOR_KIND.training).toBe('enter-training');
     expect(NPC_ACTION_FOR_KIND.none).toBe('show-hint');
-    expect(NPC_ACTION_DEFS['placeholder-shop'].placeholder).toContain('即将开放');
+    expect(NPC_ACTION_DEFS.shop.title).toBe('专卖商城');
   });
 
   it('8 位 NPC 的每个选项都有处理器；专属 kind 与 §2.2 一致', () => {
     expect(NPC_DIALOGUE_LIST).toHaveLength(8);
     const special: Readonly<Record<string, readonly NpcOptionKind[]>> = {
-      selia: ['repair', 'shop'],
-      kiri: ['repair'],
+      selia: [],
+      kiri: [],
       krent: ['amplify', 'assignRed'],
       linus: ['disassemble', 'repair'],
       gsd: ['skillWindow', 'training'],
       lorien: ['enchant', 'shop'],
-      daphne: ['none'],
+      daphne: ['shop'],
       grandis: ['materials', 'materials'],
     };
     for (const dialogue of NPC_DIALOGUE_LIST) {
       for (const option of dialogue.options) {
         expect(NPC_ACTIONS as readonly string[], `${dialogue.id}:${option.kind}`).toContain(NPC_ACTION_FOR_KIND[option.kind]);
       }
-      expect(dialogue.options.slice(0, -3).map((option) => option.kind), dialogue.id).toEqual([...special[dialogue.id]!]);
+      expect(dialogue.options.map(option => option.kind).filter(kind => !['buy', 'sell', 'leave'].includes(kind)), dialogue.id).toEqual([...special[dialogue.id]!]);
     }
   });
 
@@ -195,7 +196,14 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
     expect(groupShopEquipment([weapon, weapon]).map((group) => group.items.length)).toEqual([2]);
   });
 
-  it('购买实例 uid 与背包自己的 bag_<角色>_N 序列不冲突且单调唯一', () => {
+    it('商店与背包用相同部位划分装备分类', () => {
+      expect(shopCategory('weapon')).toBe('武器');
+      expect(shopCategory('shoulder')).toBe('防具');
+      expect(shopCategory('bracelet')).toBe('首饰');
+      expect(shopCategory('stone')).toBe('特殊');
+    });
+
+    it('购买实例 uid 与背包自己的 bag_<角色>_N 序列不冲突且单调唯一', () => {
     const a = nextShopUid('swordmaster');
     const b = nextShopUid('swordmaster');
     expect(a).not.toBe(b);
@@ -204,7 +212,7 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
   });
 });
 
-describe('NPC 对话 · 修理策略（赛丽亚收费 / 林纳斯免费限武器）', () => {
+describe('NPC 对话 · 修理策略（林纳斯免收武器费用）', () => {
   function damagedBag(): EquipmentBag {
     const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 70 }, { gold: 10_000 });
     bag.state.items.push(createInstance(getItem(EQUIPMENT_REGISTRY, 'wp_wanren'), 'dmg_weapon', { durability: 55 }));
@@ -215,9 +223,9 @@ describe('NPC 对话 · 修理策略（赛丽亚收费 / 林纳斯免费限武�
     return bag;
   }
 
-  it('赛丽亚：背包 + 身上全部装备，费用 = Σ 缺失耐久 × 10，与 repairAll 一致', () => {
+  it('基础费率：背包 + 身上全部装备，费用 = Σ 缺失耐久 × 10，与 repairAll 一致', () => {
     const bag = damagedBag();
-    const policy = repairPolicyFor('selia');
+    const policy = repairPolicyFor('default');
     expect(policy.options).toEqual({});
     const preview = previewRepair(bag, policy);
     expect(preview.count).toBe(2);
@@ -226,33 +234,29 @@ describe('NPC 对话 · 修理策略（赛丽亚收费 / 林纳斯免费限武�
     expect(result.ok).toBe(true);
     expect(result.cost).toBe(preview.cost);
     expect(result.items).toHaveLength(preview.count);
-    // 凯丽的「装备强化」已删（amplify-rework-spec §3）：修理策略与赛丽亚同口径（收费修全部），文案写她的名字
-    expect(repairPolicyFor('kiri').options).toEqual({});
-    expect(repairPolicyFor('kiri').title).toBe('修理装备');
-    expect(repairPolicyFor('kiri').note).toContain('凯丽');
   });
 
-  it('林纳斯：免费、只修武器（身上的武器也修）', () => {
+  it('林纳斯：背包和身上武器免费，上衣按损失耐久收费', () => {
     const bag = damagedBag();
     const weapon = createInstance(getItem(EQUIPMENT_REGISTRY, 'wp_tulu'), 'dmg_tulu', { durability: 1 });
     bag.state.items.push(weapon);
     bag.equipFromBag(weapon.uid, 'weapon');
     const policy = repairPolicyFor('linus');
-    expect(policy.options).toEqual({ free: true, slots: ['weapon'] });
+    expect(policy.options).toEqual({ freeWeapons: true });
     const preview = previewRepair(bag, policy);
-    expect(preview.count).toBe(2);
-    expect(preview.cost).toBe(0);
+    expect(preview.count).toBe(3);
+    expect(preview.cost).toBe(200);
     const result = repairAll(bag.state, bag.wallet, EQUIPMENT_REGISTRY, policy.options);
     expect(result.ok).toBe(true);
-    expect(result.cost).toBe(0);
-    expect(result.items.map((item) => item.itemId).sort()).toEqual(['wp_tulu', 'wp_wanren']);
+    expect(result.cost).toBe(preview.cost);
+    expect(result.items.map((item) => item.itemId).sort()).toEqual(['ar_blue60_heavy_top', 'wp_tulu', 'wp_wanren']);
     expect(bag.wallet.gold).toBe(10_000);
   });
 
   it('没有要修的：预览 0 件，repairAll 拒绝并给原因', () => {
     const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, {}, { gold: 10_000 });
     bag.add('wp_wanren');
-    const policy = repairPolicyFor('selia');
+    const policy = repairPolicyFor('default');
     expect(previewRepair(bag, policy)).toMatchObject({ count: 0, cost: 0 });
     expect(repairAll(bag.state, bag.wallet, EQUIPMENT_REGISTRY, policy.options)).toMatchObject({ ok: false, reason: '没有需要修理的装备' });
   });

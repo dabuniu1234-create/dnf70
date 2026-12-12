@@ -31,7 +31,18 @@ const FRAME_MS: Readonly<Record<PreviewMotion, number>> = { idle: 230, walk: 136
 const WIDTH = 440;
 const HEIGHT = 420;
 const FLOOR = 394;
-const HD_PORTRAIT_IDS = new Set(['sword', 'gun', 'mage', 'fighter', 'priest']);
+const HD_PORTRAIT_IDS = new Set([
+  'sword',
+  'sword-female',
+  'gun',
+  'gun-male',
+  'mage',
+  'mage-male',
+  'fighter',
+  'fighter-female',
+  'priest',
+  'priest-female',
+]);
 const sheets = new Map<string, HTMLImageElement>();
 const cleanedSheets = new Map<string, HTMLCanvasElement | HTMLImageElement>();
 const failedSheets = new Set<string>();

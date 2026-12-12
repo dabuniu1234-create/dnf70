@@ -5,20 +5,19 @@ import { NPC_DIALOGUES, NPC_DIALOGUE_LIST, NPC_GENERIC_KINDS, NPC_OPTION_KINDS, 
 /**
  * NPC 对话数据 · npc-dialogue-spec §2：
  * 8 位 NPC 与 TOWN_NPCS 一一对应，都有开场白 / 选项 / 站街台词；选项 kind 合法，专属在前、通用三项（出售 / 购买 / 离开）在后。
- * 2026-12-08 增幅重做（amplify-rework-spec §3）：「强化」「扭曲红字」kind 已删，凯丽改为收费修理。
  */
 
 const NPC_IDS = ['selia', 'kiri', 'krent', 'linus', 'gsd', 'lorien', 'daphne', 'grandis'];
 
-/** 规格 §2.2 各 NPC 的专属选项 kind（顺序即表内顺序；凯丽的「装备强化」已删，改为收费修理——amplify-rework-spec §3） */
+/** 规格 §2.2 各 NPC 的专属选项 kind（顺序即表内顺序） */
 const SPECIAL_KINDS: Readonly<Record<string, readonly string[]>> = {
-  selia: ['repair', 'shop'],
-  kiri: ['repair'],
+  selia: [],
+  kiri: [],
   krent: ['amplify', 'assignRed'],
   linus: ['disassemble', 'repair'],
   gsd: ['skillWindow', 'training'],
   lorien: ['enchant', 'shop'],
-  daphne: ['none'],
+  daphne: ['shop'],
   grandis: ['materials', 'materials'],
 };
 
@@ -34,7 +33,7 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
     expect(isNpcDialogueId(42)).toBe(false);
   });
 
-  it('每位：2–3 句非空开场白、带 source（S86 + ※）、选项 ≥ 4 项（专属 + 通用三项）', () => {
+  it('每位：2–3 句非空开场白、带 source（S86 + ※）、至少有离开选项', () => {
     for (const dialogue of NPC_DIALOGUE_LIST) {
       expect(dialogue.openingLines.length, dialogue.id).toBeGreaterThanOrEqual(2);
       expect(dialogue.openingLines.length, dialogue.id).toBeLessThanOrEqual(3);
@@ -42,7 +41,7 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
       expect(new Set(dialogue.openingLines).size, dialogue.id).toBe(dialogue.openingLines.length);
       expect(dialogue.source, dialogue.id).toContain('S86');
       expect(dialogue.source, dialogue.id).toContain('※');
-      expect(dialogue.options.length, dialogue.id).toBeGreaterThanOrEqual(4);
+      expect(dialogue.options.length, dialogue.id).toBeGreaterThanOrEqual(1);
       for (const opt of dialogue.options) {
         expect(opt.label.trim().length, `${dialogue.id}:${opt.kind}`).toBeGreaterThan(0);
         if (opt.hint !== undefined) expect(opt.hint.trim().length, `${dialogue.id}:${opt.kind} hint`).toBeGreaterThan(0);
@@ -63,6 +62,10 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
   it('专属选项在前、通用三项（出售装备 / 购买装备 / 离开）在后且离开永远最后；专属 kind 与 §2.2 一致', () => {
     for (const dialogue of NPC_DIALOGUE_LIST) {
       const kinds = dialogue.options.map((o) => o.kind);
+      if (['selia', 'lorien', 'daphne'].includes(dialogue.id)) {
+        expect(kinds).toEqual([...SPECIAL_KINDS[dialogue.id]!, 'leave']);
+        continue;
+      }
       const generic = kinds.slice(-NPC_GENERIC_KINDS.length);
       expect(generic, dialogue.id).toEqual([...NPC_GENERIC_KINDS]);
       expect(kinds.at(-1), dialogue.id).toBe('leave');
@@ -76,14 +79,12 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
     }
   });
 
-  it('增幅重做（amplify-rework-spec §3）：强化 / 扭曲红字 kind 已删、没有 NPC 再接强化；凯丽 = 修理 + 通用三项；增幅只在克伦特', () => {
+  it('修理只在林纳斯，增幅只在克伦特', () => {
     expect(isNpcOptionKind('enhance')).toBe(false);
     expect(isNpcOptionKind('twistRed')).toBe(false);
     const removed = ['enhance', 'twistRed'];
     for (const dialogue of NPC_DIALOGUE_LIST) expect(dialogue.options.some((opt) => removed.includes(opt.kind as string)), dialogue.id).toBe(false);
-    const kiri = getNpcDialogue('kiri')!;
-    expect(kiri.options.map((opt) => opt.kind)).toEqual(['repair', 'sell', 'buy', 'leave']);
-    expect(kiri.options[0]).toMatchObject({ label: '修理装备' });
+    for (const dialogue of NPC_DIALOGUE_LIST) expect(dialogue.options.some((opt) => opt.kind === 'repair')).toBe(dialogue.id === 'linus');
     for (const dialogue of NPC_DIALOGUE_LIST) expect(dialogue.options.some((opt) => opt.kind === 'amplify'), dialogue.id).toBe(dialogue.id === 'krent');
   });
 
@@ -93,16 +94,14 @@ describe('NPC 对话数据（npc-dialogue-spec §2）', () => {
       for (const bark of npc.barks) expect(bark.trim().length, `${npc.id} bark`).toBeGreaterThan(0);
       expect(new Set(npc.barks).size, npc.id).toBe(npc.barks.length);
     }
-    // 凯丽改为装备修理商（强化下线）：台词换成修理 / 卖装备口吻
-    expect(TOWN_NPCS.find((n) => n.id === 'kiri')).toMatchObject({ role: '装备修理商', service: 'repair' });
-    expect(TOWN_NPCS.find((n) => n.id === 'kiri')?.barks).toContain('装备红了？拿来！');
+    expect(TOWN_NPCS.find((n) => n.id === 'kiri')).toMatchObject({ role: '装备强化', service: 'enhance' });
+    expect(TOWN_NPCS.find((n) => n.id === 'kiri')?.barks).toContain('想强化装备吗？');
     expect(TOWN_NPCS.find((n) => n.id === 'krent')?.barks).toContain('增幅便宜啦～');
   });
 
-  it('达芙妮一期占位：唯一专属选项是 none 且提示「徽章系统即将开放」', () => {
-    const daphne = getNpcDialogue('daphne')!;
-    const special = daphne.options.filter((o) => !NPC_GENERIC_KINDS.includes(o.kind));
-    expect(special).toHaveLength(1);
-    expect(special[0]).toMatchObject({ kind: 'none', hint: '徽章系统即将开放' });
+  it('罗莉安与达芙妮提供专卖入口，分解只在林纳斯', () => {
+    expect(NPC_DIALOGUES.lorien!.options.map(option => option.label)).toEqual(['附魔', '魔法饰品商城', '离开']);
+    expect(NPC_DIALOGUES.daphne!.options.map(option => option.label)).toEqual(['徽章商城', '离开']);
+    expect(NPC_DIALOGUE_LIST.filter(npc => npc.options.some(o => o.kind === 'disassemble')).map(npc => npc.id)).toEqual(['linus']);
   });
 });

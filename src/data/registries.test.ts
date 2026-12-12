@@ -42,16 +42,17 @@ describe('注册表', () => {
     }
   });
 
-  it('每个基础职业与规划中的转职都有独立的动作预览形象', () => {
-    const models = PROFESSIONS.flatMap((profession) => [
+  it('每个基础职业（含已有动作资源的性别）与规划中的转职都有独立的动作预览形象', () => {
+    const models = [...new Set(PROFESSIONS.flatMap((profession) => [
       profession.id,
+      ...profession.genders.filter((gender) => gender.hasSpriteArt).map((gender) => gender.modelId),
       ...profession.careers.filter((career) => !career.combatId).map((career) => career.id),
-    ]);
+    ]))];
     expect(Object.keys(PREVIEW_DESIGNS).sort()).toEqual(models.sort());
     const silhouettes = Object.values(PREVIEW_DESIGNS).map(({ outfit, weapon, detail, cloth, hairStyle }) =>
       [outfit, weapon, detail, cloth, hairStyle].join('/'),
     );
-    expect(new Set(silhouettes).size).toBe(25);
+    expect(new Set(silhouettes).size).toBe(models.length);
   });
 
   it('五个地下城 id 稳定且唯一', () => {

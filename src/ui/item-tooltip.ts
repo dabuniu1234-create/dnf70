@@ -8,7 +8,7 @@ import { itemIconFor, materialIconFor } from '../data/icons';
 import { enhanceIgnoreAtk } from '../sim/equipment/enhance';
 import { RARITY_LABELS, type EquipmentBag, type ItemInstance } from '../sim/equipment';
 import { el } from './dom';
-import { compareItemWithEquipped, formatNumber, itemViewOf, type ItemView } from './inventory-data';
+import { compareCandidateWithEquipped, formatNumber, itemViewOf, type ItemView } from './inventory-data';
 
 let activeTooltip: HTMLElement | null = null;
 let boundCleanup: (() => void) | null = null;
@@ -23,15 +23,6 @@ export interface TooltipOptions {
   hint?: string;
 }
 
-const RARITY_TIER_DESC: Readonly<Record<ItemView['rarity'], string>> = {
-  white: '白装 · 普通',
-  blue: '蓝装 · 高级',
-  purple: '紫装 · 稀有',
-  inherit: '紫装 · 传承',
-  brave: '红装 · 远古',
-  pink: '粉装 · 神器',
-  ss: '黄装 · 史诗',
-};
 
 export function hideItemTooltip(): void {
   boundCleanup?.();
@@ -65,7 +56,20 @@ export function showItemTooltip(opts: TooltipOptions): void {
   hideItemTooltip();
   const tip = el('div', 'dnf-tooltip');
   tip.setAttribute('role', 'tooltip');
+  fillItemDetails(tip, opts);
+  document.body.appendChild(tip);
+  activeTooltip = tip;
+  positionTooltip(tip, opts.anchor);
 
+  const onScrollOrResize = () => {
+    if (!opts.anchor.isConnected) hideItemTooltip();
+    else if (activeTooltip) positionTooltip(activeTooltip, opts.anchor);
+  };
+  window.addEventListener('resize', onScrollOrResize, { passive: true });
+  boundCleanup = () => window.removeEventListener('resize', onScrollOrResize);
+}
+
+export function fillItemDetails(tip: HTMLElement, opts: Omit<TooltipOptions, 'anchor'> & { shopPreview?: boolean }): void {
   if (opts.material) {
     const m = opts.material;
     const def = EQUIPMENT_REGISTRY.items.get(m.id);
@@ -103,11 +107,17 @@ export function showItemTooltip(opts: TooltipOptions): void {
     const titleBox = el('div', 'dnf-tip-titles');
     const nameEl = el('div', `dnf-tip-name inv-rarity ${item.nameClass}`, item.name);
     nameEl.dataset.rarity = item.rarity;
-    const metaParts = [RARITY_TIER_DESC[item.rarity] ?? item.rarityLabel, item.slotLabel, `Lv.${item.level}`];
-    if (item.weaponType) metaParts.push(item.weaponType);
-    if (opts.equippedSlotLabel) metaParts.push('已装备');
-    else if (item.bound) metaParts.push('已绑定');
-    titleBox.append(nameEl, el('div', 'dnf-tip-meta', metaParts.join(' · ')));
+    if (opts.shopPreview && opts.instance) {
+      const { score, scoreDelta } = compareCandidateWithEquipped(opts.instance, opts.bag);
+      const direction = Math.sign(scoreDelta);
+      const tone = direction > 0 ? 'is-up' : direction < 0 ? 'is-down' : 'is-equal';
+      const arrow = direction > 0 ? '▲' : direction < 0 ? '▼' : '—';
+      const power = el('span', `trade-power dnf-tip-cmp-val ${tone}`, `战力 ${formatNumber(score)} ${arrow}`);
+      power.title = direction > 0 ? '战力提升' : direction < 0 ? '战力下降' : '战力持平';
+      power.setAttribute('aria-label', `装备战力 ${formatNumber(score)}，${power.title}`);
+      nameEl.appendChild(power);
+    }
+    titleBox.append(nameEl, el('div', 'dnf-tip-meta', `LV${item.level} ${item.slotLabel}`));
     head.append(iconWrap, titleBox);
     tip.appendChild(head);
 
@@ -170,8 +180,8 @@ export function showItemTooltip(opts: TooltipOptions): void {
 
     // 背包物品与已穿戴同部位对比
     const inst = opts.instance ?? opts.bag.find(item.uid);
-    if (inst && opts.bag.whereIs(inst.uid) === 'bag') {
-      const cmp = compareItemWithEquipped(inst, opts.bag);
+    if (!opts.shopPreview && inst && opts.bag.whereIs(inst.uid) === 'bag') {
+      const cmp = compareCandidateWithEquipped(inst, opts.bag);
       if (cmp.diffs.length > 0 || cmp.equippedName) {
         const cmpBox = el('div', 'dnf-tip-section dnf-tip-compare');
         const headText = cmp.equippedName
@@ -194,16 +204,6 @@ export function showItemTooltip(opts: TooltipOptions): void {
     }
   }
 
-  document.body.appendChild(tip);
-  activeTooltip = tip;
-  positionTooltip(tip, opts.anchor);
-
-  const onScrollOrResize = () => {
-    if (!opts.anchor.isConnected) hideItemTooltip();
-    else if (activeTooltip) positionTooltip(activeTooltip, opts.anchor);
-  };
-  window.addEventListener('resize', onScrollOrResize, { passive: true });
-  boundCleanup = () => window.removeEventListener('resize', onScrollOrResize);
 }
 
 export function attachItemTooltip(anchor: HTMLElement, getOpts: () => Omit<TooltipOptions, 'anchor'> | null): void {

@@ -159,6 +159,7 @@ export class MonsterView {
     const color = role === 'boss' ? '#ffd27a' : role === 'elite' ? '#c89cff' : '#e9edf3';
     this.nameText = scene.add
       .text(0, 0, entity.name, {
+        resolution: scene.cameras.main.zoom,
         fontFamily: UI_FONT,
         fontSize: role === 'boss' ? '12px' : '11px',
         fontStyle: 'bold',

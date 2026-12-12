@@ -112,7 +112,8 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
   });
 
   it('已完成站立/行走/跑动动作图集的新职业清单与预览设计注册表一致', () => {
-    expect(ROSTER_MOTION_ART_IDS).toHaveLength(25);
+    expect(ROSTER_MOTION_ART_IDS).toHaveLength(30);
+    expect(ROSTER_MOTION_ART_IDS).toContain('fighter-female');
     expect([...ROSTER_MOTION_ART_IDS].sort()).toEqual(Object.keys(PREVIEW_DESIGNS).sort());
     for (const id of ROSTER_MOTION_ART_IDS) {
       expect(hasRosterMotionArt(id)).toBe(true);

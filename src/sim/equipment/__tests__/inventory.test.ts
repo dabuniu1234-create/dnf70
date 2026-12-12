@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ENCHANT_CARD_PRICE } from '../trade';
 import { EquipmentBag } from '../inventory';
 import { MATERIAL_LUYAN } from '../enhance';
 import { ASSIGN_RED_COST, MATERIAL_MAODUN } from '../amplify';
@@ -118,10 +119,26 @@ describe('背包：养成扣费 + 替换实例', () => {
     expect(bag.enhance(w.uid, rigged(true)).outcome).toBe('rejected');
   });
 
+  it('购卡扣金币并堆叠，余额不足不扣款，读档后成功附魔消耗一张', () => {
+    const bag = EquipmentBag.create(REGISTRY, {}, { gold: 2 * ENCHANT_CARD_PRICE });
+    const w = bag.add('t_weapon_pink60');
+    expect(() => bag.enchant(w.uid, 'ench_a')).toThrow('附魔卡不足');
+    expect(bag.buyEnchantCard('ench_a')).toBe(true);
+    expect(bag.buyEnchantCard('ench_a')).toBe(true);
+    expect(bag.buyEnchantCard('ench_a')).toBe(false);
+    expect(bag.wallet).toEqual({ gold: 0, materials: { ench_a: 2 } });
+    const saved = EquipmentBag.fromJSON(bag.toJSON(), REGISTRY);
+    saved.enchant(w.uid, 'ench_a');
+    expect(() => saved.enchant(w.uid, 'ench_a')).toThrow('已附魔');
+    expect(saved.wallet.materials.ench_a).toBe(1);
+  });
+
   it('附魔：覆盖旧附魔，面板随附魔变化', () => {
     const bag = EquipmentBag.create(REGISTRY);
     const w = bag.add('t_weapon_pink60');
     bag.equipFromBag(w.uid);
+    bag.addMaterial('ench_a', 1);
+    bag.addMaterial('ench_fire', 1);
     bag.enchant(w.uid, 'ench_a');
     expect(bag.loadoutResult().layer.str).toBe(50);
     bag.enchant(w.uid, 'ench_fire');

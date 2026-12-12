@@ -52,6 +52,23 @@ function skyBucket(height: number): number {
   return Math.max(128, Math.ceil(height / 64) * 64);
 }
 
+export function applyGameplayZoom(scene: Phaser.Scene): void {
+  // 左上角作镜头原点，让地面、固定视差层和交互区共用同一套世界坐标。
+  const { width, height } = scene.scale;
+  const zoom = Math.max(1, Math.min(1.25, width / 520, height / 440));
+  const camera = scene.cameras.main;
+  camera.setOrigin(0, 0);
+  if (camera.zoom === zoom) return;
+  camera.setZoom(zoom);
+  // 缩放变化时按实际显示尺寸重绘文字，避免放大旧字纹理。Canvas 渲染器还会读取纹理源的倍率。
+  for (const child of scene.children.list) {
+    if (child instanceof Phaser.GameObjects.Text && child.style.resolution !== zoom) {
+      child.frame.source.resolution = zoom;
+      child.setResolution(zoom);
+    }
+  }
+}
+
 export class PixelStage {
   readonly theme: StageTheme;
   readonly spec: StageSpec;
@@ -76,7 +93,7 @@ export class PixelStage {
     this.spec = spec;
     this.theme = getTheme(themeId);
     const theme = this.theme;
-    this.skyBucket = skyBucket(this.computeGroundY(scene.scale.height));
+    this.skyBucket = skyBucket(this.computeGroundY(this.viewHeight));
     uploadTexture(scene, this.skyKey(), this.paintSky(this.skyBucket));
     uploadTexture(scene, this.farKey, this.paintFar());
     uploadTexture(scene, this.midKey, this.paintMid());
@@ -112,9 +129,13 @@ export class PixelStage {
     this.layout();
   }
 
+  private get viewHeight(): number {
+    return Math.ceil(this.scene.scale.height / this.scene.cameras.main.zoom);
+  }
+
   /** 地面后缘（y=0）在屏幕上的 y：地面带贴在视口下方，留出后墙高度；小视口也能放下整条地面带 */
   get groundY(): number {
-    return this.computeGroundY(this.scene.scale.height);
+    return this.computeGroundY(this.viewHeight);
   }
 
   private computeGroundY(viewHeight: number): number {
@@ -196,8 +217,8 @@ export class PixelStage {
 
   /** 视口尺寸变化时重排（Phaser Scale.RESIZE） */
   layout(): void {
-    const width = this.scene.scale.width;
-    const height = this.scene.scale.height;
+    const width = Math.ceil(this.scene.scale.width / this.scene.cameras.main.zoom);
+    const height = this.viewHeight;
     const groundY = this.computeGroundY(height);
     const bucket = skyBucket(groundY);
     if (bucket !== this.skyBucket) {
@@ -242,7 +263,7 @@ export class PixelStage {
     this.fog?.setSize(width, 150).setPosition(0, groundY + 46);
     if (this.vignette) {
       this.ensureVignette();
-      this.vignette.setTexture(this.vignetteKey).setPosition(0, 0);
+      this.vignette.setTexture(this.vignetteKey).setPosition(0, 0).setDisplaySize(width, height);
     }
   }
 

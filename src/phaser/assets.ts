@@ -283,7 +283,20 @@ export function npcSheetPath(npcId: string): string {
 }
 
 /** 已接入高精 4 帧待机精灵表的鬼剑士职业 ID（狂战士 / 阿修罗；剑魂使用全动作图集 swordmaster-c） */
-export const HERO_IDLE_ART_IDS = ['berserker', 'asura', 'sword', 'gun', 'mage', 'fighter', 'priest'] as const;
+export const HERO_IDLE_ART_IDS = [
+  'berserker',
+  'asura',
+  'sword',
+  'sword-female',
+  'gun',
+  'gun-male',
+  'mage',
+  'mage-male',
+  'fighter',
+  'fighter-female',
+  'priest',
+  'priest-female',
+] as const;
 
 const HERO_IDLE_SET = new Set<string>(HERO_IDLE_ART_IDS);
 

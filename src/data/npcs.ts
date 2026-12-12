@@ -70,26 +70,22 @@ const LEAVE: NpcOption = option('离开', 'leave');
 const GENERIC: readonly NpcOption[] = Object.freeze([SELL, BUY, LEAVE]);
 
 const dialogue = (id: string, openingLines: readonly string[], special: readonly NpcOption[], entry: string): NpcDialogue =>
-  Object.freeze({ id, openingLines: Object.freeze(openingLines), options: Object.freeze([...special, ...GENERIC]), source: source(entry) });
+  Object.freeze({ id, openingLines: Object.freeze(openingLines), options: Object.freeze(['selia', 'lorien', 'daphne'].includes(id) ? [...special, LEAVE] : [...special, ...GENERIC]), source: source(entry) });
 
 // ———————————————————————— 8 位 NPC（顺序 = TOWN_NPCS） ————————————————————————
 
 export const NPC_DIALOGUE_LIST: readonly NpcDialogue[] = Object.freeze([
-  // 赛丽亚：房间管理员，温柔 —— 修理装备（缺失耐久 × 10）· 购买消耗品（HP/MP 药水 ※，一期只做数据 + 背包显示）
+  // 赛丽亚的任务由任务系统按进度提供。
   dialogue(
     'selia',
-    ['欢迎回来，冒险家。一路辛苦了。', '累了就在这里歇一会儿吧，我随时都在。', '装备要是磨损了，拿来我帮你看看？'],
-    [
-      option('修理装备', 'repair', '耐久回满，金币 = 缺失耐久 × 10'),
-      option('购买消耗品', 'shop', 'HP / MP 药水 ※；一期只做数据 + 背包显示，战斗中使用留 TODO'),
-    ],
+    ['欢迎回来，冒险家。', '旅途还顺利吗？', '有新的任务时，我会告诉你的。'],
+    [],
     '赛丽亚·克鲁敏',
   ),
-  // 凯丽：火爆的装备商人 —— 修理装备（收费，与赛丽亚同口径）+ 通用出售 / 购买；「装备强化」已按用户 2026-12-08 决定删除（规则层 enhance.ts 保留、不接面板）
   dialogue(
     'kiri',
-    ['装备磨损了？拿来！别磨蹭！', '修理？包在我身上！我可是最专业的！', '金币不够就先卖两件装备，别哭鼻子！'],
-    [option('修理装备', 'repair', '耐久回满，金币 = 缺失耐久 × 10')],
+    ['想强化哪件装备？', '炉火正旺，来试试手气吧！'],
+    [],
     '凯丽',
   ),
   // 克伦特：增幅商人，阴柔 —— 装备增幅 · 赋予红字（amplify.ts；扭曲红字按用户 2026-12-08 决定删除）
@@ -102,13 +98,13 @@ export const NPC_DIALOGUE_LIST: readonly NpcDialogue[] = Object.freeze([
     ],
     '克伦特',
   ),
-  // 林纳斯：传奇铁匠，豪爽 —— 分解装备（无色小晶块）· 修理（免费，限武器）
+  // 林纳斯：传奇铁匠，豪爽 —— 分解装备（无色小晶块）· 修理装备（武器免费）
   dialogue(
     'linus',
     ['哈哈！好钢要配好汉，铁匠铺永远欢迎你！', '武器钝了？拿来！磨刀不收你钱。', '这把剑，有点意思。不要的装备也拿来，我帮你拆了。'],
     [
       option('分解装备', 'disassemble', '→ 无色小晶块：白 10 / 蓝 30 / 紫 80 / 粉 200 / SS 500'),
-      option('修理武器', 'repair', '免费，仅限武器'),
+      option('修理装备', 'repair', '武器免费，其他装备每点耐久 10 金币'),
     ],
     '林纳斯',
   ),
@@ -122,21 +118,20 @@ export const NPC_DIALOGUE_LIST: readonly NpcDialogue[] = Object.freeze([
     ],
     'G.S.D',
   ),
-  // 罗莉安：魔法饰品商，傲娇 —— 附魔（卡片 → 装备，enchant.ts）· 购买附魔卡片（低级卡 ※）
+  // 罗莉安：魔法饰品商，傲娇 —— 附魔与魔法饰品商城
   dialogue(
     'lorien',
-    ['附魔卷轴，要吗？别乱碰我的药剂！', '秘银饰品，可不多哦。哼，眼光不错嘛。'],
+    ['附魔卡片，要吗？别乱碰我的药剂！', '稀有卡片，可不多哦。哼，眼光不错嘛。'],
     [
-      option('附魔', 'enchant', '卡片 → 装备：选卡片、选装备、确认'),
-      option('购买附魔卡片', 'shop', '低级附魔卡片 ※'),
+      option('附魔', 'enchant', '选装备、选卡片、确认'),
+      option('魔法饰品商城', 'shop'),
     ],
     '罗莉安',
   ),
-  // 达芙妮：徽章时装商，活泼 —— 一期无（占位「徽章系统即将开放」）
   dialogue(
     'daphne',
-    ['徽章镶嵌，闪亮登场！时装打孔，专业！', '今日徽章，八折哦～漂亮才会赢！'],
-    [option('徽章镶嵌 / 时装打孔', 'none', '徽章系统即将开放')],
+    ['新到的徽章，来看看吗？', '这枚徽章的颜色很衬你！'],
+    [option('徽章商城', 'shop')],
     '达芙妮',
   ),
   // 格兰迪斯：杂货商，精明 —— 购买材料 · 出售材料（材料商店，※ 价格）

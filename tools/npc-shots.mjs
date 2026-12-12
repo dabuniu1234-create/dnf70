@@ -205,7 +205,7 @@ const clickTownNpc = async (id) => {
   const { npcs, view, scrollX } = await snapshot();
   const npc = npcs.find((entry) => entry.id === id);
   if (!npc) throw new Error(`找不到 NPC ${id}`);
-  await clickAt(npc.x - scrollX, view.groundY + npc.y - 52);
+  await clickAt((npc.x - scrollX) * view.zoom, (view.groundY + npc.y - 52) * view.zoom);
 };
 
 const settle = () => sleep(700);
@@ -377,8 +377,6 @@ await step('克伦特：赋予红字（扣 20 万金币 + 2 矛盾）→ 截图'
   check('Enter 赋予 → 飘字「已赋予 异次元智力」', after.floats.includes('已赋予 异次元智力'), after.floats.join(' | '));
   check('扣费：金币 -200,000、矛盾 -2；列表少一件（已赋予的不再列）', goldAfter === goldBefore - 200_000 && maodunAfter === maodunBefore - 2 && after.rows === list.rows - 1 && after.panel === 'assignRed', `金币 ${goldBefore}→${goldAfter} 矛盾 ${maodunBefore}→${maodunAfter} rows ${list.rows}→${after.rows}`);
   await press(KEYS.Escape);
-  await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.view === 'options'`, '退回选项');
-  await press(KEYS.Escape);
   await waitFor(`!document.querySelector('.npcdlg-panel')`, '关闭对话');
 });
 
@@ -391,7 +389,6 @@ const furnaceState = () =>
       state: p.dataset.state,
       badge: document.querySelector('.amplf-badge')?.textContent,
       rate: document.querySelector('.amplf-rate-value')?.textContent,
-      plan: document.querySelector('.amplf-plan')?.textContent ?? '',
       info: document.querySelector('.amplf-info')?.textContent ?? '',
       floats: [...document.querySelectorAll('.amplf-float')].map((n) => n.textContent),
       gold: document.querySelector('.amplf-wallet .amplf-gold')?.textContent ?? '',
@@ -416,18 +413,14 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.npc === 'krent'`, '克伦特对话框');
   await settle(); // 对话框打开后 150ms 内忽略数字 / Enter（防误触），等一下再按
   await press(digit(1));
-  await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.panel === 'amplify'`, '增幅列表');
-  await settle();
-  const list = await dialogState();
-  check('增幅列表：只有红字装备（刚赋予的屠戮之刃），详情给「放入增幅炉」', list.rows === 1 && /放入增幅炉/.test(list.detail), `rows=${list.rows} ${list.detail.slice(0, 50)}`);
-  await press(KEYS.Enter);
   await waitFor(`!!document.querySelector('.amplf-panel')`, '增幅炉');
   await settle();
   const idle = await furnaceState();
+  check('点增幅直接进入炉子', await evaluate(`getComputedStyle(document.querySelector('.npcdlg-panel').closest('.screen')).display === 'none'`));
   check(
-    '炉子待机：成功率 50% 大字、+0 角标、本次费用矛盾 ×1 / 金币 1,100、期望材料按 50%（+7 以内不掉级、+8 起回爬）如实显示、武器伤害乘区提示',
-    idle?.state === 'idle' && idle.rate === '50%' && idle.badge === '+0' && /每级至少 2\.00 次/.test(idle.plan) && /冲 \+7 以内失败不掉级/.test(idle.plan) && /伤害/.test(idle.info) && /1,100/.test(await evaluate(`document.querySelector('.amplf-costs')?.textContent ?? ''`)),
-    JSON.stringify({ rate: idle?.rate, badge: idle?.badge, plan: idle?.plan.slice(0, 60) }),
+    '炉子待机：成功率 50% 大字、+0 角标、本次费用矛盾 ×1 / 金币 1,100、武器伤害乘区提示',
+    idle?.state === 'idle' && idle.rate === '50%' && idle.badge === '+0' && /伤害/.test(idle.info) && /1,100/.test(await evaluate(`document.querySelector('.amplf-costs')?.textContent ?? ''`)),
+    JSON.stringify({ rate: idle?.rate, badge: idle?.badge }),
   );
   await shot('06-amplify-furnace-idle');
   await checkNoOverflow('增幅炉（待机）');
@@ -457,13 +450,14 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await shotFast('08-amplify-furnace-fail');
   const fail = await furnaceState();
   check(
-    '失败：炉火熄灭灰暗、飘字含「增幅失败」且含「不变」、角标仍为 +1（冲 +7 及以下不掉级）',
-    fail?.floats.some((text) => text.includes('增幅失败') && text.includes('不变')) && fail?.badge === '+1',
+    '失败：飘字显示失败后的等级，角标仍为 +1',
+    fail?.floats.includes('失败 +1') && fail?.badge === '+1',
     JSON.stringify({ floats: fail?.floats, badge: fail?.badge }),
   );
   await waitFor(`document.querySelector('.amplf-panel')?.dataset.state === 'idle'`, '回到待机', 4000);
   // 自动增幅到 +5：矛盾只剩 6 个（+3 需 1+2+3），材料耗尽自动停并给原因
   await evaluate(`(() => { const s = document.querySelector('.amplf-target'); s.value = '5'; s.dispatchEvent(new Event('change')); })()`);
+  await evaluate(`(() => { const target = document.querySelector('.amplf-target'); target.value = '5'; target.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await click('[data-action="amplf-auto"]');
   await waitFor(`document.querySelector('[data-action="amplf-auto"]')?.textContent === '停止'`, '自动开始', 2000);
   check('自动增幅开始：按钮变「停止」、提示自动增幅中、目标下拉禁用', /自动增幅中/.test((await furnaceState())?.notice ?? '') && (await evaluate(`document.querySelector('.amplf-target')?.disabled`)) === true);
@@ -475,7 +469,7 @@ await step('克伦特：增幅炉（待机 / 升温 / 成功金光 / 失败灰�
   await press(KEYS.Escape);
   await waitFor(`!document.querySelector('.amplf-panel')`, 'Esc 关闭炉子');
   const back = await dialogState();
-  check('Esc 关闭炉子 → 回到对话的增幅列表', back.open && back.panel === 'amplify', JSON.stringify({ open: back.open, panel: back.panel }));
+  check('Esc 关闭炉子 → 回到对话选项', back.open && back.view === 'options', JSON.stringify({ open: back.open, panel: back.panel }));
   await press(KEYS.Escape);
   await waitFor(`document.querySelector('.npcdlg-panel')?.dataset.view === 'options'`, '退回选项');
   await press(KEYS.Escape);

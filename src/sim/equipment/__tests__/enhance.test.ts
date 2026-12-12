@@ -11,6 +11,8 @@ import {
   enhanceIgnoreAtk,
   enhanceSuccessRate,
   MATERIAL_LUYAN,
+  MATERIAL_GUARD,
+  MATERIAL_LUCK,
   previewEnhance,
   tryEnhance,
 } from '../enhance';
@@ -124,6 +126,36 @@ describe('previewEnhance 拒绝条件', () => {
 });
 
 describe('tryEnhance 结算', () => {
+  it('保护券拦截掉级，幸运符提高成功率，充满后免辅助消耗且不掷骰', () => {
+    const inst = createInstance(pink60, 'w1', { enhance: 19, enhanceCharge: 90 });
+    const aids = { lucky: true, protect: true };
+    const w = { gold: 1_000_000, materials: { [MATERIAL_LUYAN]: 40, [MATERIAL_GUARD]: 1, [MATERIAL_LUCK]: 1 } };
+    const { rng, seen } = tracingRng([false]);
+    const failed = tryEnhance(inst, pink60, w, rng, aids);
+    expect(failed.instance).toMatchObject({ enhance: 19, enhanceCharge: 100 });
+    expect(failed.spent).toMatchObject({ guard: 1, lucky: 1 });
+    const success = tryEnhance(failed.instance, pink60, wallet(20, 1_000_000), rng, aids);
+    expect(seen).toEqual([0.55]);
+    expect(success.preview.rate).toBe(100);
+    expect(success.instance.enhance).toBe(20);
+    expect(success.instance.enhanceCharge ?? 0).toBe(0);
+    expect(success.spent).toEqual({ luyan: 20, gold: 480_000 });
+  });
+
+  it('缺少勾选的材料不扣费，低级失败不浪费保护券，掉级后充能保留', () => {
+    const w = wallet(20, 1_000_000);
+    const inst = createInstance(pink60, 'w', { enhance: 12, enhanceCharge: 15 });
+    for (const options of [{ lucky: true }, { protect: true }]) {
+      const rejected = tryEnhance(inst, pink60, w, rigged(true), options);
+      expect(rejected.outcome).toBe('rejected');
+      expect(rejected.spent).toEqual({ gold: 0, luyan: 0 });
+    }
+    expect(tryEnhance(inst, pink60, w, rigged(false)).instance).toMatchObject({ enhance: 11, enhanceCharge: 30 });
+    const low = tryEnhance(createInstance(pink60, 'low'), pink60, w, rigged(false), { protect: true });
+    expect(low.outcome).toBe('keep');
+    expect(low.spent.guard).toBeUndefined();
+  });
+
   it('成功：等级 +1，扣材料与金币，实例其它字段不变', () => {
     const inst = createInstance(pink60, 'w1', { enhance: 11, enchantId: 'x' });
     const { rng, seen } = tracingRng([true]);
@@ -135,20 +167,20 @@ describe('tryEnhance 结算', () => {
     expect(inst.enhance).toBe(11);
   });
 
-  it('冲 +1 失败（当前 +0，keep 档）：等级不变仍 +0，原样返回实例，材料照扣', () => {
+  it('冲 +1 失败保留等级，增加充能并扣材料', () => {
     const inst = createInstance(pink60, 'w1');
     const r = tryEnhance(inst, pink60, wallet(1, 100_000_000), rigged(false));
     expect(r.outcome).toBe('keep');
-    expect(r.instance).toBe(inst);
+    expect(r.instance.enhanceCharge).toBe(15);
     expect(r.instance.enhance).toBe(0);
     expect(r.spent.luyan).toBe(1);
   });
 
-  it('冲 +7 失败（当前 +6，keep 边界）：等级不变仍 +6，原样返回实例，材料照扣', () => {
+  it('冲 +7 失败保留等级，增加充能并扣材料', () => {
     const inst = createInstance(pink60, 'w1', { enhance: 6 });
     const r = tryEnhance(inst, pink60, wallet(7, 100_000_000), rigged(false));
     expect(r.outcome).toBe('keep');
-    expect(r.instance).toBe(inst);
+    expect(r.instance.enhanceCharge).toBe(15);
     expect(r.instance.enhance).toBe(6);
     expect(r.spent.luyan).toBe(7);
   });
@@ -194,7 +226,7 @@ describe('tryEnhance 结算', () => {
     const rKeep = tryEnhance(instLow, pink60, wallet(3, 100_000_000), failKeep.rng);
     expect(failKeep.seen).toEqual([0.5]);
     expect(rKeep.outcome).toBe('keep');
-    expect(rKeep.instance).toBe(instLow);
+    expect(rKeep.instance.enhanceCharge).toBe(15);
     expect(rKeep.instance.enhance).toBe(2);
 
     const failDrop = tracingRng([false]);

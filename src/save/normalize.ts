@@ -50,7 +50,7 @@ export const MAX_FATIGUE = 156;
 const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(['schemaVersion', 'characters', 'items', 'settings', 'meta', '_legacy']);
 const CHARACTER_KEYS: ReadonlySet<string> = new Set(['id', 'classId', 'gender', 'name', 'level', 'exp', 'sp', 'tp', 'stats', 'skillLevels', 'equipment', 'inventory', 'gold', 'materials', 'dungeonRecords', 'fatigue', 'slots', 'keybinds', 'nextUid', 'quests', 'wardrobe', 'commandLocks']);
 const OPTIONAL_CHARACTER_KEYS = new Set(['gender', 'quests', 'wardrobe', 'commandLocks']);
-const ITEM_KEYS: ReadonlySet<string> = new Set(['uid', 'itemId', 'enhance', 'amplify', 'redStat', 'enchantId', 'durability', 'count', 'bound']);
+const ITEM_KEYS: ReadonlySet<string> = new Set(['uid', 'itemId', 'enhance', 'enhanceCharge', 'amplify', 'redStat', 'enchantId', 'durability', 'count', 'bound']);
 
 function intOf(value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
   if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
@@ -147,6 +147,7 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
         uid: entry.uid,
         itemId: entry.itemId,
         enhance: intOf(entry.enhance, 0, 0, MAX_ENHANCE_LEVEL),
+        ...(entry.enhanceCharge !== undefined ? { enhanceCharge: intOf(entry.enhanceCharge, 0, 0, 100) } : {}),
         amplify: intOf(entry.amplify, 0, 0, MAX_ENHANCE_LEVEL),
         ...(redStat ? { redStat } : {}),
         ...(typeof entry.enchantId === 'string' && entry.enchantId.length > 0 ? { enchantId: entry.enchantId } : {}),

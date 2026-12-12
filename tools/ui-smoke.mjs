@@ -409,7 +409,7 @@ await step('城镇：点击画布里的 NPC', async () => {
   const { npcs, view, scrollX } = await snapshot();
   const clickNpc = (id) => {
     const npc = npcs.find((entry) => entry.id === id);
-    return clickAt(npc.x - scrollX, view.groundY + npc.y - 52);
+    return clickAt((npc.x - scrollX) * view.zoom, (view.groundY + npc.y - 52) * view.zoom);
   };
   await clickNpc('kiri');
   await waitFor(`!!document.querySelector('.dialog-panel')`, '凯丽对话');

@@ -203,6 +203,7 @@ export class CombatEffects {
     const label = `${kind === 'hp' ? 'HP' : 'MP'} +${Math.round(amount)}`;
     const text = this.scene.add
       .text(x, this.groundY() + y - z - 56, label, {
+        resolution: this.scene.cameras.main.zoom,
         fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
         fontSize: '15px',
         fontStyle: 'bold',
@@ -318,6 +319,7 @@ export class CombatEffects {
   private damageText(hit: SimEvents['combat:hit']): void {
     const crit = hit.crit;
     const style: Phaser.Types.GameObjects.Text.TextStyle = {
+      resolution: this.scene.cameras.main.zoom,
       fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
       fontSize: crit ? '24px' : '16px',
       fontStyle: crit ? 'bold' : 'normal',

@@ -12,7 +12,7 @@ import type { ScreenHandle, ScreenOptions } from './screen';
 export type PanelKeyMode = 'dom' | 'scene';
 
 export interface InventoryScreenOptions extends ScreenOptions {
-  character: { name: string; characterId: CharacterId; level?: number };
+  character: { name: string; characterId: CharacterId; modelId?: string; level?: number };
   bag: EquipmentBag;
   fatigue?: { value: number; max: number };
   wardrobe?: CashWardrobeState;
@@ -31,6 +31,7 @@ export function showInventoryScreen(options: InventoryScreenOptions): InventoryS
   return showCharacterStatusScreen({
     parent: options.parent,
     characterId: options.character.characterId,
+    modelId: options.character.modelId,
     name: options.character.name,
     level: options.character.level,
     bag: options.bag,

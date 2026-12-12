@@ -22,7 +22,8 @@ import {
   type QuestDef,
   type QuestState,
 } from '../../data/quests';
-import type { EnchantDef, ItemDef, RedStat } from '../../sim/equipment';
+import { renderNpcService, SERVICE_TITLES, type Service } from './NpcServices';
+import type { ItemDef, RedStat } from '../../sim/equipment';
 import {
   MATERIAL_LUYAN,
   MATERIAL_MAODUN,
@@ -33,34 +34,29 @@ import {
   amplifyRedValue,
   buyItem,
   buyPrice,
+  createInstance,
   canHaveRedStat,
-  disassembleItem,
-  disassembleYield,
   repairAll,
+  repairCost,
+  MAX_DURABILITY,
   sellItem,
   sellPrice,
   EquipmentBag,
 } from '../../sim/equipment';
 import type { Rng } from '../../sim/rng';
 import { button, el, isEscapeKey } from '../dom';
-import { TOWN_NPCS, type TownNpc } from '../flow-data';
-import { describeLayer, formatNumber } from '../inventory-data';
-import { attachItemTooltip, hideItemTooltip } from '../item-tooltip';
+import { TOWN_NPCS, townFacilityLabel, type TownNpc } from '../flow-data';
+import { describeLayer, formatNumber, itemViewOf } from '../inventory-data';
+import { attachItemTooltip, fillItemDetails, hideItemTooltip } from '../item-tooltip';
+import { resourceAmount } from '../resource-amount';
 import {
   NPC_ACTION_DEFS,
-  amplifyEffectHint,
-  amplifyFailureText,
-  amplifyForecast,
   applyTradeResult,
-  describeEnchant,
-  listAmplifiable,
-  listApplicableCards,
   listAssignRed,
-  listDisassemblable,
-  listEnchantable,
   listSellable,
+  shopCategory,
   pickOpeningLine,
-  previewRepair,
+  listRepairEquipment,
   repairPolicyFor,
   assignRedCostText,
   assignRedShortage,
@@ -85,12 +81,11 @@ export interface NpcDialogOptions extends ScreenOptions {
   onOpenSkillWindow?: () => void;
   onEnterTraining?: () => void;
   onOpenEnhance?: () => void;
-  onOpenCashShop?: () => void;
 }
 
 export type NpcDialogHandle = ScreenHandle;
 
-type ListPanel = 'sell' | 'buy' | 'amplify' | 'assignRed' | 'disassemble' | 'enchant-cards' | 'enchant-items';
+type ListPanel = 'sell' | 'buy' | 'assignRed';
 type StageMode = 'greet' | 'offer' | 'doing' | 'done' | 'after';
 type StageMenuAction =
   | 'shop-buy'
@@ -102,7 +97,8 @@ type StageMenuAction =
   | 'enchant'
   | 'skillWindow'
   | 'training'
-  | 'cashShop';
+  | 'jewelry'
+  | 'emblems';
 
 interface StageMenuItem {
   readonly label: string;
@@ -110,14 +106,8 @@ interface StageMenuItem {
 }
 
 const NPC_STAGE_MENUS: Readonly<Record<string, readonly StageMenuItem[]>> = Object.freeze({
-  selia: [
-    { label: '商店', action: 'shop-buy' },
-    { label: '修理', action: 'repair' },
-  ],
-  kiri: [
-    { label: '强化', action: 'enhance' },
-    { label: '修理', action: 'repair' },
-  ],
+  selia: [],
+  kiri: [{ label: '强化', action: 'enhance' }],
   krent: [
     { label: '增幅', action: 'amplify' },
     { label: '赋予红字', action: 'assignRed' },
@@ -134,27 +124,22 @@ const NPC_STAGE_MENUS: Readonly<Record<string, readonly StageMenuItem[]>> = Obje
   ],
   lorien: [
     { label: '附魔', action: 'enchant' },
-    { label: '商店', action: 'shop-buy' },
+    { label: '魔法饰品商城', action: 'jewelry' },
   ],
-  daphne: [
-    { label: '商城', action: 'cashShop' },
-    { label: '分解', action: 'disassemble' },
-  ],
-  grandis: [
-    { label: '商店', action: 'shop-buy' },
-    { label: '分解', action: 'disassemble' },
-  ],
+  daphne: [{ label: '徽章商城', action: 'emblems' }],
+  grandis: [{ label: '商店', action: 'shop-buy' }],
 });
 
 type View =
   | { kind: 'options' }
-  | { kind: 'list'; panel: ListPanel; index: number; card?: EnchantDef }
+  | { kind: 'list'; panel: ListPanel; index: number }
+  | { kind: 'service'; service: Service }
   | { kind: 'stat'; entry: NpcItemEntry; index: number }
   | { kind: 'repair' }
   | { kind: 'message'; title: string; text: string };
 
-type Row = { kind: 'item'; entry: NpcItemEntry } | { kind: 'def'; def: ItemDef } | { kind: 'card'; card: EnchantDef };
-type Line = { text: string; tone?: 'gold' | 'bad' | 'muted' };
+type Row = { kind: 'item'; entry: NpcItemEntry } | { kind: 'def'; def: ItemDef };
+type Line = { text: string | HTMLElement; tone?: 'gold' | 'bad' | 'muted' };
 
 const RED_STATS: readonly RedStat[] = ['str', 'int', 'vit', 'spr'];
 const OPEN_GUARD_MS = 150;
@@ -176,6 +161,10 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   let detailEl: HTMLElement | null = null;
   let floats = 0;
   let furnace: AmplifyFurnaceHandle | null = null;
+  const facilityLabel = townFacilityLabel(npc);
+  const inShop = () => npc.id === 'linus' && view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell');
+  const filters = { buy: '全部', sell: '全部' };
+  const shopScroll = { buy: 0, sell: 0 };
 
   // —— 主对话 / 任务剧情状态 ——
   let stageMode: StageMode = 'greet';
@@ -224,25 +213,26 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     options.onClose();
   };
 
-  function openFurnace(entry: NpcItemEntry): void {
+  function openFurnace(): void {
     if (disposed || furnace) return;
     notice = '';
     hideItemTooltip();
+    mount.wrap.style.display = 'none';
     furnace = showAmplifyFurnaceScreen({
       parent: options.parent,
       bag,
       rng: options.rng,
-      entry,
       onClose: () => {
         furnace = null;
-        refreshList();
-        renderWallet();
+        mount.wrap.style.display = '';
+        renderView();
       },
     });
   }
 
-  const float = (text: string, tone: OutcomeTone = 'good'): void => {
-    const node = el('div', `npcdlg-float${tone === 'bad' ? ' is-bad' : tone === 'neutral' ? ' is-neutral' : ''}`, text);
+  const float = (text: string | HTMLElement, tone: OutcomeTone = 'good'): void => {
+    const node = el('div', `npcdlg-float${tone === 'bad' ? ' is-bad' : tone === 'neutral' ? ' is-neutral' : ''}`);
+    node.append(text);
     node.style.setProperty('--n', String(floats % 4));
     floats += 1;
     panel.appendChild(node);
@@ -252,7 +242,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   const guard = (): boolean => performance.now() - openedAt < OPEN_GUARD_MS;
 
   // —— 持久化骨架（消除切页闪烁） ——
-  const closeBtn = createCloseCircleButton(close);
+  const closeBtn = createCloseCircleButton(() => inShop() || view.kind === 'repair' || view.kind === 'service' ? back() : close());
   const headEl = el('div', 'npcdlg-head');
   const headLeftEl = el('div', 'npcdlg-head-left');
   const walletEl = el('div', 'npcdlg-wallet');
@@ -261,39 +251,26 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   panel.append(closeBtn, headEl, bodyRoot);
   mount.stagger();
 
-  const buildRows = (panelKind: ListPanel, card?: EnchantDef): Row[] => {
+  const buildRows = (panelKind: ListPanel): Row[] => {
     const ofItems = (entries: readonly NpcItemEntry[]): Row[] => entries.map((entry) => ({ kind: 'item', entry }));
     switch (panelKind) {
       case 'sell':
         return ofItems(listSellable(bag));
-      case 'disassemble':
-        return ofItems(listDisassemblable(bag));
-      case 'amplify':
-        return ofItems(listAmplifiable(bag));
       case 'assignRed':
         return ofItems(listAssignRed(bag));
       case 'buy':
         return SHOP_LOW_EQUIPMENT.map((def) => ({ kind: 'def', def }));
-      case 'enchant-cards':
-        return listApplicableCards(bag).map((entry) => ({ kind: 'card', card: entry }));
-      case 'enchant-items':
-        return card ? ofItems(listEnchantable(bag, card)) : ofItems(listEnchantable(bag));
     }
   };
 
   const EMPTY_TEXT: Readonly<Record<ListPanel, string>> = Object.freeze({
     sell: '背包里没有可出售的装备',
     buy: '商店暂无商品',
-    amplify: '没有红字装备',
     assignRed: '没有可赋予红字的装备',
-    disassemble: '背包里没有可分解的装备',
-    'enchant-cards': '没有可用的附魔卡片',
-    'enchant-items': '没有可附魔的装备',
   });
 
   const groupOf = (row: Row): { key: string; label: string } | null => {
     if (row.kind === 'def') return row.def.slot ? { key: row.def.slot, label: SLOT_LABELS[row.def.slot] } : null;
-    if (row.kind === 'card') return { key: row.card.slots.join('+'), label: row.card.slots.map((slot) => SLOT_LABELS[slot]).join(' / ') };
     return null;
   };
 
@@ -330,9 +307,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       if (item.redStatLabel) name.appendChild(el('span', 'inv-plus is-amplify', item.redStatLabel.replace('异次元', '红字·')));
       meta.textContent = `${item.rarityLabel} · ${item.slotLabel} · Lv.${item.level}${equipped ? ' · 已装备' : ''}`;
       if (view.kind === 'list') {
-        if (view.panel === 'sell') price.textContent = `${formatNumber(sellPrice(def))} 金币`;
-        else if (view.panel === 'disassemble') price.textContent = `无色 ×${disassembleYield(def)}`;
-        else if (view.panel === 'amplify') price.textContent = `+${item.amplify}`;
+        if (view.panel === 'sell') price.append(resourceAmount('gold', sellPrice(def)));
         else if (view.panel === 'assignRed') price.textContent = canHaveRedStat(def) ? '可赋予' : '';
       }
       attachItemTooltip(node, () => ({ bag, item, instance: row.entry.instance }));
@@ -342,18 +317,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       rarityName(name, def.rarity);
       name.textContent = def.name;
       meta.textContent = `${RARITY_LABELS[def.rarity]} · ${def.slot ? SLOT_LABELS[def.slot] : ''} · Lv.${def.level}`;
-      price.textContent = `${formatNumber(buyPrice(def))} 金币`;
-    } else {
-      const box = el('span', 'npcdlg-row-icon inv-rarity');
-      box.dataset.rarity = 'pink';
-      const img = el('img');
-      img.src = './assets/icons/items/item_card1.webp';
-      img.alt = '';
-      box.appendChild(img);
-      node.appendChild(box);
-      name.textContent = row.card.name;
-      meta.textContent = row.card.slots.map((slot) => SLOT_LABELS[slot]).join(' / ');
-      price.textContent = describeEnchant(row.card).join(' ');
+      price.append(resourceAmount('gold', buyPrice(def)));
     }
     const textWrap = el('span', 'npcdlg-row-info');
     textWrap.append(name, meta);
@@ -408,7 +372,13 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
 
   const refreshList = (): void => {
     if (view.kind !== 'list') return;
-    rows = buildRows(view.panel, view.card);
+    if (inShop()) {
+      notice = '';
+      if (view.panel === 'sell') view.index = -1;
+      renderShop();
+      return;
+    }
+    rows = buildRows(view.panel);
     view = { ...view, index: Math.min(view.index, Math.max(0, rows.length - 1)) };
     paintList();
     renderDetail();
@@ -430,7 +400,9 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   const lines = (items: readonly Line[]): HTMLElement => {
     const list = el('ul', 'npcdlg-lines');
     for (const item of items) {
-      list.appendChild(el('li', item.tone ? `is-${item.tone}` : undefined, item.text));
+      const line = el('li', item.tone ? `is-${item.tone}` : undefined);
+      line.append(item.text);
+      list.appendChild(line);
     }
     return list;
   };
@@ -462,39 +434,39 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (!detailEl) return;
     detailEl.replaceChildren();
     const row = view.kind === 'list' ? rows[view.index] : undefined;
+    if (inShop()) {
+      if (!row) {
+        detailEl.appendChild(el('span', 'trade-hint', '选择商店装备购买，或选择背包装备出售'));
+        return;
+      }
+      const selling = row.kind === 'item';
+      const def = selling ? row.entry.def : row.def;
+      const info = el('div', 'trade-info');
+      const instance = selling ? row.entry.instance : createInstance(def, `preview:${def.id}`);
+      fillItemDetails(info, { bag, instance, item: selling ? row.entry.view : itemViewOf(instance), shopPreview: true });
+      const order = el('div', 'trade-order');
+      const price = el('div', 'trade-price', selling ? '售价' : '单价');
+      price.append(resourceAmount('gold', selling ? sellPrice(def) : buyPrice(def)));
+      order.append(price, confirmButton(selling ? '出售' : '购买'));
+      detailEl.append(info);
+      if (notice) detailEl.appendChild(el('span', 'npcdlg-reason', notice));
+      detailEl.append(order);
+      return;
+    }
     const noticeNode = notice ? el('p', 'npcdlg-reason', notice) : null;
     if (!row) {
       if (noticeNode) detailEl.appendChild(noticeNode);
       return;
     }
     if (row.kind === 'item') {
-      const { instance, def, view: item, equipped } = row.entry;
+      const { def, view: item, equipped } = row.entry;
       const meta = [`${item.rarityLabel} · ${item.slotLabel}`, `Lv.${item.level}`, equipped ? '已装备' : '', item.weaponType ?? '', item.elementLabel ?? ''];
       const card = detailHeader(item.name, item.rarity, meta);
       if (view.kind !== 'list') return;
       switch (view.panel) {
         case 'sell':
-          card.append(lines([{ text: `售价 ${formatNumber(sellPrice(def))} 金币`, tone: 'gold' }]), actions(confirmButton('出售'), backButton()));
+          card.append(lines([{ text: resourceAmount('gold', sellPrice(def)), tone: 'gold' }]), actions(confirmButton('出售'), backButton()));
           break;
-        case 'disassemble':
-          card.append(lines([{ text: `获得 无色小晶块 ×${disassembleYield(def)}`, tone: 'gold' }]), actions(confirmButton('分解'), backButton()));
-          break;
-        case 'amplify': {
-          const forecast = amplifyForecast(row.entry, bag);
-          const red = instance.redStat ? RED_STAT_LABELS[instance.redStat] : '';
-          card.append(
-            lines([
-              { text: `增幅 +${instance.amplify} → +${forecast.target}`, tone: 'gold' },
-              { text: `${red} ${forecast.redNow} → ${forecast.redNext}` },
-              { text: `成功率 ${forecast.rate}% · 失败${amplifyFailureText(forecast.target)}` },
-              { text: `矛盾 ×${formatNumber(forecast.maodun)} · 金币 ${formatNumber(forecast.gold)}` },
-              { text: amplifyEffectHint(def), tone: 'muted' },
-            ]),
-          );
-          if (!forecast.ok) card.appendChild(el('p', 'npcdlg-reason', forecast.reason));
-          card.appendChild(actions(actionButton('放入增幅炉', () => openFurnace(row.entry), true, !forecast.ok), backButton()));
-          break;
-        }
         case 'assignRed': {
           const next = amplifyRedValue(0, def.rarity);
           const shortage = assignRedShortage(bag);
@@ -508,15 +480,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
           card.appendChild(actions(actionButton('选择属性', chooseStat, true, !!shortage), backButton()));
           break;
         }
-        case 'enchant-items': {
-          const cardDef = view.card;
-          if (!cardDef) break;
-          card.append(
-            lines([{ text: `当前附魔：${item.enchantName ?? '无'}`, tone: 'muted' }, { text: `新附魔：${cardDef.name}`, tone: 'gold' }, ...describeEnchant(cardDef).map((text) => ({ text }))]),
-            actions(confirmButton('附魔'), backButton()),
-          );
-          break;
-        }
         default:
           break;
       }
@@ -528,7 +491,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       const card = detailHeader(def.name, def.rarity, [RARITY_LABELS[def.rarity], def.slot ? SLOT_LABELS[def.slot] : '', `Lv.${def.level}`, def.weaponType ?? '']);
       card.append(
         lines([
-          { text: `价格 ${formatNumber(buyPrice(def))} 金币`, tone: 'gold' },
+          { text: resourceAmount('gold', buyPrice(def)), tone: 'gold' },
           ...describeLayer(def.layer).slice(0, 6).map((text) => ({ text })),
         ]),
         actions(confirmButton('购买'), backButton()),
@@ -536,10 +499,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       detailEl.appendChild(card);
       return;
     }
-    const cardDef = row.card;
-    const card = detailHeader(cardDef.name, 'ss', [cardDef.slots.map((slot) => SLOT_LABELS[slot]).join(' / ')]);
-    card.append(lines(describeEnchant(cardDef).map((text) => ({ text }))), actions(actionButton('选择装备', pickCard), backButton()));
-    detailEl.appendChild(card);
   }
 
   function chooseStat(): void {
@@ -548,15 +507,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (!row || row.kind !== 'item') return;
     notice = '';
     view = { kind: 'stat', entry: row.entry, index: 0 };
-    renderView();
-  }
-
-  function pickCard(): void {
-    if (view.kind !== 'list' || view.panel !== 'enchant-cards') return;
-    const row = rows[view.index];
-    if (!row || row.kind !== 'card') return;
-    notice = '';
-    view = { kind: 'list', panel: 'enchant-items', card: row.card, index: 0 };
     renderView();
   }
 
@@ -574,7 +524,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         const result = sellItem(bag.state, bag.wallet, row.entry.instance.uid, EQUIPMENT_REGISTRY);
         if (!result.ok) return fail(result.reason);
         applyTradeResult(bag, result);
-        float(`+${formatNumber(result.gold)} 金币`);
+        float(resourceAmount('gold', `+${formatNumber(result.gold)}`));
         refreshList();
         return;
       }
@@ -583,43 +533,13 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         const result = buyItem(bag.state, bag.wallet, row.def, options.nextShopUid());
         if (!result.ok) return fail(result.reason);
         applyTradeResult(bag, result);
-        float(`-${formatNumber(result.price)} 金币`, 'neutral');
+        float(resourceAmount('gold', -result.price), 'neutral');
         refreshList();
         return;
       }
-      case 'disassemble': {
-        if (row.kind !== 'item') return;
-        const result = disassembleItem(bag.state, bag.wallet, row.entry.instance.uid, EQUIPMENT_REGISTRY);
-        if (!result.ok) return fail(result.reason);
-        applyTradeResult(bag, result);
-        float(`无色小晶块 ×${result.amount}`);
-        refreshList();
-        return;
-      }
-      case 'amplify':
-        if (row.kind !== 'item') return;
-        openFurnace(row.entry);
-        return;
       case 'assignRed':
         chooseStat();
         return;
-      case 'enchant-cards':
-        pickCard();
-        return;
-      case 'enchant-items': {
-        if (row.kind !== 'item' || !view.card) return;
-        try {
-          bag.enchant(row.entry.instance.uid, view.card.id);
-        } catch (error) {
-          return fail(error instanceof Error ? error.message : String(error));
-        }
-        const cardName = view.card.name;
-        view = { kind: 'list', panel: 'enchant-cards', index: 0 };
-        notice = '';
-        renderView();
-        float(`附魔成功：${cardName}`);
-        return;
-      }
     }
   }
 
@@ -640,33 +560,13 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     float(`已赋予 ${RED_STAT_LABELS[stat]}`);
   }
 
-  function doRepair(): void {
-    const policy = repairPolicyFor(npc.id);
-    const result = repairAll(bag.state, bag.wallet, EQUIPMENT_REGISTRY, policy.options);
-    if (!result.ok) {
-      notice = result.reason ?? '无法修理';
-      renderView();
-      return;
-    }
-    applyTradeResult(bag, result);
-    const free = policy.options.free === true;
-    view = { kind: 'message', title: policy.title, text: free ? `已免费修理 ${result.items.length} 件武器。` : `已修理 ${result.items.length} 件装备，花费 ${formatNumber(result.cost)} 金币。` };
-    notice = '';
-    renderView();
-    float(free ? '免费修理完成' : `-${formatNumber(result.cost)} 金币`, 'neutral');
-  }
-
   const back = (): void => {
-    if (options.shopOnly) {
+    if (options.shopOnly && !inShop()) {
       close();
       return;
     }
     notice = '';
-    if (view.kind === 'list' && view.panel === 'enchant-items') {
-      view = { kind: 'list', panel: 'enchant-cards', index: 0 };
-    } else if (view.kind === 'list' && view.panel === 'enchant-cards') {
-      view = { kind: 'options' };
-    } else if (view.kind === 'stat') {
+    if (view.kind === 'stat') {
       view = { kind: 'list', panel: 'assignRed', index: 0 };
     } else {
       view = { kind: 'options' };
@@ -684,12 +584,16 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         view = { kind: 'repair' };
         break;
       case 'amplify':
+        openFurnace();
+        return;
       case 'assignRed':
-      case 'disassemble':
         view = { kind: 'list', panel: action, index: 0 };
         break;
       case 'enchant':
-        view = { kind: 'list', panel: 'enchant-cards', index: 0 };
+      case 'disassemble':
+      case 'emblems':
+      case 'jewelry':
+        view = { kind: 'service', service: action };
         break;
       case 'enhance':
         if (options.onOpenEnhance) {
@@ -713,52 +617,33 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         }
         view = { kind: 'message', title: '修炼场', text: '暂未开放。' };
         break;
-      case 'cashShop':
-        if (options.onOpenCashShop) {
-          close();
-          options.onOpenCashShop();
-          return;
-        }
-        view = { kind: 'message', title: '商城', text: '暂未开放。' };
-        break;
     }
     renderView();
   }
 
-  const LIST_PANEL_TITLE: Partial<Record<ListPanel, string>> = Object.freeze({
-    'enchant-cards': '附魔 · 选卡片',
-    'enchant-items': '附魔 · 选装备',
-    assignRed: '赋予红字',
-    buy: '商店',
-    sell: '商店',
-  });
-
   function actionTitleOf(): string {
+    if (view.kind === 'service') return SERVICE_TITLES[view.service];
     if (view.kind === 'list') {
-      if (view.panel === 'enchant-cards' || view.panel === 'enchant-items') {
-        return LIST_PANEL_TITLE[view.panel] ?? '附魔';
-      }
       if (view.panel === 'buy' || view.panel === 'sell') return '商店';
       return NPC_ACTION_DEFS[view.panel].title;
     }
     if (view.kind === 'stat') return NPC_ACTION_DEFS.assignRed.title;
     if (view.kind === 'repair') return repairPolicyFor(npc.id).title;
     if (view.kind === 'message') return view.title;
-    return npc.name;
+    return facilityLabel ?? npc.name;
   }
 
   function renderWallet(): void {
     walletEl.replaceChildren();
-    const gold = el('span', 'npcdlg-chip is-gold', `金币 ${formatNumber(bag.wallet.gold)} G`);
-    walletEl.appendChild(gold);
-    for (const id of [MATERIAL_LUYAN, MATERIAL_MAODUN, MATERIAL_WUSE]) {
-      const def = EQUIPMENT_REGISTRY.items.get(id);
-      if (!def) continue;
-      const chip = el('span', 'npcdlg-chip');
-      chip.dataset.material = id;
-      chip.appendChild(el('span', '', `${def.name} `));
-      chip.appendChild(el('span', 'npcdlg-gold', `×${formatNumber(bag.wallet.materials[id] ?? 0)}`));
-      walletEl.appendChild(chip);
+    if (inShop() || view.kind === 'repair' || view.kind === 'service') return;
+    renderResources(walletEl);
+  }
+
+  function renderResources(target: HTMLElement): void {
+    for (const id of [MATERIAL_LUYAN, MATERIAL_MAODUN, MATERIAL_WUSE, 'gold'] as const) {
+      const chip = resourceAmount(id, id === 'gold' ? bag.wallet.gold : bag.wallet.materials[id] ?? 0);
+      chip.classList.add('npcdlg-chip');
+      target.appendChild(chip);
     }
   }
 
@@ -773,11 +658,14 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     const backBtn = button('← 返回', 'btn btn-ghost btn-sm npcdlg-back');
     backBtn.setAttribute('data-action', 'npcdlg-back');
     backBtn.addEventListener('click', () => back());
-    const titleEl = el('h2', 'npcdlg-name', `${npc.name} · ${actionTitleOf()}`);
-    sub.append(backBtn, titleEl);
+    const title = actionTitleOf();
+    const hideNpcName = view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell');
+    const titleEl = el('h2', 'npcdlg-name', hideNpcName || facilityLabel || view.kind === 'repair' || view.kind === 'service' ? title : npc.name + ' · ' + title);
+    if (!inShop() && view.kind !== 'repair' && view.kind !== 'service') sub.appendChild(backBtn);
+    sub.appendChild(titleEl);
 
     // 商店内切换「购买 / 出售」页签
-    if (view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell')) {
+    if (!inShop() && view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell')) {
       const tabs = el('div', 'npcdlg-shop-tabs');
       const buyTab = button('购买', `npcdlg-shop-tab${view.panel === 'buy' ? ' is-active' : ''}`);
       buyTab.setAttribute('data-shop-tab', 'buy');
@@ -870,7 +758,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     const centerTalk = el('div', 'npcdlg-stage-talk');
     const titleBar = el('div', 'npcdlg-stage-title');
     titleBar.append(
-      el('h2', 'npcdlg-name', npc.name),
+      el('h2', 'npcdlg-name', facilityLabel ?? npc.name),
       el('span', 'npcdlg-role-inline', npc.role),
     );
     centerTalk.appendChild(titleBar);
@@ -879,7 +767,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     const bubble = el('button', 'npcdlg-dialogue-box');
     bubble.type = 'button';
     bubble.append(
-      el('span', 'npcdlg-speaker', npc.name),
+      el('span', 'npcdlg-speaker', facilityLabel ?? npc.name),
       el('p', 'npcdlg-opening-text', pages[page] ?? ''),
     );
     if (!lastPage) {
@@ -1024,7 +912,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       setStage('greet', null);
       renderView();
     });
-    rightMenu.appendChild(chatBtn);
+    if (!['selia', 'lorien', 'daphne'].includes(npc.id)) rightMenu.appendChild(chatBtn);
 
     const leaveBtn = button('离开', 'npcdlg-menu-btn is-leave');
     leaveBtn.dataset.kind = 'leave';
@@ -1035,14 +923,88 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     bodyRoot.appendChild(grid);
   }
 
+  function renderShop(): void {
+    if (view.kind !== 'list') return;
+    hideItemTooltip();
+    const body = el('div', 'trade-body');
+    const panes = el('div', 'trade-panes');
+    detailEl = el('div', 'trade-detail');
+    detailEl.setAttribute('aria-live', 'polite');
+    for (const side of ['buy', 'sell'] as const) {
+      const pane = el('section', 'trade-pane');
+      pane.dataset.side = side;
+      const all = buildRows(side);
+      const category = (row: typeof all[number]) => shopCategory((row.kind === 'def' ? row.def : row.entry.def).slot);
+      const items = all.filter(row => filters[side] === '全部' || category(row) === filters[side]);
+      const bar = el('div', 'trade-bar');
+      bar.appendChild(el('strong', '', side === 'buy' ? '商店' : '背包'));
+      const tabs = el('div', 'trade-tabs');
+      for (const label of ['全部', '武器', '防具', '首饰', '特殊']) {
+        if (side === 'buy' && label !== '全部' && !all.some(row => category(row) === label)) continue;
+        const tab = button(label, 'npcdlg-shop-tab');
+        tab.classList.toggle('is-active', filters[side] === label);
+        tab.setAttribute('aria-pressed', String(filters[side] === label));
+        tab.addEventListener('click', () => {
+          filters[side] = label;
+          shopScroll[side] = 0;
+          notice = '';
+          view = { kind: 'list', panel: side, index: side === 'buy' ? 0 : -1 };
+          renderShop();
+          bodyRoot.querySelector<HTMLButtonElement>(`[data-side="${side}"] .is-active`)?.focus({ preventScroll: true });
+        });
+        tabs.appendChild(tab);
+      }
+      bar.appendChild(tabs);
+      const grid = el('div', 'trade-grid');
+      grid.addEventListener('scroll', () => { if (grid.isConnected) shopScroll[side] = grid.scrollTop; });
+      if (view.panel === side) {
+        rows = items;
+        listEl = grid;
+      }
+      const activeIndex = view.panel === side ? view.index : -1;
+      items.forEach((row, index) => {
+        const entry = row.kind === 'item' ? row.entry : undefined;
+        const def = row.kind === 'item' ? row.entry.def : row.def;
+        const cell = button('', 'trade-cell');
+        const price = formatNumber(entry ? sellPrice(def) : buyPrice(def));
+        cell.setAttribute('aria-label', `${def.name} · ${price} 金币`);
+        cell.classList.toggle('is-selected', index === activeIndex);
+        cell.dataset.index = String(index);
+        cell.appendChild(makeIconBox(def, entry?.view.enhance, entry?.view.amplify));
+        cell.addEventListener('click', () => {
+          listEl?.querySelector('.is-selected')?.classList.remove('is-selected');
+          listEl = grid;
+          rows = items;
+          view = { kind: 'list', panel: side, index };
+          select(index);
+        });
+        grid.appendChild(cell);
+      });
+      if (!items.length) grid.appendChild(el('p', 'trade-empty', side === 'buy' ? '暂无商品' : '暂无可出售的装备'));
+      else for (let i = items.length; i < 30; i++) grid.appendChild(el('span', 'trade-vacant'));
+      pane.append(bar, grid);
+      panes.appendChild(pane);
+    }
+    const footer = el('div', 'trade-footer');
+    renderResources(footer);
+    panes.insertBefore(detailEl, panes.lastElementChild);
+    body.append(panes, footer);
+    bodyRoot.replaceChildren(body);
+    body.querySelectorAll<HTMLElement>('.trade-grid').forEach((grid, i) => {
+      grid.scrollTop = i === 0 ? shopScroll.buy : shopScroll.sell;
+    });
+    renderDetail();
+  }
+
   function renderList(): void {
     if (view.kind !== 'list') return;
+    if (inShop()) return renderShop();
     const body = el('div', 'npcdlg-body');
     listEl = el('div', 'npcdlg-list');
     detailEl = el('div', 'npcdlg-detail');
     body.append(listEl, detailEl);
     bodyRoot.appendChild(body);
-    rows = buildRows(view.panel, view.card);
+    rows = buildRows(view.panel);
     view = { ...view, index: Math.min(view.index, Math.max(0, rows.length - 1)) };
     paintList();
     renderDetail();
@@ -1087,21 +1049,123 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
 
   function renderRepair(): void {
     const policy = repairPolicyFor(npc.id);
-    const preview = previewRepair(bag, policy);
-    const body = el('div', 'npcdlg-body is-single');
-    const card = el('div', 'npcdlg-detail');
-    card.appendChild(el('h3', 'npcdlg-detail-name', policy.title));
-    const items: Line[] = [
-      { text: `需修理 ${preview.count} 件${policy.options.free ? '（免费）' : ''}`, tone: 'gold' },
-      { text: `费用 ${formatNumber(preview.cost)} 金币` },
-      ...preview.items.slice(0, 8).map((entry) => ({ text: `${entry.view.name} 耐久 ${Math.ceil(entry.instance.durability)} → 100`, tone: 'muted' as const })),
-      ...(preview.items.length > 8 ? [{ text: `… 共 ${preview.items.length} 件`, tone: 'muted' as const }] : []),
-    ];
-    card.appendChild(lines(items));
-    if (notice) card.appendChild(el('p', 'npcdlg-reason', notice));
-    card.appendChild(actions(confirmButton(preview.count > 0 ? (policy.options.free ? '免费修理' : `修理（${formatNumber(preview.cost)} 金币）`) : '修理', preview.count === 0, doRepair), backButton()));
-    body.appendChild(card);
+    const selected = new Set<string>();
+    const filters = ['全部', '已穿戴', '背包'] as const;
+    let active: typeof filters[number] = '全部';
+    const body = el('div', 'repair-body');
+    const tabs = el('nav', 'character-tabs repair-tabs');
+    tabs.setAttribute('aria-label', '修理装备范围');
+    const toggle = button('全选', 'repair-toggle');
+    const header = el('div', 'repair-header');
+    header.append(tabs, toggle);
+    const grid = el('div', 'repair-grid');
+    const detail = el('div', 'repair-detail');
+    const content = el('div', 'repair-content');
+    content.append(grid, detail);
+    const footer = el('div', 'repair-footer');
+    const balance = el('div', 'repair-balance');
+    const total = el('div', 'repair-total');
+    total.setAttribute('aria-live', 'polite');
+    const submit = button('修理所选', 'repair-submit');
+    footer.append(balance, total, submit);
+    body.append(header, content, footer);
     bodyRoot.appendChild(body);
+
+    function showDetail(entry: NpcItemEntry): void {
+      const { instance, def, view: item, equipped } = entry;
+      const fee = repairCost(instance, def, policy.options);
+      const name = el('strong', 'repair-name inv-rarity', item.name);
+      name.dataset.rarity = def.rarity;
+      const durability = el('div', 'repair-line', '耐久度');
+      const current = Math.floor(instance.durability);
+      durability.append(el('strong', '', current < MAX_DURABILITY ? current + ' → ' + MAX_DURABILITY : '已满'));
+      const cost = el('div', 'repair-line', '修理费用');
+      cost.append(fee ? resourceAmount('gold', fee) : el('strong', '', current < MAX_DURABILITY ? '免费' : '—'));
+      detail.replaceChildren(makeIconBox(def, item.enhance, item.amplify), name,
+        el('span', 'repair-meta', 'LV' + item.level + ' ' + item.slotLabel + ' · ' + (equipped ? '已穿戴' : '背包')),
+        durability, cost);
+    }
+
+    function draw(): void {
+      const entries = listRepairEquipment(bag).filter(entry =>
+        active === '全部' || entry.equipped === (active === '已穿戴'));
+      const damaged = entries.filter(entry => entry.instance.durability < MAX_DURABILITY);
+      const cells = new Map<string, HTMLButtonElement>();
+      selected.clear();
+      grid.replaceChildren();
+      tabs.replaceChildren();
+      for (const filter of filters) {
+        const tab = button(filter, 'character-tab');
+        tab.classList.toggle('is-active', active === filter);
+        tab.setAttribute('aria-pressed', String(active === filter));
+        tab.onclick = () => {
+          active = filter;
+          draw();
+          tabs.querySelector<HTMLButtonElement>('.is-active')?.focus();
+        };
+        tabs.append(tab);
+      }
+      const updateSelection = (): void => {
+        let fee = 0;
+        for (const { instance, def } of damaged) {
+          const checked = selected.has(instance.uid);
+          cells.get(instance.uid)?.setAttribute('aria-pressed', String(checked));
+          if (checked) fee += repairCost(instance, def, policy.options);
+        }
+        toggle.disabled = !damaged.length;
+        toggle.textContent = damaged.length && selected.size === damaged.length ? '取消全选' : '全选';
+        balance.replaceChildren('持有', resourceAmount('gold', bag.wallet.gold));
+        total.replaceChildren('已选 ' + selected.size + ' 件', resourceAmount('gold', fee));
+        submit.disabled = !selected.size || fee > bag.wallet.gold;
+        submit.textContent = fee > bag.wallet.gold ? '金币不足' : '修理所选';
+      };
+      toggle.onclick = () => {
+        if (selected.size === damaged.length) selected.clear();
+        else for (const entry of damaged) selected.add(entry.instance.uid);
+        updateSelection();
+      };
+      for (const entry of entries) {
+        const { instance, def, view: item } = entry;
+        const full = instance.durability >= MAX_DURABILITY;
+        const cell = button('', 'repair-cell');
+        cell.setAttribute('aria-label', item.name + '，耐久 ' + Math.floor(instance.durability));
+        cell.setAttribute('aria-disabled', String(full));
+        const bar = el('span', 'repair-durability');
+        const ratio = instance.durability / MAX_DURABILITY;
+        bar.style.width = ratio * 100 + '%';
+        bar.style.background = ratio < .25 ? '#ff7968' : ratio < .6 ? '#edb557' : '#7fe2c0';
+        cell.append(makeIconBox(def, item.enhance, item.amplify), bar);
+        cell.onpointerenter = cell.onfocus = () => showDetail(entry);
+        cell.onclick = () => {
+          showDetail(entry);
+          if (full) return;
+          if (selected.has(instance.uid)) selected.delete(instance.uid);
+          else selected.add(instance.uid);
+          updateSelection();
+        };
+        cells.set(instance.uid, cell);
+        grid.append(cell);
+      }
+      const capacity = Math.max(20, Math.ceil(entries.length / 5) * 5);
+      for (let i = entries.length; i < capacity; i++) grid.append(el('span', 'repair-vacant'));
+      grid.scrollTop = 0;
+      if (damaged.length) showDetail(damaged[0]!);
+      else detail.replaceChildren(el('strong', '', entries.length ? '装备耐久已满' : '暂无装备'));
+      updateSelection();
+    }
+
+    submit.onclick = () => {
+      if (submit.disabled || !selected.size) return;
+      const result = repairAll(bag.state, bag.wallet, EQUIPMENT_REGISTRY, { ...policy.options, uids: selected });
+      if (!result.ok) {
+        float(result.reason ?? '无法修理', 'bad');
+        return;
+      }
+      applyTradeResult(bag, result);
+      draw();
+      float('已修理 ' + result.items.length + ' 件装备', 'good');
+    };
+    draw();
   }
 
   function renderMessage(): void {
@@ -1118,6 +1182,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   function renderView(): void {
     hideItemTooltip();
     panel.dataset.view = view.kind;
+    panel.classList.toggle('is-trade', inShop());
+    closeBtn.setAttribute('aria-label', inShop() || view.kind === 'repair' || view.kind === 'service' ? '返回对话' : '关闭');
     if (view.kind === 'list') panel.dataset.panel = view.panel;
     else delete panel.dataset.panel;
     listEl = null;
@@ -1127,6 +1193,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (view.kind === 'options') renderOptions();
     else if (view.kind === 'list') renderList();
     else if (view.kind === 'stat') renderStat();
+    else if (view.kind === 'service') renderNpcService(bodyRoot, view.service, bag, options.nextShopUid);
     else if (view.kind === 'repair') renderRepair();
     else renderMessage();
   }
@@ -1135,11 +1202,35 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     if (event.target instanceof HTMLInputElement) return;
     if (furnace) return;
     const code = event.code;
+    if (view.kind === 'repair' || view.kind === 'service') {
+      if (isEscapeKey(event) || code === 'Backspace' || code === 'KeyX') {
+        event.preventDefault();
+        back();
+      } else if (event.repeat && (code === 'Enter' || code === 'Space')) event.preventDefault();
+      return;
+    }
     const isEnter = code === 'Enter' || code === 'NumpadEnter';
     const up = code === 'ArrowUp' || code === 'KeyW';
     const down = code === 'ArrowDown' || code === 'KeyS';
     const left = code === 'ArrowLeft' || code === 'KeyA';
     const right = code === 'ArrowRight' || code === 'KeyD';
+
+    if (inShop()) {
+      if (isEscapeKey(event) || code === 'KeyX' || code === 'Backspace') {
+        event.preventDefault();
+        back();
+      } else if (up || down || left || right) {
+        const target = event.target;
+        if (!(target instanceof HTMLElement) || !target.matches('.trade-cell')) return;
+        event.preventDefault();
+        const grid = target.parentElement!;
+        const columns = getComputedStyle(grid).gridTemplateColumns.split(' ').length;
+        const step = up ? -columns : down ? columns : left ? -1 : 1;
+        const next = grid.children[Number(target.dataset.index) + step];
+        if (next instanceof HTMLButtonElement) next.focus();
+      } else if (event.repeat && (isEnter || code === 'Space')) event.preventDefault();
+      return;
+    }
 
     if (view.kind === 'options') {
       if (isEscapeKey(event)) {
@@ -1202,8 +1293,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     } else if (isEnter) {
       event.preventDefault();
       if (guard()) return;
-      if (view.kind === 'repair') doRepair();
-      else back();
+      back();
     }
   });
 

@@ -231,6 +231,8 @@ export interface ItemInstance {
   readonly itemId: string;
   /** 强化等级 0..ENHANCE_MAX（现 +25；红字装备为 0，走增幅） */
   readonly enhance: number;
+  /** 每件装备独立累计，旧存档缺省为 0。 */
+  readonly enhanceCharge?: number;
   /** 增幅等级 0..AMPLIFY_MAX（现 +25；仅红字装备） */
   readonly amplify: number;
   readonly redStat?: RedStat;

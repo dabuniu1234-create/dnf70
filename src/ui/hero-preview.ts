@@ -1,4 +1,3 @@
-import { mapBaseProfessions } from '../data/characters/base-professions';
 /**
  * 统一 DOM 角色换装预览组件（商城试穿 & 个人信息面板共用）：
  * 1. 脚底光环（./assets/aura/<id>.webp）
@@ -8,6 +7,7 @@ import { mapBaseProfessions } from '../data/characters/base-professions';
  * 5. 4 帧动态跟随宠物（./assets/pet/<id>_0..3.webp）
  */
 
+import { drawWeaponOnCanvas2D } from '../render/held-weapon';
 import {
   AVATAR_SET_THEMES,
 } from '../data/cash-shop';
@@ -15,13 +15,13 @@ import type { CharacterId } from '../data/characters';
 import {
   accessoryForSlot,
   enhanceGlowStyle,
+  shouldOverlayWeaponArt,
   WEAPON_TYPE_SCALE,
   weaponArtPath,
   type BackWingStyle,
-  type EnhanceGlowStyle,
   type ResolvedAppearance,
 } from '../data/appearance';
-import { extractAndEraseSwordmasterBlade, recolorHeroFramePixels, type BladeSpan } from '../data/appearance-pixels';
+import { extractAndEraseHeroBlade, recolorHeroFramePixels, type BladeSpan } from '../data/appearance-pixels';
 import { el } from './dom';
 
 interface HeroCropSpec {
@@ -34,8 +34,67 @@ interface HeroCropSpec {
   readonly backPct: readonly [number, number];
 }
 
-const HERO_CROPS: Readonly<Record<CharacterId, HeroCropSpec>> = {
-  ...mapBaseProfessions<HeroCropSpec>(({ id }) => ({ file: `${id}-idle`, crop: [0, 0, 384, 288], facePct: [0.5, 0.28], backPct: [0.46, 0.45] })),
+const HERO_CROPS: Readonly<Record<string, HeroCropSpec>> = {
+  sword: {
+    file: 'sword-idle',
+    crop: [121, 51, 198, 222],
+    facePct: [0.404, 0.205],
+    backPct: [0.34, 0.34],
+  },
+  'sword-female': {
+    file: 'sword-female-idle',
+    crop: [132, 53, 158, 220],
+    facePct: [0.386, 0.21],
+    backPct: [0.33, 0.36],
+  },
+  gun: {
+    file: 'gun-idle',
+    crop: [97, 55, 163, 218],
+    facePct: [0.558, 0.195],
+    backPct: [0.49, 0.41],
+  },
+  'gun-male': {
+    file: 'gun-male-idle',
+    crop: [130, 49, 130, 224],
+    facePct: [0.515, 0.2],
+    backPct: [0.43, 0.35],
+  },
+  mage: {
+    file: 'mage-idle',
+    crop: [118, 62, 143, 211],
+    facePct: [0.566, 0.205],
+    backPct: [0.45, 0.41],
+  },
+  'mage-male': {
+    file: 'mage-male-idle',
+    crop: [128, 16, 126, 257],
+    facePct: [0.49, 0.245],
+    backPct: [0.44, 0.43],
+  },
+  'fighter-female': {
+    file: 'fighter-female-idle',
+    crop: [136, 54, 110, 219],
+    facePct: [0.63, 0.18],
+    backPct: [0.39, 0.36],
+  },
+  fighter: {
+    file: 'fighter-idle',
+    crop: [101, 56, 166, 217],
+    facePct: [0.602, 0.23],
+    backPct: [0.48, 0.43],
+  },
+  priest: {
+    file: 'priest-idle',
+    crop: [112, 14, 183, 259],
+    facePct: [0.519, 0.26],
+    backPct: [0.44, 0.45],
+  },
+  'priest-female': {
+    file: 'priest-female-idle',
+    crop: [128, 16, 147, 257],
+    facePct: [0.415, 0.23],
+    backPct: [0.38, 0.42],
+  },
   swordmaster: {
     file: 'swordmaster-c',
     crop: [56, 4, 102, 134],
@@ -51,9 +110,9 @@ const HERO_CROPS: Readonly<Record<CharacterId, HeroCropSpec>> = {
   },
   asura: {
     file: 'asura-idle',
-    crop: [83, 38, 220, 236],
-    facePct: [0.45, 0.24],
-    backPct: [0.38, 0.43],
+    crop: [107, 53, 212, 220],
+    facePct: [0.434, 0.21],
+    backPct: [0.38, 0.42],
   },
 };
 
@@ -73,36 +132,6 @@ function loadCachedImage(src: string): Promise<HTMLImageElement> {
   return cached;
 }
 
-function drawWeaponOnCanvas2D(
-  ctx: CanvasRenderingContext2D,
-  weaponImg: CanvasImageSource,
-  imgW: number,
-  imgH: number,
-  span: BladeSpan,
-  typeScale: number,
-  enhStyle: EnhanceGlowStyle | null,
-): void {
-  const dx = span.tipX - span.hiltX;
-  const dy = span.tipY - span.hiltY;
-  const len = Math.hypot(dx, dy);
-  if (len < 6 || imgW <= 0 || imgH <= 0) return;
-
-  const angle = Math.atan2(dy, dx);
-  const drawLen = len * typeScale;
-  const scaleX = drawLen / (imgW * 0.74);
-  const scaleY = scaleX;
-
-  ctx.save();
-  ctx.translate(span.hiltX, span.hiltY);
-  ctx.rotate(angle);
-  if (enhStyle && enhStyle.level >= 10) {
-    ctx.shadowColor = enhStyle.colorCss;
-    ctx.shadowBlur = enhStyle.level >= 13 ? 3.5 : enhStyle.level >= 12 ? 2.2 : 1.4;
-  }
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(weaponImg, -imgW * 0.22 * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
-  ctx.restore();
-}
 
 function drawBackWingsOnCanvas(canvas: HTMLCanvasElement, style: BackWingStyle): void {
   const ctx = canvas.getContext('2d');
@@ -208,13 +237,15 @@ export interface HeroPreviewHandle {
 
 export interface HeroPreviewOptions {
   characterId: CharacterId;
+  modelId?: string;
   appearance: ResolvedAppearance;
   compact?: boolean;
 }
 
 export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandle {
   const { characterId, appearance, compact } = options;
-  const spec = HERO_CROPS[characterId];
+  const effectiveModelId = options.modelId || appearance.modelId || characterId;
+  const spec = HERO_CROPS[effectiveModelId] ?? HERO_CROPS[characterId]!;
   const [, , cw, ch] = spec.crop;
   const [padL, padT, padR, padB] = spec.pad ?? [0, 0, 0, 0];
   const canvasW = cw + padL + padR;
@@ -261,8 +292,9 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
   bodyWrap.appendChild(heroCanvas);
 
   let cancelled = false;
+  const overlayWeapon = shouldOverlayWeaponArt(appearance);
   const weaponPromise =
-    characterId === 'swordmaster' && appearance.weaponArtKey
+    overlayWeapon && appearance.weaponArtKey
       ? loadCachedImage(weaponArtPath(appearance.weaponArtKey)).catch(() => null)
       : Promise.resolve(null);
 
@@ -276,8 +308,8 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
     ctx.drawImage(img, sx, sy, sw, sh, padL, padT, sw, sh);
     const imgData = ctx.getImageData(0, 0, canvasW, canvasH);
     let bladeSpan: BladeSpan | null = null;
-    if (characterId === 'swordmaster') {
-      bladeSpan = extractAndEraseSwordmasterBlade(imgData.data, canvasW, { x: padL, y: padT, width: sw, height: sh });
+    if (overlayWeapon) {
+      bladeSpan = extractAndEraseHeroBlade(effectiveModelId, imgData.data, canvasW, { x: padL, y: padT, width: sw, height: sh }, 'preview');
     }
     recolorHeroFramePixels(imgData.data, canvasW, { x: padL, y: padT, width: sw, height: sh }, appearance);
     ctx.putImageData(imgData, 0, 0);
@@ -290,6 +322,7 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
         weaponImg.naturalWidth,
         weaponImg.naturalHeight,
         {
+          behindHand: bladeSpan.behindHand,
           hiltX: padL + bladeSpan.hiltX,
           hiltY: padT + bladeSpan.hiltY,
           tipX: padL + bladeSpan.tipX,

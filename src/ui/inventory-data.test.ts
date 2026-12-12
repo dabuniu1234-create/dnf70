@@ -1,9 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_REGISTRY, LOADOUT_PRESETS, MATERIAL } from '../data/equipment';
-import { EquipmentBag, getItem, type EquipSlot } from '../sim/equipment';
-import { buildInventoryView, createStarterBag, describeLayer, describeSkillMod, equipFromBagSafely, formatNumber, itemViewOf, STARTER_BAG_ITEMS, STARTER_GOLD, unequipSafely } from './inventory-data';
+import { createInstance, EquipmentBag, getItem, type EquipSlot } from '../sim/equipment';
+import { buildInventoryView, compareCandidateWithEquipped, compareItemWithEquipped, createStarterBag, describeLayer, describeSkillMod, equipFromBagSafely, formatNumber, itemViewOf, STARTER_BAG_ITEMS, STARTER_GOLD, unequipSafely } from './inventory-data';
 
 describe('inventory-data · 背包 / 装备栏视图', () => {
+  it('商店可对比未购买的武器，不改背包、已穿戴装备或钱包', () => {
+    const bag = createStarterBag('swordmaster');
+    const snapshot = structuredClone([bag.state, bag.wallet]);
+    const item = createInstance(getItem(EQUIPMENT_REGISTRY, 'wp_blue60_katana'), 'preview:katana');
+    expect(compareItemWithEquipped(item, bag).verdict).toBe('none');
+    const preview = compareCandidateWithEquipped(item, bag);
+    expect(preview.equippedName).toBeTruthy();
+    expect(preview.score).toBeGreaterThan(0);
+    const same = compareCandidateWithEquipped(bag.loadout.weapon!, bag);
+    expect(same.scoreDelta).toBe(0);
+    expect(same.score).toBeGreaterThan(0);
+    expect(preview.diffs.length).toBeGreaterThan(0);
+    expect([bag.state, bag.wallet]).toEqual(snapshot);
+  });
+
   it('describeLayer：按 STAT_KEYS 顺序只列非 0 项，百分比 key 带 %', () => {
     expect(describeLayer({ str: 30, weaponPhys: 520, pcrit: 10 })).toEqual(['力量 +30', '武器物攻 +520', '物理暴击 +10%']);
     expect(describeLayer({})).toEqual([]);
@@ -30,7 +45,7 @@ describe('inventory-data · 背包 / 装备栏视图', () => {
     expect(view.totals.length).toBeGreaterThan(0);
     // blue60 预设武器 = 万仞圣光剑（光剑 → 光属性攻击）
     expect(view.weaponElement).toBe('光属性攻击');
-    expect(view.capacity).toEqual({ used: STARTER_BAG_ITEMS.length, max: 48 });
+    expect(view.capacity).toEqual({ used: STARTER_BAG_ITEMS.length, max: 168 });
     // 14 个部位都有格子，手镯 / 戒指带序号
     expect(view.equipment).toHaveLength(14);
     expect(view.equipment.find((entry) => entry.slot === 'ring2')?.label).toBe('戒指 2');

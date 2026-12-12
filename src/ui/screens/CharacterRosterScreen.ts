@@ -1,5 +1,5 @@
 import { getCharacter, isCharacterId } from '../../data/characters';
-import { professionForCombat } from '../../data/characters/careers';
+import { modelIdFor, professionForCombat } from '../../data/characters/careers';
 import { MAX_CHARACTERS, type CharacterSave } from '../../save';
 import { createCharacterMotionPreview } from '../character-motion-preview';
 import { button, el, isEscapeKey } from '../dom';
@@ -72,7 +72,7 @@ export function showCharacterRosterScreen(options: CharacterRosterOptions): Scre
       slot.appendChild(el('span', 'character-slot-level', `Lv.${profile.level}`));
       if (character) {
         const preview = createCharacterMotionPreview();
-        preview.show(profile.name, character.id, character.id);
+        preview.show(profile.name, modelIdFor(profile.classId, profile.gender), character.id);
         preview.canvas.setAttribute('aria-hidden', 'true');
         slot.appendChild(preview.canvas);
         mount.addCleanup(preview.dispose);

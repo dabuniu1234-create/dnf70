@@ -20,6 +20,7 @@
 import { resolveAppearance, type ResolvedAppearance } from '../data/appearance';
 import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
 import { isBaseProfessionId, isCharacterId, type CharacterId } from '../data/characters';
+import { modelIdFor } from '../data/characters/careers';
 import { NEW_CHARACTER_GOLD, NEW_CHARACTER_LEVEL } from '../data/characters/creation';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
 import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
@@ -461,9 +462,16 @@ class FlowController {
     return wardrobe;
   }
 
+  /** 解析指定角色当前使用的美术模型 ID（区分基础职业男 / 女形象） */
+  activeModelIdFor(characterId: CharacterId = this.state.characterId): string {
+    if (this.careerTrial) return characterId;
+    const saved = this.save.progressOf(this.saveIdFor(characterId));
+    return modelIdFor(characterId, saved?.gender);
+  }
+
   /** 解析指定角色当前的统一外观（装备品级 / 武器装扮 / 强化流光 / 时装 / 光环 / 宠物） */
   appearanceFor(characterId: CharacterId = this.state.characterId): ResolvedAppearance {
-    return resolveAppearance(characterId, this.bagFor(characterId), this.wardrobeFor(characterId));
+    return resolveAppearance(characterId, this.bagFor(characterId), this.wardrobeFor(characterId), undefined, undefined, this.activeModelIdFor(characterId));
   }
 
   /** 当前开着的面板（null = 没开） */
@@ -493,7 +501,7 @@ class FlowController {
     if (kind === 'inventory') {
       this.panel = showInventoryScreen({
         ...common,
-        character: { name: characterName, characterId, level: this.characterLevelFor(characterId) },
+        character: { name: characterName, characterId, modelId: this.activeModelIdFor(characterId), level: this.characterLevelFor(characterId) },
         bag: this.bagFor(characterId),
         fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
         wardrobe: this.wardrobeFor(characterId),
@@ -504,6 +512,7 @@ class FlowController {
       this.panel = showCharacterStatusScreen({
         parent,
         characterId,
+        modelId: this.activeModelIdFor(characterId),
         name: characterName,
         level: this.characterLevelFor(characterId),
         bag: this.bagFor(characterId),
@@ -559,6 +568,7 @@ class FlowController {
       this.panel = showCashShopScreen({
         parent,
         characterId,
+        modelId: this.activeModelIdFor(characterId),
         bag: this.bagFor(characterId),
         wardrobe: this.wardrobeFor(characterId),
         onSetLevel: (level) => this.setCharacterLevel(characterId, level),
@@ -696,6 +706,7 @@ class FlowController {
           player: {
             name: this.state.characterName,
             characterId: this.state.characterId,
+            modelId: this.activeModelIdFor(this.state.characterId),
             level: this.characterLevelFor(this.state.characterId),
             getLevel: () => this.characterLevelFor(this.state.characterId),
           },
@@ -745,14 +756,18 @@ class FlowController {
     this.state.characterId = profile.classId;
     this.state.characterName = profile.name;
     this.state.fatigue = profile.fatigue;
-    this.driver?.start(FLOW_SCENE.town, { characterId: profile.classId, characterName: profile.name });
+    this.driver?.start(FLOW_SCENE.town, {
+      characterId: profile.classId,
+      modelId: modelIdFor(profile.classId, profile.gender),
+      characterName: profile.name,
+    });
   }
 
   private enterDungeon(entry: DungeonEntry): void {
     this.state.fatigue = spendFatigue(this.state.fatigue, entry.fatigue);
     this.save.setFatigue(this.saveIdFor(this.state.characterId), this.state.fatigue);
     this.flushProgress();
-    const launch = launchFor(entry, this.state.characterId, this.state.characterName);
+    const launch = launchFor(entry, this.state.characterId, this.state.characterName, this.activeModelIdFor(this.state.characterId));
     this.driver?.start(FLOW_SCENE.game, launch);
   }
 

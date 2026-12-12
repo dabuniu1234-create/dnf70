@@ -5,7 +5,7 @@
  * - NPC_ACTION_FOR_KIND：规格 §3 的每个 kind 都有处理器（NpcDialogScreen 的 dispatch 按 NpcAction 穷举）；
  * - listXxx(bag)：出售 / 分解只列背包装备（身上穿着的不能卖 / 拆，与 trade.ts 一致）；增幅 / 红字 / 附魔
  *   连身上穿着的一起列（EquipmentBag.amplify 等按 uid 找，背包与装备栏都能操作），筛选条件与规则层的 preview / canXxx 一致；
- * - repairPolicyFor(npcId)：赛丽亚 / 凯丽收费修全部（金币 = 缺失耐久 × 10）、林纳斯免费只修武器（trade.ts repairAll 的 RepairOptions）；
+ * - repairPolicyFor：林纳斯修理背包与身上装备，武器免费。
  * - applyTradeResult：trade.ts 的四个操作是纯函数（返回新 bag / wallet），这里把结果写回 EquipmentBag.state；
  * - 文案（结果飘字 / 失败原因）只做排版，数值全部来自规则层（成功率 / 费用 / 产出表）。
  *
@@ -68,7 +68,7 @@ export const NPC_ACTIONS = [
   'disassemble',
   'repair',
   'enchant',
-  'placeholder-shop',
+  'shop',
   'placeholder-materials',
   'show-hint',
   'open-skill-window',
@@ -87,7 +87,7 @@ export const NPC_ACTION_FOR_KIND: Readonly<Record<NpcOptionKind, NpcAction>> = O
   enchant: 'enchant',
   disassemble: 'disassemble',
   repair: 'repair',
-  shop: 'placeholder-shop',
+  shop: 'shop',
   materials: 'placeholder-materials',
   skillWindow: 'open-skill-window',
   training: 'enter-training',
@@ -118,8 +118,8 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   },
   disassemble: { title: '分解装备', note: '林纳斯：分解背包装备获得无色小晶块（白 10 / 蓝 30 / 紫 80 / 粉 200 / SS 500）；身上穿着的装备请先脱下。' },
   repair: { title: '修理装备', note: '' },
-  enchant: { title: '附魔', note: '罗莉安：先选卡片，再选装备；每个部位最多 1 条附魔，新附魔覆盖旧附魔；属性攻击只能附在武器上。' },
-  'placeholder-shop': { title: '商店', note: '', placeholder: '商店即将开放（消耗品 / 附魔卡片数据未做）' },
+  enchant: { title: '附魔', note: '罗莉安：先选装备，再选卡片；每个部位最多 1 条附魔，新附魔覆盖旧附魔；属性攻击只能附在武器上。' },
+  shop: { title: '专卖商城', note: '' },
   'placeholder-materials': { title: '材料商店', note: '', placeholder: '材料商店即将开放（无色小晶块 / 炉岩碳 / 矛盾的结晶体 ※ 价格未定）' },
   'show-hint': { title: '', note: '' },
   'open-skill-window': { title: '技能咨询', note: '打开技能窗口（K）。' },
@@ -210,6 +210,15 @@ export interface ShopGroup {
   readonly items: readonly ItemDef[];
 }
 
+export function shopCategory(slot: SlotFamily | undefined) {
+  switch (slot) {
+    case 'weapon': return '武器';
+    case 'top': case 'shoulder': case 'bottom': case 'belt': case 'shoes': return '防具';
+    case 'necklace': case 'bracelet': case 'ring': return '首饰';
+    default: return '特殊';
+  }
+}
+
 /** 蓝白装备商店按部位分组（顺序 = SHOP_LOW_EQUIPMENT 的陈列顺序：武器 → 防具 → 首饰 → …） */
 export function groupShopEquipment(defs: readonly ItemDef[] = SHOP_LOW_EQUIPMENT): ShopGroup[] {
   const groups = new Map<SlotFamily, ItemDef[]>();
@@ -256,7 +265,7 @@ export function nextShopUid(characterId: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// 修理（赛丽亚 / 凯丽收费全部 / 林纳斯免费限武器）
+// 装备修理
 // ---------------------------------------------------------------------------
 
 export interface RepairPolicy {
@@ -265,15 +274,18 @@ export interface RepairPolicy {
   readonly note: string;
 }
 
-/** 按 NPC 判断修理策略：linus = 免费、只修武器；其它（赛丽亚 / 凯丽 / 缺省）= 收费修背包 + 身上全部装备（凯丽的「装备强化」已删，改为修理） */
 export function repairPolicyFor(npcId: string): RepairPolicy {
-  if (npcId === 'linus') {
-    const options: RepairOptions = Object.freeze({ free: true, slots: Object.freeze<readonly SlotFamily[]>(['weapon']) });
-    return { options, title: '修理武器', note: '林纳斯：免费修理，仅限武器（背包 + 身上）。' };
-  }
-  const options: RepairOptions = Object.freeze({});
-  const who = npcId === 'kiri' ? '凯丽' : '赛丽亚';
-  return { options, title: '修理装备', note: `${who}：背包 + 身上装备耐久回满，金币 = 缺失耐久 × 10。` };
+  const freeWeapons = npcId === 'linus';
+  return {
+    options: freeWeapons ? { freeWeapons } : {},
+    title: '修理装备',
+    note: freeWeapons ? '武器免费，其他装备每点耐久 10 金币' : '每点耐久 10 金币',
+  };
+}
+
+export function listRepairEquipment(bag: EquipmentBag): NpcItemEntry[] {
+  return entriesOf(bag, (_, def) => isEquipment(def), true)
+    .sort((a, b) => Number(b.equipped) - Number(a.equipped));
 }
 
 export interface RepairPreview {
@@ -287,10 +299,10 @@ export function previewRepair(bag: EquipmentBag, policy: RepairPolicy): RepairPr
   const options = policy.options;
   const items = entriesOf(
     bag,
-    (instance, def) => isEquipment(def) && instance.durability < MAX_DURABILITY && (!options.slots || (def.slot !== undefined && options.slots.includes(def.slot))),
+    (instance, def) => isEquipment(def) && instance.durability < MAX_DURABILITY && (!options.uids || options.uids.has(instance.uid)) && (!options.slots || (def.slot !== undefined && options.slots.includes(def.slot))),
     true,
   );
-  const cost = options.free ? 0 : items.reduce((sum, entry) => sum + repairCost(entry.instance, entry.def), 0);
+  const cost = items.reduce((sum, entry) => sum + repairCost(entry.instance, entry.def, options), 0);
   return { count: items.length, cost, items };
 }
 

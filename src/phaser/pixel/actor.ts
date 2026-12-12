@@ -138,10 +138,10 @@ export interface ActorSkin {
   scale: number;
 }
 
-/** 三职业皮肤 */
-export function skinForCharacter(characterId: string): ActorSkin {
+/** 角色皮肤：允许按异性别外观 modelId 加载独立高清图集 */
+export function skinForCharacter(characterId: string, modelId?: string): ActorSkin {
   const palette = CLASS_PALETTES[characterId as 'swordmaster'] ?? CLASS_PALETTES.swordmaster;
-  return { id: characterId, palette, scale: 1 };
+  return { id: modelId || characterId, palette, scale: 1 };
 }
 
 /** 由 MonsterDef.greybox（宽高 + 三色 + 体形）得到怪物皮肤：人形拿爪，其余按体形画 */

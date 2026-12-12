@@ -54,7 +54,7 @@ export const PROFESSIONS: readonly Profession[] = [
         gender: 'female',
         label: '女',
         modelId: 'sword-female',
-        hasSpriteArt: false,
+        hasSpriteArt: true,
         story: '曾被帝国实验改造右臂、历经魔剑转移风暴幸存下来的女鬼剑士。她将异变的魔手与反抗军剑术融为一体，佩剑踏入艾尔文防线寻找彻底解放魔剑之力的道路。',
       },
     ],
@@ -85,7 +85,7 @@ export const PROFESSIONS: readonly Profession[] = [
         gender: 'male',
         label: '男',
         modelId: 'gun-male',
-        hasSpriteArt: false,
+        hasSpriteArt: true,
         story: '来自无法地带、性格沉稳果敢的天界男枪手。他精通精密火器改造与高速体术射击，跨越天空之海来到阿拉德大陆，以冷静精准的火力压制迎击强敌。',
       },
       { gender: 'female', label: '女', modelId: 'gun', hasSpriteArt: true },
@@ -117,7 +117,7 @@ export const PROFESSIONS: readonly Profession[] = [
         gender: 'male',
         label: '男',
         modelId: 'mage-male',
-        hasSpriteArt: false,
+        hasSpriteArt: true,
         story: '重获不死秘术「黑暗之眼」的魔界少年魔法师。他能毫不停歇地抽取元素魔力并化为连绵不绝的法术轰击，带着桀骜不驯的锐气来到艾尔文防线历练。',
       },
       { gender: 'female', label: '女', modelId: 'mage', hasSpriteArt: true },
@@ -150,7 +150,7 @@ export const PROFESSIONS: readonly Profession[] = [
         gender: 'female',
         label: '女',
         modelId: 'fighter-female',
-        hasSpriteArt: false,
+        hasSpriteArt: true,
         story: '在德罗斯与虚祖武道圣地修行的女格斗家。她把全身灵气与敏捷步法练至化境，面对格兰之森涌出的魔物，随时准备以疾风骤雨般的踢技与拳劲撕开防线。',
       },
     ],
@@ -181,8 +181,8 @@ export const PROFESSIONS: readonly Profession[] = [
         gender: 'female',
         label: '女',
         modelId: 'priest-female',
-        hasSpriteArt: false,
-        story: '承受神圣启示洗礼、信念坚定的教团女圣职者。她手持镶金战斧与十字圣徽踏出修道院，既能以神圣祝福守护同伴，也能用虔诚烈焰净化一切黑暗伪装者。',
+        hasSpriteArt: true,
+        story: '承受神圣启示洗礼、信念坚定的教团女圣职者。她手持神圣长法杖与十字圣徽踏出修道院，既能以神圣祝福守护同伴，也能用虔诚烈焰净化一切黑暗伪装者。',
       },
     ],
     style: '用重击争取先手，在交战间隙恢复体力。',
@@ -206,4 +206,13 @@ export const PROFESSIONS: readonly Profession[] = [
 
 export function professionForCombat(id: string): Profession | undefined {
   return PROFESSIONS.find((profession) => profession.careers.some((career) => career.combatId === id));
+}
+
+/** 按基础职业 ID 与性别解析实际使用的美术模型 ID（无独立性别图集时回退基础职业 ID） */
+export function modelIdFor(classId: string, gender?: GenderId): string {
+  const profession = PROFESSIONS.find((entry) => entry.id === classId);
+  if (!profession) return classId;
+  const preferred = gender ? profession.genders.find((entry) => entry.gender === gender) : undefined;
+  const option = preferred ?? profession.genders.find((entry) => entry.gender === profession.defaultGender) ?? profession.genders[0];
+  return option?.hasSpriteArt ? option.modelId : classId;
 }

@@ -115,6 +115,16 @@ describe('validateSaveData · 结构校验（不修补）', () => {
 });
 
 describe('normalizeSaveData · 读档修补（永不抛错）', () => {
+  it('按装备保留强化充能，旧存档不要求充能字段', () => {
+    const save = makeSave();
+    const uid = save.characters[0]!.equipment.weapon!;
+    const item = save.items.find(entry => entry.uid === uid)!;
+    expect(item.enhanceCharge).toBeUndefined();
+    const charged = { ...save, items: save.items.map(entry => entry.uid === uid ? { ...entry, enhanceCharge: 75 } : entry) };
+    expect(validateSaveData(charged).ok).toBe(true);
+    expect(normalizeSaveData(JSON.parse(JSON.stringify(charged)))!.data.items.find(entry => entry.uid === uid)?.enhanceCharge).toBe(75);
+  });
+
   it('缺字段补默认；悬空引用删除；孤儿实例归还第一个角色背包；注册表外的 itemId 保留', () => {
     const save = makeSave();
     const sparse = JSON.parse(JSON.stringify(save)) as Record<string, unknown>;

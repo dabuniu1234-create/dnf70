@@ -81,7 +81,7 @@ import { actionHint, type KeyHint } from '../../ui/keys';
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
-import { PixelStage } from '../pixel/stage';
+import { applyGameplayZoom, PixelStage } from '../pixel/stage';
 import { themeForDungeon } from '../pixel/themes';
 import { HeroAppearanceOverlay } from '../pixel/actor-appearance';
 import { ActorLibrary } from '../pixel/actor-library';
@@ -189,6 +189,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private actors?: ActorLibrary;
   private hudElapsedMs = 0;
   private characterId = DEFAULT_CHARACTER_ID;
+  private modelId: string = DEFAULT_CHARACTER_ID;
 
   constructor() {
     super(SCENE_KEYS.game);
@@ -197,7 +198,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   preload(): void {
     const launch = readGameLaunch(this.scene.settings.data);
     queueStageArt(this, themeForDungeon(launch.dungeonId).id);
-    queueHeroArt(this, launch.characterId, true);
+    queueHeroArt(this, launch.modelId || launch.characterId, true);
     queueAppearanceArt(this);
     queueCombatFx(this);
     trackSceneLoading(this, '正在加载地下城…');
@@ -222,7 +223,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     // 启动参数：城镇给出 GameLaunch（角色 / 条目 / 通关条件）；缺省回退训练场 + 剑魂
     const launch = readGameLaunch(this.scene.settings.data);
     this.characterId = launch.characterId;
-    this.skin = skinForCharacter(launch.characterId);
+    this.modelId = launch.modelId || launch.characterId;
+    this.skin = skinForCharacter(launch.characterId, this.modelId);
     const heroName = launch.characterName || TRAINING_HERO.name;
 
     // —— 规则世界（剑魂：SwordmasterCombatWorld；狂战士：BerserkerCombatWorld；阿修罗等：通用世界 + 职业被动层） ——
@@ -275,6 +277,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (savedSlots && this.hero.skills) this.hero.skills.slots.splice(0, this.hero.skills.slots.length, ...savedSlots);
 
     // —— 表现：像素舞台（按副本主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
+    applyGameplayZoom(this);
     this.room = new PixelStage(this, themeForDungeon(launch.dungeonId).id);
     this.actors = new ActorLibrary(this);
     this.actors.preload(this.skin.id, this.skin.palette);
@@ -603,6 +606,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       gfx.lineStyle(1.5, 0xffffff, 0.9).strokeCircle(0, -6, 6);
       const label = this.add
         .text(drop.x, 0, drop.label, {
+          resolution: this.cameras.main.zoom,
           fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
           fontSize: '11px',
           fontStyle: 'bold',
@@ -646,6 +650,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const gy = this.room?.groundY ?? 0;
     const text = this.add
       .text(this.hero.pos.x, gy + this.hero.pos.y - this.hero.pos.z - 68, `拾取：${drop.label}`, {
+        resolution: this.cameras.main.zoom,
         fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
         fontSize: '12px',
         fontStyle: 'bold',
@@ -712,6 +717,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.roomGateGfx = g;
       this.roomGateLabel = this.add
         .text(gx, gy - 6, '进入下一房间 →', {
+          resolution: this.cameras.main.zoom,
           fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
           fontSize: '13px',
           fontStyle: 'bold',
@@ -827,7 +833,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   private syncView(delta: number, snap: boolean): void {
     const camera = this.cameras.main;
-    const target = Phaser.Math.Clamp(this.hero.pos.x - camera.width / 2, 0, Math.max(0, ROOM.width - camera.width));
+    const target = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
     const blend = snap ? 1 : 1 - Math.pow(1 - this.resolved.cameraLerp, Math.max(1, delta / (1000 / 60)));
     camera.scrollX += (target - camera.scrollX) * blend;
     this.room?.sync(camera.scrollX, delta);
@@ -842,6 +848,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         this.hero.facing,
         this.time.now,
         this.hero.state === 'dead',
+        this.hero.state === 'move' ? this.heroGait.gait : 'idle',
       );
     }
     for (const view of this.dummies.values()) view.sync(false);
@@ -941,7 +948,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   }
 
   private layout(): void {
+    applyGameplayZoom(this);
     this.room?.layout();
+    const camera = this.cameras.main;
+    camera.scrollX = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
+    this.room?.sync(camera.scrollX, 0);
     this.projection?.apply();
   }
 
@@ -1054,7 +1065,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       potions: { hp: this.hpPotions, mp: this.mpPotions },
       roomGateOpen: this.roomGateOpen,
       room: { width: ROOM.width, depth: ROOM.depth, bounds: DEFAULT_BOUNDS },
-      view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0, scrollX: this.cameras.main.scrollX, damageTexts: this.countDamageTexts() },
+      view: { width: this.scale.width, height: this.scale.height, zoom: this.cameras.main.zoom, groundY: this.room?.groundY ?? 0, scrollX: this.cameras.main.scrollX, damageTexts: this.countDamageTexts() },
       tuning: this.resolved,
     };
   }

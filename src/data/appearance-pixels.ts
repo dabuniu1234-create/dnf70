@@ -11,7 +11,7 @@ import {
   ARMOR_MATERIAL_MODS,
   ARMOR_RARITY_PALETTES,
   AVATAR_PALETTES,
-  HERO_ANCHOR_SPECS,
+  heroAnchorFor,
   WEAPON_COSMETIC_STYLES,
   WEAPON_RARITY_TINTS,
   enhanceGlowStyle,
@@ -28,7 +28,16 @@ export interface FrameRect {
   readonly height: number;
 }
 
+type SwordmasterPose = 'preview' | 'idle' | 'walk' | 'move';
+const PALM_POINTS: Record<SwordmasterPose, readonly (readonly [number, number])[]> = {
+  move: [[79, 71], [80, 70], [81, 71], [86, 71]],
+  walk: [[118, 75], [118, 70], [119, 68], [118, 70]],
+  idle: [[118, 73]],
+  preview: [[62, 69]],
+};
+
 export interface BladeSpan {
+  readonly behindHand?: boolean;
   readonly hiltX: number;
   readonly hiltY: number;
   readonly tipX: number;
@@ -92,8 +101,13 @@ function isCyanSwordPixel(r: number, g: number, b: number): boolean {
   return b > 125 && g > 105 && b - r > 25 && g - r > 15;
 }
 
+function isSwordSteelPixel(r: number, g: number, b: number, luma: number, sat: number): boolean {
+  if (Math.abs(r - g) > 18 || Math.abs(g - b) > 20 || Math.abs(r - b) > 24) return false;
+  return sat < 0.24 && luma >= 0.32 && luma <= 0.96;
+}
+
 function isWeaponPixel(
-  characterId: ResolvedAppearance['characterId'],
+  modelId: string,
   r: number,
   g: number,
   b: number,
@@ -102,13 +116,28 @@ function isWeaponPixel(
   rx: number,
   ry: number,
 ): boolean {
-  if (characterId === 'swordmaster') {
+  if (modelId === 'swordmaster') {
     return isCyanSwordPixel(r, g, b);
   }
-  if (characterId === 'berserker') {
+  if (modelId === 'berserker') {
     return r > 152 && r - g > 68 && r - b > 48;
   }
-  return characterId === 'asura' && sat < 0.25 && luma > 0.62 && ry > 0.12 && ry < 0.66 && rx > 0.52;
+  if (modelId === 'sword' || modelId === 'sword-female') {
+    return isSwordSteelPixel(r, g, b, luma, sat) && ry > 0.48 && (rx > 0.48 || rx < 0.36);
+  }
+  if (modelId === 'gun' || modelId === 'gun-male') {
+    return ry > 0.22 && ry < 0.62 && rx > 0.56 && (luma > 0.34 || (r > g + 8 && sat > 0.16));
+  }
+  if (modelId === 'mage' || modelId === 'mage-male') {
+    return ry > 0.05 && ry < 0.68 && rx > 0.56 && luma > 0.24;
+  }
+  if (modelId === 'fighter') {
+    return sat < 0.28 && luma > 0.50 && ry > 0.30 && ry < 0.56 && (rx > 0.46 || rx < 0.42);
+  }
+  if (modelId === 'priest' || modelId === 'priest-female') {
+    return rx > 0.55 && ry < 0.65 && luma > 0.22;
+  }
+  return modelId === 'asura' && sat < 0.25 && luma > 0.62 && ry > 0.12 && ry < 0.66 && rx > 0.52;
 }
 
 /**
@@ -123,6 +152,7 @@ export function extractAndEraseSwordmasterBlade(
   data: Uint8ClampedArray,
   imageWidth: number,
   rect: FrameRect,
+  pose?: SwordmasterPose,
 ): BladeSpan | null {
   const cyanPts: { x: number; y: number }[] = [];
   const cyanSet = new Set<number>();
@@ -293,6 +323,7 @@ export function extractAndEraseSwordmasterBlade(
       for (let dx = -3; dx <= 3; dx++) {
         const nx = p.x + dx;
         if (nx < 0 || nx >= rect.width) continue;
+        if (Math.hypot(nx - hiltX, ny - hiltY) <= 4.5) continue;
         const key = ny * rect.width + nx;
         if (cyanSet.has(key)) continue;
         // 保护握柄后方及紧贴握柄处的手掌轮廓
@@ -312,7 +343,222 @@ export function extractAndEraseSwordmasterBlade(
     }
   }
 
+  if (pose) {
+    // 原图集每帧的掌心坐标。预览裁切自待机第 0 帧的 (56, 4)。
+    const col = Math.floor(rect.x / rect.width) % 4;
+    const points = PALM_POINTS[pose];
+    const [palmX, palmY] = points[col % points.length]!;
+    // 只清除拳头外露的护手、柄尾及剑芯，保留手指和袖口。
+    for (let y = -14; y <= 11; y++) {
+      for (let x = -15; x <= 12; x++) {
+        const lx = palmX + x;
+        const ly = palmY + y;
+        if (lx < 0 || ly < 0 || lx >= rect.width || ly >= rect.height) continue;
+        const i = ((rect.y + ly) * imageWidth + rect.x + lx) * 4;
+        if (data[i]! > data[i + 2]! + 15) continue;
+        const erase = pose === 'move'
+          ? x <= -3 && y >= -1 && y <= 8 && x + y < 2
+          : (x >= 0 && y <= -4) || (x >= 2 && y <= -1) ||
+            (y >= 4 && x >= (pose === 'walk' && col === 0 ? -6 : -4) && x <= 3);
+        if (erase) data[i + 3] = 0;
+      }
+    }
+    return { hiltX: palmX, hiltY: palmY, tipX, tipY, behindHand: true };
+  }
   return { hiltX, hiltY, tipX, tipY };
+}
+
+/**
+ * 在基础鬼剑士（`sword`）待机 / 走动 / 奔跑单帧中提取长剑握柄→剑尖，
+ * 擦除悬空金属剑身与外轮廓（同时保留 leg/衣摆重叠处的身体完整性），以便叠绘真实武器与武器装扮。
+ */
+export function extractAndEraseSwordBlade(
+  data: Uint8ClampedArray,
+  imageWidth: number,
+  rect: FrameRect,
+): BladeSpan | null {
+  let minY = rect.height;
+  let maxY = -1;
+  for (let ly = 0; ly < rect.height; ly++) {
+    const rowOff = (rect.y + ly) * imageWidth;
+    for (let lx = 0; lx < rect.width; lx++) {
+      if (data[(rowOff + rect.x + lx) * 4 + 3]! >= 25) {
+        if (ly < minY) minY = ly;
+        if (ly > maxY) maxY = ly;
+      }
+    }
+  }
+  if (maxY < minY) return null;
+  const bh = Math.max(1, maxY - minY + 1);
+
+  // 用胸腰段（25%..44% 身高）重心作为躯干参考 X，避免剑刃与披风偏置
+  let torsoSumX = 0;
+  let torsoN = 0;
+  const tStartY = Math.max(0, Math.floor(minY + bh * 0.25));
+  const tEndY = Math.min(rect.height - 1, Math.ceil(minY + bh * 0.44));
+  for (let ly = tStartY; ly <= tEndY; ly++) {
+    const rowOff = (rect.y + ly) * imageWidth;
+    for (let lx = 0; lx < rect.width; lx++) {
+      if (data[(rowOff + rect.x + lx) * 4 + 3]! >= 40) {
+        torsoSumX += lx;
+        torsoN += 1;
+      }
+    }
+  }
+  const torsoCx = torsoN > 0 ? torsoSumX / torsoN : rect.width * 0.5;
+  const waistY = minY + bh * 0.50;
+  const marginX = bh * 0.135;
+
+  const rightPts: { x: number; y: number }[] = [];
+  const leftPts: { x: number; y: number }[] = [];
+  const handPts: { x: number; y: number }[] = [];
+
+  for (let ly = Math.floor(minY + bh * 0.40); ly < rect.height; ly++) {
+    const ry = (ly - minY) / bh;
+    const rowOff = (rect.y + ly) * imageWidth;
+    for (let lx = 0; lx < rect.width; lx++) {
+      const idx = (rowOff + rect.x + lx) * 4;
+      if (data[idx + 3]! < 25) continue;
+      const r = data[idx]!;
+      const g = data[idx + 1]!;
+      const b = data[idx + 2]!;
+      const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const maxc = Math.max(r, g, b);
+      const minc = Math.min(r, g, b);
+      const sat = maxc > 0 ? (maxc - minc) / maxc : 0;
+
+      // 鬼手握柄区域（暗红/深红手套）
+      if (ry >= 0.40 && ry <= 0.64 && Math.abs(lx - torsoCx) <= bh * 0.24 && r > 102 && r - g > 26 && r - b > 20) {
+        handPts.push({ x: lx, y: ly });
+      }
+      if (ry < 0.45) continue;
+      if (!isSwordSteelPixel(r, g, b, luma, sat)) continue;
+
+      if (lx > torsoCx + marginX) rightPts.push({ x: lx, y: ly });
+      else if (lx < torsoCx - marginX && ry >= 0.52) leftPts.push({ x: lx, y: ly });
+    }
+  }
+
+  const pts = rightPts.length >= leftPts.length ? rightPts : leftPts;
+  if (pts.length < 18) return null;
+
+  const dirSign = pts === rightPts ? 1 : -1;
+  // 按相对 (torsoCx, waistY) 的距离降序，取最外端 10% 平均作为剑尖
+  const sortedByDist = [...pts].sort(
+    (a, b) => Math.hypot(b.x - torsoCx, b.y - waistY) - Math.hypot(a.x - torsoCx, a.y - waistY),
+  );
+  const tipCount = Math.max(4, Math.min(18, Math.floor(sortedByDist.length * 0.08)));
+  let tipX = 0;
+  let tipY = 0;
+  for (let i = 0; i < tipCount; i++) {
+    tipX += sortedByDist[i]!.x;
+    tipY += sortedByDist[i]!.y;
+  }
+  tipX /= tipCount;
+  tipY /= tipCount;
+
+  // 握柄优先取鬼手下缘（持剑手心），否则沿内侧剑根兜底
+  let hiltX = torsoCx - dirSign * bh * 0.04;
+  let hiltY = minY + bh * 0.53;
+  if (handPts.length >= 6) {
+    const sortedHand = [...handPts].sort((a, b) => b.y - a.y);
+    const takeN = Math.max(4, Math.floor(sortedHand.length * 0.28));
+    let hx = 0;
+    let hy = 0;
+    for (let i = 0; i < takeN; i++) {
+      hx += sortedHand[i]!.x;
+      hy += sortedHand[i]!.y;
+    }
+    hiltX = hx / takeN + dirSign * 2;
+    hiltY = hy / takeN + 2;
+  } else {
+    const inward = sortedByDist.slice(-tipCount);
+    let hx = 0;
+    let hy = 0;
+    for (const p of inward) {
+      hx += p.x;
+      hy += p.y;
+    }
+    const baseHx = hx / inward.length;
+    const baseHy = hy / inward.length;
+    const dLen = Math.hypot(tipX - baseHx, tipY - baseHy);
+    if (dLen >= 16) {
+      const pull = Math.min(10, dLen * 0.18);
+      hiltX = baseHx - ((tipX - baseHx) / dLen) * pull;
+      hiltY = baseHy - ((tipY - baseHy) / dLen) * pull;
+    } else {
+      hiltX = baseHx;
+      hiltY = baseHy;
+    }
+  }
+
+  const vx = tipX - hiltX;
+  const vy = tipY - hiltY;
+  const bladeLen = Math.hypot(vx, vy);
+  if (bladeLen < 12) return null;
+  const ux = vx / bladeLen;
+  const uy = vy / bladeLen;
+
+  const isOpaque = (x: number, y: number): boolean => {
+    if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) return false;
+    return data[((rect.y + y) * imageWidth + rect.x + x) * 4 + 3]! >= 25;
+  };
+
+  // 清除剑身走廊（悬空像素直接擦除 alpha=0，与腿部交叉段压暗以免镂空穿帮）
+  const pad = 8;
+  const bx0 = Math.max(0, Math.floor(Math.min(hiltX, tipX) - pad));
+  const bx1 = Math.min(rect.width - 1, Math.ceil(Math.max(hiltX, tipX) + pad));
+  const by0 = Math.max(0, Math.floor(Math.min(hiltY, tipY) - pad));
+  const by1 = Math.min(rect.height - 1, Math.ceil(Math.max(hiltY, tipY) + pad));
+
+  for (let ly = by0; ly <= by1; ly++) {
+    const rowOff = (rect.y + ly) * imageWidth;
+    for (let lx = bx0; lx <= bx1; lx++) {
+      const idx = (rowOff + rect.x + lx) * 4;
+      if (data[idx + 3]! < 20) continue;
+      const dx = lx - hiltX;
+      const dy = ly - hiltY;
+      const proj = dx * ux + dy * uy;
+      if (proj < 4 || proj > bladeLen + 5) continue;
+      const perp = Math.abs(dx * -uy + dy * ux);
+      if (perp > 7.5) continue;
+
+      const r = data[idx]!;
+      const g = data[idx + 1]!;
+      const b = data[idx + 2]!;
+      const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const maxc = Math.max(r, g, b);
+      const minc = Math.min(r, g, b);
+      const sat = maxc > 0 ? (maxc - minc) / maxc : 0;
+      const steelOrOutline = isSwordSteelPixel(r, g, b, luma, sat) || (luma < 0.28 && sat < 0.26);
+      if (!steelOrOutline) continue;
+
+      const outsideCore = dirSign > 0 ? lx > torsoCx + marginX : lx < torsoCx - marginX;
+      const isolatedFromBody = !isOpaque(lx, ly - 12) || !isOpaque(lx, ly + 12);
+      if (outsideCore || isolatedFromBody) {
+        data[idx + 3] = 0;
+      } else if (luma > 0.28) {
+        // 与前景腿/衣摆相交的一小段压暗成裤装阴影，防止露白边且不挖洞
+        data[idx] = clamp255(r * 0.42);
+        data[idx + 1] = clamp255(g * 0.4);
+        data[idx + 2] = clamp255(b * 0.45);
+      }
+    }
+  }
+
+  return { hiltX, hiltY, tipX, tipY };
+}
+
+export function extractAndEraseHeroBlade(
+  modelId: string,
+  data: Uint8ClampedArray,
+  imageWidth: number,
+  rect: FrameRect,
+  pose?: SwordmasterPose,
+): BladeSpan | null {
+  if (modelId === 'swordmaster') return extractAndEraseSwordmasterBlade(data, imageWidth, rect, pose);
+  if (modelId === 'sword' || modelId === 'sword-female') return extractAndEraseSwordBlade(data, imageWidth, rect);
+  return null;
 }
 
 export function recolorHeroFramePixels(
@@ -321,7 +567,8 @@ export function recolorHeroFramePixels(
   rect: FrameRect,
   appearance: ResolvedAppearance,
 ): void {
-  const anchor = HERO_ANCHOR_SPECS[appearance.characterId];
+  const effectiveModelId = appearance.modelId || appearance.characterId;
+  const anchor = heroAnchorFor(effectiveModelId, appearance.characterId);
   const shoulderPalette = appearance.topSet
     ? AVATAR_PALETTES[appearance.topSet]
     : armorPaletteFor(appearance.armorSlots.shoulder, appearance.armorSlots.top);
@@ -379,7 +626,7 @@ export function recolorHeroFramePixels(
       const sat = maxc > 0 ? (maxc - minc) / maxc : 0;
       const rx = (x - rect.x) / Math.max(1, rect.width);
 
-      if (isWeaponPixel(appearance.characterId, r, g, b, luma, sat, rx, ry)) {
+      if (isWeaponPixel(effectiveModelId, r, g, b, luma, sat, rx, ry)) {
         const pair: readonly [Rgb, Rgb] | null = weaponCosmetic
           ? [weaponCosmetic.bladePrimary, weaponCosmetic.bladeGlow]
           : weaponRarityTint;
@@ -397,7 +644,7 @@ export function recolorHeroFramePixels(
             tg = clamp255(lerp(tg, eg, boost));
             tb = clamp255(lerp(tb, eb, boost));
           }
-          const k = weaponCosmetic ? 0.88 : 0.62;
+          const k = weaponCosmetic ? 0.92 : 0.65;
           data[idx] = clamp255(lerp(r, tr, k));
           data[idx + 1] = clamp255(lerp(g, tg, k));
           data[idx + 2] = clamp255(lerp(b, tb, k));

@@ -171,6 +171,11 @@ kbd {
   pointer-events: none;
 }
 
+.screen.is-modal {
+  pointer-events: auto;
+  isolation: isolate;
+}
+
 .screen.is-modal::before {
   content: "";
   position: absolute;

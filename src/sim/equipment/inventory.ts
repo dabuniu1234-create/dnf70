@@ -7,10 +7,11 @@
  * - toJSON() 输出纯数据（ItemInstance 符合 main-design §7.2），由存档任务（t14）落盘；purity 守护：不碰任何浏览器 API。
  */
 
+import { ENCHANT_CARD_PRICE } from './trade';
 import type { Rng } from '../rng';
 import { tryAssignRedStat, tryAmplify, MATERIAL_MAODUN } from './amplify';
 import { applyEnchant, removeEnchant as removeEnchantRule } from './enchant';
-import { ENHANCE_MAX, MATERIAL_LUYAN, tryEnhance, type EnhanceResult } from './enhance';
+import { ENHANCE_MAX, MATERIAL_LUYAN, MATERIAL_LUCK, MATERIAL_GUARD, tryEnhance, type EnhanceOptions, type EnhanceResult } from './enhance';
 import { computeLoadout, equip as equipTo, unequip as unequipFrom, type LoadoutDeps, type LoadoutResult } from './loadout';
 import { createInstance, getItem, getEnchant, withInstance, type EquipmentRegistry } from './registry';
 import { EQUIP_SLOTS, SLOT_FAMILY } from './types';
@@ -30,7 +31,9 @@ export interface BagDeps {
   characterLevel?: number;
 }
 
-export const DEFAULT_BAG_CAPACITY = 48;
+export const BAG_PAGE_SIZE = 6 * 7;
+export const BAG_PAGE_COUNT = 4;
+export const DEFAULT_BAG_CAPACITY = BAG_PAGE_SIZE * BAG_PAGE_COUNT;
 
 /** setEquippedPlus 的一件改动：部位、实例、改的是强化还是增幅、前后等级 */
 export interface EquippedPlusChange {
@@ -172,11 +175,12 @@ export class EquipmentBag {
   // ---------- 养成（扣费 + 替换实例） ----------
 
   /** 强化一次（失败只降 1 级，装备不碎）：扣炉岩碳与金币，成功 / 失败都用新实例替换原实例 */
-  enhance(uid: string, rng: Rng): EnhanceResult {
+  enhance(uid: string, rng: Rng, options: EnhanceOptions = {}): EnhanceResult {
     const instance = this.require(uid);
     const def = getItem(this.registry, instance.itemId);
-    const result = tryEnhance(instance, def, this.wallet, rng);
-    this.applyCost({ gold: result.spent.gold }, { [MATERIAL_LUYAN]: result.spent.luyan });
+    const result = tryEnhance(instance, def, this.wallet, rng, options);
+    this.applyCost({ gold: result.spent.gold }, { [MATERIAL_LUYAN]: result.spent.luyan,
+      [MATERIAL_LUCK]: result.spent.lucky ?? 0, [MATERIAL_GUARD]: result.spent.guard ?? 0 });
     if (result.outcome !== 'rejected') this.commit(uid, result.instance);
     return result;
   }
@@ -200,10 +204,19 @@ export class EquipmentBag {
     return { ok: true, instance: result.instance };
   }
 
+  buyEnchantCard(cardId: string): boolean {
+    const card = getEnchant(this.registry, cardId);
+    if (!this.spendGold(ENCHANT_CARD_PRICE)) return false;
+    this.addMaterial(card.id, 1);
+    return true;
+  }
+
   enchant(uid: string, cardId: string): ItemInstance {
     const instance = this.require(uid);
     const def = getItem(this.registry, instance.itemId);
     const next = applyEnchant(instance, def, getEnchant(this.registry, cardId));
+    if (instance.enchantId === cardId) throw new Error('已附魔该卡片');
+    if (!this.spendMaterial(cardId, 1)) throw new Error('附魔卡不足，请前往魔法饰品商城购买');
     this.commit(uid, next);
     return next;
   }

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import statistics
 from collections import deque
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -53,17 +54,20 @@ ALL_IDS: list[str] = [cid for _, _, grid in CONCEPT_SHEETS for row in grid for c
 TARGET_HEIGHT_BY_ID: dict[str, int] = {
     # 鬼剑士
     "sword": 212,
+    "sword-female": 210,
     "soul-bender": 236,
     "ghostblade": 212,
-    # 神枪手（女）
+    # 神枪手（女 / 男）
     "gun": 208,
+    "gun-male": 218,
     "ranger": 208,
     "launcher": 214,
     "mechanic": 208,
     "spitfire": 208,
     "paramedic": 208,
-    # 魔法师（女）
+    # 魔法师（女 / 男）
     "mage": 204,
+    "mage-male": 246,
     "elementalist": 246,
     "summoner": 246,
     "battle-mage": 256,
@@ -71,12 +75,14 @@ TARGET_HEIGHT_BY_ID: dict[str, int] = {
     "enchantress": 216,
     # 格斗家（男）
     "fighter": 214,
+    "fighter-female": 208,
     "nen-master": 214,
     "striker": 202,
     "brawler": 214,
     "grappler": 202,
-    # 圣职者（男）
+    # 圣职者（男 / 女）
     "priest": 250,
+    "priest-female": 248,
     "crusader": 250,
     "infighter": 250,
     "exorcist": 250,
@@ -180,7 +186,59 @@ def matte_transparent(src: Image.Image, outer_tol: int = 30, pocket_tol: int = 2
                 if px[x - 1, y][3] == 0 or px[x + 1, y][3] == 0 or px[x, y - 1][3] == 0 or px[x, y + 1][3] == 0:
                     px[x, y] = (0, 0, 0, 0)
 
+    defringe_rgba(rgba, bg)
     return rgba
+
+
+def defringe_rgba(rgba: Image.Image, bg: tuple[int, int, int] = NEUTRAL_BG) -> None:
+    """2-pass 边界去灰边（color unmixing）：清理距透明边界 <=2px 且接近中性灰底色的半透明抗锯齿晕边。"""
+    w, h = rgba.size
+    px = rgba.load()
+    dist_map = [99] * (w * h)
+    bq: deque[tuple[int, int]] = deque()
+    for y in range(h):
+        for x in range(w):
+            if px[x, y][3] <= 12:
+                if px[x, y][3] > 0:
+                    px[x, y] = (0, 0, 0, 0)
+                dist_map[y * w + x] = 0
+                bq.append((x, y))
+    while bq:
+        cx, cy = bq.popleft()
+        cd = dist_map[cy * w + cx]
+        if cd >= 2:
+            continue
+        for nx, ny in ((cx - 1, cy), (cx + 1, cy), (cx, cy - 1), (cx, cy + 1)):
+            if 0 <= nx < w and 0 <= ny < h:
+                nidx = ny * w + nx
+                if dist_map[nidx] > cd + 1:
+                    dist_map[nidx] = cd + 1
+                    bq.append((nx, ny))
+
+    for y in range(h):
+        for x in range(w):
+            d = dist_map[y * w + x]
+            if d not in (1, 2):
+                continue
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            ld = color_dist((r, g, b), bg)
+            if ld < 96:
+                soft_a = min(1.0, max(0.0, (ld - 24.0) / 72.0))
+                if soft_a < 0.16:
+                    px[x, y] = (0, 0, 0, 0)
+                    continue
+                inv_a = max(soft_a, 0.25)
+                fr = round(max(0, min(255, (r - (1.0 - soft_a) * bg[0]) / inv_a)))
+                fg = round(max(0, min(255, (g - (1.0 - soft_a) * bg[1]) / inv_a)))
+                fb = round(max(0, min(255, (b - (1.0 - soft_a) * bg[2]) / inv_a)))
+                if d == 1 and soft_a < 0.88:
+                    fr = round(fr * 0.45)
+                    fg = round(fg * 0.45)
+                    fb = round(fb * 0.45)
+                na = round(a * (0.45 + 0.55 * soft_a)) if d == 1 else a
+                px[x, y] = (fr, fg, fb, na)
 
 
 def bbox_dist(b1: tuple[int, int, int, int], b2: tuple[int, int, int, int]) -> float:
@@ -319,14 +377,36 @@ def split_three_rows(rgba: Image.Image) -> list[Image.Image]:
     return [rgba.crop((0, 0, w, y1)), rgba.crop((0, y1, w, y2)), rgba.crop((0, y2, w, h))]
 
 
-def boots_center_x(frame: Image.Image) -> int:
+def torso_center_x(frame: Image.Image) -> int:
+    """以躯干中段（前景高度 24%~52%）每行最长连续不透明段中点的中位数定位横向中心，避免武器/披风拉偏锚点。"""
     w, h = frame.size
     apx = frame.getchannel("A").load()
-    y_start = max(0, int(h * 0.86))
-    xs = [x for y in range(y_start, h) for x in range(w) if apx[x, y] >= 32]
-    if not xs:
+    fg_ys = [y for y in range(h) if any(apx[x, y] >= 32 for x in range(w))]
+    if not fg_ys:
         return w // 2
-    return (min(xs) + max(xs)) // 2
+    y0, y1 = min(fg_ys), max(fg_ys)
+    bh = max(1, y1 - y0 + 1)
+    centers: list[float] = []
+    for y in range(y0 + int(bh * 0.24), y0 + int(bh * 0.52) + 1):
+        runs: list[tuple[int, float]] = []
+        cur_s: int | None = None
+        last_x = -10
+        for x in range(w):
+            if apx[x, y] >= 32:
+                if cur_s is None:
+                    cur_s = x
+                elif x - last_x > 3:
+                    runs.append((last_x - cur_s + 1, (cur_s + last_x) * 0.5))
+                    cur_s = x
+                last_x = x
+        if cur_s is not None:
+            runs.append((last_x - cur_s + 1, (cur_s + last_x) * 0.5))
+        if runs:
+            runs.sort(reverse=True)
+            centers.append(runs[0][1])
+    if not centers:
+        return w // 2
+    return round(statistics.median(centers))
 
 
 def strip_floor_baselines(rgba: Image.Image, row_y0: int, row_y1: int) -> None:
@@ -487,7 +567,7 @@ def normalize_character(cid: str) -> dict[str, Image.Image]:
                 for rx in range(nw):
                     if rpx[rx, ry][3] < 20:
                         rpx[rx, ry] = (0, 0, 0, 0)
-            local_x = max(8, min(CELL_W - nw - 8, ANCHOR_X - boots_center_x(resized)))
+            local_x = max(8, min(CELL_W - nw - 8, ANCHOR_X - torso_center_x(resized)))
             paste_x = i * CELL_W + local_x
             target_y = ANCHOR_Y - 10 if (cid == "witch" and motion == "move") else ANCHOR_Y
             paste_y = max(4, target_y - nh)
@@ -498,6 +578,87 @@ def normalize_character(cid: str) -> dict[str, Image.Image]:
         outputs[motion] = sheet
     print(f"Normalized {cid}: scale={base_scale:.3f}, idle_h={idle_max_h}")
     return outputs
+
+
+def normalize_single_strip(strip_path: Path, cid: str, motion: str) -> Image.Image:
+    """将单行 4 帧（walk / move）原始长条按同角色 idle 身高比例归一化、去灰边并按躯干中心对齐到 1536×288。"""
+    idle_path = OUT_DIR / f"{cid}-idle.png"
+    target_h = TARGET_HEIGHT_BY_ID.get(cid, 212)
+    if idle_path.exists():
+        idle_im = Image.open(idle_path).convert("RGBA")
+        cell_w = idle_im.width // 4
+        hs = []
+        for idx in range(4):
+            bb = idle_im.crop((idx * cell_w, 0, (idx + 1) * cell_w, idle_im.height)).getbbox()
+            if bb:
+                hs.append(bb[3] - bb[1])
+        if hs:
+            target_h = round(statistics.median(hs))
+
+    raw = matte_transparent(Image.open(strip_path))
+    frames = split_frames_by_row(raw, 4)
+    # 以行走/奔跑帧高度为基准，或与站立躯干高度匹配（run 时略前倾，允许 0.94~1.0 的视觉体量匹配）
+    raw_hs = sorted(f.height for f in frames)
+    ref_raw_h = raw_hs[len(raw_hs) // 2]
+    height_ratio = 1.05 if motion == "walk" else 0.96
+    scale = (target_h * height_ratio) / max(1, ref_raw_h)
+
+    sheet = Image.new("RGBA", (CELL_W * 4, CELL_H), (0, 0, 0, 0))
+    for i, frame in enumerate(frames):
+        nw = max(1, round(frame.width * scale))
+        nh = max(1, round(frame.height * scale))
+        max_w = CELL_W - 16
+        max_h = ANCHOR_Y - 6
+        if nw > max_w or nh > max_h:
+            fit = min(max_w / nw, max_h / nh)
+            nw = max(1, round(nw * fit))
+            nh = max(1, round(nh * fit))
+        resized = frame.resize((nw, nh), Image.Resampling.LANCZOS)
+        rpx = resized.load()
+        for ry in range(nh):
+            for rx in range(nw):
+                if rpx[rx, ry][3] < 20:
+                    rpx[rx, ry] = (0, 0, 0, 0)
+        local_x = max(8, min(CELL_W - nw - 8, ANCHOR_X - torso_center_x(resized)))
+        paste_y = max(4, ANCHOR_Y - nh)
+        sheet.alpha_composite(resized, (i * CELL_W + local_x, paste_y))
+
+    out_path = OUT_DIR / f"{cid}-{motion}.png"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_path)
+    print(f"Normalized single strip {cid}-{motion} -> {out_path} (scale={scale:.3f})")
+    return sheet
+
+
+def recenter_existing(ids: list[str]) -> None:
+    """原地重对齐既有 1536×288 精灵表：去灰边并将每帧躯干横向中心对准 ANCHOR_X=192，脚底对准 ANCHOR_Y=268。"""
+    for cid in ids:
+        for motion in ("idle", "walk", "move"):
+            path = OUT_DIR / f"{cid}-{motion}.png"
+            if not path.exists():
+                continue
+            src = Image.open(path).convert("RGBA")
+            cell_w = src.width // 4
+            cell_h = src.height
+            out = Image.new("RGBA", (src.width, cell_h), (0, 0, 0, 0))
+            shifted: list[int] = []
+            for i in range(4):
+                cell = src.crop((i * cell_w, 0, (i + 1) * cell_w, cell_h))
+                bb = cell.getbbox()
+                if not bb:
+                    continue
+                sub = cell.crop(bb)
+                defringe_rgba(sub, NEUTRAL_BG)
+                sub_bb = sub.getbbox()
+                if sub_bb:
+                    sub = sub.crop(sub_bb)
+                tcx = torso_center_x(sub)
+                nx = max(8, min(cell_w - sub.width - 8, ANCHOR_X - tcx))
+                ny = max(4, ANCHOR_Y - sub.height)
+                out.alpha_composite(sub, (i * cell_w + nx, ny))
+                shifted.append(nx + tcx)
+            out.save(path)
+            print(f"Recentered {cid}-{motion}: torso_cx={shifted}")
 
 
 def build_contact(ids: list[str], name: str) -> None:
@@ -537,11 +698,28 @@ def main() -> None:
     parser.add_argument("--extract-refs", action="store_true")
     parser.add_argument("--ids", type=str, default="")
     parser.add_argument("--all", action="store_true")
+    parser.add_argument("--recenter-existing", type=str, default="")
+    parser.add_argument("--single-strip", type=str, default="")
+    parser.add_argument("--cid", type=str, default="")
+    parser.add_argument("--motion", type=str, default="")
     parser.add_argument("--contact-name", type=str, default="")
     args = parser.parse_args()
 
     if args.extract_refs:
         extract_refs()
+        return
+
+    if args.single_strip:
+        if not args.cid or args.motion not in ("idle", "walk", "move"):
+            parser.error("--single-strip requires --cid and --motion (idle|walk|move)")
+        normalize_single_strip(Path(args.single_strip), args.cid, args.motion)
+        build_contact([args.cid], args.contact_name or args.cid)
+        return
+
+    if args.recenter_existing:
+        r_ids = [x.strip() for x in args.recenter_existing.split(",") if x.strip()]
+        recenter_existing(r_ids)
+        build_contact(r_ids, args.contact_name or "recentered")
         return
 
     ids = ALL_IDS if args.all else [x.strip() for x in args.ids.split(",") if x.strip()]

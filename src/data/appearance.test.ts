@@ -10,12 +10,20 @@ import {
 import {
   accessoryForSlot,
   enhanceGlowStyle,
+  heroAnchorFor,
+  HERO_ANCHOR_SPECS,
   resolveAppearance,
   resolveWeaponArtKey,
+  shouldOverlayWeaponArt,
   WEAPON_ART_KEYS,
   WEAPON_TYPE_SCALE,
 } from './appearance';
-import { extractAndEraseSwordmasterBlade, recolorHeroFramePixels } from './appearance-pixels';
+import { modelIdFor } from './characters/careers';
+import {
+  extractAndEraseHeroBlade,
+  extractAndEraseSwordmasterBlade,
+  recolorHeroFramePixels,
+} from './appearance-pixels';
 import { createEpic12Bag } from '../ui/inventory-data';
 
 describe('统一角色外观解析与换装', () => {
@@ -204,5 +212,142 @@ describe('统一角色外观解析与换装', () => {
     // 握柄在右上方（更靠近身体），剑尖在左下方
     expect(span!.hiltX).toBeGreaterThan(span!.tipX + 25);
     expect(span!.hiltY).toBeLessThan(span!.tipY - 20);
+  });
+
+  it('基础五职业切换武器装扮时 bodyKey 同步更新，且 extractAndEraseHeroBlade 支持基础鬼剑士长剑替换', () => {
+    for (const id of ['sword', 'gun', 'mage', 'fighter', 'priest'] as const) {
+      const bag = createEpic12Bag('swordmaster');
+      const w0 = createInitialWardrobeState();
+      const w1 = createInitialWardrobeState();
+      w1.equippedWeaponCosmetic = '炎龙啸天';
+      const a0 = resolveAppearance(id, bag, w0);
+      const a1 = resolveAppearance(id, bag, w1);
+      expect(a1.weaponCosmetic).toBe('炎龙啸天');
+      expect(a1.bodyKey).not.toBe(a0.bodyKey);
+    }
+
+    // 合成基础鬼剑士持剑单帧：躯干中心 x=60，斜向右下延伸银灰剑刃
+    const w = 160;
+    const h = 160;
+    const data = new Uint8ClampedArray(w * h * 4);
+    for (let y = 16; y < 140; y++) {
+      for (let x = 52; x <= 68; x++) {
+        const i = (y * w + x) * 4;
+        data[i] = 48;
+        data[i + 1] = 42;
+        data[i + 2] = 52;
+        data[i + 3] = 255;
+      }
+    }
+    // 红色鬼手
+    for (let y = 78; y <= 88; y++) {
+      for (let x = 54; x <= 60; x++) {
+        const i = (y * w + x) * 4;
+        data[i] = 175;
+        data[i + 1] = 45;
+        data[i + 2] = 48;
+        data[i + 3] = 255;
+      }
+    }
+    // 悬空斜向右下银灰剑身
+    for (let t = 0; t < 48; t++) {
+      const bx = 84 + t;
+      const by = 92 + t;
+      for (let dy = -1; dy <= 1; dy++) {
+        const i = ((by + dy) * w + bx) * 4;
+        data[i] = 185;
+        data[i + 1] = 188;
+        data[i + 2] = 196;
+        data[i + 3] = 255;
+      }
+    }
+
+    const span = extractAndEraseHeroBlade('sword', data, w, { x: 0, y: 0, width: w, height: h });
+    expect(span).not.toBeNull();
+    expect(span!.tipX).toBeGreaterThan(span!.hiltX + 40);
+    expect(data[(110 * w + 102) * 4 + 3]).toBe(0);
+    expect(data[(50 * w + 60) * 4 + 3]).toBe(255);
+  });
+
+  it('剑魂预览把握点移至掌心，擦除原护手和柄尾并保留手指', () => {
+    const data = new Uint8ClampedArray(102 * 134 * 4);
+    const pixel = (x: number, y: number) => (y * 102 + x) * 4;
+    for (let t = 0; t < 50; t++) data.set([0, 236, 255, 255], pixel(68 + Math.floor(t / 2), 58 - t));
+    data.set([80, 90, 120, 255], pixel(66, 62));
+    data.set([80, 90, 120, 255], pixel(60, 76));
+    data.set([210, 150, 118, 255], pixel(64, 69));
+    const span = extractAndEraseHeroBlade('swordmaster', data, 102, { x: 0, y: 0, width: 102, height: 134 }, 'preview');
+    expect(span).toMatchObject({ hiltX: 62, hiltY: 69, behindHand: true });
+    expect(data[pixel(66, 62) + 3]).toBe(0);
+    expect(data[pixel(60, 76) + 3]).toBe(0);
+    expect(data[pixel(64, 69) + 3]).toBe(255);
+  });
+
+  it('剑魂奔跑斜下后拖帧识别近躯干端为握柄，且全职业配置奔跑头/背锚点偏移', () => {
+    const w = 192;
+    const h = 144;
+    const data = new Uint8ClampedArray(w * h * 4);
+    // 前倾躯干与头部（居中偏右 x=100..136, y=32..118）
+    for (let y = 32; y <= 118; y++) {
+      for (let x = 100; x <= 136; x++) {
+        const i = (y * w + x) * 4;
+        data[i] = 60;
+        data[i + 1] = 60;
+        data[i + 2] = 80;
+        data[i + 3] = 255;
+      }
+    }
+    // 斜左下后拖青色光剑（握柄靠近右手 (68, 72)，剑尖向外下延伸到 (24, 116)）
+    for (let t = 0; t <= 44; t++) {
+      const bx = 68 - t;
+      const by = 72 + t;
+      const ci = (by * w + bx) * 4;
+      data[ci] = 45;
+      data[ci + 1] = 215;
+      data[ci + 2] = 248;
+      data[ci + 3] = 255;
+      const wi = (by * w + (bx + 1)) * 4;
+      data[wi] = 240;
+      data[wi + 1] = 250;
+      data[wi + 2] = 255;
+      data[wi + 3] = 255;
+    }
+
+    const span = extractAndEraseSwordmasterBlade(data, w, { x: 0, y: 0, width: w, height: h });
+    expect(span).not.toBeNull();
+    expect(span!.hiltY).toBeLessThan(span!.tipY);
+    expect(span!.hiltX).toBeGreaterThan(span!.tipX + 30);
+    expect(data[(94 * w + 46) * 4 + 3]).toBe(0);
+    expect(data[(94 * w + 47) * 4 + 3]).toBe(0);
+    expect(data[(70 * w + 115) * 4 + 3]).toBe(255);
+
+    for (const spec of Object.values(HERO_ANCHOR_SPECS)) {
+      expect(Number.isFinite(spec.runHeadDx)).toBe(true);
+      expect(Number.isFinite(spec.runHeadDy)).toBe(true);
+      expect(Number.isFinite(spec.runBackDx)).toBe(true);
+      expect(Number.isFinite(spec.runBackDy)).toBe(true);
+    }
+  });
+
+  it('五个基础职业的另一性别形象支持模型选择和外观锚点', () => {
+    expect(modelIdFor('fighter', 'female')).toBe('fighter-female');
+    expect(modelIdFor('fighter', 'male')).toBe('fighter');
+    expect(modelIdFor('sword', 'female')).toBe('sword-female');
+    expect(modelIdFor('gun', 'male')).toBe('gun-male');
+    expect(modelIdFor('mage', 'male')).toBe('mage-male');
+    expect(modelIdFor('priest', 'female')).toBe('priest-female');
+
+    const bag = createEpic12Bag('swordmaster');
+    const wardrobe = createInitialWardrobeState();
+    wardrobe.equippedWeaponCosmetic = '炎龙啸天';
+    const sfApp = resolveAppearance('sword', bag, wardrobe, undefined, undefined, 'sword-female');
+    expect(sfApp.modelId).toBe('sword-female');
+    expect(shouldOverlayWeaponArt(sfApp)).toBe(true);
+
+    for (const altId of ['sword-female', 'gun-male', 'mage-male', 'fighter-female', 'priest-female'] as const) {
+      const anchor = heroAnchorFor(altId, 'sword');
+      expect(anchor.headDy).toBeLessThan(-70);
+      expect(Number.isFinite(anchor.runHeadDx)).toBe(true);
+    }
   });
 });

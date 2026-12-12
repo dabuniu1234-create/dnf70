@@ -1,4 +1,3 @@
-import { mapBaseProfessions } from './characters/base-professions';
 /**
  * 统一角色外观解析与锚点配置（纯数据 + 纯函数，供 UI 预览与 Phaser 场景共用）。
  *
@@ -166,26 +165,26 @@ export interface AvatarAccessorySpec {
 
 const ACC_SPEC_TABLE: Partial<Record<AvatarSetId, Partial<Record<'hat' | 'hair' | 'face', Omit<AvatarAccessorySpec, 'key' | 'src'>>>>> = {
   spring: {
-    hat: { dx: 1, dy: -22, scale: 0.28, angleRad: -0.06 },
+    hat: { dx: 0, dy: -18, scale: 0.28, angleRad: -0.06 },
     hair: { dx: -12, dy: -4, scale: 0.28, angleRad: 0.05 },
     face: { dx: 4, dy: 0, scale: 0.34, angleRad: 0 },
   },
   summer: {
-    hat: { dx: 0, dy: -17, scale: 0.28, angleRad: 0.08 },
+    hat: { dx: -1, dy: -13, scale: 0.28, angleRad: 0.08 },
     hair: { dx: -11, dy: -6, scale: 0.28, angleRad: 0 },
     face: { dx: 4, dy: 0, scale: 0.34, angleRad: 0 },
   },
   academy: {
-    hat: { dx: -1, dy: -19, scale: 0.28, angleRad: -0.08 },
+    hat: { dx: -2, dy: -15, scale: 0.28, angleRad: -0.08 },
     hair: { dx: -11, dy: -4, scale: 0.26, angleRad: 0 },
     face: { dx: 4, dy: 0, scale: 0.34, angleRad: 0 },
   },
   sky1: {
-    hat: { dx: 0, dy: -24, scale: 0.34, angleRad: -0.04 },
+    hat: { dx: -1, dy: -20, scale: 0.34, angleRad: -0.04 },
     hair: { dx: -11, dy: -7, scale: 0.3, angleRad: 0 },
   },
   sky2: {
-    hat: { dx: 0, dy: -21, scale: 0.34, angleRad: -0.04 },
+    hat: { dx: -1, dy: -17, scale: 0.34, angleRad: -0.04 },
     hair: { dx: -11, dy: -7, scale: 0.3, angleRad: 0 },
   },
 };
@@ -197,6 +196,12 @@ export interface HeroAnchorSpec {
   /** 背部翅膀锚点相对脚底 (px, 已乘显示 scale) */
   readonly backDx: number;
   readonly backDy: number;
+  /** 奔跑前倾姿态相对站姿的头饰 / 背部偏移与前倾角 */
+  readonly runHeadDx: number;
+  readonly runHeadDy: number;
+  readonly runBackDx: number;
+  readonly runBackDy: number;
+  readonly runHeadTiltRad: number;
   /** 占帧高比例分割：肩胸 / 上衣 / 腰带 / 下装 / 鞋子 */
   readonly cutTop: number;
   readonly cutChest: number;
@@ -206,13 +211,112 @@ export interface HeroAnchorSpec {
 }
 
 export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = Object.freeze({
-  ...mapBaseProfessions(() => ({ headDx: 0, headDy: -84, backDx: -8, backDy: -56,
-    cutTop: 0.26, cutChest: 0.37, cutBelt: 0.51, cutBottom: 0.60, cutShoes: 0.82 })),
+  sword: {
+    headDx: 4,
+    headDy: -81,
+    backDx: -8,
+    backDy: -56,
+    runHeadDx: 18,
+    runHeadDy: 4,
+    runBackDx: -4,
+    runBackDy: 4,
+    runHeadTiltRad: 0.16,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  gun: {
+    headDx: -2,
+    headDy: -83,
+    backDx: -8,
+    backDy: -57,
+    runHeadDx: 7,
+    runHeadDy: 4,
+    runBackDx: -2,
+    runBackDy: 5,
+    runHeadTiltRad: 0.14,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  mage: {
+    headDx: 3,
+    headDy: -79,
+    backDx: -8,
+    backDy: -54,
+    runHeadDx: 8,
+    runHeadDy: 3,
+    runBackDx: -2,
+    runBackDy: 2,
+    runHeadTiltRad: 0.14,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  'fighter-female': {
+    headDx: 6,
+    headDy: -80,
+    backDx: -6,
+    backDy: -56,
+    runHeadDx: 6,
+    runHeadDy: 9,
+    runBackDx: -3,
+    runBackDy: 7,
+    runHeadTiltRad: 0.16,
+    cutTop: 0.24,
+    cutChest: 0.38,
+    cutBelt: 0.46,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  fighter: {
+    headDx: 4,
+    headDy: -76,
+    backDx: -8,
+    backDy: -52,
+    runHeadDx: 9,
+    runHeadDy: 11,
+    runBackDx: -3,
+    runBackDy: 7,
+    runHeadTiltRad: 0.18,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  priest: {
+    headDx: 7,
+    headDy: -87,
+    backDx: -6,
+    backDy: -62,
+    runHeadDx: 14,
+    runHeadDy: 6,
+    runBackDx: -6,
+    runBackDy: 2,
+    runHeadTiltRad: 0.14,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
   swordmaster: {
     headDx: 5,
     headDy: -86,
     backDx: -8,
     backDy: -58,
+    runHeadDx: 25,
+    runHeadDy: 20,
+    runBackDx: 14,
+    runBackDy: 9,
+    runHeadTiltRad: 0.22,
     cutTop: 0.26,
     cutChest: 0.37,
     cutBelt: 0.51,
@@ -224,6 +328,11 @@ export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = 
     headDy: -80,
     backDx: -8,
     backDy: -54,
+    runHeadDx: 19,
+    runHeadDy: 3,
+    runBackDx: -8,
+    runBackDy: 2,
+    runHeadTiltRad: 0.16,
     cutTop: 0.26,
     cutChest: 0.37,
     cutBelt: 0.51,
@@ -231,10 +340,15 @@ export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = 
     cutShoes: 0.82,
   },
   asura: {
-    headDx: -5,
-    headDy: -81,
-    backDx: -10,
+    headDx: 3,
+    headDy: -80,
+    backDx: -8,
     backDy: -55,
+    runHeadDx: 19,
+    runHeadDy: 4,
+    runBackDx: -5,
+    runBackDy: 5,
+    runHeadTiltRad: 0.16,
     cutTop: 0.26,
     cutChest: 0.37,
     cutBelt: 0.51,
@@ -242,6 +356,91 @@ export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = 
     cutShoes: 0.82,
   },
 });
+
+export const ALT_HERO_ANCHOR_SPECS: Readonly<Record<string, HeroAnchorSpec>> = Object.freeze({
+  'sword-female': {
+    headDx: -1,
+    headDy: -84,
+    backDx: -9,
+    backDy: -58,
+    runHeadDx: 16,
+    runHeadDy: 6,
+    runBackDx: -2,
+    runBackDy: 5,
+    runHeadTiltRad: 0.16,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  'gun-male': {
+    headDx: 1,
+    headDy: -85,
+    backDx: -8,
+    backDy: -60,
+    runHeadDx: 15,
+    runHeadDy: 8,
+    runBackDx: -2,
+    runBackDy: 6,
+    runHeadTiltRad: 0.16,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  'mage-male': {
+    headDx: 0,
+    headDy: -87,
+    backDx: -8,
+    backDy: -62,
+    runHeadDx: 16,
+    runHeadDy: 6,
+    runBackDx: 0,
+    runBackDy: 3,
+    runHeadTiltRad: 0.15,
+    cutTop: 0.28,
+    cutChest: 0.38,
+    cutBelt: 0.52,
+    cutBottom: 0.62,
+    cutShoes: 0.84,
+  },
+  'priest-female': {
+    headDx: -1,
+    headDy: -88,
+    backDx: -9,
+    backDy: -62,
+    runHeadDx: 15,
+    runHeadDy: 6,
+    runBackDx: -1,
+    runBackDy: 3,
+    runHeadTiltRad: 0.14,
+    cutTop: 0.28,
+    cutChest: 0.38,
+    cutBelt: 0.52,
+    cutBottom: 0.64,
+    cutShoes: 0.84,
+  },
+});
+
+export function heroAnchorFor(modelId: string, fallbackCharacterId: CharacterId): HeroAnchorSpec {
+  return ALT_HERO_ANCHOR_SPECS[modelId] ?? HERO_ANCHOR_SPECS[fallbackCharacterId];
+}
+
+/** 判断该外观配置是否启用真实武器贴图叠层替换（剑魂全武器替换；男女基础鬼剑士在穿戴武器装扮或非白装武器时替换） */
+export function shouldOverlayWeaponArt(
+  appearance: Pick<ResolvedAppearance, 'characterId' | 'modelId' | 'weaponArtKey' | 'weaponCosmetic' | 'weaponRarity'>,
+): boolean {
+  if (appearance.characterId === 'swordmaster') return true;
+  if (appearance.characterId === 'sword' || appearance.modelId === 'sword-female') {
+    return Boolean(
+      appearance.weaponArtKey &&
+      (appearance.weaponCosmetic !== null || (appearance.weaponRarity !== null && appearance.weaponRarity !== 'white')),
+    );
+  }
+  return false;
+}
 
 export type BackWingStyle = 'sky1' | 'sky2' | 'spring' | 'summer' | 'academy' | null;
 
@@ -252,6 +451,7 @@ export interface ArmorSlotAppearance {
 
 export interface ResolvedAppearance {
   readonly characterId: CharacterId;
+  readonly modelId: string;
   readonly hatSet: AvatarSetId | null;
   readonly hairSet: AvatarSetId | null;
   readonly faceSet: AvatarSetId | null;
@@ -304,7 +504,9 @@ export function resolveAppearance(
   wardrobe: CashWardrobeState | undefined,
   slotsOverride?: Partial<Record<AvatarSlotKey, AvatarSetId>>,
   cosmeticsOverride?: { weaponCosmetic?: string | null; auraId?: string | null; petId?: string | null },
+  modelId?: string,
 ): ResolvedAppearance {
+  const effectiveModelId = modelId || characterId;
   const slots = slotsOverride ?? wardrobe?.equippedSlots ?? {};
   const hasSlotEntries = Object.keys(slots).length > 0;
   const fallbackSet = slotsOverride || hasSlotEntries ? null : (wardrobe?.equippedAvatarSet ?? null);
@@ -364,13 +566,14 @@ export function resolveAppearance(
   const armorKey = (s: ArmorSlotAppearance): string => (s.rarity ? `${s.rarity}${s.armorType ? `@${s.armorType}` : ''}` : 'none');
   const enhTier = Math.max(weaponEnhance, weaponAmplify);
   const bodyKey = [
-    characterId,
+    effectiveModelId,
     topSet ?? armorKey(armorSlots.top),
     armorKey(armorSlots.shoulder),
     armorKey(armorSlots.belt),
     bottomSet ?? armorKey(armorSlots.bottom),
     shoesSet ?? armorKey(armorSlots.shoes),
     weaponArtKey ?? 'unarmed',
+    weaponCosmetic ?? '-',
     enhTier >= 13 ? 'e13' : enhTier >= 12 ? 'e12' : enhTier >= 10 ? 'e10' : enhTier >= 7 ? 'e7' : 'e0',
   ].join('|');
 
@@ -386,6 +589,7 @@ export function resolveAppearance(
 
   return {
     characterId,
+    modelId: effectiveModelId,
     hatSet,
     hairSet,
     faceSet,

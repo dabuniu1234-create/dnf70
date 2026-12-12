@@ -298,7 +298,9 @@ export function buildInventoryView(bag: EquipmentBag): InventoryView {
   const materials: MaterialView[] = [];
   for (const [id, count] of Object.entries(bag.wallet.materials)) {
     const def = EQUIPMENT_REGISTRY.items.get(id);
-    if (def && count > 0) materials.push({ id, name: def.name, count, rarity: def.rarity });
+    const card = EQUIPMENT_REGISTRY.enchants.get(id);
+    if (card && count > 0) materials.push({ id, name: card.name + '卡片', count, rarity: 'purple' });
+    else if (def && count > 0) materials.push({ id, name: def.name, count, rarity: def.rarity });
   }
   for (const item of bagItems) {
     if (getItem(EQUIPMENT_REGISTRY, item.itemId).category !== 'material') continue;
@@ -459,6 +461,7 @@ export function createEpic12Bag(characterId: CharacterId, saveId = characterId a
 }
 
 export interface ItemComparison {
+  readonly score: number;
   readonly verdict: 'better' | 'worse' | 'equal' | 'none';
   readonly equippedName?: string;
   readonly scoreDelta: number;
@@ -506,16 +509,23 @@ function quickItemScore(layer: StatLayer): number {
 
 /** 将背包里的某件装备与当前同部位已穿戴装备进行对比（返回升降标识与关键属性差值） */
 export function compareItemWithEquipped(instance: ItemInstance, bag: EquipmentBag): ItemComparison {
+  if (bag.whereIs(instance.uid) !== 'bag') return { verdict: 'none', score: 0, scoreDelta: 0, diffs: [] };
+  return compareCandidateWithEquipped(instance, bag);
+}
+
+/** 只读对比，允许尚未购买的商店预览实例。 */
+export function compareCandidateWithEquipped(instance: ItemInstance, bag: EquipmentBag): ItemComparison {
   const def = EQUIPMENT_REGISTRY.items.get(instance.itemId);
-  if (!def || def.category !== 'equipment' || !def.slot) return { verdict: 'none', scoreDelta: 0, diffs: [] };
-  if (bag.whereIs(instance.uid) !== 'bag') return { verdict: 'none', scoreDelta: 0, diffs: [] };
+  if (!def || def.category !== 'equipment' || !def.slot) return { verdict: 'none', score: 0, scoreDelta: 0, diffs: [] };
 
   const targetSlot = EQUIP_SLOTS.find((slot) => SLOT_FAMILY[slot] === def.slot);
   const equipped = targetSlot ? bag.loadout[targetSlot] : undefined;
   const candLayer = itemLayer(instance, def, EQUIPMENT_REGISTRY);
+  const candidateScore = quickItemScore(candLayer);
   if (!equipped) {
-    const scoreDelta = Math.round(quickItemScore(candLayer));
+    const scoreDelta = Math.round(candidateScore);
     return {
+      score: scoreDelta,
       verdict: scoreDelta > 0 ? 'better' : 'none',
       scoreDelta,
       diffs: COMPARE_KEYS.filter((k) => (candLayer[k] ?? 0) !== 0).slice(0, 6).map((k) => ({
@@ -534,10 +544,11 @@ export function compareItemWithEquipped(instance: ItemInstance, bag: EquipmentBa
       diffs.push({ label: STAT_LABELS[k] ?? k, delta: Number.isInteger(delta) ? delta : Number(delta.toFixed(1)), unit: PERCENT_KEYS.has(k) ? '%' : '' });
     }
   }
-  const scoreDelta = Math.round(quickItemScore(candLayer) - quickItemScore(eqLayer));
+  const scoreDelta = Math.round(candidateScore - quickItemScore(eqLayer));
   const verdict = scoreDelta > 15 ? 'better' : scoreDelta < -15 ? 'worse' : 'equal';
   return {
     verdict,
+    score: Math.round(candidateScore),
     equippedName: itemDisplayName(equipped, eqDef),
     scoreDelta,
     diffs: diffs.slice(0, 6),

@@ -1,7 +1,99 @@
 {
-  "version": 2,
-  "viewport": { "width": 1280, "height": 720 },
-  "nodes": [],
-  "edges": [],
-  "id": "main"
+  "version": 1,
+  "id": "main",
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "nodes": [
+    {
+      "id": "gen_sheet_sword_female",
+      "type": "image",
+      "title": "女鬼剑士 3x4 动作图集",
+      "description": "生成女鬼剑士 3 行（idle/walk/move）x 4 列动作精灵图",
+      "data": {
+        "prompt": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uniform solid neutral grey background (#888e96) with NO ground shadows, NO floor lines, NO borders, NO grid lines, NO text or labels. Match the attached reference character 100% across all 12 frames: tall adult female swordswoman with silver-grey low ponytail hair, dark plum-purple split trench coat with brass trim and thigh strap, worn brown buckled boots, natural skin right arm bound by two dark iron cuffs (no red curse markings), holding ONE long straight steel broadsword in her left hand. Top row (frames 1-4): neutral idle breathing stance with sword held low diagonally down-right. Middle row (frames 1-4): coordinated 4-step walking cycle (contact L, passing, contact R, passing) with natural opposing arm and leg swing and steady diagonal sword carry. Bottom row (frames 1-4): athletic heroic sprint/dash cycle (~20 degree forward torso lean, alternating knee drive and push-off stride, coat and hair streaming back, sword trailing smoothly down-left behind her hip; NO double-knee tucked frog hop). Keep identical scale, proportions, and generous empty #888e96 spacing around every frame so neighbors never touch.",
+        "resolution": "2K",
+        "aspectRatio": "3:2",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_sword_female"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "440df36e-bf7a-4185-a4b4-5e2ce0acb0c7"
+      }
+    },
+    {
+      "id": "gen_sheet_mage_male",
+      "type": "image",
+      "title": "男魔法师 3x4 动作图集",
+      "description": "生成男魔法师 3 行（idle/walk/move）x 4 列动作精灵图",
+      "data": {
+        "prompt": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uniform solid neutral grey background (#888e96) with NO ground shadows, NO floor lines, NO borders, NO grid lines, NO text or labels. Match the attached reference character 100% across all 12 frames: slim youthful male mage with short tousled dark purple hair, indigo-violet layered mantle trench coat with gold embroidery, small glowing purple eye brooch on chest, dark charcoal trousers, brown buckled boots, holding ONE tall dark-wood mage staff topped with a glowing blue crystal finial (top rising slightly above his head, staff foot resting near his boots). Top row (frames 1-4): calm idle breathing stance holding the tall vertical staff upright. Middle row (frames 1-4): coordinated 4-step walking cycle with opposing free-arm and leg swing while carrying the crystal staff tilted cleanly forward-up. Bottom row (frames 1-4): athletic forward-leaning dash/sprint cycle (~20 degree torso lean, alternating forward knee drive and strong back-leg push-off, free arm pumping, cape and coat tails streaming back, holding the crystal staff swept diagonally back-up cleanly; NO frog hop). Keep identical scale and generous empty #888e96 spacing around all 12 frames so staves never touch neighboring frames.",
+        "resolution": "2K",
+        "aspectRatio": "3:2",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_mage_male"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "2c9e28da-4d42-4266-87cd-ade543130bd1"
+      }
+    },
+    {
+      "id": "gen_sheet_gun_male",
+      "type": "image",
+      "title": "男神枪手 3x4 动作图集",
+      "description": "生成男神枪手 3 行（idle/walk/move）x 4 列动作精灵图",
+      "data": {
+        "prompt": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uniform solid neutral grey background (#888e96) with NO ground shadows, NO floor lines, NO borders, NO grid lines, NO text or labels. Match the attached reference character 100% across all 12 frames: lean long-legged male frontier gunner with swept ash-blond hair, faded brick-red tattered shoulder scarf, long belted dark-brown leather split trench coat with crimson inner lining, cuffed trousers, tall boots, holding ONE silver steel revolver with antique brass cylinder and dark wood grip clearly visible. Top row (frames 1-4): calm ready idle breathing stance holding the silver revolver low. Middle row (frames 1-4): coordinated 4-step walking cycle with natural opposing arm and leg swing and scarf gently swaying. Bottom row (frames 1-4): athletic forward-leaning dash/sprint cycle (~20 degree forward lean, alternating knee drive and push-off, scarf and coat tails streaming backward horizontally, revolver hand poised steadily; NO double-knee frog hop). Keep identical character scale and generous empty #888e96 spacing between all 12 frames so coats and scarves never overlap neighboring frames.",
+        "resolution": "2K",
+        "aspectRatio": "3:2",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_gun_male"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "55dfc86c-f360-4323-a8f8-fd1e79d19d81"
+      }
+    },
+    {
+      "id": "gen_sheet_priest_female",
+      "type": "image",
+      "title": "女圣职者 3x4 动作图集",
+      "description": "生成女圣职者 3 行（idle/walk/move）x 4 列动作精灵图",
+      "data": {
+        "prompt": "Create a clean 2D dark-fantasy action RPG sprite sheet arranged strictly in 3 horizontal rows x 4 evenly spaced vertical columns (12 frames total) facing RIGHT in every frame, on a completely flat uniform solid neutral grey background (#888e96) with NO ground shadows, NO floor lines, NO borders, NO grid lines, NO text or labels. Match the attached reference character 100% across all 12 frames: adult female cleric with long thick ash-blond braided hair, ivory-cream shoulder mantle with gold cross emblem, slate-grey layered liturgical robe over dark armored trousers and buckled boots, holding ONE tall gilded holy staff topped with an ornate oval filigree gold cross frame containing a glowing warm-white crystal. Top row (frames 1-4): grounded serene idle breathing stance with holy staff upright beside her. Middle row (frames 1-4): coordinated 4-step walking cycle with natural opposing arm and leg stride while holding the holy staff upright-tilted steadily. Bottom row (frames 1-4): energetic forward-leaning sprint cycle (~20 degree forward lean, alternating athletic strides, long braid and robe panels billowing back, holy staff held diagonally back-up cleanly; NO double-knee frog hop). Keep identical character height, proportions, and generous empty #888e96 space around all 12 frames.",
+        "resolution": "2K",
+        "aspectRatio": "3:2",
+        "images": [
+          {
+            "type": "library",
+            "assetId": "ref_priest_female"
+          }
+        ],
+        "model": {
+          "provider": "codex-cli",
+          "id": "codex-image"
+        },
+        "assetId": "c2d22843-d73f-43cd-926a-dacddc841da1"
+      }
+    }
+  ],
+  "edges": []
 }

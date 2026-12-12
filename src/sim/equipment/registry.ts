@@ -57,6 +57,7 @@ export function createInstance(def: ItemDef, uid: string, init: Partial<ItemInst
     uid,
     itemId: def.id,
     enhance: init.enhance ?? 0,
+    ...(init.enhanceCharge ? { enhanceCharge: init.enhanceCharge } : {}),
     amplify: init.amplify ?? 0,
     redStat: init.redStat,
     enchantId: init.enchantId,

@@ -6,17 +6,19 @@
  */
 
 import Phaser from 'phaser';
+import type { MoveGait } from '../../sim/locomotion';
+import { drawWeaponOnCanvas2D } from '../../render/held-weapon';
 import {
-  HERO_ANCHOR_SPECS,
+  heroAnchorFor,
+  shouldOverlayWeaponArt,
   WEAPON_TYPE_SCALE,
   accessoryForSlot,
   enhanceGlowStyle,
   type BackWingStyle,
-  type EnhanceGlowStyle,
   type ResolvedAppearance,
 } from '../../data/appearance';
 import {
-  extractAndEraseSwordmasterBlade,
+  extractAndEraseHeroBlade,
   recolorSpriteSheetData,
   type BladeSpan,
 } from '../../data/appearance-pixels';
@@ -48,36 +50,6 @@ function costumeSheetKey(baseKey: string, bodyKey: string): string {
   return `costume:${baseKey}:${bodyKey}`;
 }
 
-function drawWeaponOnCanvas2D(
-  ctx: CanvasRenderingContext2D,
-  weaponImg: CanvasImageSource,
-  imgW: number,
-  imgH: number,
-  span: BladeSpan,
-  typeScale: number,
-  enhStyle: EnhanceGlowStyle | null,
-): void {
-  const dx = span.tipX - span.hiltX;
-  const dy = span.tipY - span.hiltY;
-  const len = Math.hypot(dx, dy);
-  if (len < 6 || imgW <= 0 || imgH <= 0) return;
-
-  const angle = Math.atan2(dy, dx);
-  const drawLen = len * typeScale;
-  const scaleX = drawLen / (imgW * 0.74);
-  const scaleY = scaleX;
-
-  ctx.save();
-  ctx.translate(span.hiltX, span.hiltY);
-  ctx.rotate(angle);
-  if (enhStyle && enhStyle.level >= 10) {
-    ctx.shadowColor = enhStyle.colorCss;
-    ctx.shadowBlur = enhStyle.level >= 13 ? 3.5 : enhStyle.level >= 12 ? 2.2 : 1.4;
-  }
-  ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(weaponImg, -imgW * 0.22 * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
-  ctx.restore();
-}
 
 export function getOrCreateCostumeSheet(
   scene: Phaser.Scene,
@@ -87,12 +59,21 @@ export function getOrCreateCostumeSheet(
   const { key: baseKey, frame } = spec;
   if (!scene.textures.exists(baseKey)) return baseKey;
 
+  const overlayWeapon = shouldOverlayWeaponArt(appearance);
+  const modelId = appearance.modelId || appearance.characterId;
   const isSwordmasterSheet =
     appearance.characterId === 'swordmaster' &&
     (baseKey === SWORDMASTER_SHEET_KEY || baseKey === heroWalkSheetKey('swordmaster'));
+  const isSwordOverlaySheet =
+    overlayWeapon &&
+    (modelId === 'sword' || modelId === 'sword-female') &&
+    (baseKey === heroIdleSheetKey(modelId) ||
+      baseKey === heroWalkSheetKey(modelId) ||
+      baseKey === heroMoveSheetKey(modelId));
+  const isBladeOverlaySheet = isSwordmasterSheet || isSwordOverlaySheet;
 
   const hasRecolor =
-    isSwordmasterSheet ||
+    isBladeOverlaySheet ||
     appearance.topSet !== null ||
     appearance.bottomSet !== null ||
     appearance.shoesSet !== null ||
@@ -129,15 +110,15 @@ export function getOrCreateCostumeSheet(
 
   // 先提取全部姿态帧的握柄→剑尖并擦除原青色光剑（避免内芯白条被防具色板误染），再分段着色护甲
   const bladeSpans: { col: number; row: number; span: BladeSpan }[] = [];
-  if (isSwordmasterSheet) {
+  if (isBladeOverlaySheet) {
     for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
-        const span = extractAndEraseSwordmasterBlade(imgData.data, width, {
+        const span = extractAndEraseHeroBlade(modelId, imgData.data, width, {
           x: col * frame.width,
           y: row * frame.height,
           width: frame.width,
           height: frame.height,
-        });
+        }, baseKey !== SWORDMASTER_SHEET_KEY ? 'walk' : row === 0 ? 'idle' : row === 1 ? 'move' : undefined);
         if (span) bladeSpans.push({ col, row, span });
       }
     }
@@ -211,6 +192,7 @@ export function getOrCreateCostumeSheet(
             wW,
             wH,
             {
+              behindHand: entry.span.behindHand,
               hiltX: cellX + padX + entry.span.hiltX,
               hiltY: cellY + padTop + entry.span.hiltY,
               tipX: cellX + padX + entry.span.tipX,
@@ -408,6 +390,7 @@ export class HeroAppearanceOverlay {
     z: number,
     facing: 1 | -1,
     anchor: { readonly headDx: number; readonly headDy: number },
+    tiltRad: number,
     hidden: boolean,
   ): void {
     const spec = !hidden ? accessoryForSlot(slot, setId) : null;
@@ -424,7 +407,7 @@ export class HeroAppearanceOverlay {
     img.setVisible(true);
     img.setScale(spec.scale);
     img.setFlipX(facing === -1);
-    img.setRotation(facing * spec.angleRad);
+    img.setRotation(facing * (spec.angleRad + tiltRad));
     img.x = x + facing * (anchor.headDx + spec.dx);
     placed.y = y;
     placed.z = z - (anchor.headDy + spec.dy);
@@ -438,17 +421,25 @@ export class HeroAppearanceOverlay {
     facing: 1 | -1,
     timeMs: number,
     isDead = false,
+    gait: MoveGait = 'idle',
   ): void {
     if (appearance.bodyKey !== this.lastBodyKey) {
       this.lastBodyKey = appearance.bodyKey;
       const overrides: Record<string, string> = {};
-      for (const spec of heroSheetSpecsFor(appearance.characterId)) {
+      for (const spec of heroSheetSpecsFor(appearance.modelId || appearance.characterId)) {
         overrides[spec.key] = getOrCreateCostumeSheet(this.scene, spec, appearance);
       }
       this.sprite.setSheetOverrides(overrides);
     }
 
-    const anchor = HERO_ANCHOR_SPECS[appearance.characterId];
+    const anchor = heroAnchorFor(appearance.modelId || appearance.characterId, appearance.characterId);
+    const running = !isDead && gait === 'run';
+    const effHead = running
+      ? { headDx: anchor.headDx + anchor.runHeadDx, headDy: anchor.headDy + anchor.runHeadDy }
+      : anchor;
+    const effBackDx = running ? anchor.backDx + anchor.runBackDx : anchor.backDx;
+    const effBackDy = running ? anchor.backDy + anchor.runBackDy : anchor.backDy;
+    const effTilt = running ? anchor.runHeadTiltRad : 0;
 
     // 1. 脚底光环
     if (!isDead && appearance.auraId && this.scene.textures.exists(auraArtKey(appearance.auraId))) {
@@ -464,15 +455,15 @@ export class HeroAppearanceOverlay {
     }
 
     // 2. 背部翅膀
-    this.wingsGfx.x = x + facing * anchor.backDx;
+    this.wingsGfx.x = x + facing * effBackDx;
     this.wingsPlaced.y = y;
-    this.wingsPlaced.z = z - anchor.backDy;
+    this.wingsPlaced.z = z - effBackDy;
     this.drawWings(isDead ? null : appearance.wingStyle, facing, timeMs);
 
     // 3. 头/发/脸挂件
-    this.syncAccSlot(this.hairImg, this.hairPlaced, 'hair', appearance.hairSet, x, y, z, facing, anchor, isDead);
-    this.syncAccSlot(this.faceImg, this.facePlaced, 'face', appearance.faceSet, x, y, z, facing, anchor, isDead);
-    this.syncAccSlot(this.hatImg, this.hatPlaced, 'hat', appearance.hatSet, x, y, z, facing, anchor, isDead);
+    this.syncAccSlot(this.hairImg, this.hairPlaced, 'hair', appearance.hairSet, x, y, z, facing, effHead, effTilt, isDead);
+    this.syncAccSlot(this.faceImg, this.facePlaced, 'face', appearance.faceSet, x, y, z, facing, effHead, effTilt, isDead);
+    this.syncAccSlot(this.hatImg, this.hatPlaced, 'hat', appearance.hatSet, x, y, z, facing, effHead, effTilt, isDead);
 
     // 4. 高强流光火花
     const enh = !isDead ? enhanceGlowStyle(Math.max(appearance.weaponEnhance, appearance.weaponAmplify)) : null;

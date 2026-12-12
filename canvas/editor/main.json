@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "nodes": {
+    "gen_sheet_sword_female": {
+      "x": 96,
+      "y": 96
+    },
+    "gen_sheet_mage_male": {
+      "x": 96,
+      "y": 576
+    },
+    "gen_sheet_gun_male": {
+      "x": 96,
+      "y": 1056
+    },
+    "gen_sheet_priest_female": {
+      "x": 656,
+      "y": 96
+    }
+  },
+  "viewport": {
+    "x": 64,
+    "y": 32,
+    "zoom": 1
+  },
+  "view": "canvas"
+}

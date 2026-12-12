@@ -24,7 +24,7 @@ import { showNpcDialogScreen, type NpcDialogHandle } from './NpcDialogScreen';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
 
 export interface TownScreenOptions extends ScreenOptions {
-  player: { name: string; characterId: CharacterId; level?: number; getLevel?: () => number | undefined };
+  player: { name: string; characterId: CharacterId; modelId?: string; level?: number; getLevel?: () => number | undefined };
   fatigue: { value: number; max: number };
   movement?: TouchHandlers;
   /** 当前角色键位表（选图键的响应与提示；缺省原版默认） */
@@ -77,7 +77,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   avatar.dataset.action = 'open-character';
   avatar.title = options.player.name;
   avatar.setAttribute('aria-label', '角色面板');
-  avatar.appendChild(characterArt(options.player.characterId, true));
+  avatar.appendChild(characterArt(options.player.modelId ?? options.player.characterId, true));
   avatar.addEventListener('click', options.onOpenCharacter);
   const level = el('span', 'town-player-level');
   const resources = el('div', 'town-resources');
@@ -155,6 +155,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   // —— 模态层（NPC 对话 / 地下城列表） ——
   let modal: ScreenMount | null = null;
   let npcDialog: NpcDialogHandle | null = null;
+  const isModalOpen = () => modal !== null || npcDialog !== null;
   let modalOpenedAt = 0;
   let disposed = false;
   const closeModal = (): void => {
@@ -168,12 +169,10 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   /** Space 走近 NPC / 点击 NPC：对话（选项 → 出售 / 购买 / 强化 / 增幅 / 红字 / 分解 / 修理 / 附魔面板） */
   function openNpcDialog(id: string, shopOnly = false): void {
-    if (disposed || options.overlayOpen?.()) return;
+    if (disposed || isModalOpen() || options.overlayOpen?.()) return;
     const npc = TOWN_NPCS.find((n) => n.id === id);
     const dialogue = getNpcDialogue(id);
     if (!npc || !dialogue) return;
-    closeModal();
-    closeNpcDialog();
     modalOpenedAt = performance.now();
     npcDialog = showNpcDialogScreen({
       parent: wrap,
@@ -200,12 +199,6 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
             options.onOpenEnhance?.();
           }
         : undefined,
-      onOpenCashShop: options.onOpenCashShop
-        ? () => {
-            closeNpcDialog();
-            options.onOpenCashShop?.();
-          }
-        : undefined,
       // 修炼场：复用城镇「选图 → 进入」的同一条路（进训练场、扣 0 疲劳）
       onEnterTraining: () => {
         closeNpcDialog();
@@ -218,8 +211,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   let selectedEntry: DungeonEntry = entries[0] ?? TRAINING_ENTRY;
 
   function openDungeonList(): void {
-    if (disposed || options.overlayOpen?.()) return;
-    closeModal();
+    if (disposed || isModalOpen() || options.overlayOpen?.()) return;
     modalOpenedAt = performance.now();
     modal = mountScreen({ parent: wrap, className: 'is-modal', panelClassName: 'dungeon-panel' });
     const { panel: list } = modal;
@@ -320,7 +312,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
     refreshPlayerStats,
     openNpcDialog,
     openDungeonList,
-    isModalOpen: () => modal !== null || npcDialog !== null,
+    isModalOpen,
     dispose(): void {
       disposed = true;
       closeModal();

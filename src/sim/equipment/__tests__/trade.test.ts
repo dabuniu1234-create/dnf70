@@ -231,6 +231,18 @@ describe('修理（赛丽亚 / 林纳斯）', () => {
     return { bag: { items: [weapon, top, mat], loadout: Object.freeze({ shoulder, ring1: ring }) }, weapon, top, mat, shoulder, ring };
   }
 
+  it('勾选修理只结算指定实例，未选装备保持原耐久', () => {
+    const f = fixture();
+    const options = { uids: new Set(['sh']), freeWeapons: true };
+    const result = repairAll(f.bag, wallet(200), REGISTRY, options);
+    expect(result.cost).toBe(200);
+    expect(result.bag.items[0]).toBe(f.weapon);
+    expect(result.bag.loadout.shoulder?.durability).toBe(MAX_DURABILITY);
+    expect(repairAll(f.bag, wallet(199), REGISTRY, options).ok).toBe(false);
+    expect(repairAll(f.bag, wallet(700), REGISTRY, { uids: new Set() }).ok).toBe(false);
+    expect(repairAll(f.bag, wallet(0), REGISTRY, { uids: new Set(['w']), freeWeapons: true })).toMatchObject({ ok: true, cost: 0 });
+  });
+
   it('repairAll：背包 + 身上一起修，cost = Σ 缺失耐久 × 10（500 + 200），只替换修好的实例，其余保持同一对象；入参不动', () => {
     const f = fixture();
     const money = wallet(10_000);

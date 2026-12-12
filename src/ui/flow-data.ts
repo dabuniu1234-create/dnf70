@@ -32,7 +32,7 @@ export type FlowSceneKey = (typeof FLOW_SCENE)[keyof typeof FLOW_SCENE];
 // 城镇 NPC（stub）
 // ---------------------------------------------------------------------------
 
-export type NpcService = 'shop' | 'repair' | 'amplify' | 'forge' | 'mentor' | 'alchemy' | 'emblem' | 'epic';
+export type NpcService = 'quest' | 'enhance' | 'amplify' | 'forge' | 'mentor' | 'alchemy' | 'emblem' | 'epic';
 
 export interface TownNpc {
   id: string;
@@ -46,24 +46,34 @@ export interface TownNpc {
   barks: readonly string[];
 }
 
+const FACILITY_LABELS: Readonly<Partial<Record<string, string>>> = {
+  kiri: '装备强化',
+  krent: '装备增幅',
+};
+
+/** 城镇设施使用功能名称，角色对白与任务仍可引用原有角色名。 */
+export function townFacilityLabel(npc: TownNpc): string | undefined {
+  return FACILITY_LABELS[npc.id];
+}
+
 export const TOWN_NPCS: readonly TownNpc[] = [
   {
     id: 'selia',
     name: '赛丽亚',
-    role: '房间管理员',
-    blurb: '修理装备、购买消耗品。商店与修理面板随背包 / 装备任务（t13）开放。',
-    service: 'shop',
+    role: '任务指引',
+    blurb: '接取任务、查看进度和领取奖励。',
+    service: 'quest',
     palette: { body: 0x86dcb4, dark: 0x2f6b52, accent: 0xd8bf8c },
-    barks: ['冒险累了就回来歇歇吧', '要修理装备吗？', '今天也要平安归来哦', '我随时都在'],
+    barks: ['冒险累了就回来歇歇吧', '来看看今天的任务吧', '今天也要平安归来哦', '我随时都在'],
   },
   {
     id: 'kiri',
     name: '凯丽',
-    role: '装备修理商',
-    blurb: '修理装备（耐久回满，金币 = 缺失耐久 × 10）与通用出售 / 购买。「装备强化」已按用户 2026-12-08 决定下线，养成只留克伦特的增幅。',
-    service: 'repair',
+    role: '装备强化',
+    blurb: '提升装备强化等级。',
+    service: 'enhance',
     palette: { body: 0xff9c7a, dark: 0x7a3a2a, accent: 0xffe2a8 },
-    barks: ['装备红了？拿来！', '修一修，又是一把好剑', '别等炸了才想起我', '钝了的刀，我一眼就看得出来', '要卖装备？价格好商量'],
+    barks: ['想强化装备吗？', '炉火正旺！', '来试试手气吧！'],
   },
   {
     id: 'krent',
@@ -77,8 +87,8 @@ export const TOWN_NPCS: readonly TownNpc[] = [
   {
     id: 'linus',
     name: '林纳斯',
-    role: '传奇铁匠',
-    blurb: '武器锻造、拆解与耐久修缮。铁匠铺锻造炉与分解台功能将在装备进阶阶段开放。',
+    role: '商店与修理',
+    blurb: '购买、出售、修理、强化和分解装备。',
     service: 'forge',
     palette: { body: 0xe2955a, dark: 0x6a3c20, accent: 0xffd28a },
     barks: ['武器钝了？拿来！', '好钢要配好汉', '铁匠铺永远欢迎你', '这把剑，有点意思'],
@@ -96,7 +106,7 @@ export const TOWN_NPCS: readonly TownNpc[] = [
     id: 'lorien',
     name: '罗莉安',
     role: '魔法饰品商',
-    blurb: '魔力药剂、秘银饰品与附魔卷轴交易。饰品补给商店将在后续城镇扩展中开放。',
+    blurb: '装备附魔与附魔卡片购买。',
     service: 'alchemy',
     palette: { body: 0xf494b8, dark: 0x73324d, accent: 0xffe1a8 },
     barks: ['附魔卷轴，要吗？', '别乱碰我的药剂！', '秘银饰品，可不多哦', '哼，眼光不错嘛'],
@@ -104,11 +114,11 @@ export const TOWN_NPCS: readonly TownNpc[] = [
   {
     id: 'daphne',
     name: '达芙妮',
-    role: '徽章时装商',
-    blurb: '绚丽徽章合成与装扮打孔镶嵌。装扮与徽章系统将在后续版本接入。',
+    role: '徽章商人',
+    blurb: '出售可穿戴在辅助装备槽的徽章。',
     service: 'emblem',
     palette: { body: 0x68d4dc, dark: 0x245d66, accent: 0xfff0b4 },
-    barks: ['徽章镶嵌，闪亮登场！', '时装打孔，专业！', '今日徽章，八折哦～', '漂亮才会赢！'],
+    barks: ['挑枚适合你的徽章吧！', '赤焰还是潮汐？', '新徽章到店啦！'],
   },
   {
     id: 'grandis',
@@ -190,6 +200,7 @@ export const MAX_FATIGUE = 156;
 
 export interface GameLaunch {
   characterId: CharacterId;
+  modelId?: string;
   characterName: string;
   mode: 'training' | 'dungeon';
   dungeonId: string;
@@ -226,9 +237,10 @@ export function objectiveFor(entry: DungeonEntry): string {
 }
 
 /** 由条目生成进本参数（疲劳在流程层扣，这里只记录消耗） */
-export function launchFor(entry: DungeonEntry, characterId: CharacterId, characterName: string): GameLaunch {
+export function launchFor(entry: DungeonEntry, characterId: CharacterId, characterName: string, modelId?: string): GameLaunch {
   return {
     characterId,
+    ...(modelId ? { modelId } : {}),
     characterName,
     mode: entry.category === 'training' ? 'training' : 'dungeon',
     dungeonId: entry.id,
@@ -254,6 +266,7 @@ export function readGameLaunch(data: unknown): GameLaunch {
   const text = (value: unknown, fallbackValue: string): string => (typeof value === 'string' && value ? value : fallbackValue);
   return {
     characterId,
+    ...(typeof raw.modelId === 'string' && raw.modelId ? { modelId: raw.modelId } : {}),
     characterName: text(raw.characterName, fallback.characterName),
     mode: raw.mode === 'dungeon' || raw.mode === 'training' ? raw.mode : fallback.mode,
     dungeonId: entry?.id ?? fallback.dungeonId,

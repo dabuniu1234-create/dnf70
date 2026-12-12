@@ -389,6 +389,7 @@ export class SwordmasterFxController {
     const text = this.track(
       this.scene.add
         .text(x, this.screenY(y, z + 72), label, {
+          resolution: this.scene.cameras.main.zoom,
           fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
           fontSize: '13px',
           fontStyle: 'bold',

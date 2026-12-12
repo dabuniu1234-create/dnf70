@@ -5,7 +5,7 @@
  *   白 100 / 蓝 300 / 紫 900 / 粉 3000 / SS 10000 / 传承 1500 / 勇者 1200）；
  * - 买价 buyPrice = 售价 × 4（※）：所有 NPC 通用的「购买装备」蓝白装备商店，清单是数据表 src/data/equipment/shop-low.ts；
  * - 分解（林纳斯）disassembleYield → 无色小晶块：白 10 / 蓝 30 / 紫 80 / 粉 200 / SS 500 / 传承 120 / 勇者 60（※）；
- * - 修理（赛丽亚）repairCost = ceil(缺失耐久) × 10（※）；林纳斯免费但只修武器（RepairOptions.free + slots）。
+ * - 修理repairCost = ceil(缺失耐久) × 10（※）；林纳斯免收武器修理费。
  *
  * 四个操作都是不可变风格：输入只读的背包切片 TradeBag（items + loadout）与 Wallet，返回新的 bag / wallet，输入对象不被修改；
  * 被拒绝时 ok=false、reason 给中文提示、bag / wallet 原样返回（与 enhance / amplify 的 preview + rejected 风格一致）。
@@ -33,6 +33,9 @@ export const SELL_BASE_PRICE: Readonly<Record<Rarity, number>> = Object.freeze({
 
 /** 买价 = 售价 × 4（※） */
 export const BUY_PRICE_MULTIPLIER = 4;
+
+/** 暂按紫色商品统一定价，独立卡价表待定。 */
+export const ENCHANT_CARD_PRICE = SELL_BASE_PRICE.purple * BUY_PRICE_MULTIPLIER;
 
 /** 分解 → 无色小晶块数量（※，林纳斯） */
 export const DISASSEMBLE_YIELD: Readonly<Record<Rarity, number>> = Object.freeze({
@@ -79,7 +82,8 @@ export function disassembleYield(def: ItemDef): number {
 }
 
 /** 修理费 = ceil(缺失耐久) × 10；满耐久 / 材料 = 0（传 def 时材料直接按 0，避免把 durability=0 的堆叠当成破损装备） */
-export function repairCost(instance: ItemInstance, def?: ItemDef): number {
+export function repairCost(instance: ItemInstance, def?: ItemDef, options: RepairOptions = {}): number {
+  if (options.free || (options.freeWeapons && def?.slot === 'weapon')) return 0;
   if (def?.category === 'material') return 0;
   const missing = MAX_DURABILITY - instance.durability;
   if (missing <= 0) return 0;
@@ -126,8 +130,11 @@ export interface DisassembleResult {
 }
 
 export interface RepairOptions {
-  /** 林纳斯：免费修理（调用方同时用 slots 限定为武器） */
+  /** 仅结算勾选的装备实例，省略时检查全部。 */
+  readonly uids?: ReadonlySet<string>;
+  /** 全部免费 */
   readonly free?: boolean;
+  readonly freeWeapons?: boolean;
   /** 只修理这些部位族（缺省 = 全部装备） */
   readonly slots?: readonly SlotFamily[];
 }
@@ -211,12 +218,13 @@ export function disassembleItem(bag: TradeBag, wallet: Wallet, uid: string, regi
 // ———————————————————————— 修理 ————————————————————————
 
 function needsRepair(instance: ItemInstance, def: ItemDef, options: RepairOptions): boolean {
+  if (options.uids && !options.uids.has(instance.uid)) return false;
   if (!isEquipment(def) || instance.durability >= MAX_DURABILITY) return false;
   return !options.slots || (def.slot !== undefined && options.slots.includes(def.slot));
 }
 
 /**
- * 修理全部（赛丽亚：背包 + 身上装备，金币 = Σ 缺失耐久 × 10；林纳斯：free + 只给武器）。
+ * 修理全部（背包 + 身上装备，支持指定部位和武器免单）。
  * 只修耐久低于上限的装备；材料与注册表里查不到模板的实例跳过；没有要修的 / 金币不足 → 拒绝。
  */
 export function repairAll(bag: TradeBag, wallet: Wallet, registry: EquipmentRegistry, options: RepairOptions = {}): RepairResult {
@@ -233,7 +241,7 @@ export function repairAll(bag: TradeBag, wallet: Wallet, registry: EquipmentRegi
     if (def && needsRepair(instance, def, options)) candidates.push({ instance, def });
   }
   if (candidates.length === 0) return fail('没有需要修理的装备');
-  const cost = options.free ? 0 : candidates.reduce((sum, entry) => sum + repairCost(entry.instance, entry.def), 0);
+  const cost = candidates.reduce((sum, entry) => sum + repairCost(entry.instance, entry.def, options), 0);
   if (wallet.gold < cost) return fail(`金币不足（需要 ${cost.toLocaleString('en-US')}）`, cost);
 
   const repaired = candidates.map((entry) => withInstance(entry.instance, { durability: MAX_DURABILITY }));

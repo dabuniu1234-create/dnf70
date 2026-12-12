@@ -17,14 +17,14 @@ import {
   stepGait,
 } from '../../../sim';
 import { flow } from '../../../ui/flow';
-import { TOWN_NPCS, type TownNpc } from '../../../ui/flow-data';
+import { TOWN_NPCS, townFacilityLabel, type TownNpc } from '../../../ui/flow-data';
 import { SCENE_KEYS } from '../../config';
 import { TOWN_PORTAL_KEY, hasHeroIdleArt, hasNpcArt } from '../../assets';
 import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
 import { HeroAppearanceOverlay } from '../../pixel/actor-appearance';
 import { ActorSprite, IdleActor } from '../../pixel/actor-view';
 import { ActorLibrary } from '../../pixel/actor-library';
-import { PixelStage } from '../../pixel/stage';
+import { applyGameplayZoom, PixelStage } from '../../pixel/stage';
 import { queueTownArt, trackSceneLoading } from '../../scene-assets';
 import { StageProjection, type Placed } from '../../ysort';
 
@@ -133,6 +133,7 @@ interface PortalView {
 /** 城镇启动参数（MenuScene 选角后传入） */
 interface TownLaunch {
   characterId?: unknown;
+  modelId?: unknown;
   characterName?: unknown;
 }
 
@@ -163,6 +164,7 @@ export class TownScene extends Phaser.Scene {
   private nearbyTarget: NearbyTarget | null = null;
   private portalTimeMs = 0;
   private characterId = 'swordmaster';
+  private modelId = 'swordmaster';
   private characterName = '';
 
   constructor() {
@@ -172,8 +174,9 @@ export class TownScene extends Phaser.Scene {
   preload(): void {
     const data = (this.scene.settings.data ?? {}) as TownLaunch;
     this.characterId = isCharacterId(data.characterId) ? data.characterId : 'swordmaster';
+    this.modelId = typeof data.modelId === 'string' && data.modelId ? data.modelId : this.characterId;
     this.characterName = typeof data.characterName === 'string' && data.characterName ? data.characterName : (getCharacter(this.characterId)?.name ?? '');
-    queueTownArt(this, this.characterId);
+    queueTownArt(this, this.modelId);
     trackSceneLoading(this, '正在加载城镇…');
   }
 
@@ -189,6 +192,7 @@ export class TownScene extends Phaser.Scene {
     this.heroFacing = 1;
     this.heroAnimMs = 0;
 
+    applyGameplayZoom(this);
     this.room = new PixelStage(this, 'town');
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.library = new ActorLibrary(this);
@@ -227,7 +231,7 @@ export class TownScene extends Phaser.Scene {
         appearanceKey: flow.appearanceFor(this.characterId as never).cacheKey,
         /** bark = 该 NPC 此刻正在显示的站街台词（null = 没显示） */
         npcs: this.npcs.map((entry) => ({ id: entry.npc.id, x: entry.x, y: entry.y, bark: entry.bark.current, questMarker: entry.questBadge.kind })),
-        view: { width: this.scale.width, height: this.scale.height, groundY: this.room?.groundY ?? 0 },
+        view: { width: this.scale.width, height: this.scale.height, zoom: this.cameras.main.zoom, groundY: this.room?.groundY ?? 0 },
       }),
       reset: () => this.scene.restart(),
       // 城镇里的规则随机只有 NPC 强化 / 增幅（在流程层）：种子交给 flow，同种子可复现
@@ -241,7 +245,7 @@ export class TownScene extends Phaser.Scene {
   private placeHero(): void {
     if (!this.projection || !this.library) return;
     const def = getCharacter(this.characterId);
-    this.heroSprite = new ActorSprite(this, this.library, skinForCharacter(this.characterId), this.projection, {
+    this.heroSprite = new ActorSprite(this, this.library, skinForCharacter(this.characterId, this.modelId), this.projection, {
       pos: { x: this.heroPos.x, y: this.heroPos.y, z: 0 },
       facing: this.heroFacing,
     });
@@ -249,6 +253,7 @@ export class TownScene extends Phaser.Scene {
     this.heroAppearance = new HeroAppearanceOverlay(this, this.heroSprite, this.projection, this.heroPos);
     this.heroLabel = this.add.text(0, 0, this.characterName || def?.name || '', {
       ...LABEL_STYLE,
+      resolution: this.cameras.main.zoom,
       fontFamily: '"STSong", "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
       fontSize: '14px',
       color: '#f5d99a',
@@ -273,7 +278,9 @@ export class TownScene extends Phaser.Scene {
       .setScale(actor.shadow.scaleX * 0.88, actor.shadow.scaleY * 0.7)
       .setAlpha(0.55);
     this.actors.push(actor);
-    const label = this.add.text(0, 0, `${npc.name} · ${npc.role}`, LABEL_STYLE).setOrigin(0.5, 1).setDepth(1000);
+    const facilityLabel = townFacilityLabel(npc);
+    const resolution = this.cameras.main.zoom;
+    const label = this.add.text(0, 0, facilityLabel ?? `${npc.name} · ${npc.role}`, { ...LABEL_STYLE, resolution }).setOrigin(0.5, 1).setDepth(1000);
     const artNpc = hasNpcArt(npc.id);
     const zone = this.add
       .zone(x, 0, artNpc ? 96 : 84, artNpc ? 116 : 96)
@@ -283,11 +290,12 @@ export class TownScene extends Phaser.Scene {
       .on('pointerout', () => this.refreshTargetLabels());
     // 站街气泡：文字 + 圆角底（Graphics），压在名牌上方；初始倒计时按 NPC 错开（6–10 秒内均匀散开）
     const gfx = this.add.graphics().setDepth(1001).setVisible(false);
-    const text = this.add.text(0, 0, '', BARK_STYLE).setOrigin(0.5, 1).setDepth(1002).setVisible(false);
+    const text = this.add.text(0, 0, '', { ...BARK_STYLE, resolution }).setOrigin(0.5, 1).setDepth(1002).setVisible(false);
     // 头顶任务角标（黄色 ! / 黄色 ? / 进行中银灰 ?）
     const qGfx = this.add.graphics().setDepth(1004).setVisible(false);
     const qText = this.add
       .text(0, 0, '', {
+        resolution,
         fontFamily: UI_FONT_FAMILY,
         fontSize: '15px',
         fontStyle: 'bold',
@@ -328,7 +336,7 @@ export class TownScene extends Phaser.Scene {
     const fxPlaced: Placed = { object: fxGfx, y: PORTAL_Y, z: 0, depthOffset: 0.15 };
     this.projection.add(fxPlaced);
 
-    const label = this.add.text(0, 0, '传送阵 · 开始冒险', { ...LABEL_STYLE, color: '#9fe8ff' }).setOrigin(0.5, 1).setDepth(1000);
+    const label = this.add.text(0, 0, '传送阵 · 开始冒险', { ...LABEL_STYLE, resolution: this.cameras.main.zoom, color: '#9fe8ff' }).setOrigin(0.5, 1).setDepth(1000);
     const zone = this.add
       .zone(PORTAL_X, 0, 168, 200)
       .setInteractive({ useHandCursor: true })
@@ -433,7 +441,7 @@ export class TownScene extends Phaser.Scene {
     if (this.npcs.length === 0) return;
     const cam = this.cameras.main;
     const viewLeft = cam.scrollX;
-    const viewRight = cam.scrollX + this.scale.width;
+    const viewRight = cam.scrollX + cam.displayWidth;
     const nearId = this.nearbyTarget?.kind === 'npc' ? this.nearbyTarget.id : '';
     for (const entry of this.npcs) {
       const bark = entry.bark;
@@ -653,8 +661,9 @@ export class TownScene extends Phaser.Scene {
   }
 
   private targetScrollXFor(heroX: number): number {
-    const maxScroll = Math.max(0, TOWN_WORLD_WIDTH - this.scale.width);
-    return Phaser.Math.Clamp(heroX - this.scale.width * 0.45, 0, maxScroll);
+    const viewWidth = this.cameras.main.displayWidth;
+    const maxScroll = Math.max(0, TOWN_WORLD_WIDTH - viewWidth);
+    return Phaser.Math.Clamp(heroX - viewWidth * 0.45, 0, maxScroll);
   }
 
   private findNearbyTarget(): NearbyTarget | null {
@@ -712,9 +721,18 @@ export class TownScene extends Phaser.Scene {
     const hx = Math.round(this.heroPos.x);
     const hy = Math.round(this.heroPos.y);
     this.heroSprite.placeAt(hx, hy, 0);
-    this.heroAppearance?.sync(flow.appearanceFor(this.characterId as never), hx, hy, 0, this.heroFacing, this.portalTimeMs);
+    this.heroAppearance?.sync(
+      flow.appearanceFor(this.characterId as never),
+      hx,
+      hy,
+      0,
+      this.heroFacing,
+      this.portalTimeMs,
+      false,
+      this.heroGait.gait,
+    );
     if (!this.heroLabel) return;
-    const heroLabelOffset = this.characterId === 'swordmaster' || hasHeroIdleArt(this.characterId) ? 104 : 74;
+    const heroLabelOffset = this.characterId === 'swordmaster' || hasHeroIdleArt(this.modelId) ? 104 : 74;
     this.heroLabel.setPosition(hx, this.room.groundY + hy - heroLabelOffset);
     const heroLabelBounds = this.heroLabel.getBounds();
     const overlapsNpc = this.npcs.some(({ label }) =>
@@ -724,8 +742,8 @@ export class TownScene extends Phaser.Scene {
   }
 
   private layout(): void {
+    applyGameplayZoom(this);
     this.room?.layout();
-    const height = this.scale.height;
     const groundY = this.room?.groundY ?? 0;
 
     this.npcs.forEach((entry, index) => {
@@ -749,7 +767,6 @@ export class TownScene extends Phaser.Scene {
     this.syncHeroPlacement();
 
     const cam = this.cameras.main;
-    cam.setBounds(0, 0, TOWN_WORLD_WIDTH, height);
     cam.scrollX = this.targetScrollXFor(this.heroPos.x);
     this.room?.sync(cam.scrollX, 0);
 

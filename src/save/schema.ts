@@ -212,6 +212,7 @@ export function validateSaveData(raw: unknown): ValidationResult {
       if (uids.has(entry.uid)) return fail(`${at}.uid 重复：${entry.uid}`);
       if (typeof entry.itemId !== 'string' || entry.itemId.length === 0) return fail(`${at}.itemId 不是非空字符串`);
       if (!isNonNegInt(entry.enhance) || entry.enhance > MAX_ENHANCE_LEVEL) return fail(`${at}.enhance 越界`);
+      if (entry.enhanceCharge !== undefined && (!isNonNegInt(entry.enhanceCharge) || entry.enhanceCharge > 100)) return fail(`${at}.enhanceCharge 越界`);
       if (!isNonNegInt(entry.amplify) || entry.amplify > MAX_ENHANCE_LEVEL) return fail(`${at}.amplify 越界`);
       if (entry.redStat !== undefined && !(RED_STATS as readonly unknown[]).includes(entry.redStat)) return fail(`${at}.redStat 非法`);
       if (entry.enchantId !== undefined && typeof entry.enchantId !== 'string') return fail(`${at}.enchantId 非法`);

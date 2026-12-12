@@ -271,13 +271,19 @@ export interface ItemIconQuery {
 }
 
 export function materialIconFor(id: string): string {
+  if (id === 'mat_enhance_luck') return './assets/cash/synth_gold.webp';
   const file = MATERIAL_ICON_FILES[id];
   if (file) return ITEM_ICON_BASE + file;
+  if (id.startsWith('ench_')) {
+    const icon = id.startsWith('ench_weapon_') ? 1 : id.startsWith('ench_acc_') ? 3 : id.startsWith('ench_support_') ? 4 : 2;
+    return ITEM_ICON_BASE + 'item_card' + icon + '.webp';
+  }
   if (id.includes('card')) return ITEM_ICON_BASE + 'item_card1.webp';
   return ITEM_ICON_BASE + 'item_crystal.webp';
 }
 
 export function itemIconFor(item: ItemIconQuery): string {
+  if (item.id?.startsWith('badge_')) return ITEM_ICON_BASE + item.id + '.svg';
   if (item.category === 'material' || (!item.slot && item.id)) {
     if (item.id && MATERIAL_ICON_FILES[item.id]) return materialIconFor(item.id);
     if (item.category === 'material') return materialIconFor(item.id ?? '');
