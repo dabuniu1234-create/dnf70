@@ -14,17 +14,18 @@
  * 场景接入：把 `new CombatWorld({...})` 换成 `createSwordmasterWorld({...})`（非剑魂攻击者走默认伤害公式，可通用）。
  */
 
+import { DEFAULT_BOUNDS } from '../../core/body';
 import type { BuffDef } from '../../core/buffs';
 import { canCancelAt, hitCountOf } from '../../core/frame-data';
 import { isAlive, type CombatEntity, type EntitySpawn } from '../../core/entity';
 import type { Action } from '../../input';
-import { CombatWorld, type CombatWorldOptions, type HitOutcome } from '../../combat/combat';
+import { CombatWorld, type CastAttempt, type CombatWorldOptions, type HitOutcome } from '../../combat/combat';
 import { NO_MODIFIERS, type HitSpec, type SkillDef, type SkillModifiers } from '../../combat/skills';
-import { SM, baseSkillIdOf, type WeaponType } from './common';
+import { SM, baseSkillIdOf, scaledPercent, type WeaponType } from './common';
 import { SWORDMASTER_BUFFS } from './buffs';
 import { SM_MENGLONG_PHASES, SM_POJUN_PHASES } from './arts';
 import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES } from './awakening';
-import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES } from './second';
+import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES, WANJIAN_WANJIUE_PERCENT } from './second';
 import { jixianExtraFlatBase, quickhandProcOnSwitch, tryQuickGetup } from './passives';
 import { buffDefList, createSwordmasterRules, type SwordmasterRules } from './rules';
 import { SWORDMASTER_DEFAULT_LOADOUT_ID, buildSwordmasterSlots, getSwordmasterLoadout, type SkillLoadout } from './loadouts';
@@ -119,6 +120,8 @@ export class SwordmasterCombatWorld extends CombatWorld {
   readonly persistentBuffsEnabled: boolean;
   private readonly loadouts = new Map<number, string>();
   private primarySwordmaster: CombatEntity | undefined;
+  /** 最近一次万剑归宗二段「万剑诀·贯日终结」的触发事件（供表现层订阅播放满月苍蓝水墨终结演出） */
+  lastWanjianFinisher: { tick: number; casterId: number; x: number; y: number; facing: 1 | -1 } | null = null;
 
   constructor(options: SwordmasterWorldOptions) {
     const buffs = mergeBuffRegistry(options.buffs);
@@ -166,19 +169,123 @@ export class SwordmasterCombatWorld extends CombatWorld {
     return this.rules.isSwordmaster(entity);
   }
 
+  // ---------- 施放（支持万剑归宗 30s 背剑浮游态 + 二段按键触发「万剑诀」终结） ----------
+
+  override tryCast(casterId: number, slot: number): CastAttempt {
+    const caster = this.get(casterId);
+    const slotSkillId = caster?.skills?.slots[slot] ?? null;
+    if (
+      caster &&
+      slotSkillId &&
+      baseSkillIdOf(slotSkillId) === SM.wanjian &&
+      caster.buffs.has(SM.wanjianAura) &&
+      (caster.skills?.remaining(slotSkillId) ?? 0) > 0 &&
+      !this.casts.has(casterId)
+    ) {
+      this.triggerWanjianFinisher(casterId);
+      return { rejected: 'cooldown', skillId: slotSkillId };
+    }
+    const attempt = super.tryCast(casterId, slot);
+    if (!('rejected' in attempt) && caster && baseSkillIdOf(attempt.skillId) === SM.wanjian && this.buffs.has(SM.wanjianAura)) {
+      this.applyBuff(caster, caster, SM.wanjianAura);
+    }
+    return attempt;
+  }
+
+  /** 消耗「万剑归宗·剑域」背剑状态，爆发全屏「万剑诀」范围贯日终结斩击 */
+  triggerWanjianFinisher(casterId: number): boolean {
+    const caster = this.get(casterId);
+    if (!caster || !isAlive(caster) || !caster.buffs.has(SM.wanjianAura)) return false;
+    caster.buffs.remove(SM.wanjianAura);
+    const skill = this.skills.get(SM.wanjian) ?? null;
+    const spec: HitSpec = {
+      damagePercent: scaledPercent(WANJIAN_WANJIUE_PERCENT),
+      damageType: 'physical',
+      hitstopTicks: 6,
+      hitstunTicks: 24,
+      knockbackDistance: 40,
+      launchHeight: 110,
+      knockdownTicks: 42,
+    };
+    for (const target of this.entities) {
+      if (target.team === caster.team || !isAlive(target)) continue;
+      if (Math.abs(target.pos.x - caster.pos.x) > 360 || Math.abs(target.pos.y - caster.pos.y) > 160) continue;
+      this.applyHit(caster, target, spec, skill, NO_MODIFIERS, 0, SM_WANJIAN_PHASES.length - 1, caster.facing);
+    }
+    this.lastWanjianFinisher = { tick: this.tick, casterId: caster.id, x: caster.pos.x, y: caster.pos.y, facing: caster.facing };
+    return true;
+  }
+
+  /** 流星落冲天滞空期跳过重力，由 step() 精确控制离地高度与直坠轨迹 */
+  override stepBody(entity: CombatEntity, dt: number, frictionPerTick?: number): void {
+    const cast = this.casts.get(entity.id);
+    if (cast && baseSkillIdOf(cast.skillId) === SM.liuxing && cast.frame >= 1 && cast.frame <= 86) {
+      return;
+    }
+    super.stepBody(entity, dt, frictionPerTick);
+  }
+
   // ---------- 推进 ----------
 
   override step(dt: number, held?: ReadonlySet<Action>): void {
     // 常驻 buff 到期前 1s 自动续（顿帧期间 buff 计时本就冻结，放在 super.step 之前不会多计一次）
-    if (!this.persistentBuffsEnabled) {
-      super.step(dt, held);
-      return;
-    }
-    for (const entity of this.entities) {
-      if (!isAlive(entity) || entity.kind !== 'player' || !this.rules.isSwordmaster(entity)) continue;
-      for (const buffId of SWORDMASTER_PERSISTENT_BUFFS) if (persistentBuffNeedsRefresh(entity, buffId)) this.applyBuff(entity, entity, buffId);
+    if (this.persistentBuffsEnabled) {
+      for (const entity of this.entities) {
+        if (!isAlive(entity) || entity.kind !== 'player' || !this.rules.isSwordmaster(entity)) continue;
+        for (const buffId of SWORDMASTER_PERSISTENT_BUFFS) if (persistentBuffNeedsRefresh(entity, buffId)) this.applyBuff(entity, entity, buffId);
+      }
     }
     super.step(dt, held);
+
+    // 剑魂专属动作手感编排：猛龙方向键跨屏折返穿梭 + 流星落冲天滞空控落点
+    for (const [casterId, cast] of this.casts) {
+      const caster = this.get(casterId);
+      if (!caster || !isAlive(caster)) continue;
+      const base = baseSkillIdOf(cast.skillId);
+
+      // 1. 猛龙断空斩：按住方向键时加速跨屏穿梭，并在冲刺间隙允许自由折返转向
+      if (base === SM.menglong && cast.def.dash && cast.frame <= cast.def.dash.frames) {
+        const moveX = (held?.has('right') ? 1 : 0) - (held?.has('left') ? 1 : 0);
+        const moveY = (held?.has('down') ? 1 : 0) - (held?.has('up') ? 1 : 0);
+        if (moveX !== 0 || moveY !== 0) {
+          if (moveX !== 0 && cast.frame % 5 === 1) caster.facing = moveX > 0 ? 1 : -1;
+          caster.vel.x = caster.facing * 285;
+          caster.vel.y = moveY * 125;
+        }
+      }
+
+      // 2. 极·神剑术（流星落）：纵身冲天滞空（z=330），方向键微调地面锁定落点，末段化作流星高速直坠砸地
+      if (base === SM.liuxing) {
+        if (cast.frame <= 10) {
+          const t = cast.frame / 10;
+          caster.pos.z = Math.round(330 * (1 - (1 - t) * (1 - t)));
+          caster.onGround = false;
+          caster.vel.z = 0;
+        } else if (cast.frame <= 78) {
+          caster.pos.z = 330;
+          caster.onGround = false;
+          caster.vel.z = 0;
+          const moveX = (held?.has('right') ? 1 : 0) - (held?.has('left') ? 1 : 0);
+          const moveY = (held?.has('down') ? 1 : 0) - (held?.has('up') ? 1 : 0);
+          if (moveX !== 0) {
+            caster.facing = moveX > 0 ? 1 : -1;
+            caster.pos.x = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + moveX * 255 * dt));
+          }
+          if (moveY !== 0) {
+            caster.pos.y = Math.max(DEFAULT_BOUNDS.minY, Math.min(DEFAULT_BOUNDS.maxY, caster.pos.y + moveY * 115 * dt));
+          }
+        } else if (cast.frame <= 85) {
+          const t = (cast.frame - 78) / 7;
+          caster.pos.z = Math.max(0, Math.round(330 * (1 - t * t)));
+          caster.onGround = caster.pos.z === 0;
+          caster.vel.z = 0;
+        } else {
+          caster.pos.z = 0;
+          caster.onGround = true;
+          caster.vel.z = 0;
+        }
+      }
+    }
   }
 
   // ---------- 武器 / 技能页 ----------
@@ -231,6 +338,18 @@ export class SwordmasterCombatWorld extends CombatWorld {
       // 极·鬼剑术（斩铁式）：暴击时给目标叠 1 层减防（10s，最多 10 层）
       if (outcome.damage.crit && this.rules.hasPassive('sm_zhantie') && attacker.team !== target.team && isAlive(target)) {
         this.applyBuff(target, attacker, SM.zhantie);
+      }
+      // 聚怪手感：破军/斩龙前段拖拽聚怪 + 暴风式剑阵向心轻聚拢（仅作用于可移动怪物，不动静态木桩）
+      if (skill && target.motion === 'world' && !target.superArmor && isAlive(target)) {
+        const base = baseSkillIdOf(skill.id);
+        if ((base === SM.pojun || base === SM.zhanlong) && hitIndex < 2) {
+          const idealX = attacker.pos.x + attacker.facing * 44;
+          target.pos.x += (idealX - target.pos.x) * 0.45;
+          target.pos.y += (attacker.pos.y - target.pos.y) * 0.45;
+        } else if (base === SM.baofeng) {
+          target.pos.x += (attacker.pos.x - target.pos.x) * 0.22;
+          target.pos.y += (attacker.pos.y - target.pos.y) * 0.22;
+        }
       }
     }
     return outcome;

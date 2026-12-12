@@ -154,7 +154,7 @@ export class DawnbreakFxController {
       return;
     }
     if (id.startsWith('sm_')) {
-      this.playSwordmasterAccent(id, x, y, sy, ground, depth, facing, front);
+      // 剑魂全部技能已由 SwordmasterFxController 高清飘逸水墨特效体系独立编排，不再叠加旧通用贴图
       return;
     }
     if (id.startsWith('bz_')) {
@@ -163,41 +163,6 @@ export class DawnbreakFxController {
     }
     if (id.startsWith('as_')) {
       this.playAsuraFx(id, x, y, sy, ground, depth, facing, front);
-    }
-  }
-
-  private playSwordmasterAccent(id: string, x: number, _y: number, sy: number, ground: number, depth: number, facing: 1 | -1, front: number): void {
-    if (id.startsWith('sm_basic_')) {
-      this.spawn('slash', front, sy, depth, { flipX: facing === -1, scale: 0.34, tint: 0x8ae4ff, dx: facing * 14, durationMs: 160 });
-      return;
-    }
-    if (id === 'sm_badao' || id === 'sm_dabadao') {
-      this.after(90, () => {
-        this.spawn('slash', x + facing * 72, sy, depth, { flipX: facing === -1, scale: id === 'sm_dabadao' ? 0.86 : 0.68, tint: 0x9cecff, dx: facing * 28, durationMs: 260 });
-        this.spawn('thrust', x + facing * 56, sy, depth + 0.1, { flipX: facing === -1, scaleX: 0.8, scaleY: 0.4, tint: 0xffffff, dx: facing * 40, durationMs: 220 });
-      });
-      return;
-    }
-    if (id === 'sm_jianwu' || id === 'sm_baofeng') {
-      for (let i = 0; i < 4; i++) {
-        this.after(i * 90, () => {
-          this.spawn(i % 2 === 0 ? 'slashx' : 'slash', x + facing * (55 + (i % 2) * 20), sy - 10 + i * 4, depth, {
-            flipX: i % 2 === 1 ? facing === 1 : facing === -1,
-            scale: 0.64,
-            tint: i === 3 ? 0xffffff : 0x76dcff,
-            durationMs: 210,
-          });
-        });
-      }
-      return;
-    }
-    if (id === 'sm_wanjian' || id === 'sm_liuxing') {
-      this.spawn('swordrain', front + facing * 30, ground - 24, depth, { originY: 0.85, scale: 0.72, tint: 0x9be8ff, dy: 24, durationMs: 420 });
-      this.spawn('rune', x + facing * 60, ground, depth - 0.5, { scaleX: 0.68, scaleY: 0.28, tint: 0x76dcff, durationMs: 520 });
-      return;
-    }
-    if (id === 'sm_menglong' || id === 'sm_triple' || id === 'sm_pojun') {
-      this.spawn('tornado', front, sy, depth, { flipX: facing === -1, scale: 0.54, tint: 0x8be6ff, dx: facing * 55, durationMs: 260 });
     }
   }
 

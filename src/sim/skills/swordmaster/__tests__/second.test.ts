@@ -84,7 +84,30 @@ describe('万剑归宗', () => {
     // 终结段浮空并释放抓取
     expect(dummy.grabbedById).toBeUndefined();
     expect(['airborne', 'down']).toContain(dummy.state);
-    drive(rig.world, rig.hero, 120);
+    // 开启万剑归宗后获得 30s 背剑浮游态（sm_wanjian_aura），等待目标起身无敌结束后可再次按键触发「万剑诀」二段终结
+    expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(true);
+    drive(rig.world, rig.hero, 180);
     expect(dummy.grabbedById).toBeUndefined();
+
+    const hitsBeforeFinisher = hits.length;
+    rig.world.tryCast(rig.hero.id, 6);
+    expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(false);
+    expect(rig.world.lastWanjianFinisher).not.toBeNull();
+    expect(hits.length).toBeGreaterThan(hitsBeforeFinisher);
+  });
+
+  it('流星落冲天滞空 z=330，按住方向键可移动地面锁定落点，末段直坠回 z=0', () => {
+    const rig = makeRig({ slots: slotsWith('sm_liuxing') });
+    const startX = rig.hero.pos.x;
+    rig.world.tryCast(rig.hero.id, 6);
+    drive(rig.world, rig.hero, 16);
+    expect(rig.hero.pos.z).toBe(330);
+    // 滞空期按住右方向键移动地面锁定准星
+    drive(rig.world, rig.hero, 24, new Set(['right']));
+    expect(rig.hero.pos.x).toBeGreaterThan(startX + 40);
+    // 末段直坠落地
+    drive(rig.world, rig.hero, 80);
+    expect(rig.hero.pos.z).toBe(0);
+    expect(rig.hero.onGround).toBe(true);
   });
 });

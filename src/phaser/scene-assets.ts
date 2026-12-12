@@ -2,14 +2,14 @@ import Phaser from 'phaser';
 import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
-  AURA_ART_IDS, AVATAR_ACC_KEYS, COMBAT_FX_NAMES,
+  AURA_ART_IDS, AVATAR_ACC_KEYS, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
   HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
   auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, combatFxKey, combatFxPath,
   hasHeroIdleArt, hasHeroMoveArt, hasHeroWalkArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
   heroMoveSheetKey, heroMoveSheetPath, heroWalkSheetKey, heroWalkSheetPath, npcSheetKey, npcSheetPath,
-  petFrameKey, petFramePath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
+  petFrameKey, petFramePath, smFxKey, smFxPath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
   weaponArtKey,
 } from './assets';
 
@@ -44,6 +44,9 @@ export function queueHeroArt(scene: Phaser.Scene, characterId: string, moving = 
 export function queueCombatFx(scene: Phaser.Scene): void {
   for (const name of COMBAT_FX_NAMES) {
     queueImage(scene, combatFxKey(name), combatFxPath(name));
+  }
+  for (const name of SWORDMASTER_FX_NAMES) {
+    queueImage(scene, smFxKey(name), smFxPath(name));
   }
 }
 
@@ -91,6 +94,7 @@ export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: ()
       ...HERO_IDLE_ART_IDS.map(heroIdleSheetKey),
       ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey),
       ...HERO_WALK_ART_IDS.filter((id) => id !== 'swordmaster').map(heroWalkSheetKey),
+      ...SWORDMASTER_FX_NAMES.map(smFxKey),
     ]) {
       if (textures.exists(key)) textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }

@@ -34,6 +34,9 @@ export const ELECTROCUTED_DAMAGE = 1107;
 export const BLOCK_TICKS = Math.round(0.5 * S);
 export const BLOCK_DAMAGE_REDUCTION_PCT = 90;
 
+/** 万剑归宗背剑浮游态持续时长（30s，期间普攻/技能联动飞剑且可二段触发万剑诀终结） */
+export const WANJIAN_AURA_TICKS = 30 * S;
+
 export const SWORDMASTER_BUFFS: readonly BuffDef[] = [
   {
     id: SM.zhantie,
@@ -99,5 +102,14 @@ export const SWORDMASTER_BUFFS: readonly BuffDef[] = [
     stackMode: 'refresh',
     effects: { damagePct: 10, critAdd: 10 },
     source: 'S01 疾影手 切换不同种类武器 5s Buff：攻击 +10%（无视有效）/ 暴击率 +10%',
+  },
+  {
+    id: SM.wanjianAura,
+    name: '万剑归宗·剑域',
+    durationTicks: WANJIAN_AURA_TICKS,
+    maxStacks: 1,
+    stackMode: 'refresh',
+    effects: {},
+    source: 'S01 万剑归宗 30s 背剑浮游状态（背后悬浮 8 把神剑翼，普攻/技能触发飞剑穿刺，再次按键发动万剑诀终结）',
   },
 ];

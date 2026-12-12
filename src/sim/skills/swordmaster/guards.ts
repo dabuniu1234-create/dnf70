@@ -4,7 +4,7 @@
  * | 技能 | CD | MP | 数值 | 一期 |
  * | 上挑（文档 cb_uppercut，代码保留既有 id sm_uppercut） | 2s | 15 | ※ 207% + 浮空 | P0 |
  * | 三段斩（cb_triple，sm_triple） | 4s | 20 | ※ 3×120%，近战位移，可强制 | P0 |
- * | 后跳（cb_backstep） | 2s | 0 | 后跳，无敌 0.3s ※ | P0 |
+ * | 后跳（cb_backstep） | 0s | 0 | 后跳，无敌 0.3s ※ | P0 |
  * | 格挡（cb_block） | 2s | 10 | ※ 格挡成功减伤 90% | P1 |
  * | 银光落刃（cb_silver） | 5s | 25 | ※ 跳斩 256% | P1 |
  * | 鬼斩（cb_ghostslash） | 6s | 20 | ※ 232% | P1 |
@@ -59,12 +59,12 @@ export const SM_BACKSTEP: SkillDef = {
   name: '后跳',
   type: 'dash',
   frame: { startup: 2, active: 1, recovery: 8, cancelFrom: 4, cancelInto: ['attack', 'skill', 'jump'] },
-  cooldownTicks: sec(2),
+  cooldownTicks: 0,
   mpCost: 0,
   dash: { distance: -60, frames: 10 },
   invulnerableTicks: Math.round(0.3 * S),
   comboNext: SM.backstepSlash,
-  source: '常识 后跳（文档 cb_backstep）CD 2s / MP 0（※ 无敌 0.3s / 后退 60 像素）',
+  source: '常识 后跳（文档 cb_backstep）CD 0s / MP 0（※ 无敌 0.3s / 后退 60 像素）',
 };
 
 /**

@@ -67,6 +67,7 @@ export const SM = Object.freeze({
   stunLong: 'sm_stun_long',
   electrocuted: 'sm_electrocuted',
   quickhand: 'sm_quickhand',
+  wanjianAura: 'sm_wanjian_aura',
   // —— 被动 id ——
   passivePhyscrit: 'sm_physcrit', // 文档 cb_physcrit
   passiveCrouch: 'sm_crouch', // 文档 cb_crouch

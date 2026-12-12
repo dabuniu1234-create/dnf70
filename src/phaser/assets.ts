@@ -392,6 +392,38 @@ export function combatFxPath(name: string): string {
   return `./assets/fx/${name}.webp`;
 }
 
+/** 剑魂专属飘逸水墨特效高清贴图清单（public/assets/fx/swordmaster/*.webp） */
+export const SWORDMASTER_FX_NAMES = [
+  'badao_ring',
+  'ink_cloud_arc',
+  'slash_needle_arc',
+  'slash_gold_crescent',
+  'jianwu_wave',
+  'screen_crack_slash',
+  'starburst_ray',
+  'comet_tail',
+  'sword_sacred_1',
+  'sword_sacred_2',
+  'sword_sacred_3',
+  'sword_sacred_4',
+  'sword_pillar_glow',
+  'baofeng_circle',
+  'meteor_burst',
+  'meteor_reticle',
+  'wanjian_moon_bg',
+  'sm_cutin',
+] as const;
+
+export type SwordmasterFxName = (typeof SWORDMASTER_FX_NAMES)[number];
+
+export function smFxKey(name: SwordmasterFxName): string {
+  return `smfx:${name}`;
+}
+
+export function smFxPath(name: SwordmasterFxName): string {
+  return `./assets/fx/swordmaster/${name}.webp`;
+}
+
 /** 角色换装挂载配件 / 光环 / 宠物纹理清单 */
 export const AVATAR_ACC_KEYS = [
   'spring_hat',

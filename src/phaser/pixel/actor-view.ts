@@ -334,18 +334,24 @@ export class ActorSprite {
         baseId === 'sm_dabadao' ||
         baseId === 'sm_basic_3' ||
         baseId === 'sm_basic_4');
-    const visualXOffset = isActiveThrust ? entity.facing * 4 : 0;
-    const visualZOffset = baseId === 'sm_liuxing' && f >= 8 && f < 80 ? Math.sin(Math.min(1, (f - 8) / 14) * (Math.PI / 2)) * 48 : 0;
+    // 暴风式剑阵高速瞬移：角色本体在 16 把插地剑阵内折线瞬闪，告别原地站桩
+    const isBaofengBlink = baseId === 'sm_baofeng' && f >= 16 && f <= 56;
+    const blinkStep = isBaofengBlink ? Math.floor((f - 16) / 3) : 0;
+    const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 112 : 0;
+    const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 28 : 0;
+    const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX;
+    // 流星落滞空已由规则层 entity.pos.z（0 → 330 → 0）精确控制；暴风式终结瞬间微跃
+    const visualZOffset = baseId === 'sm_baofeng' && f >= 57 && f <= 62 ? 52 : 0;
     const scaleYFactor = isWindup && (entity.state === 'attack' || entity.state === 'skill') ? 0.96 : 1;
 
     this.body.x = entity.pos.x + visualXOffset;
-    this.shadow.x = entity.pos.x;
+    this.shadow.x = entity.pos.x + blinkX;
     this.aura.x = entity.pos.x + visualXOffset;
-    this.bodyPlaced.y = entity.pos.y;
+    this.bodyPlaced.y = entity.pos.y + blinkY;
     this.bodyPlaced.z = entity.pos.z + visualZOffset;
-    this.auraPlaced.y = entity.pos.y;
+    this.auraPlaced.y = entity.pos.y + blinkY;
     this.auraPlaced.z = entity.pos.z + visualZOffset;
-    this.shadowPlaced.y = entity.pos.y;
+    this.shadowPlaced.y = entity.pos.y + blinkY;
     this.body.setScale(this.baseScale, this.baseScale * scaleYFactor);
 
     const totalZ = entity.pos.z + visualZOffset;
@@ -361,16 +367,22 @@ export class ActorSprite {
       }
       const tickKey = cast ? f : entity.stateTicks;
       if (baseId === 'sm_jianwu' && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        // 幻影剑舞：左右错位生成墨黑 + 冰蓝双色半透明剑魂幻影分身（复刻视频 00:30）
         this.lastAfterimageTick = tickKey;
-        this.spawnAfterimage(-14, 0x9fe8ff, 0.38);
-        this.spawnAfterimage(14, 0xffffff, 0.32, Math.max(8, (this.currentSheetFrame + 1) % 15));
+        this.spawnAfterimage(-20 * entity.facing, 0x162436, 0.56);
+        this.spawnAfterimage(18 * entity.facing, 0x8be6ff, 0.48, Math.max(8, (this.currentSheetFrame + 1) % 15));
+      } else if (baseId === 'sm_baofeng' && f >= 16 && f <= 56 && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(0, tickKey % 4 === 0 ? 0xe8f9ff : 0x6cd8ff, 0.52);
+      } else if (baseId === 'sm_menglong' && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        // 猛龙高速穿梭：霜白半透明残影队列
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(-entity.facing * 8, tickKey % 4 === 0 ? 0xffffff : 0x9cecff, 0.46);
       } else {
         const fastSkill =
           baseId === 'sm_triple' ||
           baseId === 'sm_pojun' ||
           baseId === 'sm_zhanlong' ||
-          baseId === 'sm_menglong' ||
-          baseId === 'sm_baofeng' ||
           baseId === 'sm_shenkong';
         const dashOrSkill =
           (entity.state === 'move' && gait === 'run' && entity.stateTicks % 7 === 0) ||
@@ -379,7 +391,7 @@ export class ActorSprite {
         if (dashOrSkill && tickKey !== this.lastAfterimageTick) {
           this.lastAfterimageTick = tickKey;
           const tint = fastSkill && tickKey % 6 === 0 ? 0xffffff : 0x5ce1ff;
-          this.spawnAfterimage(0, tint, fastSkill ? 0.38 : 0.3);
+          this.spawnAfterimage(0, tint, fastSkill ? 0.42 : 0.3);
         }
       }
     } else if (this.idleSheetKey) {

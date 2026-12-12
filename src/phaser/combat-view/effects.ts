@@ -8,7 +8,9 @@ import Phaser from 'phaser';
 import type { SimEventBus, SimEvents } from '../../sim/events';
 import type { CombatWorld } from '../../sim/combat/combat';
 import { SLOT_KEYS } from '../../sim/combat/skills';
-import { baseSkillId, combatFxKey } from '../assets';
+import { baseSkillId, combatFxKey, smFxKey } from '../assets';
+import { SM } from '../../sim/skills/swordmaster/common';
+import type { SwordmasterCombatWorld } from '../../sim/skills/swordmaster/world';
 import { DawnbreakFxController } from '../fx/dawnbreak-fx';
 import { FxTextureLibrary } from '../fx/library';
 import { FX_PALETTES, paletteForWeapon } from '../fx/palettes';
@@ -37,6 +39,8 @@ export class CombatEffects {
   private readonly areas = new Map<number, AreaSpriteEntry>();
   /** 按 casterId 记录已派发过的最大 cast.frame，确保同一帧不重复出刀光且顿帧期间完全冻结 */
   private readonly lastCastKey = new Map<number, string>();
+  /** 已播放过的最近一次万剑诀二段终结 tick（防重播） */
+  private lastWanjianFinisherTick = -1;
   private readonly lib: FxTextureLibrary;
   private readonly swordFx: SwordmasterFxController;
   private readonly dbFx: DawnbreakFxController;
@@ -70,18 +74,23 @@ export class CombatEffects {
         const isBigDabadao = base === 'sm_dabadao';
         const c = base === 'sm_ghostslash' ? FX_PALETTES.ghost : paletteForWeapon(ownerWeapon);
         const dbKey = base === 'as_orb' ? combatFxKey('darkorb') : base.startsWith('as_') ? combatFxKey('wave') : '';
-        const key = dbKey && this.scene.textures.exists(dbKey)
-          ? dbKey
-          : isBigDabadao
-            ? this.lib.crescent(96, 112, true, c)
-            : this.lib.crescent(52, 60, true, c);
+        const useSmWave = isBigDabadao && this.scene.textures.exists(smFxKey('jianwu_wave'));
+        const key = useSmWave
+          ? smFxKey('jianwu_wave')
+          : dbKey && this.scene.textures.exists(dbKey)
+            ? dbKey
+            : isBigDabadao
+              ? this.lib.crescent(96, 112, true, c)
+              : this.lib.crescent(52, 60, true, c);
         const img = this.scene.add
           .image(spawn.x, this.groundY() + spawn.y - spawn.z - 28, key)
           .setOrigin(0.5, 0.5)
           .setFlipX(spawn.vx < 0)
           .setDepth(Math.round(spawn.y) + 0.9)
           .setBlendMode(Phaser.BlendModes.ADD);
-        if (dbKey && this.scene.textures.exists(dbKey)) {
+        if (useSmWave) {
+          img.setScale(0.95, 0.85);
+        } else if (dbKey && this.scene.textures.exists(dbKey)) {
           img.setScale(base === 'as_evil' ? 0.65 : base === 'as_orb' ? 0.36 : 0.45);
           if (base === 'as_orb') img.setTint(0xb896ff);
           else img.setTint(0xa892ff);
@@ -213,7 +222,37 @@ export class CombatEffects {
           this.hooks.weaponOf?.(casterId),
           cast.def.range?.reach ?? 64,
         );
+        // 万剑归宗 30s 背剑浮游态联动：普攻或放其它技能时自动召唤悬浮飞剑穿刺敌人
+        const base = baseSkillId(cast.skillId);
+        if (caster.buffs.has(SM.wanjianAura) && base.startsWith('sm_') && base !== SM.wanjian && cast.frame === 5) {
+          this.swordFx.playWanjianAutoSword(caster.pos.x, caster.pos.y, caster.facing);
+        }
       }
+    }
+
+    // 同步剑魂常驻视觉（万剑归宗背后悬浮仙剑翼 + 流星落地面锁定准星）
+    for (const entity of world.entities) {
+      if (entity.kind !== 'player') continue;
+      const cast = world.casts.get(entity.id);
+      const isLiuxingAir = !!cast && baseSkillId(cast.skillId) === SM.liuxing && cast.frame >= 4 && cast.frame <= 80;
+      this.swordFx.syncPersistentVisuals(
+        entity.id,
+        entity.pos.x,
+        entity.pos.y,
+        entity.pos.z,
+        entity.facing,
+        world.tick,
+        entity.buffs.has(SM.wanjianAura),
+        isLiuxingAir,
+      );
+    }
+
+    // 万剑诀二段苍蓝满月贯日终结演出
+    const smWorld = world as Partial<SwordmasterCombatWorld>;
+    const fin = smWorld.lastWanjianFinisher;
+    if (fin && fin.tick !== this.lastWanjianFinisherTick) {
+      this.lastWanjianFinisherTick = fin.tick;
+      this.swordFx.playWanjianFinisher(fin.x, fin.y, fin.facing);
     }
 
     for (const projectile of world.projectiles) {

@@ -46,7 +46,7 @@ const DOC: Record<string, DocRow> = {
   sm_basic_4: { name: '里·鬼剑术·四式', cd: 0, mp: 0, total: 240, hits: 1 },
   sm_uppercut: { name: '上挑', cd: 120, mp: 15, total: 207, hits: 1 },
   sm_triple: { name: '三段斩', cd: 240, mp: 20, total: 120 * 3, hits: 3 },
-  sm_backstep: { name: '后跳', cd: 120, mp: 0, total: 0, hits: 0 },
+  sm_backstep: { name: '后跳', cd: 0, mp: 0, total: 0, hits: 0 },
   sm_backstep_slash: { name: '后跳斩', cd: 0, mp: 0, total: 300, hits: 1 },
   sm_block: { name: '格挡', cd: 120, mp: 10, total: 0, hits: 0 },
   sm_silver: { name: '银光落刃', cd: 300, mp: 25, total: 256, hits: 1 },

@@ -33,7 +33,7 @@ export const SM_BAOFENG: SkillDef = {
   frame: { startup: 8, active: 2, recovery: 70, cancelFrom: 78, cancelInto: ['jump'] },
   cooldownTicks: sec(145),
   mpCost: 200,
-  area: { radius: 150, ticks: 66, hitInterval: 6, z0: 0, z1: 140, followCaster: true },
+  area: { radius: 195, ticks: 66, hitInterval: 6, z0: 0, z1: 140, followCaster: true },
   superArmorTicks: 80,
   invulnerableTicks: 80,
   hit: { damagePercent: perHit(scaledPercent(BAOFENG_TOTAL_PERCENT), BAOFENG_HITS), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 },
@@ -94,7 +94,7 @@ export const SM_DABADAO: SkillDef = {
   mpCost: 120,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
   hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 20, knockbackDistance: 120 },
-  projectile: { speed: 900, lifetimeTicks: 40, radius: 18, pierce: true },
+  projectile: { speed: 920, lifetimeTicks: 42, radius: 56, pierce: true },
   source: 'S01 破空拔刀斩 LV8 1178%，剑气 独立×7.66，蓄力 +57%（重构规格 §2 由 7097 + 独立×46.13 缩放；※ 蓄力 40 tick × 1.425%；剑气固伤 = 7.66 × 1000 基准，按独立 / 力量放大）',
 };
 

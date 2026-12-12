@@ -73,7 +73,8 @@ export const SM_BADAO: SkillDef = {
   mpCost: 50,
   charge: { maxTicks: 40, damageBonusPctPerTick: 1.5 },
   hit: { damagePercent: scaledPercent(BADAO_PERCENT), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 160 },
-  range: { reach: 150, depth: 120, z0: 0, z1: 90 },
+  // 360° 银白水墨环形满月刀幕：前后环绕大范围清场
+  range: { offset: -110, reach: 260, depth: 150, z0: 0, z1: 95 },
   source: 'S01 拔刀斩 LV26 1542%（重构规格 §2 由 3874% 缩放；※ 蓄力 +1.5%/tick；斩击敌人越少攻击越高 / 太刀光剑追击 / 短剑剑气固伤待确认）',
 };
 
@@ -102,7 +103,8 @@ export const SM_MENGLONG: SkillDef = {
     launchHeight: 70,
     knockdownTicks: 40,
   },
-  range: { reach: 80, depth: 50, z0: 0, z1: 80 },
+  // 包裹高速穿刺轨迹，配合方向键转向折返
+  range: { offset: -36, reach: 130, depth: 66, z0: 0, z1: 85 },
   source: 'S01 猛龙断空斩 LV23 每段 268% / 最后一击 537%（重构规格 §2 由 811 / 1622 缩放；※4 段突进 + 终结；霸体仅前 20 tick ≈ 霸体空隙；光剑感电 / 短剑冲刺 +2 见 weapons.ts）',
 };
 
