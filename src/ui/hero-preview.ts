@@ -27,7 +27,9 @@ import { el } from './dom';
 interface HeroCropSpec {
   readonly file: string;
   readonly crop: readonly [number, number, number, number];
-  /** 脸部中心在裁剪区域内的归一化百分比坐标，确保不同职业配件对齐 */
+  /** 离屏合成额外留白 [left, top, right, bottom]，防止加长武器剑尖被裁切 */
+  readonly pad?: readonly [number, number, number, number];
+  /** 脸部中心在合成画布内的归一化百分比坐标，确保不同职业配件对齐 */
   readonly facePct: readonly [number, number];
   readonly backPct: readonly [number, number];
 }
@@ -37,8 +39,9 @@ const HERO_CROPS: Readonly<Record<CharacterId, HeroCropSpec>> = {
   swordmaster: {
     file: 'swordmaster-c',
     crop: [56, 4, 102, 134],
-    facePct: [0.44, 0.285],
-    backPct: [0.35, 0.45],
+    pad: [10, 46, 52, 6],
+    facePct: [0.335, 0.453],
+    backPct: [0.279, 0.572],
   },
   berserker: {
     file: 'berserker-idle',
@@ -87,7 +90,7 @@ function drawWeaponOnCanvas2D(
   const angle = Math.atan2(dy, dx);
   const drawLen = len * typeScale;
   const scaleX = drawLen / (imgW * 0.74);
-  const scaleY = scaleX * 1.42;
+  const scaleY = scaleX;
 
   ctx.save();
   ctx.translate(span.hiltX, span.hiltY);
@@ -97,7 +100,7 @@ function drawWeaponOnCanvas2D(
     ctx.shadowBlur = enhStyle.level >= 13 ? 3.5 : enhStyle.level >= 12 ? 2.2 : 1.4;
   }
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(weaponImg, -imgW * 0.24 * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
+  ctx.drawImage(weaponImg, -imgW * 0.22 * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
   ctx.restore();
 }
 
@@ -213,6 +216,9 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
   const { characterId, appearance, compact } = options;
   const spec = HERO_CROPS[characterId];
   const [, , cw, ch] = spec.crop;
+  const [padL, padT, padR, padB] = spec.pad ?? [0, 0, 0, 0];
+  const canvasW = cw + padL + padR;
+  const canvasH = ch + padT + padB;
 
   const root = el('div', `hero-preview${compact ? ' is-compact' : ''}`);
   const accentSet = appearance.topSet ?? appearance.bottomSet;
@@ -231,7 +237,7 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
 
   // 2. 身体与背部翅膀容器
   const bodyWrap = el('div', 'hero-preview-body-wrap');
-  bodyWrap.style.aspectRatio = `${cw} / ${ch}`;
+  bodyWrap.style.aspectRatio = `${canvasW} / ${canvasH}`;
 
   if (appearance.wingStyle) {
     const wingsCanvas = el('canvas', 'hero-preview-wings');
@@ -244,8 +250,8 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
   }
 
   const heroCanvas = el('canvas', 'hero-preview-canvas character-art');
-  heroCanvas.width = cw;
-  heroCanvas.height = ch;
+  heroCanvas.width = canvasW;
+  heroCanvas.height = canvasH;
   heroCanvas.setAttribute('aria-hidden', 'true');
 
   const enhStyle = enhanceGlowStyle(Math.max(appearance.weaponEnhance, appearance.weaponAmplify));
@@ -265,20 +271,33 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
     const ctx = heroCanvas.getContext('2d');
     if (!ctx) return;
     const [sx, sy, sw, sh] = spec.crop;
-    ctx.clearRect(0, 0, sw, sh);
+    ctx.clearRect(0, 0, canvasW, canvasH);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
-    const imgData = ctx.getImageData(0, 0, sw, sh);
+    ctx.drawImage(img, sx, sy, sw, sh, padL, padT, sw, sh);
+    const imgData = ctx.getImageData(0, 0, canvasW, canvasH);
     let bladeSpan: BladeSpan | null = null;
     if (characterId === 'swordmaster') {
-      bladeSpan = extractAndEraseSwordmasterBlade(imgData.data, sw, { x: 0, y: 0, width: sw, height: sh });
+      bladeSpan = extractAndEraseSwordmasterBlade(imgData.data, canvasW, { x: padL, y: padT, width: sw, height: sh });
     }
-    recolorHeroFramePixels(imgData.data, sw, { x: 0, y: 0, width: sw, height: sh }, appearance);
+    recolorHeroFramePixels(imgData.data, canvasW, { x: padL, y: padT, width: sw, height: sh }, appearance);
     ctx.putImageData(imgData, 0, 0);
 
     if (bladeSpan && weaponImg) {
       const typeScale = (appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : undefined) ?? 1;
-      drawWeaponOnCanvas2D(ctx, weaponImg, weaponImg.naturalWidth, weaponImg.naturalHeight, bladeSpan, typeScale, enhStyle);
+      drawWeaponOnCanvas2D(
+        ctx,
+        weaponImg,
+        weaponImg.naturalWidth,
+        weaponImg.naturalHeight,
+        {
+          hiltX: padL + bladeSpan.hiltX,
+          hiltY: padT + bladeSpan.hiltY,
+          tipX: padL + bladeSpan.tipX,
+          tipY: padT + bladeSpan.tipY,
+        },
+        typeScale,
+        enhStyle,
+      );
     }
   });
 

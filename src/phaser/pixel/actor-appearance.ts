@@ -22,6 +22,7 @@ import {
 } from '../../data/appearance-pixels';
 import {
   HERO_IDLE_FRAME,
+  SWORDMASTER_COSTUME_PAD,
   SWORDMASTER_FRAME,
   SWORDMASTER_SHEET_KEY,
   auraArtKey,
@@ -64,7 +65,7 @@ function drawWeaponOnCanvas2D(
   const angle = Math.atan2(dy, dx);
   const drawLen = len * typeScale;
   const scaleX = drawLen / (imgW * 0.74);
-  const scaleY = scaleX * 1.42;
+  const scaleY = scaleX;
 
   ctx.save();
   ctx.translate(span.hiltX, span.hiltY);
@@ -74,7 +75,7 @@ function drawWeaponOnCanvas2D(
     ctx.shadowBlur = enhStyle.level >= 13 ? 3.5 : enhStyle.level >= 12 ? 2.2 : 1.4;
   }
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(weaponImg, -imgW * 0.24 * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
+  ctx.drawImage(weaponImg, -imgW * 0.22 * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
   ctx.restore();
 }
 
@@ -126,11 +127,10 @@ export function getOrCreateCostumeSheet(
   const cols = Math.max(1, Math.floor(width / frame.width));
   const rows = Math.max(1, Math.floor(height / frame.height));
 
-  // 先提取握柄→剑尖并擦除原青色光剑（避免内芯白条被防具色板误染成亮黄），再分段着色护甲
+  // 先提取全部姿态帧的握柄→剑尖并擦除原青色光剑（避免内芯白条被防具色板误染），再分段着色护甲
   const bladeSpans: { col: number; row: number; span: BladeSpan }[] = [];
   if (isSwordmasterSheet) {
-    const maxWeaponRow = baseKey === SWORDMASTER_SHEET_KEY ? Math.min(2, rows) : rows;
-    for (let row = 0; row < maxWeaponRow; row++) {
+    for (let row = 0; row < rows; row++) {
       for (let col = 0; col < cols; col++) {
         const span = extractAndEraseSwordmasterBlade(imgData.data, width, {
           x: col * frame.width,
@@ -146,7 +146,50 @@ export function getOrCreateCostumeSheet(
   recolorSpriteSheetData(imgData.data, width, height, frame.width, frame.height, appearance);
   ctx.putImageData(imgData, 0, 0);
 
-  if (bladeSpans.length > 0 && appearance.weaponArtKey) {
+  let outCanvas = canvas;
+  let outFrameW = frame.width;
+  let outFrameH = frame.height;
+  let padX = 0;
+  let padTop = 0;
+
+  // 剑魂图集外扩独立单元格边距，防止加长武器剑尖被切头或串入相邻帧
+  if (isSwordmasterSheet) {
+    padX = SWORDMASTER_COSTUME_PAD.x;
+    padTop = SWORDMASTER_COSTUME_PAD.top;
+    outFrameW = frame.width + padX * 2;
+    outFrameH = frame.height + padTop + SWORDMASTER_COSTUME_PAD.bottom;
+    const expanded = document.createElement('canvas');
+    expanded.width = cols * outFrameW;
+    expanded.height = rows * outFrameH;
+    const ectx = expanded.getContext('2d');
+    if (ectx) {
+      ectx.imageSmoothingEnabled = false;
+      for (let row = 0; row < rows; row++) {
+        for (let col = 0; col < cols; col++) {
+          ectx.drawImage(
+            canvas,
+            col * frame.width,
+            row * frame.height,
+            frame.width,
+            frame.height,
+            col * outFrameW + padX,
+            row * outFrameH + padTop,
+            frame.width,
+            frame.height,
+          );
+        }
+      }
+      outCanvas = expanded;
+    } else {
+      padX = 0;
+      padTop = 0;
+      outFrameW = frame.width;
+      outFrameH = frame.height;
+    }
+  }
+
+  const outCtx = outCanvas.getContext('2d');
+  if (outCtx && bladeSpans.length > 0 && appearance.weaponArtKey) {
     const wKey = weaponArtKey(appearance.weaponArtKey);
     if (scene.textures.exists(wKey)) {
       const wSrc = scene.textures.get(wKey).getSourceImage() as HTMLImageElement | HTMLCanvasElement | undefined;
@@ -156,39 +199,48 @@ export function getOrCreateCostumeSheet(
         const typeScale = (appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : undefined) ?? 1;
         const enhStyle = enhanceGlowStyle(Math.max(appearance.weaponEnhance, appearance.weaponAmplify));
         for (const entry of bladeSpans) {
+          const cellX = entry.col * outFrameW;
+          const cellY = entry.row * outFrameH;
+          outCtx.save();
+          outCtx.beginPath();
+          outCtx.rect(cellX, cellY, outFrameW, outFrameH);
+          outCtx.clip();
           drawWeaponOnCanvas2D(
-            ctx,
+            outCtx,
             wSrc,
             wW,
             wH,
             {
-              hiltX: entry.col * frame.width + entry.span.hiltX,
-              hiltY: entry.row * frame.height + entry.span.hiltY,
-              tipX: entry.col * frame.width + entry.span.tipX,
-              tipY: entry.row * frame.height + entry.span.tipY,
+              hiltX: cellX + padX + entry.span.hiltX,
+              hiltY: cellY + padTop + entry.span.hiltY,
+              tipX: cellX + padX + entry.span.tipX,
+              tipY: cellY + padTop + entry.span.tipY,
             },
             typeScale,
             enhStyle,
           );
+          outCtx.restore();
         }
       }
     }
   }
 
-  const ct = scene.textures.addCanvas(cacheKey, canvas);
+  const ct = scene.textures.addCanvas(cacheKey, outCanvas);
   if (!ct) return baseKey;
 
   let idx = 0;
   for (let row = 0; row < rows; row++) {
     for (let col = 0; col < cols; col++) {
-      ct.add(idx, 0, col * frame.width, row * frame.height, frame.width, frame.height);
+      ct.add(idx, 0, col * outFrameW, row * outFrameH, outFrameW, outFrameH);
       idx += 1;
     }
   }
   ct.setFilter(
-    baseKey === SWORDMASTER_SHEET_KEY
-      ? Phaser.Textures.FilterMode.NEAREST
-      : Phaser.Textures.FilterMode.LINEAR,
+    isSwordmasterSheet
+      ? Phaser.Textures.FilterMode.LINEAR
+      : baseKey === SWORDMASTER_SHEET_KEY
+        ? Phaser.Textures.FilterMode.NEAREST
+        : Phaser.Textures.FilterMode.LINEAR,
   );
   return cacheKey;
 }

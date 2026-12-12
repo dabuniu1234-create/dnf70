@@ -114,6 +114,10 @@ function isWeaponPixel(
 /**
  * 在剑魂单帧中查找青色光剑剑刃，返回局部 (hiltX, hiltY) → (tipX, tipY)，
  * 并干净擦除光剑外焰与紧邻高亮剑芯像素以便绘制真实装备武器。
+ *
+ * 方向判别：存在角色身体像素时，通过主轴投影两端到身体质心的距离识别握柄（近身体）与剑尖（远身体），
+ * 完整支持待机、走动、奔跑拖刀、横斩、突刺、上挑、高举施法、跳跃与受击倒地全部姿态；
+ * 若帧内无身体像素（如纯剑刃测试数据），回退为上方=剑尖、下方=握柄。
  */
 export function extractAndEraseSwordmasterBlade(
   data: Uint8ClampedArray,
@@ -122,6 +126,9 @@ export function extractAndEraseSwordmasterBlade(
 ): BladeSpan | null {
   const cyanPts: { x: number; y: number }[] = [];
   const cyanSet = new Set<number>();
+  let bodySumX = 0;
+  let bodySumY = 0;
+  let bodyCount = 0;
 
   for (let ly = 0; ly < rect.height; ly++) {
     const rowOff = (rect.y + ly) * imageWidth;
@@ -129,58 +136,168 @@ export function extractAndEraseSwordmasterBlade(
       const idx = (rowOff + rect.x + lx) * 4;
       const a = data[idx + 3]!;
       if (a < 25) continue;
-      if (isCyanSwordPixel(data[idx]!, data[idx + 1]!, data[idx + 2]!)) {
+      const r = data[idx]!;
+      const g = data[idx + 1]!;
+      const b = data[idx + 2]!;
+      if (isCyanSwordPixel(r, g, b)) {
         cyanPts.push({ x: lx, y: ly });
         cyanSet.add(ly * rect.width + lx);
+      } else {
+        const luma = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+        if (luma < 0.78 || r > b + 12) {
+          bodySumX += lx;
+          bodySumY += ly;
+          bodyCount += 1;
+        }
       }
     }
   }
   if (cyanPts.length < 12) return null;
 
-  let minY = rect.height;
-  let maxY = -1;
-  for (const p of cyanPts) {
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-  }
-
-  let tipX = 0;
-  let tipY = 0;
-  let tipN = 0;
   let hiltX = 0;
   let hiltY = 0;
-  let hiltN = 0;
+  let tipX = 0;
+  let tipY = 0;
 
-  for (const p of cyanPts) {
-    if (p.y <= minY + 4) {
-      tipX += p.x;
-      tipY += p.y;
-      tipN += 1;
+  if (bodyCount < 20) {
+    let minY = rect.height;
+    let maxY = -1;
+    for (const p of cyanPts) {
+      if (p.y < minY) minY = p.y;
+      if (p.y > maxY) maxY = p.y;
     }
-    if (p.y >= maxY - 4) {
-      hiltX += p.x;
-      hiltY += p.y;
-      hiltN += 1;
+    let tipN = 0;
+    let hiltN = 0;
+    for (const p of cyanPts) {
+      if (p.y <= minY + 4) {
+        tipX += p.x;
+        tipY += p.y;
+        tipN += 1;
+      }
+      if (p.y >= maxY - 4) {
+        hiltX += p.x;
+        hiltY += p.y;
+        hiltN += 1;
+      }
+    }
+    hiltX = hiltN > 0 ? hiltX / hiltN : cyanPts[0]!.x;
+    hiltY = hiltN > 0 ? hiltY / hiltN : maxY;
+    tipX = tipN > 0 ? tipX / tipN : cyanPts[0]!.x;
+    tipY = tipN > 0 ? tipY / tipN : minY;
+  } else {
+    const bodyCx = bodySumX / bodyCount;
+    const bodyCy = bodySumY / bodyCount;
+
+    let meanX = 0;
+    let meanY = 0;
+    for (const p of cyanPts) {
+      meanX += p.x;
+      meanY += p.y;
+    }
+    meanX /= cyanPts.length;
+    meanY /= cyanPts.length;
+
+    let cxx = 0;
+    let cxy = 0;
+    let cyy = 0;
+    for (const p of cyanPts) {
+      const dx = p.x - meanX;
+      const dy = p.y - meanY;
+      cxx += dx * dx;
+      cxy += dx * dy;
+      cyy += dy * dy;
+    }
+    const theta = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+    const ux = Math.cos(theta);
+    const uy = Math.sin(theta);
+
+    const projs = new Float64Array(cyanPts.length);
+    for (let i = 0; i < cyanPts.length; i++) {
+      const p = cyanPts[i]!;
+      projs[i] = (p.x - meanX) * ux + (p.y - meanY) * uy;
+    }
+    const sorted = Float64Array.from(projs).sort();
+    const loCut = sorted[Math.max(0, Math.floor(sorted.length * 0.06))]!;
+    const hiCut = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.94))]!;
+
+    let ax = 0;
+    let ay = 0;
+    let an = 0;
+    let bx = 0;
+    let by = 0;
+    let bn = 0;
+    for (let i = 0; i < cyanPts.length; i++) {
+      const p = cyanPts[i]!;
+      const pr = projs[i]!;
+      if (pr <= loCut) {
+        ax += p.x;
+        ay += p.y;
+        an += 1;
+      }
+      if (pr >= hiCut) {
+        bx += p.x;
+        by += p.y;
+        bn += 1;
+      }
+    }
+    const endAx = an > 0 ? ax / an : meanX;
+    const endAy = an > 0 ? ay / an : meanY;
+    const endBx = bn > 0 ? bx / bn : meanX;
+    const endBy = bn > 0 ? by / bn : meanY;
+
+    const distA = Math.hypot(endAx - bodyCx, endAy - bodyCy);
+    const distB = Math.hypot(endBx - bodyCx, endBy - bodyCy);
+    if (distA <= distB) {
+      hiltX = endAx;
+      hiltY = endAy;
+      tipX = endBx;
+      tipY = endBy;
+    } else {
+      hiltX = endBx;
+      hiltY = endBy;
+      tipX = endAx;
+      tipY = endAy;
+    }
+
+    // 统一各动作帧（高举透视缩短 / 挥砍大刀光拉长）的基准剑长在 [52, 62] 区间，保证全身动作下武器尺寸恒定
+    const rawDx = tipX - hiltX;
+    const rawDy = tipY - hiltY;
+    const rawLen = Math.hypot(rawDx, rawDy);
+    if (rawLen > 4) {
+      const clampedLen = Math.max(52, Math.min(62, rawLen));
+      if (clampedLen !== rawLen) {
+        const k = clampedLen / rawLen;
+        tipX = hiltX + rawDx * k;
+        tipY = hiltY + rawDy * k;
+      }
     }
   }
 
-  // 1) 擦除全部青色光刃像素
+  // 1) 擦除全部青色光刃与原青色刀光像素
   for (const p of cyanPts) {
     const idx = ((rect.y + p.y) * imageWidth + rect.x + p.x) * 4;
     data[idx + 3] = 0;
   }
 
-  // 2) 擦除紧贴青色边沿 3px 内的高亮/抗锯齿剑芯像素（同时保护握手处下方手部与左上方银发）
-  const hiltCutoffY = maxY - 2;
+  // 2) 擦除紧贴青色边沿 3px 内的高亮/抗锯齿剑芯像素（同时保护握柄后方的手部像素）
+  const bdx = tipX - hiltX;
+  const bdy = tipY - hiltY;
+  const blen = Math.max(1, Math.hypot(bdx, bdy));
+  const dirX = bdx / blen;
+  const dirY = bdy / blen;
+
   for (const p of cyanPts) {
     for (let dy = -3; dy <= 3; dy++) {
       const ny = p.y + dy;
-      if (ny < 0 || ny >= rect.height || ny > hiltCutoffY) continue;
+      if (ny < 0 || ny >= rect.height) continue;
       for (let dx = -3; dx <= 3; dx++) {
         const nx = p.x + dx;
         if (nx < 0 || nx >= rect.width) continue;
         const key = ny * rect.width + nx;
         if (cyanSet.has(key)) continue;
+        // 保护握柄后方及紧贴握柄处的手掌轮廓
+        const along = (nx - hiltX) * dirX + (ny - hiltY) * dirY;
+        if (along < 1.5 && Math.hypot(nx - hiltX, ny - hiltY) < 6) continue;
         const idx = ((rect.y + ny) * imageWidth + rect.x + nx) * 4;
         const a = data[idx + 3]!;
         if (a < 20) continue;
@@ -195,12 +312,7 @@ export function extractAndEraseSwordmasterBlade(
     }
   }
 
-  return {
-    hiltX: hiltN > 0 ? hiltX / hiltN : cyanPts[0]!.x,
-    hiltY: hiltN > 0 ? hiltY / hiltN : maxY,
-    tipX: tipN > 0 ? tipX / tipN : cyanPts[0]!.x,
-    tipY: tipN > 0 ? tipY / tipN : minY,
-  };
+  return { hiltX, hiltY, tipX, tipY };
 }
 
 export function recolorHeroFramePixels(

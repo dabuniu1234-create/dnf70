@@ -13,6 +13,7 @@ import type { MoveGait } from '../../sim/locomotion';
 import {
   HERO_IDLE_FRAME,
   NPC_FRAME,
+  SWORDMASTER_COSTUME_PAD,
   SWORDMASTER_FRAME,
   SWORDMASTER_SHEET_KEY,
   baseSkillId,
@@ -251,6 +252,15 @@ export class ActorSprite {
       this.currentSheetKey = key;
       this.currentSheetFrame = index;
       this.body.setTexture(key, index);
+      if (this.sheetMode) {
+        const fh = this.body.frame.height;
+        const paddedH = SWORDMASTER_FRAME.height + SWORDMASTER_COSTUME_PAD.top + SWORDMASTER_COSTUME_PAD.bottom;
+        const originY =
+          fh === paddedH
+            ? (SWORDMASTER_FRAME.anchorY + SWORDMASTER_COSTUME_PAD.top) / paddedH
+            : SWORDMASTER_FRAME.anchorY / SWORDMASTER_FRAME.height;
+        this.body.setOrigin(0.5, originY);
+      }
       return;
     }
     if (index !== this.currentSheetFrame) {

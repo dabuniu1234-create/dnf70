@@ -205,77 +205,89 @@ interface SwordPlan {
   readonly tipBias: number;
   /** 剑身起点（a 单位，藏进护手） */
   readonly bladeStart: number;
-  /** 护手：纵向 p0..p1、半宽 q（a 单位）；round = 圆护手半径；flareQ = 两端加粗的起始半宽 */
-  readonly guard: { readonly p0: number; readonly p1: number; readonly q: number; readonly round?: number; readonly flareQ?: number };
+  /** 护手：纵向 p0..p1、半宽 q（a 单位）；round = 圆护手半径；flareQ = 两端加粗的起始半宽；sweep = 前掠斜率；emitter = 光剑前伸双牙夹口长度 */
+  readonly guard: {
+    readonly p0: number;
+    readonly p1: number;
+    readonly q: number;
+    readonly round?: number;
+    readonly flareQ?: number;
+    readonly sweep?: number;
+    readonly emitter?: number;
+  };
   /** 柄：纵向 p0..p1、半宽 q（a 单位） */
   readonly hilt: { readonly p0: number; readonly p1: number; readonly q: number };
-  readonly pommel: { readonly p0: number; readonly p1: number; readonly q: number };
+  readonly pommel: { readonly p0: number; readonly p1: number; readonly q: number; readonly diamond?: boolean };
 }
 
 /**
- * 四种剑的尺寸表（a / c 单位）。
- * 太刀：细长微弯、柄长 ≈ 刃长 1/3、方形护手；光剑：笔直细剑身、简洁护手；巨剑：宽 10px、大护手；短剑：刃长约为太刀的 55%、圆护手。
+ * 四种剑的尺寸表（a / c 单位，充分利用 64×64 对角线并保持四周留白）。
+ * 太刀：修长微弯窄刃、双手长柄、精致刀镡；
+ * 光剑：参考经典奇幻雷剑——前掠棱翼能量发射器剑锷 + 双牙发射夹口 + 纤细修长针锋激光刃 + 菱形剑首；
+ * 巨剑：修长宽阔重刃、前掠大剑格、立体双斜面；
+ * 短剑：精悍加长双刃刺剑、精致十字弯翼护手（告别圆球护手）。
  */
 const SWORD_PLANS: Readonly<Record<Exclude<WeaponIconShape, 'blunt'>, SwordPlan>> = {
   katana: {
-    len: 34,
-    width: 5,
-    tip: 5.5,
-    curve: 1.5,
+    len: 38.2,
+    width: 3.6,
+    tip: 8.0,
+    curve: 2.2,
     tipBias: 0,
     bladeStart: -1,
-    guard: { p0: -2, p1: 0.5, q: 5 },
-    hilt: { p0: -13.5, p1: -2, q: 1.5 },
-    pommel: { p0: -15, p1: -13.5, q: 1.75 },
+    guard: { p0: -2.0, p1: 0.6, q: 4.6 },
+    hilt: { p0: -11.4, p1: -2.0, q: 1.35 },
+    pommel: { p0: -12.8, p1: -11.4, q: 1.65 },
   },
   lightsaber: {
-    len: 36,
-    width: 5,
-    tip: 3.5,
+    len: 42.4,
+    width: 3.1,
+    tip: 12.0,
     curve: 0,
     tipBias: 0.5,
-    bladeStart: -1,
-    guard: { p0: -2, p1: 0, q: 3.5 },
-    hilt: { p0: -11, p1: -2, q: 1.5 },
-    pommel: { p0: -12.25, p1: -11, q: 1.75 },
+    bladeStart: -0.5,
+    guard: { p0: -3.0, p1: 1.0, q: 5.8, sweep: 0.42, emitter: 4.8 },
+    hilt: { p0: -9.8, p1: -3.0, q: 1.25 },
+    pommel: { p0: -12.6, p1: -9.8, q: 2.3, diamond: true },
   },
   greatsword: {
-    len: 34,
-    width: 10,
-    tip: 6.5,
+    len: 38.8,
+    width: 8.2,
+    tip: 10.0,
     curve: 0,
     tipBias: 0.5,
     bladeStart: -1.5,
-    guard: { p0: -2.5, p1: 0.5, q: 7.5, flareQ: 5.5 },
-    hilt: { p0: -12.5, p1: -2.5, q: 1.75 },
-    pommel: { p0: -14.25, p1: -12.5, q: 2 },
+    guard: { p0: -2.6, p1: 0.8, q: 7.5, flareQ: 5.0, sweep: 0.2 },
+    hilt: { p0: -10.8, p1: -2.6, q: 1.65 },
+    pommel: { p0: -12.6, p1: -10.8, q: 2.2, diamond: true },
   },
   shortsword: {
-    len: 19,
-    width: 6,
-    tip: 4.5,
+    len: 28.0,
+    width: 5.0,
+    tip: 8.0,
     curve: 0,
-    tipBias: 0.3,
-    bladeStart: -1.5,
-    guard: { p0: -8.5, p1: 0, q: 4.25, round: 4.25 },
-    hilt: { p0: -12.5, p1: -5, q: 1.5 },
-    pommel: { p0: -14, p1: -12.5, q: 1.75 },
+    tipBias: 0.5,
+    bladeStart: -1.2,
+    guard: { p0: -2.4, p1: 0.6, q: 5.6, flareQ: 3.8, sweep: 0.18 },
+    hilt: { p0: -11.6, p1: -2.4, q: 1.45 },
+    pommel: { p0: -13.6, p1: -11.6, q: 2.0, diamond: true },
   },
 };
 
-/** 形状基准缩放：短剑 / 钝器整体偏短，略放大免得在 64 格里显得空 */
-const BASE_SCALE: Readonly<Record<WeaponIconShape, number>> = { katana: 1, lightsaber: 1, greatsword: 1, shortsword: 1.15, blunt: 1.25 };
+/** 形状基准缩放：五系按统一修长比例填满画布安全区 */
+const BASE_SCALE: Readonly<Record<WeaponIconShape, number>> = { katana: 1.0, lightsaber: 1.0, greatsword: 1.0, shortsword: 1.0, blunt: 1.05 };
 
 function swordShape(k: number, plan: SwordPlan, outlineBlade: boolean): Shape {
   const A = 2 * k; // a / c 单位 → p / q 单位
   const len = plan.len * A;
   const span = plan.width * k; // 截面在 q 方向的长度 = 每行像素宽
   const tip = plan.tip * A;
+  const minTipW = 0.85;
   const section = (p: number): Section | null => {
     if (p < plan.bladeStart * A || p >= len) return null;
     const t = plan.curve > 0 ? clamp((p - 4 * A) / (len - 4 * A), 0, 1) : 0;
     const center = plan.curve > 0 ? -snap(plan.curve * A * t * t) : 0;
-    const w = p > len - tip ? Math.max(0.75, (span * (len - p)) / tip) : span;
+    const w = p > len - tip ? Math.max(minTipW, (span * (len - p)) / tip) : span;
     const lo = snap(center - span / 2 + plan.tipBias * (span - w));
     return [lo, snap(lo + w)];
   };
@@ -285,12 +297,36 @@ function swordShape(k: number, plan: SwordPlan, outlineBlade: boolean): Shape {
   const mq = plan.pommel.q * A;
   const round = g.round === undefined ? null : { c: ((g.p0 + g.p1) / 2) * A, r: g.round * A };
   const flareQ = (g.flareQ ?? 0) * A;
+  const sweep = g.sweep ?? 0;
+  const emitter = (g.emitter ?? 0) * A;
+  const pomC = ((plan.pommel.p0 + plan.pommel.p1) / 2) * A;
+  const pomHalf = Math.max(0.1, ((plan.pommel.p1 - plan.pommel.p0) / 2) * A);
+
   const sample = (p: number, q: number): Part => {
-    if (p >= plan.pommel.p0 * A && p < plan.pommel.p1 * A && Math.abs(q) < mq) return 'pommel';
-    if (p >= plan.hilt.p0 * A && p < plan.hilt.p1 * A && Math.abs(q) < hq) return 'hilt';
-    const along = p >= g.p0 * A && p < g.p1 * A;
-    if (round ? ((p - round.c) / round.r) ** 2 + (q / gq) ** 2 <= 1 : along && Math.abs(q) < gq) return 'guard';
-    if (flareQ > 0 && p >= (g.p0 - 0.5) * A && p < (g.p1 + 0.5) * A && Math.abs(q) >= flareQ && Math.abs(q) < gq) return 'guard';
+    const aq = Math.abs(q);
+    // 1. 剑首（支持菱形立体配重剑首）
+    if (p >= plan.pommel.p0 * A && p < plan.pommel.p1 * A) {
+      const limit = plan.pommel.diamond ? mq * (1 - 0.65 * Math.abs(p - pomC) / pomHalf) : mq;
+      if (aq < limit) return 'pommel';
+    }
+    // 2. 握柄
+    if (p >= plan.hilt.p0 * A && p < plan.hilt.p1 * A && aq < hq) return 'hilt';
+    // 3. 护手 / 翼状发射器剑锷（支持前掠斜翼 + 护心加厚）
+    const pShift = sweep > 0 ? sweep * Math.max(0, aq - 1.2 * A) : 0;
+    const gStart = g.p0 * A + pShift;
+    const gEnd = g.p1 * A + pShift;
+    if (round ? ((p - round.c) / round.r) ** 2 + (q / gq) ** 2 <= 1 : p >= gStart && p < gEnd && aq < gq) return 'guard';
+    // 护心底座（加厚连接柄与剑刃）
+    if (sweep > 0 && p >= g.p0 * A && p < (g.p1 + 0.6) * A && aq < 2.4 * A) return 'guard';
+    // 护手翼尖加强
+    if (flareQ > 0 && p >= gStart - 0.55 * A && p < gEnd + 0.55 * A && aq >= flareQ && aq < gq) return 'guard';
+    // 光剑前伸双牙能量发射夹口（包住光刃根部两侧，中间露出炽白剑芯）
+    if (emitter > 0 && p >= g.p1 * A && p < g.p1 * A + emitter) {
+      const t = (p - g.p1 * A) / emitter;
+      const outer = (3.3 - 1.95 * t) * A;
+      const inner = (1.1 - 0.1 * t) * A;
+      if (aq >= inner && aq <= outer) return 'guard';
+    }
     const sec = section(p);
     return sec && q >= sec[0] && q < sec[1] ? 'blade' : 'none';
   };
@@ -307,42 +343,51 @@ function swordShape(k: number, plan: SwordPlan, outlineBlade: boolean): Shape {
   };
 }
 
-/** 钝器：短柄 + 八棱锤头（两端为打击面）。a 单位：柄 −22..−3、箍 −4..−3、锤头 −3..8（半宽 7.5）、柄头 −23..−22 */
+/** 钝器：加长双手战锤长柄 + 带破甲棱翼与顶刺的重型八棱锤头。a 单位：柄头 −25..−23、柄 −23..−3.5、承托箍 −4.8..−3.0、锤头 −3.0..12.5、顶刺 12.5..15.0 */
 function bluntShape(k: number): Shape {
   const A = 2 * k;
-  const center = 2.5 * A;
-  const thick = 5.5 * A;
-  const half = 7.5 * A;
+  const center = 4.6 * A;
+  const thick = 7.4 * A;
+  const half = 8.4 * A;
   const section = (p: number): Section | null => {
+    // 锤顶破甲尖锥
+    if (p > center + thick && p <= center + thick + 2.8 * A) {
+      const t = (p - (center + thick)) / (2.8 * A);
+      const hq = Math.max(0.5 * A, 2.8 * A * (1 - t));
+      return [-hq, hq];
+    }
     const d = Math.abs(p - center);
     if (d > thick) return null;
-    const hq = Math.min(half, half * (1.45 - d / thick));
+    // 主锤体 + 两侧破甲凸棱
+    let hq = Math.min(half, half * (1.35 - 0.85 * (d / thick)));
+    if (d < 2.2 * A) hq += (1 - d / (2.2 * A)) * 1.4 * A;
     return [-hq, hq];
   };
   const sample = (p: number, q: number): Part => {
-    if (p >= -23 * A && p < -22 * A && Math.abs(q) < 1.75 * A) return 'pommel';
-    if (p >= -22 * A && p < -3 * A && Math.abs(q) < 1.5 * A) return 'hilt';
-    if (p >= -4 * A && p < -3 * A && Math.abs(q) < 2.25 * A) return 'guard';
+    const aq = Math.abs(q);
+    if (p >= -25 * A && p < -22.5 * A && aq < 2.2 * A) return 'pommel';
+    if (p >= -22.5 * A && p < -3.2 * A && aq < 1.45 * A) return 'hilt';
+    if (p >= -5.0 * A && p < -2.6 * A && aq < 2.8 * A) return 'guard';
     const sec = section(p);
     return sec && q >= sec[0] && q < sec[1] ? 'blade' : 'none';
   };
   return {
     k,
-    pStart: -3 * A,
-    pEnd: 8 * A,
+    pStart: -2.8 * A,
+    pEnd: 14.8 * A,
     halfWidth: half,
     section,
     outlineBlade: true,
     head: true,
     sample,
-    box: { aMin: -23 * k, aMax: 8 * k, cMin: -7.5 * k, cMax: 7.5 * k },
+    box: { aMin: -25 * k, aMax: 15 * k, cMin: -9.8 * k, cMax: 9.8 * k },
   };
 }
 
 function buildShape(spec: WeaponIconSpec): Shape {
   const shape = WEAPON_ICON_SHAPES.includes(spec.shape) ? spec.shape : 'katana';
   const large = (spec.size ?? (shape === 'greatsword' ? 'large' : 'normal')) === 'large';
-  const k = BASE_SCALE[shape] * (large ? 1 : 0.88);
+  const k = BASE_SCALE[shape] * (large ? 1 : 0.94);
   if (shape === 'blunt') return bluntShape(k);
   return swordShape(k, SWORD_PLANS[shape], shape !== 'lightsaber');
 }
@@ -504,11 +549,21 @@ export function paintWeaponIcon(spec: WeaponIconSpec, size: WeaponIconSize = 64)
     }
     let tone: number;
     if (saber) {
-      tone = t < 1 || t >= w - 1 ? pal.dark : Math.abs(q - (sec[0] + sec[1]) / 2) < 0.25 + 0.25 * dp ? pal.light : pal.main;
+      // 光剑：中心炽白能量芯 + 高饱和锐利能量刃体 + 极窄外缘能量暗边（绝不糊成圆头奶油棒）
+      const center = (sec[0] + sec[1]) / 2;
+      const distCenter = Math.abs(q - center);
+      if (distCenter < 0.62 * k + 0.15 * dp) tone = pal.light;
+      else if (t < 0.65 * k || t >= w - 0.65 * k) tone = pal.dark;
+      else tone = pal.main;
+    } else if (w >= 7) {
+      // 巨剑：明显立体双斜面劈面 + 中脊分界高光
+      const mid = w * 0.5;
+      if (t < 1.1 * dp || Math.abs(t - mid) < 0.55) tone = pal.light;
+      else if (t > mid) tone = pal.dark;
+      else tone = pal.main;
     } else {
-      const darkWidth = Math.max(1, Math.floor(w / 4));
-      const ridge = w >= 9 ? Math.floor(w * 0.45) : -1;
-      tone = t < dp ? pal.light : t >= w - darkWidth || (ridge >= 0 && t >= ridge && t < ridge + 1) ? pal.dark : pal.main;
+      const darkWidth = Math.max(1, Math.floor(w / 3.2));
+      tone = t < dp ? pal.light : t >= w - darkWidth ? pal.dark : pal.main;
     }
     // 血：刃尖一段的刃线高光换成亮红
     if (accent === 'blood' && tone === pal.light && p > pEnd - 0.24 * bladeLength) tone = pal.fx1.color;
@@ -549,10 +604,10 @@ export function paintWeaponIcon(spec: WeaponIconSpec, size: WeaponIconSize = 64)
     }
   }
 
-  // ———— 3. 背景层（只落透明像素）：月牙 → 雾气 → 光晕
+  // ———— 3. 背景层（只落透明像素且保留最外 1 逻辑像素留白）：月牙 → 雾气 → 光晕
   const moon = accent === 'moon' ? new Uint8Array(total) : null;
-  for (let y = 0; y < n; y++) {
-    for (let x = 0; x < n; x++) {
+  for (let y = u; y < n - u; y++) {
+    for (let x = u; x < n - u; x++) {
       const i = y * n + x;
       if (px.getAlpha(x, y) !== 0) continue;
       const p = ps[i]!;
@@ -575,26 +630,25 @@ export function paintWeaponIcon(spec: WeaponIconSpec, size: WeaponIconSize = 64)
           continue;
         }
       }
-      if (accent === 'shadow' && d > OUTLINE_PX && d <= OUTLINE_PX + 5 * u) {
+      if (accent === 'shadow' && d > OUTLINE_PX && d <= OUTLINE_PX + 3.5 * u) {
         // 暗影雾气：剑身两侧的分块半透明紫黑雾，越近越浓、越靠剑尖越密
         const depth = (d - OUTLINE_PX) / u;
         const noise = hash2(Math.floor(p / (5 * k)), Math.floor(q / (3 * k)));
-        const density = (0.82 - depth * 0.1) * (0.55 + 0.45 * clamp(p / pEnd, 0, 1));
-        if (noise < density) setInk(x, y, depth <= 3.5 ? pal.fx1 : pal.fx2);
+        const density = (0.82 - depth * 0.14) * (0.55 + 0.45 * clamp(p / pEnd, 0, 1));
+        if (noise < density) setInk(x, y, depth <= 2.2 ? pal.fx1 : pal.fx2);
         continue;
       }
       if (hasGlow && d > 0) {
-        // 光晕：光剑贴着剑身三层（实心 / 棋盘 / 稀疏点阵）；其余武器在描边外两圈点阵光尘
+        // 光晕：光剑紧贴光刃 1px 的丝滑清透能量边（无杂乱外缘毛刺，剑尖收束保持针尖锐度）；发射口根部带微弱聚能辉光
         if (saber) {
-          if (d <= 2 * u) setInk(x, y, pal.fx1);
-          else if (d <= 4 * u) {
+          const nearTip = p > pEnd - 2.4 * k;
+          const nearEmitter = p < pStart + 0.35 * bladeLength;
+          if (!nearTip && d <= 1 * u) {
             if (hasAccent) {
               if (checker) setInk(x, y, pal.fx1);
             } else setInk(x, y, pal.fx2);
-          } else if (d <= 6 * u) {
-            if (hasAccent) {
-              if (quarter) setInk(x, y, pal.fx1);
-            } else if (checker) setInk(x, y, pal.fx2);
+          } else if (nearEmitter && d <= 2 * u && checker) {
+            setInk(x, y, hasAccent ? pal.fx1 : pal.fx2);
           }
         } else if (d <= OUTLINE_PX + 2 * u) {
           if (checker) setInk(x, y, pal.fx1);
@@ -652,17 +706,17 @@ export function paintWeaponIcon(spec: WeaponIconSpec, size: WeaponIconSize = 64)
     const tipSec = section(pEnd - 0.75 * k) ?? [0, 0];
     const tip: Point = [pEnd - 1, (tipSec[0] + tipSec[1]) / 2];
     const boltMain = toScreen([...main, tip]);
-    const forkA = toScreen([tip, [pEnd + 4 * k, tip[1] - 6 * k]]);
-    const forkB = toScreen([tip, [pEnd + 2 * k, tip[1] + 6 * k]]);
+    const forkA = toScreen([tip, [pEnd + 2.8 * k, tip[1] - 4.2 * k]]);
+    const forkB = toScreen([tip, [pEnd + 1.8 * k, tip[1] + 4.2 * k]]);
     const side: Point[] = [];
     for (let p = 0.08 * pEnd, flip = 0; p < 0.72 * pEnd; p += step, flip ^= 1) {
       const sec = section(p) ?? [-k, k];
       side.push([p, sec[1] + (flip === 0 ? 2.3 : 0.9) * k]);
     }
     const boltSide = toScreen(side);
-    for (let y = 0; y < n; y++) {
+    for (let y = u; y < n - u; y++) {
       const Y = (y + 0.5) / u;
-      for (let x = 0; x < n; x++) {
+      for (let x = u; x < n - u; x++) {
         const X = (x + 0.5) / u;
         if (polyDist(X, Y, boltMain) <= 0.6 || polyDist(X, Y, forkA) <= 0.6) px.set(x, y, pal.fx1.color);
         else if (

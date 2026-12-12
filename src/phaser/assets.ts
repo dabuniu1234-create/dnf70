@@ -24,6 +24,13 @@ export const SWORDMASTER_FRAME = {
   scale: 0.94,
 } as const;
 
+/** 剑魂离屏换装图集单元格外扩安全边距（防加长武器剑尖越界裁切或串帧，脚底世界坐标 0px 偏移） */
+export const SWORDMASTER_COSTUME_PAD = {
+  x: 56,
+  top: 64,
+  bottom: 32,
+} as const;
+
 /** 剑魂图集 20 帧索引（row * 4 + col） */
 const FRAMES = {
   idle: [0, 1, 2, 3],

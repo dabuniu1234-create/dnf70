@@ -61,11 +61,11 @@ export const WEAPON_STEM_BY_TYPE: Readonly<Partial<Record<WeaponType, string>>> 
 });
 
 export const WEAPON_TYPE_SCALE: Readonly<Partial<Record<WeaponType, number>>> = Object.freeze({
-  巨剑: 1.26,
-  太刀: 1.14,
-  光剑: 1.06,
-  钝器: 1.0,
-  短剑: 0.92,
+  巨剑: 1.68,
+  太刀: 1.43,
+  光剑: 1.33,
+  钝器: 1.12,
+  短剑: 1.02,
 });
 
 const WEAPON_COSMETIC_PREFIX: Readonly<Record<string, string>> = Object.freeze({

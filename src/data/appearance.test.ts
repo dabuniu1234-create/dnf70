@@ -13,6 +13,7 @@ import {
   resolveAppearance,
   resolveWeaponArtKey,
   WEAPON_ART_KEYS,
+  WEAPON_TYPE_SCALE,
 } from './appearance';
 import { extractAndEraseSwordmasterBlade, recolorHeroFramePixels } from './appearance-pixels';
 import { createEpic12Bag } from '../ui/inventory-data';
@@ -161,5 +162,47 @@ describe('统一角色外观解析与换装', () => {
     expect(bladeData[(12 * bw + 10) * 4 + 3]).toBe(0);
     expect(bladeData[(12 * bw + 11) * 4 + 3]).toBe(0);
     expect(bladeData[keepI + 3]).toBe(255);
+  });
+
+  it('extractAndEraseSwordmasterBlade 在奔跑拖刀姿态下按身体质心正确识别右上握柄与左下剑尖，且五系长度倍率符合加长标准', () => {
+    expect(WEAPON_TYPE_SCALE['巨剑']!).toBeGreaterThanOrEqual(1.65);
+    expect(WEAPON_TYPE_SCALE['太刀']!).toBeGreaterThanOrEqual(1.4);
+    expect(WEAPON_TYPE_SCALE['光剑']!).toBeGreaterThanOrEqual(1.3);
+    expect(WEAPON_TYPE_SCALE['巨剑']!).toBeGreaterThan(WEAPON_TYPE_SCALE['太刀']!);
+    expect(WEAPON_TYPE_SCALE['太刀']!).toBeGreaterThan(WEAPON_TYPE_SCALE['光剑']!);
+    expect(WEAPON_TYPE_SCALE['光剑']!).toBeGreaterThan(WEAPON_TYPE_SCALE['钝器']!);
+    expect(WEAPON_TYPE_SCALE['钝器']!).toBeGreaterThan(WEAPON_TYPE_SCALE['短剑']!);
+
+    const w = 120;
+    const h = 100;
+    const buf = new Uint8ClampedArray(w * h * 4);
+    // 右侧放置角色身体暗色像素块（中心约 x=88, y=50）
+    for (let y = 30; y <= 70; y++) {
+      for (let x = 76; x <= 100; x++) {
+        const i = (y * w + x) * 4;
+        buf[i] = 48;
+        buf[i + 1] = 46;
+        buf[i + 2] = 62;
+        buf[i + 3] = 255;
+      }
+    }
+    // 从右手 (68, 46) 往左下方拖刀至剑尖 (24, 82)
+    for (let t = 0; t <= 44; t++) {
+      const x = Math.round(68 - t);
+      const y = Math.round(46 + t * 0.82);
+      for (let dy = -1; dy <= 1; dy++) {
+        const i = ((y + dy) * w + x) * 4;
+        buf[i] = 42;
+        buf[i + 1] = 212;
+        buf[i + 2] = 248;
+        buf[i + 3] = 255;
+      }
+    }
+
+    const span = extractAndEraseSwordmasterBlade(buf, w, { x: 0, y: 0, width: w, height: h });
+    expect(span).not.toBeNull();
+    // 握柄在右上方（更靠近身体），剑尖在左下方
+    expect(span!.hiltX).toBeGreaterThan(span!.tipX + 25);
+    expect(span!.hiltY).toBeLessThan(span!.tipY - 20);
   });
 });
