@@ -334,14 +334,14 @@ export class ActorSprite {
         baseId === 'sm_dabadao' ||
         baseId === 'sm_basic_3' ||
         baseId === 'sm_basic_4');
-    // 暴风式剑阵高速瞬移：角色本体在 16 把插地剑阵内折线瞬闪，告别原地站桩
-    const isBaofengBlink = baseId === 'sm_baofeng' && f >= 16 && f <= 56;
-    const blinkStep = isBaofengBlink ? Math.floor((f - 16) / 3) : 0;
-    const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 112 : 0;
-    const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 28 : 0;
+    // 暴风式剑阵高速瞬移：角色本体在 16 把插地剑阵内折线瞬闪（42..154 帧，共 12 次大幅折线穿刺）
+    const isBaofengBlink = baseId === 'sm_baofeng' && f >= 42 && f <= 154;
+    const blinkStep = isBaofengBlink ? Math.floor((f - 42) / 9) : 0;
+    const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 124 : 0;
+    const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 32 : 0;
     const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX;
-    // 流星落滞空已由规则层 entity.pos.z（0 → 330 → 0）精确控制；暴风式终结瞬间微跃
-    const visualZOffset = baseId === 'sm_baofeng' && f >= 57 && f <= 62 ? 52 : 0;
+    // 流星落滞空已由规则层 entity.pos.z（0 → 330 → 0）精确控制；暴风式终结瞬间跃起劈斩
+    const visualZOffset = baseId === 'sm_baofeng' && f >= 155 && f <= 168 ? 58 : 0;
     const scaleYFactor = isWindup && (entity.state === 'attack' || entity.state === 'skill') ? 0.96 : 1;
 
     this.body.x = entity.pos.x + visualXOffset;
@@ -366,18 +366,18 @@ export class ActorSprite {
         this.setSheetTextureAndFrame(SWORDMASTER_SHEET_KEY, swordmasterFrameFor(entity, cast));
       }
       const tickKey = cast ? f : entity.stateTicks;
-      if (baseId === 'sm_jianwu' && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+      if (baseId === 'sm_jianwu' && f >= 12 && f <= 90 && tickKey % 3 === 0 && tickKey !== this.lastAfterimageTick) {
         // 幻影剑舞：左右错位生成墨黑 + 冰蓝双色半透明剑魂幻影分身（复刻视频 00:30）
         this.lastAfterimageTick = tickKey;
-        this.spawnAfterimage(-20 * entity.facing, 0x162436, 0.56);
-        this.spawnAfterimage(18 * entity.facing, 0x8be6ff, 0.48, Math.max(8, (this.currentSheetFrame + 1) % 15));
-      } else if (baseId === 'sm_baofeng' && f >= 16 && f <= 56 && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        this.spawnAfterimage(-22 * entity.facing, 0x162436, 0.58);
+        this.spawnAfterimage(20 * entity.facing, 0x8be6ff, 0.5, Math.max(8, (this.currentSheetFrame + 1) % 15));
+      } else if (baseId === 'sm_baofeng' && f >= 42 && f <= 154 && tickKey % 3 === 0 && tickKey !== this.lastAfterimageTick) {
         this.lastAfterimageTick = tickKey;
-        this.spawnAfterimage(0, tickKey % 4 === 0 ? 0xe8f9ff : 0x6cd8ff, 0.52);
-      } else if (baseId === 'sm_menglong' && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
-        // 猛龙高速穿梭：霜白半透明残影队列
+        this.spawnAfterimage(0, tickKey % 6 === 0 ? 0xe8f9ff : 0x6cd8ff, 0.54);
+      } else if (baseId === 'sm_menglong' && f >= 7 && f <= 54 && tickKey % 3 === 0 && tickKey !== this.lastAfterimageTick) {
+        // 猛龙化身苍蓝剑气巨龙来回前窜：本体化作电光虚影 + 霜蓝龙影残像
         this.lastAfterimageTick = tickKey;
-        this.spawnAfterimage(-entity.facing * 8, tickKey % 4 === 0 ? 0xffffff : 0x9cecff, 0.46);
+        this.spawnAfterimage(-entity.facing * 12, tickKey % 6 === 0 ? 0xffffff : 0x70e4ff, 0.52);
       } else {
         const fastSkill =
           baseId === 'sm_triple' ||
@@ -413,11 +413,13 @@ export class ActorSprite {
     }
 
     this.drawStatusAura(entity, cast, visualZOffset);
+    const isDragonRush = baseId === 'sm_menglong' && f >= 7 && f <= 52;
     const flash = entity.state === 'hit' && entity.stateTicks <= 3;
     if (flash) this.body.setTintFill(0xffffff);
+    else if (isDragonRush) this.body.setTint(0x88eeff);
     else this.body.clearTint();
     const blinking = entity.invulnerableTicks > 0 && entity.state !== 'dead' && entity.state !== 'down';
-    this.body.setAlpha(entity.state === 'dead' ? 0.75 : blinking ? (Math.floor(entity.invulnerableTicks / 4) % 2 ? 0.55 : 1) : 1);
+    this.body.setAlpha(entity.state === 'dead' ? 0.75 : isDragonRush ? 0.45 : blinking ? (Math.floor(entity.invulnerableTicks / 4) % 2 ? 0.55 : 1) : 1);
   }
 
   /** 静态摆放（菜单 / 城镇）：手动指定动画帧 */

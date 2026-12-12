@@ -17,6 +17,8 @@ import { AMPLIFY_DAMAGE_MAX } from '../stats/amplify-bonus';
 export type Team = 'player' | 'enemy';
 /** external = 位置由场景的受控移动推进（玩家）；world = 由 CombatWorld 推进（怪 / 木桩） */
 export type EntityMotion = 'external' | 'world';
+/** 怪物阶级（供万剑归宗等锁敌技能按 BOSS > 精英 > 小怪 排序） */
+export type EntityRank = 'boss' | 'elite' | 'mob';
 
 export interface BodySize {
   hw: number;
@@ -52,6 +54,8 @@ export interface EntityStats {
 export interface CombatEntity {
   readonly id: number;
   kind: EntityKind;
+  /** 怪物阶级（boss / elite / minion）；非怪物为 undefined */
+  rank?: EntityRank;
   team: Team;
   motion: EntityMotion;
   name: string;
@@ -98,6 +102,7 @@ export interface CombatEntity {
 
 export interface EntitySpawn {
   kind: EntityKind;
+  rank?: EntityRank;
   name: string;
   pos: Partial<Vec3>;
   team?: Team;
@@ -121,6 +126,7 @@ export function createEntity(id: number, spawn: EntitySpawn): CombatEntity {
   return {
     id,
     kind: spawn.kind,
+    rank: spawn.rank,
     team: spawn.team ?? (spawn.kind === 'player' ? 'player' : 'enemy'),
     motion: spawn.motion ?? (spawn.kind === 'player' ? 'external' : 'world'),
     name: spawn.name,

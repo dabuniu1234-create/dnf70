@@ -10,6 +10,8 @@
 
 import { SLOT_COUNT, type SkillDef, type SkillSlots } from '../../sim/combat/skills';
 import type { BuffDef } from '../../sim/core/buffs';
+import { defineLayer } from '../../sim/stats/block';
+import type { StatLayer } from '../../sim/stats/types';
 import type { CharacterBaseStats, CharacterDef } from './index';
 
 const S = 60;
@@ -97,6 +99,15 @@ export const ASURA_BUFFS: readonly BuffDef[] = [
     source: '阿修罗波动刻印（每层提高魔法/独立伤害与暴击）',
   },
   {
+    id: AS.mind,
+    name: '杀意波动',
+    durationTicks: 0,
+    maxStacks: 1,
+    stackMode: 'refresh',
+    effects: { damagePct: 12, critAdd: 10 },
+    source: '阿修罗常驻波动气场：物理/魔法暴击率 +10%、技能攻击力 +12%（永久）',
+  },
+  {
     id: AS.awaken,
     name: '暗天波动眼',
     durationTicks: 30 * S,
@@ -106,6 +117,19 @@ export const ASURA_BUFFS: readonly BuffDef[] = [
     source: '阿修罗一觉·暗天波动眼（波动领域增伤与提速）',
   },
 ];
+
+/** 阿修罗进图自动生效的被动属性层（挫折意志 + 心眼 + 绝对感知） */
+export function asuraPassiveLayer(): StatLayer {
+  return defineLayer({
+    int: 180,
+    independent: 120,
+    damagePct: 8,
+    mcrit: 8,
+    pcrit: 8,
+    hit: 5,
+    evade: 10,
+  });
+}
 
 export const ASURA_SKILLS: readonly SkillDef[] = [
   // —— 普攻三段 ——

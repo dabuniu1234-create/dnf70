@@ -167,32 +167,46 @@ export class SwordmasterFxController {
 
   /** 觉醒 / 破极兵刃：柔和羽化原创银发水墨剑神 Cut-in 横幅（不挡操作视野） */
   playAwakenCutin(title: string, side: 'left' | 'center' = 'left'): void {
+    this.playJobCutin(smFxKey('sm_cutin'), title, '#e8f8ff', '#0a192f', side);
+  }
+
+  /** 三职业通用高清 Cut-in 插画演出（进图自动 Buff / 手动核心 Buff / 觉醒统一入口） */
+  playJobCutin(
+    texKey: string,
+    title: string,
+    accentColor = '#e8f8ff',
+    strokeColor = '#0a192f',
+    side: 'left' | 'center' = 'left',
+    holdMs = 680,
+  ): void {
     swordmasterSfx.awakenCutin();
     const cam = this.scene.cameras.main;
-    if (this.hasSmTex('sm_cutin')) {
-      const targetX = side === 'center' ? cam.width * 0.48 : cam.width * 0.24;
-      const startX = targetX - 90;
-      const y = cam.height * 0.54;
-      const img = this.track(this.scene.add.image(startX, y, smFxKey('sm_cutin')))
+    const baseScale = Math.min(0.86, Math.max(0.56, (cam.height * 0.68) / 520));
+    const targetX = side === 'center' ? cam.width * 0.48 : Math.max(150, cam.width * 0.22);
+    const y = cam.height * 0.52;
+
+    if (this.scene.textures.exists(texKey)) {
+      const startX = targetX - 96;
+      const img = this.track(this.scene.add.image(startX, y, texKey))
         .setScrollFactor(0)
         .setDepth(CUTIN_DEPTH)
-        .setScale(0.78)
+        .setScale(baseScale * 0.92)
         .setAlpha(0);
       this.scene.tweens.add({
         targets: img,
         x: targetX,
-        alpha: 0.92,
-        scale: 0.84,
-        duration: 180,
+        alpha: 0.95,
+        scale: baseScale,
+        duration: 200,
         ease: 'Cubic.easeOut',
         onComplete: () => {
-          this.after(420, () => {
+          this.after(holdMs, () => {
             if (!img.scene) return;
             this.scene.tweens.add({
               targets: img,
-              x: targetX + 36,
+              x: targetX + 42,
               alpha: 0,
-              duration: 240,
+              duration: 260,
               ease: 'Quad.easeIn',
               onComplete: () => this.dispose(img),
             });
@@ -200,17 +214,18 @@ export class SwordmasterFxController {
         },
       });
     }
-    // 飘逸细长技能名水墨印记
+
+    // 飘逸细长技能名印记
     const label = this.track(
       this.scene.add
-        .text(cam.width * 0.24, cam.height * 0.78, title, {
+        .text(targetX - 18, Math.min(cam.height - 54, cam.height * 0.79), title, {
           fontFamily: '"Microsoft YaHei UI", "PingFang SC", serif',
           fontSize: '20px',
           fontStyle: 'bold',
-          color: '#e8f8ff',
-          stroke: '#0a192f',
+          color: accentColor,
+          stroke: strokeColor,
           strokeThickness: 5,
-          letterSpacing: 4,
+          letterSpacing: 3,
         })
         .setOrigin(0.5, 0.5)
         .setScrollFactor(0)
@@ -219,12 +234,12 @@ export class SwordmasterFxController {
     );
     this.scene.tweens.add({
       targets: label,
-      alpha: 0.95,
-      x: cam.width * 0.27,
-      duration: 160,
+      alpha: 0.96,
+      x: targetX + 10,
+      duration: 180,
       ease: 'Cubic.easeOut',
       onComplete: () => {
-        this.after(440, () => {
+        this.after(holdMs + 20, () => {
           if (!label.scene) return;
           this.scene.tweens.add({
             targets: label,
@@ -430,27 +445,28 @@ export class SwordmasterFxController {
     const depthBase = Math.round(y);
     if (this.hasSmTex('baofeng_circle')) {
       this.spawnSprite(smFxKey('baofeng_circle'), x, this.screenY(y, 2), depthBase - 12, {
-        scaleX: 0.45,
-        scaleY: 0.45,
-        targetScaleX: 0.92,
-        targetScaleY: 0.88,
+        scaleX: 0.48,
+        scaleY: 0.48,
+        targetScaleX: 1.02,
+        targetScaleY: 0.96,
         blendAdd: true,
-        alpha: 0.92,
-        holdMs: 880,
-        durationMs: 320,
+        alpha: 0.94,
+        holdMs: 2550,
+        durationMs: 420,
       });
     }
 
     const total = 16;
-    const rx = 175;
-    const ry = 58;
+    const rx = 195;
+    const ry = 64;
     for (let i = 0; i < total; i++) {
       const a = (i / total) * Math.PI * 2;
       const sx = x + Math.cos(a) * rx;
       const syWorld = y + Math.sin(a) * ry;
       const groundScreenY = this.screenY(syWorld, 2);
       const swordTex = SACRED_SWORDS[i % SACRED_SWORDS.length]!;
-      const delay = 25 + (i % 8) * 26;
+      // 官方一觉立阵节奏：0 ~ 680ms 期间 16 把神剑依次「咚咚咚」插入地面，插稳后全程留存 2.3 秒直到终结劈爆
+      const delay = 35 + i * 40;
 
       this.after(delay, () => {
         if (i % 2 === 0) swordmasterSfx.swordPlant(i);
@@ -458,36 +474,36 @@ export class SwordmasterFxController {
         if (this.hasSmTex('sword_pillar_glow')) {
           this.spawnSprite(smFxKey('sword_pillar_glow'), sx, groundScreenY + 8, Math.round(syWorld) + 0.15, {
             originY: 0.95,
-            scaleX: 0.36,
-            scaleY: 0.56,
-            targetScaleX: 0.24,
-            targetScaleY: 0.64,
+            scaleX: 0.38,
+            scaleY: 0.62,
+            targetScaleX: 0.26,
+            targetScaleY: 0.72,
             blendAdd: true,
-            alpha: 0.82,
-            holdMs: 740,
-            durationMs: 260,
+            alpha: 0.84,
+            holdMs: 2200,
+            durationMs: 360,
           });
         }
-        // 仙剑从上方 140px 凌空垂直插入地面
+        // 仙剑从上方 190px 凌空垂直插入地面
         if (this.hasSmTex(swordTex)) {
-          const swordImg = this.track(this.scene.add.image(sx, groundScreenY - 140, smFxKey(swordTex)))
+          const swordImg = this.track(this.scene.add.image(sx, groundScreenY - 190, smFxKey(swordTex)))
             .setOrigin(0.5, 0.96)
             .setDepth(Math.round(syWorld) + 0.35)
-            .setScale(0.42)
-            .setAlpha(0.95);
+            .setScale(0.45)
+            .setAlpha(0.96);
           this.scene.tweens.add({
             targets: swordImg,
             y: groundScreenY + 4,
-            duration: 95,
+            duration: 115,
             ease: 'Cubic.easeIn',
             onComplete: () => {
-              this.after(780, () => {
+              this.after(2250, () => {
                 if (!swordImg.scene) return;
                 this.scene.tweens.add({
                   targets: swordImg,
                   alpha: 0,
-                  y: groundScreenY - 18,
-                  duration: 220,
+                  y: groundScreenY - 26,
+                  duration: 280,
                   onComplete: () => this.dispose(swordImg),
                 });
               });
@@ -498,117 +514,235 @@ export class SwordmasterFxController {
     }
   }
 
-  /** 万剑归宗剑域联动：普攻/技能时在目标区域上方自动降下 1~2 把悬浮飞剑穿刺 + 纯白星环剑网（复刻视频 01:04–01:07） */
-  playWanjianAutoSword(x: number, y: number, facing: 1 | -1): void {
-    const sy = this.screenY(y, 4);
-    const depth = Math.round(y) + 1.4;
-    const tx = x + facing * (60 + Math.random() * 70);
-    const swordTex = SACRED_SWORDS[Math.floor(Math.random() * SACRED_SWORDS.length)]!;
+  /** 万剑归宗 30s 背剑浮游态：高概率（75%）天降流星仙剑从高空斜坠穿插目标，攻击一次爆火花后消散 */
+  playWanjianSkyMeteor(x: number, y: number, z: number, facing: 1 | -1): void {
+    const endY = this.screenY(y, z + 26);
+    const depth = Math.round(y) + 2.4;
+    const count = Math.random() < 0.42 ? 2 : 1;
 
-    if (this.hasSmTex(swordTex)) {
-      const img = this.track(this.scene.add.image(tx - facing * 14, sy - 160, smFxKey(swordTex)))
-        .setOrigin(0.5, 0.9)
-        .setDepth(depth)
-        .setScale(0.42)
-        .setAngle(facing * -8)
-        .setBlendMode(Phaser.BlendModes.ADD);
-      this.scene.tweens.add({
-        targets: img,
-        x: tx,
-        y: sy,
-        duration: 120,
-        ease: 'Cubic.easeIn',
-        onComplete: () => {
-          if (this.hasSmTex('sword_pillar_glow')) {
-            this.spawnSprite(smFxKey('sword_pillar_glow'), tx, sy + 6, depth - 0.1, {
-              originY: 0.94,
-              scaleX: 0.42,
-              scaleY: 0.72,
-              blendAdd: true,
-              alpha: 0.85,
-              durationMs: 260,
-            });
-          }
-          if (this.hasSmTex('screen_crack_slash')) {
-            for (let k = 0; k < 2; k++) {
-              this.spawnSprite(smFxKey('screen_crack_slash'), tx, sy - 26, depth + 0.2, {
-                angle: k === 0 ? 28 : -34,
-                scaleX: 0.36,
-                scaleY: 0.55,
-                blendAdd: true,
-                durationMs: 200,
-              });
-            }
-          }
-          this.dispose(img);
-        },
+    for (let k = 0; k < count; k++) {
+      this.after(k * 55, () => {
+        const swordTex = SACRED_SWORDS[Math.floor(Math.random() * SACRED_SWORDS.length)]!;
+        const slant = (k === 0 ? -facing : facing) * (64 + Math.random() * 48);
+        const startX = x + slant;
+        const startY = endY - 310 - Math.random() * 50;
+        const tx = x + (k === 0 ? 0 : (Math.random() - 0.5) * 32);
+        const ty = endY + (k === 0 ? 0 : (Math.random() - 0.5) * 18);
+        // 仙剑贴图朝下，按入射矢量精确旋转使剑尖直指目标
+        const angleDeg = (Math.atan2(ty - startY, tx - startX) * 180) / Math.PI - 90;
+
+        swordmasterSfx.swordPlant(k);
+        if (this.hasSmTex(swordTex)) {
+          const img = this.track(this.scene.add.image(startX, startY, smFxKey(swordTex)))
+            .setOrigin(0.5, 0.85)
+            .setDepth(depth + k * 0.1)
+            .setScale(0.52, 0.64)
+            .setAngle(angleDeg)
+            .setAlpha(0.98)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          this.scene.tweens.add({
+            targets: img,
+            x: tx,
+            y: ty,
+            duration: 135,
+            ease: 'Quad.easeIn',
+            onComplete: () => {
+              // 刺中目标一次瞬间绽放冰蓝光柱 + 交叉剑痕 + 星屑，随后立刻消散
+              if (this.hasSmTex('sword_pillar_glow')) {
+                this.spawnSprite(smFxKey('sword_pillar_glow'), tx, ty + 24, depth - 0.1, {
+                  originY: 0.94,
+                  scaleX: 0.44,
+                  scaleY: 0.78,
+                  blendAdd: true,
+                  alpha: 0.88,
+                  durationMs: 240,
+                });
+              }
+              if (this.hasSmTex('screen_crack_slash')) {
+                this.spawnSprite(smFxKey('screen_crack_slash'), tx, ty - 6, depth + 0.25, {
+                  angle: angleDeg + 90,
+                  scaleX: 0.46,
+                  scaleY: 0.62,
+                  blendAdd: true,
+                  durationMs: 200,
+                });
+              }
+              this.spawnSwordMotes(tx, ty - 8, depth + 0.3, 8, 56, 48, 0xbef2ff);
+              this.dispose(img);
+            },
+          });
+        }
       });
     }
   }
 
-  /** 二段按键触发「万剑诀·百步飞剑苍蓝满月贯日终结」（致敬视频 00:56 / 01:17） */
-  playWanjianFinisher(x: number, y: number, facing: 1 | -1): void {
-    this.darkenScreen(860, 0.72);
-    this.screenFlash(0.55, 110);
-    this.playAwakenCutin('万剑诀 · 百步飞剑', 'center');
-    const cam = this.scene.cameras.main;
+  /** 兼容旧调用方的自动飞剑封装 */
+  playWanjianAutoSword(x: number, y: number, facing: 1 | -1): void {
+    this.playWanjianSkyMeteor(x + facing * 70, y, 0, facing);
+  }
 
-    // 苍蓝水墨满月流云意境幕
-    if (this.hasSmTex('wanjian_moon_bg')) {
-      const moon = this.track(this.scene.add.image(cam.width * 0.5, cam.height * 0.44, smFxKey('wanjian_moon_bg')))
-        .setScrollFactor(0)
-        .setDepth(STAGE_BG_DIM_DEPTH + 1)
-        .setScale(cam.width / 620)
-        .setAlpha(0)
-        .setBlendMode(Phaser.BlendModes.ADD);
-      this.scene.tweens.add({
-        targets: moon,
-        alpha: 0.88,
-        duration: 180,
-        onComplete: () => {
-          this.after(620, () => {
-            if (!moon.scene) return;
-            this.scene.tweens.add({ targets: moon, alpha: 0, duration: 320, onComplete: () => this.dispose(moon) });
-          });
-        },
+  /** 二段按键触发「万剑诀 · 天剑镇魂」（3.3s 完整三段演出：悬空吊起强控 → 28 把高空流星仙剑八方穿插狂轰 → 苍蓝满月终结大爆炸） */
+  playWanjianFinisher(x: number, y: number, facing: 1 | -1): void {
+    const cam = this.scene.cameras.main;
+    const groundSy = this.screenY(y, 2);
+    const suspendSy = this.screenY(y, 96);
+    const depth = Math.round(y) + 6;
+
+    // —— 阶段 1（0ms ~ 580ms）：全屏压暗 + 剑神插画 + 镇魂法环 + 四道光剑锁链将最高阶级目标悬空吊起 ——
+    this.darkenScreen(3200, 0.74);
+    this.screenFlash(0.45, 110);
+    this.playAwakenCutin('万剑诀 · 天剑镇魂', 'center');
+
+    if (this.hasSmTex('baofeng_circle')) {
+      this.spawnSprite(smFxKey('baofeng_circle'), x, groundSy, Math.round(y) - 10, {
+        scaleX: 0.42,
+        scaleY: 0.42,
+        targetScaleX: 0.96,
+        targetScaleY: 0.92,
+        blendAdd: true,
+        alpha: 0.95,
+        holdMs: 2550,
+        durationMs: 400,
       });
     }
-
-    // 8 把悬浮仙剑汇聚横扫贯日
-    const sy = this.screenY(y, 44);
-    for (let i = 0; i < 8; i++) {
-      const swordTex = SACRED_SWORDS[i % SACRED_SWORDS.length]!;
-      const dy = (i - 3.5) * 20;
-      this.after(60 + i * 28, () => {
-        if (this.hasSmTex(swordTex)) {
-          this.spawnSprite(smFxKey(swordTex), x - facing * 40, sy + dy, Math.round(y) + 4, {
-            angle: facing === 1 ? -90 : 90,
-            scaleX: 0.58,
-            scaleY: 0.76,
-            targetScaleX: 0.65,
-            targetScaleY: 0.9,
+    // 四道冲天光剑柱从目标四周升起形成悬空牢笼
+    for (let c = 0; c < 4; c++) {
+      const a = (c / 4) * Math.PI * 2 + Math.PI / 4;
+      const cx = x + Math.cos(a) * 58;
+      const cy = y + Math.sin(a) * 22;
+      this.after(40 + c * 55, () => {
+        swordmasterSfx.swordPlant(c);
+        if (this.hasSmTex('sword_pillar_glow')) {
+          this.spawnSprite(smFxKey('sword_pillar_glow'), cx, this.screenY(cy, 2), Math.round(cy) + 1.2, {
+            originY: 0.95,
+            scaleX: 0.42,
+            scaleY: 0.96,
+            targetScaleX: 0.3,
+            targetScaleY: 1.08,
             blendAdd: true,
-            dx: facing * 360,
-            durationMs: 260,
-            ease: 'Cubic.easeIn',
+            alpha: 0.9,
+            holdMs: 2350,
+            durationMs: 320,
           });
         }
       });
     }
 
-    this.after(180, () => {
-      this.playScreenCrackNet(x + facing * 120, sy, Math.round(y) + 8, 15);
-      if (this.hasSmTex('starburst_ray')) {
-        this.spawnSprite(smFxKey('starburst_ray'), x + facing * 140, sy, Math.round(y) + 9, {
-          scaleX: 0.45,
-          scaleY: 0.45,
-          targetScaleX: 1.48,
-          targetScaleY: 1.48,
-          blendAdd: true,
-          durationMs: 360,
+    // —— 阶段 2（580ms ~ 2380ms）：28 把高空高速流星仙剑从八方源源不断穿插刺击被悬空吊起的目标 ——
+    const totalSwords = 28;
+    for (let i = 0; i < totalSwords; i++) {
+      const delay = 580 + i * 62;
+      this.after(delay, () => {
+        const swordTex = SACRED_SWORDS[i % SACRED_SWORDS.length]!;
+        // 从左上、正上、右上等广角高空向被吊起的目标中心贯刺
+        const angleRad = -Math.PI * 0.14 - ((i * 37) % 100) / 100 * Math.PI * 0.72;
+        const dist = 330 + (i % 3) * 45;
+        const startX = x + Math.cos(angleRad) * dist;
+        const startY = suspendSy + Math.sin(angleRad) * dist;
+        const hitX = x + (((i * 29) % 44) - 22);
+        const hitY = suspendSy + (((i * 19) % 34) - 17);
+        const rotDeg = (Math.atan2(hitY - startY, hitX - startX) * 180) / Math.PI - 90;
+
+        if (i % 2 === 0) swordmasterSfx.swordPlant(i);
+        if (this.hasSmTex(swordTex)) {
+          const img = this.track(this.scene.add.image(startX, startY, smFxKey(swordTex)))
+            .setOrigin(0.5, 0.85)
+            .setDepth(depth + (i % 4) * 0.1)
+            .setScale(0.54, 0.68)
+            .setAngle(rotDeg)
+            .setAlpha(0.98)
+            .setBlendMode(Phaser.BlendModes.ADD);
+          this.scene.tweens.add({
+            targets: img,
+            x: hitX,
+            y: hitY,
+            duration: 120,
+            ease: 'Quad.easeIn',
+            onComplete: () => {
+              if (this.hasSmTex('screen_crack_slash')) {
+                this.spawnSprite(smFxKey('screen_crack_slash'), hitX, hitY, depth + 1, {
+                  angle: rotDeg + 90,
+                  scaleX: 0.44 + (i % 3) * 0.1,
+                  scaleY: 0.66,
+                  blendAdd: true,
+                  durationMs: 220,
+                });
+              }
+              if (i % 3 === 0) {
+                this.spawnSwordMotes(hitX, hitY, depth + 1.2, 6, 70, 56, 0xd8f8ff);
+                this.scene.cameras.main.shake(55, 0.0024);
+              }
+              this.dispose(img);
+            },
+          });
+        }
+      });
+    }
+
+    // —— 阶段 3（2380ms ~ 2700ms）：苍蓝满月流云幕盛大展开 + 静默凝剑蓄势 ——
+    this.after(2320, () => {
+      if (this.hasSmTex('wanjian_moon_bg')) {
+        const moon = this.track(this.scene.add.image(cam.width * 0.5, cam.height * 0.44, smFxKey('wanjian_moon_bg')))
+          .setScrollFactor(0)
+          .setDepth(STAGE_BG_DIM_DEPTH + 1)
+          .setScale(cam.width / 620)
+          .setAlpha(0)
+          .setBlendMode(Phaser.BlendModes.ADD);
+        this.scene.tweens.add({
+          targets: moon,
+          alpha: 0.92,
+          duration: 240,
+          onComplete: () => {
+            this.after(720, () => {
+              if (!moon.scene) return;
+              this.scene.tweens.add({ targets: moon, alpha: 0, duration: 360, onComplete: () => this.dispose(moon) });
+            });
+          },
         });
       }
-      this.scene.cameras.main.shake(180, 0.007);
+      swordmasterSfx.unsheathe();
+    });
+
+    // —— 阶段 4（2700ms，精准对齐规则层第 162 tick 终结大爆炸）：万剑归一轰爆全屏 ——
+    this.after(2700, () => {
+      swordmasterSfx.badao(true);
+      swordmasterSfx.meteorImpact(true);
+      this.screenFlash(0.76, 150);
+      this.playScreenCrackNet(x, suspendSy, depth + 4, 16);
+      if (this.hasSmTex('starburst_ray')) {
+        this.spawnSprite(smFxKey('starburst_ray'), x, suspendSy, depth + 6, {
+          scaleX: 0.45,
+          scaleY: 0.45,
+          targetScaleX: 1.85,
+          targetScaleY: 1.85,
+          blendAdd: true,
+          holdMs: 120,
+          durationMs: 520,
+          ease: 'Cubic.easeOut',
+        });
+      }
+      if (this.hasSmTex('sword_pillar_glow')) {
+        this.spawnSprite(smFxKey('sword_pillar_glow'), x, groundSy + 8, depth + 5, {
+          originY: 0.95,
+          scaleX: 1.45,
+          scaleY: 1.85,
+          blendAdd: true,
+          durationMs: 540,
+        });
+      }
+      if (this.hasSmTex('badao_ring')) {
+        this.spawnSprite(smFxKey('badao_ring'), x, suspendSy + 20, depth + 5.5, {
+          flipX: facing === -1,
+          scaleX: 0.8,
+          scaleY: 0.72,
+          targetScaleX: 1.85,
+          targetScaleY: 1.5,
+          blendAdd: true,
+          durationMs: 480,
+        });
+      }
+      this.spawnSwordMotes(x, suspendSy, depth + 7, 32, 360, 220, 0xffffff);
+      this.scene.cameras.main.shake(240, 0.0085);
     });
   }
 
@@ -719,31 +853,31 @@ export class SwordmasterFxController {
         break;
       }
       case 'sm_baofeng':
-        this.darkenScreen(1180, 0.58);
-        this.screenFlash(0.42, 95);
+        this.darkenScreen(3200, 0.62);
+        this.screenFlash(0.42, 105);
         this.playAwakenCutin('极·鬼剑术 · 暴风式', 'left');
         this.spawnBaofengSwordCircle(x, y);
         break;
       case 'sm_liuxing': {
-        this.darkenScreen(1460, 0.56);
-        this.screenFlash(0.38, 90);
+        this.darkenScreen(2900, 0.58);
+        this.screenFlash(0.38, 100);
         swordmasterSfx.awakenCutin();
         // 冲天起跳垂直光柱
         if (this.hasSmTex('sword_pillar_glow')) {
           this.spawnSprite(smFxKey('sword_pillar_glow'), x, this.screenY(y, 2), depth + 0.4, {
             originY: 0.95,
-            scaleX: 0.85,
-            scaleY: 1.5,
+            scaleX: 0.92,
+            scaleY: 1.65,
             blendAdd: true,
-            durationMs: 320,
+            durationMs: 420,
           });
         }
-        this.spawnInkCloud(x, y, facing, 0.78, 0.8, 360);
+        this.spawnInkCloud(x, y, facing, 0.82, 0.82, 420);
         break;
       }
       case 'sm_wanjian':
-        this.darkenScreen(960, 0.56);
-        this.screenFlash(0.4, 95);
+        this.darkenScreen(1950, 0.6);
+        this.screenFlash(0.42, 105);
         this.playAwakenCutin('万剑归宗', 'left');
         break;
       default:
@@ -889,50 +1023,50 @@ export class SwordmasterFxController {
       // 破军升龙击 / 破军斩龙击：淡金青白彗星长尾气浪 + 苍蓝月牙升龙弧（复刻视频 00:26 / 01:09）
       case 'sm_pojun':
       case 'sm_zhanlong':
-        if (castFrame === 7 || (base === 'sm_zhanlong' && castFrame === 13)) {
+        if (castFrame === (base === 'sm_zhanlong' ? 10 : 8) || (base === 'sm_zhanlong' && castFrame === 21)) {
           swordmasterSfx.slash(true);
           if (this.hasSmTex('comet_tail')) {
             this.spawnSprite(smFxKey('comet_tail'), x - facing * 18, sy - 28, depth, {
               flipX: flip,
-              scaleX: base === 'sm_zhanlong' ? 0.88 : 0.72,
-              scaleY: base === 'sm_zhanlong' ? 0.76 : 0.62,
-              targetScaleX: base === 'sm_zhanlong' ? 1.1 : 0.92,
-              targetScaleY: 0.52,
+              scaleX: base === 'sm_zhanlong' ? 0.92 : 0.76,
+              scaleY: base === 'sm_zhanlong' ? 0.8 : 0.65,
+              targetScaleX: base === 'sm_zhanlong' ? 1.16 : 0.96,
+              targetScaleY: 0.56,
               blendAdd: true,
-              dx: facing * 64,
-              durationMs: 260,
+              dx: facing * 72,
+              durationMs: 320,
             });
           }
           if (this.hasSmTex('slash_gold_crescent')) {
-            this.spawnSprite(smFxKey('slash_gold_crescent'), x + facing * 42, sy - 32, depth + 0.15, {
+            this.spawnSprite(smFxKey('slash_gold_crescent'), x + facing * 44, sy - 32, depth + 0.15, {
               flipX: flip,
-              scaleX: 0.52,
-              scaleY: 0.56,
+              scaleX: 0.56,
+              scaleY: 0.6,
               blendAdd: true,
-              dx: facing * 34,
-              durationMs: 210,
+              dx: facing * 38,
+              durationMs: 260,
             });
           }
-          this.spawnInkCloud(x - facing * 28, y, facing, 0.58, 0.7, 290);
+          this.spawnInkCloud(x - facing * 28, y, facing, 0.62, 0.74, 340);
         }
-        if (castFrame === (base === 'sm_zhanlong' ? 20 : 17)) {
+        if (castFrame === (base === 'sm_zhanlong' ? 32 : 28)) {
           swordmasterSfx.badao(false);
-          this.needleArc(x + facing * 42, sy - 54, depth + 0.2, 0.72, 0.78, flip, false, -68 * facing, tint, 280);
-          this.spawnSwordMotes(x + facing * 52, sy - 64, depth + 0.3, 12, 80, 90);
+          this.needleArc(x + facing * 44, sy - 56, depth + 0.2, 0.78, 0.84, flip, false, -68 * facing, tint, 340);
+          this.spawnSwordMotes(x + facing * 54, sy - 66, depth + 0.3, 14, 86, 94);
         }
         break;
 
-      // 拔刀斩：360° 银白水墨丝绸环形满月刀幕 + 地面流云气弧（复刻视频 00:08 / 00:34）
+      // 拔刀斩：0.5s 利落双段居合斩（第 1 刀 360° 银白水墨满月主刀幕 + 第 2 刀返手追击双环交错）
       case 'sm_badao':
-        if (castFrame === 11) {
+        if (castFrame === 10) {
           swordmasterSfx.badao(false);
-          this.screenFlash(0.34, 90);
+          this.screenFlash(0.32, 85);
           if (this.hasSmTex('badao_ring')) {
             this.spawnSprite(smFxKey('badao_ring'), x + facing * 14, sy - 26, depth + 0.25, {
               flipX: flip,
-              scaleX: 0.92,
-              scaleY: 0.86,
-              targetScaleX: 1.42,
+              scaleX: 0.94,
+              scaleY: 0.88,
+              targetScaleX: 1.44,
               targetScaleY: 1.24,
               angle: flip ? 12 : -12,
               targetAngle: flip ? -18 : 18,
@@ -942,300 +1076,401 @@ export class SwordmasterFxController {
               durationMs: 360,
               ease: 'Cubic.easeOut',
             });
-            // 内圈极速白锋残环增强飘逸层叠感
-            this.spawnSprite(smFxKey('badao_ring'), x + facing * 14, sy - 24, depth + 0.3, {
-              flipX: !flip,
-              scaleX: 0.72,
-              scaleY: 0.68,
-              targetScaleX: 1.18,
-              targetScaleY: 1.05,
-              blendAdd: true,
-              alpha: 0.82,
-              durationMs: 260,
-            });
           } else {
             this.arcAt(x + facing * 78, sy - 32, depth, 248, 82, true, 1, 11, 140, c, flip, { durationMs: 320 });
           }
-          this.spawnInkCloud(x - facing * 42, y, facing, 0.75, 0.72, 420);
-          this.spawnInkCloud(x + facing * 64, y, (facing === 1 ? -1 : 1), 0.68, 0.66, 390);
-          this.spawnSwordMotes(x + facing * 20, sy - 30, depth + 0.4, 16, 240, 90);
-          this.scene.cameras.main.shake(95, 0.0034);
+          this.spawnInkCloud(x - facing * 42, y, facing, 0.75, 0.72, 400);
+          this.spawnSwordMotes(x + facing * 20, sy - 30, depth + 0.4, 14, 240, 90);
+          this.scene.cameras.main.shake(80, 0.003);
+        }
+        // 第 2 段返手拔刀追击：逆向满月剑环 + 冰白残光细裂
+        if (castFrame === 16) {
+          swordmasterSfx.badao(true);
+          this.screenFlash(0.28, 80);
+          if (this.hasSmTex('badao_ring')) {
+            this.spawnSprite(smFxKey('badao_ring'), x + facing * 18, sy - 28, depth + 0.35, {
+              flipX: !flip,
+              scaleX: 0.82,
+              scaleY: 0.76,
+              targetScaleX: 1.38,
+              targetScaleY: 1.22,
+              angle: flip ? -14 : 14,
+              targetAngle: flip ? 20 : -20,
+              tint: 0xd8f8ff,
+              blendAdd: true,
+              alpha: 0.94,
+              durationMs: 340,
+              ease: 'Cubic.easeOut',
+            });
+          }
+          if (this.hasSmTex('screen_crack_slash')) {
+            this.spawnSprite(smFxKey('screen_crack_slash'), x + facing * 24, sy - 30, depth + 0.45, {
+              angle: flip ? 12 : -12,
+              scaleX: 1.18,
+              scaleY: 0.58,
+              blendAdd: true,
+              durationMs: 240,
+            });
+          }
+          this.spawnInkCloud(x + facing * 64, y, (facing === 1 ? -1 : 1), 0.72, 0.68, 380);
+          this.scene.cameras.main.shake(105, 0.004);
         }
         break;
 
-      // 破空拔刀斩（大拔刀）：苍蓝宽弧居合大斩 + 全屏碎镜式 14 道纵横纯白剑痕网（复刻视频 00:24 / 00:53 / 01:14）
+      // 破空拔刀斩（大拔刀）：蓄势居合宽弧大斩 + 全屏碎镜式 14 道高留存纵横剑痕网
       case 'sm_dabadao':
-        if (castFrame === 13) {
+        if (castFrame === 16) {
           swordmasterSfx.badao(true);
-          this.screenFlash(0.46, 105);
+          this.screenFlash(0.5, 115);
           if (this.hasSmTex('badao_ring')) {
             this.spawnSprite(smFxKey('badao_ring'), x + facing * 28, sy - 28, depth + 0.25, {
               flipX: flip,
-              scaleX: 1.06,
-              scaleY: 0.96,
-              targetScaleX: 1.56,
-              targetScaleY: 1.32,
+              scaleX: 1.1,
+              scaleY: 0.98,
+              targetScaleX: 1.66,
+              targetScaleY: 1.38,
               tint,
               blendAdd: true,
-              durationMs: 360,
+              holdMs: 65,
+              durationMs: 440,
             });
           }
-          this.after(45, () => {
+          this.after(60, () => {
             this.playScreenCrackNet(x + facing * 90, sy - 42, depth + 1, 14);
           });
-          this.spawnInkCloud(x + facing * 52, y, facing, 0.88, 0.78, 440);
-          this.scene.cameras.main.shake(135, 0.0048);
+          this.spawnInkCloud(x + facing * 52, y, facing, 0.92, 0.8, 520);
+          this.scene.cameras.main.shake(160, 0.0056);
         }
         break;
 
-      // 猛龙断空斩：双色冰蓝暖金流光弧 + 翻滚水墨流云气弧（复刻视频 00:15–00:18 / 00:32）
+      // 猛龙断空斩：化作咆哮的苍蓝电光剑气巨龙来回前窜（每段掉头冲刺 + 末段巨龙昂首升龙）
       case 'sm_menglong':
-        if (castFrame >= 7 && castFrame <= 29 && (castFrame - 7) % 5 === 0) {
-          const i = (castFrame - 7) / 5;
-          swordmasterSfx.slash(i === 3);
-          if (this.hasSmTex('slash_gold_crescent')) {
-            this.spawnSprite(smFxKey('slash_gold_crescent'), x + facing * 34, sy - 34, depth + 0.15, {
+        if (castFrame === 8 || castFrame === 19 || castFrame === 30 || castFrame === 41) {
+          const i = Math.floor((castFrame - 8) / 11);
+          swordmasterSfx.slash(true);
+          // 核心视觉：苍蓝电光剑气巨龙包裹角色高速前窜（随 facing 真实来回掉头！）
+          if (this.hasSmTex('dragon_rush')) {
+            this.spawnSprite(smFxKey('dragon_rush'), x + facing * 12, sy - 38, depth + 0.4, {
               flipX: flip,
-              flipY: i % 2 === 1,
-              angle: (i % 2 === 0 ? -12 : 12) * facing,
-              scaleX: 0.66,
+              angle: (i % 2 === 0 ? -4 : 4) * facing,
+              scaleX: 0.56,
               scaleY: 0.56,
-              targetScaleX: 0.86,
-              targetScaleY: 0.62,
+              targetScaleX: 0.74,
+              targetScaleY: 0.64,
               blendAdd: true,
-              dx: facing * 42,
+              alpha: 0.98,
+              dx: facing * 145,
+              holdMs: 95,
+              durationMs: 300,
+              ease: 'Cubic.easeOut',
+            });
+            // 内层炽白龙核增强立体纵深感
+            this.spawnSprite(smFxKey('dragon_rush'), x - facing * 16, sy - 38, depth + 0.35, {
+              flipX: flip,
+              scaleX: 0.44,
+              scaleY: 0.46,
+              targetScaleX: 0.6,
+              targetScaleY: 0.5,
+              tint: 0xdff8ff,
+              blendAdd: true,
+              alpha: 0.72,
+              dx: facing * 105,
+              durationMs: 260,
+              ease: 'Quad.easeOut',
+            });
+          } else {
+            this.needleArc(x + facing * 42, sy - 34, depth + 0.2, 0.68, 0.52, flip, i % 2 === 1, 0, tint, 240);
+          }
+          if (this.hasSmTex('comet_tail')) {
+            this.spawnSprite(smFxKey('comet_tail'), x - facing * 28, sy - 34, depth + 0.15, {
+              flipX: flip,
+              scaleX: 0.74,
+              scaleY: 0.56,
+              blendAdd: true,
+              alpha: 0.76,
+              dx: facing * 90,
+              durationMs: 280,
+            });
+          }
+          this.spawnInkCloud(x - facing * 44, y, facing, 0.68, 0.76, 400);
+          this.spawnSwordMotes(x + facing * 30, sy - 34, depth + 0.5, 10, 120, 48, 0x9fe8ff);
+          this.scene.cameras.main.shake(65, 0.0026);
+        }
+        // 第 5 段终结：苍蓝巨龙昂首冲天咆哮升龙上挑
+        if (castFrame === 52) {
+          swordmasterSfx.badao(true);
+          this.screenFlash(0.32, 85);
+          if (this.hasSmTex('dragon_rush')) {
+            this.spawnSprite(smFxKey('dragon_rush'), x + facing * 18, sy - 46, depth + 0.5, {
+              flipX: flip,
+              angle: flip ? 36 : -36,
+              scaleX: 0.64,
+              scaleY: 0.66,
+              targetScaleX: 0.82,
+              targetScaleY: 0.76,
+              blendAdd: true,
+              alpha: 1,
+              dx: facing * 96,
+              dy: -115,
+              holdMs: 110,
+              durationMs: 360,
+              ease: 'Cubic.easeOut',
+            });
+          }
+          if (this.hasSmTex('sword_pillar_glow')) {
+            this.spawnSprite(smFxKey('sword_pillar_glow'), x + facing * 38, this.screenY(y, 2), depth + 0.3, {
+              originY: 0.95,
+              scaleX: 0.78,
+              scaleY: 1.25,
+              blendAdd: true,
+              durationMs: 380,
+            });
+          }
+          this.needleArc(x + facing * 44, sy - 58, depth + 0.55, 0.78, 0.82, flip, false, -66 * facing, tint, 320);
+          this.scene.cameras.main.shake(125, 0.0046);
+        }
+        break;
+
+      // 幻影剑舞（~2.2s 官方节奏）：20 斩清晰可辨的针尖斜斩剑光风暴 + 蓄力 3 重慢推苍蓝满月剑气浪
+      case 'sm_jianwu':
+        if (castFrame >= 13 && castFrame <= 89 && (castFrame - 13) % 4 === 0) {
+          const i = (castFrame - 13) / 4;
+          swordmasterSfx.jianwuTick(i);
+          const angle = (((i * 41) % 110) - 55) * facing;
+          const oy = ((i % 5) - 2) * 11;
+          this.needleArc(x + facing * 58 + ((i % 3) - 1) * 16, sy - 34 + oy, depth + 0.2, 0.68, 0.5, i % 2 === 0 ? flip : !flip, i % 3 === 0, angle, tint, 230);
+          if (i % 2 === 0 && this.hasSmTex('screen_crack_slash')) {
+            this.spawnSprite(smFxKey('screen_crack_slash'), x + facing * 68, sy - 34 + oy, depth + 0.35, {
+              angle: ((i * 53) % 140) - 70,
+              scaleX: 0.54,
+              scaleY: 0.58,
+              blendAdd: true,
               durationMs: 210,
             });
           }
-          this.needleArc(x + facing * 42, sy - 34, depth + 0.2, 0.58, 0.44, flip, i % 2 === 1, 0, tint, 185);
-          this.spawnInkCloud(x - facing * 36, y, facing, 0.62, 0.74, 340);
-          this.spawnSwordMotes(x, sy - 30, depth + 0.25, 6, 65, 36);
-        }
-        if (castFrame === 32) {
-          swordmasterSfx.slash(true);
-          this.needleArc(x + facing * 42, sy - 50, depth + 0.25, 0.7, 0.72, flip, false, -66 * facing, tint, 260);
-        }
-        break;
-
-      // 幻影剑舞：超高密度针状斜斩剑光风暴 + 终结巨型苍蓝满月剑气浪（复刻视频 00:28–00:31）
-      case 'sm_jianwu':
-        if (castFrame >= 11 && castFrame <= 31 && castFrame % 2 === 1) {
-          const i = (castFrame - 11) / 2;
-          swordmasterSfx.jianwuTick(i);
-          const angle = (((i * 41) % 110) - 55) * facing;
-          const oy = ((i % 5) - 2) * 10;
-          this.needleArc(x + facing * 56 + ((i % 3) - 1) * 14, sy - 34 + oy, depth + 0.2, 0.62, 0.46, i % 2 === 0 ? flip : !flip, i % 3 === 0, angle, tint, 165);
-          if (i % 2 === 0 && this.hasSmTex('screen_crack_slash')) {
-            this.spawnSprite(smFxKey('screen_crack_slash'), x + facing * 66, sy - 34 + oy, depth + 0.35, {
-              angle: ((i * 53) % 140) - 70,
-              scaleX: 0.48,
-              scaleY: 0.52,
-              blendAdd: true,
-              durationMs: 145,
-            });
+          if (i % 4 === 0) {
+            this.spawnSwordMotes(x + facing * 64, sy - 34, depth + 0.4, 5, 76, 52);
           }
         }
-        if (castFrame === 33) {
+        if (castFrame === 92) {
           swordmasterSfx.badao(true);
-          this.screenFlash(0.32, 85);
+          this.screenFlash(0.38, 100);
           if (weapon === 'blunt') {
             if (this.hasSmTex('starburst_ray')) {
               this.spawnSprite(smFxKey('starburst_ray'), x + facing * 64, sy - 24, depth + 0.4, {
-                scaleX: 0.48,
-                scaleY: 0.48,
-                targetScaleX: 1.02,
-                targetScaleY: 1.02,
+                scaleX: 0.52,
+                scaleY: 0.52,
+                targetScaleX: 1.24,
+                targetScaleY: 1.24,
                 tint: 0xffdc9a,
                 blendAdd: true,
-                durationMs: 320,
+                holdMs: 80,
+                durationMs: 420,
               });
             }
           } else if (this.hasSmTex('jianwu_wave')) {
             for (let k = 0; k < 3; k++) {
-              this.after(k * 52, () => {
-                this.spawnSprite(smFxKey('jianwu_wave'), x + facing * (64 + k * 14), sy - 38, depth + 0.45 + k * 0.05, {
+              this.after(k * 90, () => {
+                this.spawnSprite(smFxKey('jianwu_wave'), x + facing * (66 + k * 18), sy - 38, depth + 0.45 + k * 0.05, {
                   flipX: flip,
-                  scaleX: 0.72 + k * 0.08,
-                  scaleY: 0.68 + k * 0.06,
-                  targetScaleX: 1.02 + k * 0.1,
-                  targetScaleY: 0.88 + k * 0.08,
+                  scaleX: 0.78 + k * 0.1,
+                  scaleY: 0.74 + k * 0.08,
+                  targetScaleX: 1.18 + k * 0.12,
+                  targetScaleY: 0.96 + k * 0.08,
                   tint,
                   blendAdd: true,
-                  dx: facing * 240,
-                  durationMs: 360,
+                  dx: facing * 300,
+                  holdMs: 70,
+                  durationMs: 520,
                   ease: 'Cubic.easeOut',
                 });
               });
             }
           }
-          this.spawnInkCloud(x + facing * 28, y, facing, 0.74, 0.72, 340);
-          this.scene.cameras.main.shake(115, 0.0042);
+          this.spawnInkCloud(x + facing * 28, y, facing, 0.82, 0.76, 460);
+          this.scene.cameras.main.shake(155, 0.0052);
         }
         break;
 
-      // 极·神剑术（破空斩）：水墨白烟气旋 + 高速细刃斜斩 + 14 道全屏放射冰蓝炽白星芒（复刻视频 00:09–00:11 & 00:20）
+      // 极·神剑术（破空斩 · ~2.0s 官方节奏）：6 道大开大合凌厉弧斩 + 停顿蓄势炸出全屏 14 道放射星芒
       case 'sm_shenkong':
-        if (castFrame === 8) {
-          this.spawnInkCloud(x + facing * 48, y, facing, 0.78, 0.82, 380);
+        if (castFrame === 14) {
+          this.spawnInkCloud(x + facing * 48, y, facing, 0.84, 0.85, 480);
         }
-        if (castFrame >= 8 && castFrame <= 23 && (castFrame - 8) % 3 === 0) {
-          const i = (castFrame - 8) / 3;
-          swordmasterSfx.jianwuTick(i + 2);
-          this.needleArc(x + facing * 58 + ((i % 2) * 16 - 8), sy - 36, depth + 0.15, 0.64, 0.48, i % 2 === 1, i % 2 === 0, ((i * 37) % 80) - 40, tint, 180);
+        if (castFrame >= 15 && castFrame <= 65 && (castFrame - 15) % 10 === 0) {
+          const i = (castFrame - 15) / 10;
+          swordmasterSfx.slash(i >= 4);
+          this.needleArc(x + facing * 64 + ((i % 2) * 20 - 10), sy - 36, depth + 0.15, 0.74, 0.56, i % 2 === 1, i % 2 === 0, ((i * 37) % 84) - 42, tint, 280);
+          if (this.hasSmTex('screen_crack_slash')) {
+            this.spawnSprite(smFxKey('screen_crack_slash'), x + facing * 66, sy - 36, depth + 0.3, {
+              angle: ((i * 59) % 150) - 75,
+              scaleX: 0.72,
+              scaleY: 0.68,
+              blendAdd: true,
+              durationMs: 260,
+            });
+          }
+          this.scene.cameras.main.shake(65, 0.0028);
         }
-        if (castFrame === 26) {
+        if (castFrame === 69) {
           swordmasterSfx.screenCrack();
-          this.screenFlash(0.48, 100);
+          this.screenFlash(0.56, 125);
           if (this.hasSmTex('starburst_ray')) {
-            this.spawnSprite(smFxKey('starburst_ray'), x + facing * 64, sy - 34, depth + 0.8, {
-              scaleX: 0.35,
-              scaleY: 0.35,
-              targetScaleX: 1.52,
-              targetScaleY: 1.52,
+            this.spawnSprite(smFxKey('starburst_ray'), x + facing * 68, sy - 34, depth + 0.8, {
+              scaleX: 0.38,
+              scaleY: 0.38,
+              targetScaleX: 1.68,
+              targetScaleY: 1.68,
               blendAdd: true,
               alpha: 1,
-              holdMs: 65,
-              durationMs: 340,
+              holdMs: 140,
+              durationMs: 460,
               ease: 'Cubic.easeOut',
             });
           }
-          this.spawnSwordMotes(x + facing * 64, sy - 34, depth + 0.9, 18, 220, 160);
-          this.scene.cameras.main.shake(130, 0.0052);
+          this.spawnSwordMotes(x + facing * 68, sy - 34, depth + 0.9, 24, 260, 180);
+          this.scene.cameras.main.shake(175, 0.0064);
         }
         break;
 
-      // 极·鬼剑术（暴风式 · 一觉）：剑阵内高速折线白蓝长光轨 + 水墨旋风 + 终结巨剑垂直劈爆（复刻视频 00:40–00:44）
+      // 极·鬼剑术（暴风式 · 一觉 3.6s 官方三拍节奏）：42..150 剑阵大幅折线乱舞长光轨 + 160 巨剑破天劈爆
       case 'sm_baofeng':
-        if (castFrame >= 16 && castFrame <= 56 && castFrame % 3 === 1) {
-          const i = Math.floor((castFrame - 16) / 3);
+        if (castFrame >= 42 && castFrame <= 150 && (castFrame - 42) % 9 === 0) {
+          const i = Math.floor((castFrame - 42) / 9);
           swordmasterSfx.jianwuTick(i);
-          const ox = x + Math.cos(i * 1.9) * 115;
-          const oy = sy - 36 + Math.sin(i * 2.3) * 28;
+          const ox = x + Math.cos(i * 1.9) * 124;
+          const oy = sy - 36 + Math.sin(i * 2.3) * 32;
           const angle = ((i * 53) % 150) - 75;
           if (this.hasSmTex('screen_crack_slash')) {
             this.spawnSprite(smFxKey('screen_crack_slash'), ox, oy, depth + 0.6, {
               angle,
-              scaleX: 0.88 + (i % 3) * 0.22,
-              scaleY: 1.15,
-              targetScaleX: 1.18,
-              targetScaleY: 0.45,
+              scaleX: 1.02 + (i % 3) * 0.24,
+              scaleY: 1.24,
+              targetScaleX: 1.32,
+              targetScaleY: 0.48,
               blendAdd: true,
-              durationMs: 210,
+              holdMs: 85,
+              durationMs: 300,
             });
           }
           if (i % 2 === 0) {
-            this.spawnInkCloud(ox, y + Math.sin(i * 1.7) * 24, i % 4 === 0 ? 1 : -1, 0.54, 0.65, 290);
+            this.spawnInkCloud(ox, y + Math.sin(i * 1.7) * 26, i % 4 === 0 ? 1 : -1, 0.62, 0.72, 380);
           }
+          this.scene.cameras.main.shake(55, 0.0024);
         }
-        if (castFrame === 58) {
+        if (castFrame === 160) {
           swordmasterSfx.badao(true);
           swordmasterSfx.meteorImpact(true);
-          this.screenFlash(0.68, 120);
+          this.screenFlash(0.76, 150);
           if (this.hasSmTex('sword_sacred_4')) {
-            this.spawnSprite(smFxKey('sword_sacred_4'), x + facing * 24, sy - 110, depth + 0.9, {
-              scaleX: 1.05,
-              scaleY: 1.18,
-              dy: 95,
+            this.spawnSprite(smFxKey('sword_sacred_4'), x + facing * 24, sy - 160, depth + 0.9, {
+              scaleX: 1.22,
+              scaleY: 1.36,
+              dy: 140,
               blendAdd: true,
-              durationMs: 260,
+              holdMs: 120,
+              durationMs: 360,
               ease: 'Cubic.easeIn',
             });
           }
           if (this.hasSmTex('starburst_ray')) {
             this.spawnSprite(smFxKey('starburst_ray'), x + facing * 24, sy - 32, depth + 0.95, {
-              scaleX: 0.45,
-              scaleY: 0.45,
-              targetScaleX: 1.48,
-              targetScaleY: 1.48,
+              scaleX: 0.48,
+              scaleY: 0.48,
+              targetScaleX: 1.72,
+              targetScaleY: 1.72,
               blendAdd: true,
-              durationMs: 360,
+              holdMs: 120,
+              durationMs: 480,
             });
           }
-          this.scene.cameras.main.shake(175, 0.0068);
+          this.playScreenCrackNet(x + facing * 24, sy - 32, depth + 1, 12);
+          this.scene.cameras.main.shake(240, 0.0082);
         }
         break;
 
-      // 极·神剑术（流星落 · 二觉）：数十把流光长剑暴雨斜扎 + 橘金炽白火莲爆裂 + 末段陨星直坠（复刻视频 00:46–00:50）
+      // 极·神剑术（流星落 · 二觉 3.1s 官方节奏）：18..146 持续 2.1s 满天斜坠火莲剑雨 + 156 陨星砸地轰爆
       case 'sm_liuxing':
-        if (castFrame >= 12 && castFrame <= 78 && castFrame % 3 === 0) {
-          const i = Math.floor((castFrame - 12) / 3);
+        if (castFrame >= 18 && castFrame <= 146 && (castFrame - 18) % 4 === 0) {
+          const i = Math.floor((castFrame - 18) / 4);
           const swordTex = SACRED_SWORDS[i % SACRED_SWORDS.length]!;
-          const tx = x + (((i * 73) % 240) - 120);
-          const ty = y + (((i * 31) % 72) - 36);
-          const startScreenY = this.screenY(ty, 290);
+          const tx = x + (((i * 73) % 260) - 130);
+          const ty = y + (((i * 31) % 78) - 39);
+          const startScreenY = this.screenY(ty, 310);
           const endScreenY = this.screenY(ty, 2);
           if (this.hasSmTex(swordTex)) {
-            this.spawnSprite(smFxKey(swordTex), tx + 24, startScreenY, Math.round(ty) + 0.7, {
+            this.spawnSprite(smFxKey(swordTex), tx + 28, startScreenY, Math.round(ty) + 0.7, {
               angle: 8,
-              scaleX: 0.46,
-              scaleY: 0.56,
-              targetScaleX: 0.46,
-              targetScaleY: 0.56,
+              scaleX: 0.5,
+              scaleY: 0.6,
+              targetScaleX: 0.5,
+              targetScaleY: 0.6,
               blendAdd: true,
-              dx: -24,
+              dx: -28,
               dy: endScreenY - startScreenY,
-              durationMs: 165,
+              durationMs: 185,
               alpha: 0.98,
-              targetAlpha: 0.9,
+              targetAlpha: 0.92,
               ease: 'Quad.easeIn',
             });
           }
-          this.after(155, () => {
+          this.after(175, () => {
             if (i % 2 === 0) swordmasterSfx.meteorImpact(false);
             if (this.hasSmTex('meteor_burst')) {
               this.spawnSprite(smFxKey('meteor_burst'), tx, endScreenY + 8, Math.round(ty) + 0.5, {
                 originY: 0.72,
-                scaleX: 0.52,
-                scaleY: 0.58,
-                targetScaleX: 0.86,
-                targetScaleY: 0.96,
+                scaleX: 0.56,
+                scaleY: 0.62,
+                targetScaleX: 0.94,
+                targetScaleY: 1.04,
                 blendAdd: true,
-                durationMs: 260,
+                durationMs: 320,
               });
             }
           });
         }
-        if (castFrame === 82) {
+        if (castFrame === 156) {
           swordmasterSfx.meteorImpact(true);
-          this.screenFlash(0.66, 120);
+          this.screenFlash(0.72, 145);
           if (this.hasSmTex('sword_pillar_glow')) {
             this.spawnSprite(smFxKey('sword_pillar_glow'), x, this.screenY(y, 2), depth + 0.9, {
               originY: 0.95,
-              scaleX: 1.25,
-              scaleY: 1.55,
+              scaleX: 1.38,
+              scaleY: 1.72,
               blendAdd: true,
-              durationMs: 420,
+              holdMs: 90,
+              durationMs: 520,
             });
           }
           if (this.hasSmTex('meteor_burst')) {
             this.spawnSprite(smFxKey('meteor_burst'), x, this.screenY(y, 2), depth + 0.95, {
               originY: 0.72,
-              scaleX: 1.15,
-              scaleY: 1.25,
-              targetScaleX: 1.55,
-              targetScaleY: 1.48,
+              scaleX: 1.25,
+              scaleY: 1.35,
+              targetScaleX: 1.72,
+              targetScaleY: 1.62,
               blendAdd: true,
-              durationMs: 360,
+              holdMs: 80,
+              durationMs: 460,
             });
           }
-          const crackKey = this.lib.crack(165, FX_PALETTES.lightsabre);
-          this.spawnSprite(crackKey, x, this.screenY(y, 1), depth - 0.5, { durationMs: 680, targetScaleX: 1, targetScaleY: 1 });
-          this.scene.cameras.main.shake(175, 0.0068);
+          const crackKey = this.lib.crack(185, FX_PALETTES.lightsabre);
+          this.spawnSprite(crackKey, x, this.screenY(y, 1), depth - 0.5, { durationMs: 860, targetScaleX: 1, targetScaleY: 1 });
+          this.scene.cameras.main.shake(220, 0.008);
         }
         break;
 
-      // 万剑归宗：开启穿云刺飞剑密集齐射 + 纯白交错星环剑网（复刻视频 01:04–01:07）
+      // 万剑归宗一段开启（~2.1s 官方节奏）：17..97 高空流星仙剑持续穿刺齐射 + 101 交错星环剑网
       case 'sm_wanjian':
-        if (castFrame >= 10 && castFrame <= 54 && castFrame % 4 === 2) {
-          const i = Math.floor((castFrame - 10) / 4);
-          swordmasterSfx.swordPlant(i);
-          this.playWanjianAutoSword(x + facing * (i % 3) * 28, y + ((i % 5) - 2) * 14, facing);
+        if (castFrame >= 17 && castFrame <= 97 && (castFrame - 17) % 8 === 0) {
+          const i = Math.floor((castFrame - 17) / 8);
+          this.playWanjianSkyMeteor(x + facing * (64 + (i % 3) * 34), y + ((i % 5) - 2) * 16, 18, facing);
         }
-        if (castFrame === 58) {
+        if (castFrame === 101) {
           swordmasterSfx.screenCrack();
-          this.screenFlash(0.54, 105);
-          this.playScreenCrackNet(x + facing * 90, sy - 40, depth + 0.8, 10);
-          this.scene.cameras.main.shake(145, 0.0054);
+          this.screenFlash(0.58, 125);
+          this.playScreenCrackNet(x + facing * 96, sy - 42, depth + 0.8, 12);
+          this.scene.cameras.main.shake(175, 0.0062);
         }
         break;
 

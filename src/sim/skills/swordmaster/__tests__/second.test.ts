@@ -13,7 +13,7 @@ describe('极·神剑术（破空斩）', () => {
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 60);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 80);
+    drive(rig.world, rig.hero, 140);
     expect(hits.length).toBe(6);
     expect(hits.every((hit) => hit.damage === pct(386))).toBe(true);
     expect(dummy.buffs.has('sm_bleed')).toBe(true); // 太刀：命中附加出血
@@ -24,7 +24,7 @@ describe('极·神剑术（破空斩）', () => {
       const h = collect<HitEvent>(r.events, 'combat:hit');
       r.world.tryCast(r.hero.id, 6);
       if (charged) drive(r.world, r.hero, 35, new Set(['skill6']));
-      drive(r.world, r.hero, 80);
+      drive(r.world, r.hero, 140);
       return h;
     };
     const plain = run(false);
@@ -75,16 +75,16 @@ describe('万剑归宗', () => {
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.mp).toBe(9000 - 300);
     expect(rig.hero.skills?.remaining('sm_wanjian')).toBe(10800);
-    drive(rig.world, rig.hero, 16);
+    drive(rig.world, rig.hero, 20);
     expect(hits.length).toBe(1);
     expect(dummy.grabbedById).toBe(rig.hero.id);
-    drive(rig.world, rig.hero, 120);
+    drive(rig.world, rig.hero, 180);
     expect(hits.length).toBe(10);
     expect(hits.map((hit) => hit.damage)).toEqual([...Array.from({ length: 3 }, () => pct(143)), ...Array.from({ length: 6 }, () => pct(215)), pct(858)]);
     // 终结段浮空并释放抓取
     expect(dummy.grabbedById).toBeUndefined();
     expect(['airborne', 'down']).toContain(dummy.state);
-    // 开启万剑归宗后获得 30s 背剑浮游态（sm_wanjian_aura），等待目标起身无敌结束后可再次按键触发「万剑诀」二段终结
+    // 开启万剑归宗后获得 30s 背剑浮游态（sm_wanjian_aura），再次按键触发「万剑诀」二段悬空吊起穿插终结
     expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(true);
     drive(rig.world, rig.hero, 180);
     expect(dummy.grabbedById).toBeUndefined();
@@ -93,20 +93,52 @@ describe('万剑归宗', () => {
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(false);
     expect(rig.world.lastWanjianFinisher).not.toBeNull();
-    expect(hits.length).toBeGreaterThan(hitsBeforeFinisher);
+    // 推进至悬空吊起控制阶段：目标被强制悬空吊在 z=96
+    drive(rig.world, rig.hero, 40);
+    expect(dummy.pos.z).toBe(96);
+    expect(dummy.state).toBe('airborne');
+    // 完整跑完 9 段流星剑穿插 + 终结大爆炸
+    drive(rig.world, rig.hero, 240);
+    expect(hits.length).toBeGreaterThanOrEqual(hitsBeforeFinisher + 10);
+  });
+
+  it('万剑归宗二段全图锁敌严格遵守 BOSS > 血最多精英怪 > 血最多小怪，且开启期间普攻高概率触发天降流星剑穿插', () => {
+    const rig = makeRig({ slots: slotsWith('sm_wanjian') });
+    const mobLow = rig.world.spawn({ kind: 'enemy', rank: 'mob', name: '小怪A', team: 'enemy', pos: { x: 260, y: 70 }, stats: { hp: 5000, maxHp: 5000 } });
+    const eliteHigh = rig.world.spawn({ kind: 'enemy', rank: 'elite', name: '精英怪', team: 'enemy', pos: { x: 420, y: 70 }, stats: { hp: 20000, maxHp: 20000 } });
+    const boss = rig.world.spawn({ kind: 'enemy', rank: 'boss', name: '领主BOSS', team: 'enemy', pos: { x: 680, y: 70 }, stats: { hp: 100000, maxHp: 100000 } });
+    expect(rig.world.pickWanjianPriorityTarget(rig.hero)?.id).toBe(boss.id);
+    boss.hp = 0;
+    boss.state = 'dead';
+    expect(rig.world.pickWanjianPriorityTarget(rig.hero)?.id).toBe(eliteHigh.id);
+    eliteHigh.hp = 0;
+    eliteHigh.state = 'dead';
+    expect(rig.world.pickWanjianPriorityTarget(rig.hero)?.id).toBe(mobLow.id);
+
+    // 背剑浮游态下连续普攻命中应高概率触发天降流星剑事件，并在 8 tick 后对目标追加真实伤害
+    rig.world.applyBuff(rig.hero, rig.hero, 'sm_wanjian_aura');
+    const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 36);
+    const hits = collect<HitEvent>(rig.events, 'combat:hit');
+    for (let i = 0; i < 6; i++) {
+      dummy.pos.x = rig.hero.pos.x + 36;
+      rig.world.tryCast(rig.hero.id, 0);
+      drive(rig.world, rig.hero, 24);
+    }
+    expect(rig.world.wanjianMeteorEvents.length).toBeGreaterThanOrEqual(2);
+    expect(hits.filter((h) => h.targetId === dummy.id).length).toBeGreaterThan(6);
   });
 
   it('流星落冲天滞空 z=330，按住方向键可移动地面锁定落点，末段直坠回 z=0', () => {
     const rig = makeRig({ slots: slotsWith('sm_liuxing') });
     const startX = rig.hero.pos.x;
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 16);
+    drive(rig.world, rig.hero, 20);
     expect(rig.hero.pos.z).toBe(330);
     // 滞空期按住右方向键移动地面锁定准星
     drive(rig.world, rig.hero, 24, new Set(['right']));
     expect(rig.hero.pos.x).toBeGreaterThan(startX + 40);
-    // 末段直坠落地
-    drive(rig.world, rig.hero, 80);
+    // 末段直坠落地（约 162 tick 落地）
+    drive(rig.world, rig.hero, 150);
     expect(rig.hero.pos.z).toBe(0);
     expect(rig.hero.onGround).toBe(true);
   });

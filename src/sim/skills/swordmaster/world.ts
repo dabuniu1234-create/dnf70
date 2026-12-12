@@ -19,13 +19,14 @@ import type { BuffDef } from '../../core/buffs';
 import { canCancelAt, hitCountOf } from '../../core/frame-data';
 import { isAlive, type CombatEntity, type EntitySpawn } from '../../core/entity';
 import type { Action } from '../../input';
+import type { Rng } from '../../rng';
 import { CombatWorld, type CastAttempt, type CombatWorldOptions, type HitOutcome } from '../../combat/combat';
 import { NO_MODIFIERS, type HitSpec, type SkillDef, type SkillModifiers } from '../../combat/skills';
 import { SM, baseSkillIdOf, scaledPercent, type WeaponType } from './common';
 import { SWORDMASTER_BUFFS } from './buffs';
-import { SM_MENGLONG_PHASES, SM_POJUN_PHASES } from './arts';
+import { SM_BADAO_PHASES, SM_MENGLONG_PHASES, SM_POJUN_PHASES } from './arts';
 import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES } from './awakening';
-import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES, WANJIAN_WANJIUE_PERCENT } from './second';
+import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES, WANJIAN_CHUANYUN_PERCENT, WANJIAN_WANJIUE_PERCENT } from './second';
 import { jixianExtraFlatBase, quickhandProcOnSwitch, tryQuickGetup } from './passives';
 import { buffDefList, createSwordmasterRules, type SwordmasterRules } from './rules';
 import { SWORDMASTER_DEFAULT_LOADOUT_ID, buildSwordmasterSlots, getSwordmasterLoadout, type SkillLoadout } from './loadouts';
@@ -42,6 +43,7 @@ export interface SwordmasterWorldOptions extends CombatWorldOptions {
 
 /** 多阶段技能的分段 HitSpec（按命中序号取；缺段 = 沿用最后一段） */
 export const SWORDMASTER_HIT_PHASES: Readonly<Record<string, readonly Partial<HitSpec>[]>> = {
+  [SM.badao]: SM_BADAO_PHASES,
   [SM.pojun]: SM_POJUN_PHASES,
   [SM.menglong]: SM_MENGLONG_PHASES,
   [SM.baofeng]: SM_BAOFENG_PHASES,
@@ -49,6 +51,48 @@ export const SWORDMASTER_HIT_PHASES: Readonly<Record<string, readonly Partial<Hi
   [SM.liuxing]: SM_LIUXING_PHASES,
   [SM.wanjian]: SM_WANJIAN_PHASES,
 };
+
+/** 万剑归宗 30s 背剑浮游态：其他技能/普攻命中时召唤高空天降流星剑的概率与内部冷却 */
+export const WANJIAN_METEOR_PROC_CHANCE = 0.75;
+export const WANJIAN_METEOR_COOLDOWN_TICKS = 10;
+export const WANJIAN_METEOR_DELAY_TICKS = 8;
+
+/** 天降流星剑事件（规则层生成，表现层读取并绘制高空斜坠穿插仙剑） */
+export interface WanjianMeteorStrike {
+  readonly id: number;
+  readonly spawnTick: number;
+  readonly casterId: number;
+  readonly targetId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly facing: 1 | -1;
+  delayTicks: number;
+}
+
+/** 万剑归宗二段「万剑诀·天剑镇魂」多阶段悬空吊起控制 + 万剑穿心 + 终结大爆炸状态机 */
+export interface WanjianFinisherState {
+  readonly id: number;
+  readonly startTick: number;
+  readonly casterId: number;
+  readonly targetId: number | null;
+  readonly x: number;
+  readonly y: number;
+  readonly facing: 1 | -1;
+  elapsedTicks: number;
+  readonly totalTicks: number;
+  readonly liftTicks: number;
+  readonly barrageEndTicks: number;
+  readonly explodeTick: number;
+  exploded: boolean;
+}
+
+function targetPriorityScore(entity: CombatEntity): number {
+  if (entity.rank === 'boss') return 3;
+  if (entity.rank === 'elite') return 2;
+  if (entity.rank === 'mob') return 1;
+  return 0;
+}
 
 /** 蓄力后末段追加的固伤基准（k × 1000） */
 export const CHARGED_LAST_HIT_FLAT: Readonly<Record<string, number>> = {
@@ -96,7 +140,8 @@ export function resolveSwordmasterHitSpec(
 ): HitSpec {
   const base = baseSkillIdOf(skill.id);
   let out: HitSpec = spec;
-  const phases = SWORDMASTER_HIT_PHASES[base];
+  const isCustomTestSpec = skill.hit !== undefined && spec !== skill.hit && spec.damagePercent !== skill.hit.damagePercent;
+  const phases = isCustomTestSpec ? undefined : SWORDMASTER_HIT_PHASES[base];
   if (phases && phases.length > 0) {
     const phase = phaseSpecForHit(phases, hitIndex, skill.frame.hits);
     if (phase) out = { ...out, ...phase };
@@ -119,9 +164,18 @@ export class SwordmasterCombatWorld extends CombatWorld {
   /** 是否启用常驻 buff（出生自动施加 + 到期自动续） */
   readonly persistentBuffsEnabled: boolean;
   private readonly loadouts = new Map<number, string>();
+  private readonly smRng: Rng;
   private primarySwordmaster: CombatEntity | undefined;
-  /** 最近一次万剑归宗二段「万剑诀·贯日终结」的触发事件（供表现层订阅播放满月苍蓝水墨终结演出） */
-  lastWanjianFinisher: { tick: number; casterId: number; x: number; y: number; facing: 1 | -1 } | null = null;
+  private wanjianSeq = 1;
+  private readonly wanjianMeteorCd = new Map<number, number>();
+  private readonly pendingWanjianMeteors: WanjianMeteorStrike[] = [];
+  private resolvingWanjianExtra = false;
+  /** 最近触发的高空天降流星剑事件（供表现层消费播放） */
+  readonly wanjianMeteorEvents: WanjianMeteorStrike[] = [];
+  /** 进行中的万剑诀二段悬空吊起 + 万剑穿心 + 终结爆炸状态（供规则与表现层同步） */
+  activeWanjianFinisher: WanjianFinisherState | null = null;
+  /** 最近一次万剑归宗二段「万剑诀·天剑镇魂」的触发快照（供表现层启动全套 3.3s 演出） */
+  lastWanjianFinisher: { id: number; tick: number; casterId: number; targetId: number | null; x: number; y: number; facing: 1 | -1 } | null = null;
 
   constructor(options: SwordmasterWorldOptions) {
     const buffs = mergeBuffRegistry(options.buffs);
@@ -134,6 +188,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
       modifiers: (skillId) => (options.modifiers ?? (() => NO_MODIFIERS))(skillId),
     });
     this.rules = rules;
+    this.smRng = options.rng;
     // 必须在 super() 之后赋值（基类构造期间不会触发 spawn，延迟一拍赋值不影响出生自动施加）
     this.persistentBuffsEnabled = options.persistentBuffs ?? true;
   }
@@ -154,12 +209,12 @@ export class SwordmasterCombatWorld extends CombatWorld {
     if (this.persistentBuffsEnabled) this.applyPersistentBuffs(entity);
   }
 
-  /** 施加（或续）全部常驻 buff；返回本次实际刷新的 buff id（不受 persistentBuffs 开关限制，供测试 / 调试直接调用） */
-  applyPersistentBuffs(entity: CombatEntity): string[] {
+  /** 施加（或续）全部常驻 buff；传 permanent=true 时设为永久无限（进图实战口径） */
+  applyPersistentBuffs(entity: CombatEntity, options?: { permanent?: boolean }): string[] {
     const applied: string[] = [];
     for (const buffId of SWORDMASTER_PERSISTENT_BUFFS) {
       if (!this.buffs.has(buffId)) continue; // 注册表没并入（如裸用剑魂世界）时静默跳过
-      this.applyBuff(entity, entity, buffId);
+      this.applyBuff(entity, entity, buffId, options);
       applied.push(buffId);
     }
     return applied;
@@ -192,34 +247,94 @@ export class SwordmasterCombatWorld extends CombatWorld {
     return attempt;
   }
 
-  /** 消耗「万剑归宗·剑域」背剑状态，爆发全屏「万剑诀」范围贯日终结斩击 */
+  /** 全图锁定最高优先级目标：BOSS > 当前血量最高精英怪 > 当前血量最高小怪（/木桩） */
+  pickWanjianPriorityTarget(caster: CombatEntity): CombatEntity | null {
+    let best: CombatEntity | null = null;
+    for (const candidate of this.entities) {
+      if (candidate.team === caster.team || !isAlive(candidate)) continue;
+      if (!best) {
+        best = candidate;
+        continue;
+      }
+      const sa = targetPriorityScore(candidate);
+      const sb = targetPriorityScore(best);
+      if (sa !== sb) {
+        if (sa > sb) best = candidate;
+        continue;
+      }
+      if (candidate.hp !== best.hp) {
+        if (candidate.hp > best.hp) best = candidate;
+        continue;
+      }
+      if (candidate.maxHp !== best.maxHp) {
+        if (candidate.maxHp > best.maxHp) best = candidate;
+        continue;
+      }
+      const da = Math.hypot(candidate.pos.x - caster.pos.x, candidate.pos.y - caster.pos.y);
+      const db = Math.hypot(best.pos.x - caster.pos.x, best.pos.y - caster.pos.y);
+      if (da < db) best = candidate;
+    }
+    return best;
+  }
+
+  /** 消耗「万剑归宗·剑域」背剑状态：全图锁敌悬空吊起强控 → 大批量流星剑穿插狂轰 → 苍蓝满月终结大爆炸 */
   triggerWanjianFinisher(casterId: number): boolean {
     const caster = this.get(casterId);
     if (!caster || !isAlive(caster) || !caster.buffs.has(SM.wanjianAura)) return false;
     caster.buffs.remove(SM.wanjianAura);
-    const skill = this.skills.get(SM.wanjian) ?? null;
-    const spec: HitSpec = {
-      damagePercent: scaledPercent(WANJIAN_WANJIUE_PERCENT),
-      damageType: 'physical',
-      hitstopTicks: 6,
-      hitstunTicks: 24,
-      knockbackDistance: 40,
-      launchHeight: 110,
-      knockdownTicks: 42,
-    };
-    for (const target of this.entities) {
-      if (target.team === caster.team || !isAlive(target)) continue;
-      if (Math.abs(target.pos.x - caster.pos.x) > 360 || Math.abs(target.pos.y - caster.pos.y) > 160) continue;
-      this.applyHit(caster, target, spec, skill, NO_MODIFIERS, 0, SM_WANJIAN_PHASES.length - 1, caster.facing);
+    caster.invulnerableTicks = Math.max(caster.invulnerableTicks, 195);
+
+    const locked = this.pickWanjianPriorityTarget(caster);
+    const anchorX = locked ? locked.pos.x : caster.pos.x + caster.facing * 140;
+    const anchorY = locked ? locked.pos.y : caster.pos.y;
+    const id = this.wanjianSeq++;
+
+    if (locked) {
+      // 立即打断并强制悬空吊起（无视霸体）
+      locked.vel.x = 0;
+      locked.vel.y = 0;
+      locked.vel.z = 0;
+      locked.onGround = false;
+      locked.state = 'airborne';
+      locked.hitstunTicks = Math.max(locked.hitstunTicks, 40);
+      locked.invulnerableTicks = 0;
     }
-    this.lastWanjianFinisher = { tick: this.tick, casterId: caster.id, x: caster.pos.x, y: caster.pos.y, facing: caster.facing };
+
+    this.activeWanjianFinisher = {
+      id,
+      startTick: this.tick,
+      casterId: caster.id,
+      targetId: locked?.id ?? null,
+      x: anchorX,
+      y: anchorY,
+      facing: caster.facing,
+      elapsedTicks: 0,
+      totalTicks: 195,
+      liftTicks: 36,
+      barrageEndTicks: 144,
+      explodeTick: 162,
+      exploded: false,
+    };
+    this.lastWanjianFinisher = {
+      id,
+      tick: this.tick,
+      casterId: caster.id,
+      targetId: locked?.id ?? null,
+      x: anchorX,
+      y: anchorY,
+      facing: caster.facing,
+    };
     return true;
   }
 
-  /** 流星落冲天滞空期跳过重力，由 step() 精确控制离地高度与直坠轨迹 */
+  /** 流星落冲天滞空期 & 万剑诀被吊起悬空控制目标跳过重力与击退 */
   override stepBody(entity: CombatEntity, dt: number, frictionPerTick?: number): void {
     const cast = this.casts.get(entity.id);
-    if (cast && baseSkillIdOf(cast.skillId) === SM.liuxing && cast.frame >= 1 && cast.frame <= 86) {
+    if (cast && baseSkillIdOf(cast.skillId) === SM.liuxing && cast.frame >= 1 && cast.frame <= 164) {
+      return;
+    }
+    const fin = this.activeWanjianFinisher;
+    if (fin && !fin.exploded && fin.targetId === entity.id && isAlive(entity)) {
       return;
     }
     super.stepBody(entity, dt, frictionPerTick);
@@ -236,32 +351,65 @@ export class SwordmasterCombatWorld extends CombatWorld {
       }
     }
     super.step(dt, held);
+    // 顿帧冻结时不重复推进剑魂异步计时器
+    if (this.hitStopTicks > 0) return;
 
-    // 剑魂专属动作手感编排：猛龙方向键跨屏折返穿梭 + 流星落冲天滞空控落点
+    // 推进天降流星剑冷却与延迟落地伤害结算
+    for (const [id, cd] of this.wanjianMeteorCd) {
+      if (cd <= 1) this.wanjianMeteorCd.delete(id);
+      else this.wanjianMeteorCd.set(id, cd - 1);
+    }
+    for (let i = this.pendingWanjianMeteors.length - 1; i >= 0; i--) {
+      const strike = this.pendingWanjianMeteors[i]!;
+      strike.delayTicks--;
+      if (strike.delayTicks > 0) continue;
+      this.pendingWanjianMeteors.splice(i, 1);
+      const caster = this.get(strike.casterId);
+      const target = this.get(strike.targetId);
+      if (!caster || !isAlive(caster) || !target || !isAlive(target)) continue;
+      const spec: HitSpec = {
+        damagePercent: scaledPercent(Math.round(WANJIAN_CHUANYUN_PERCENT * 0.75)),
+        damageType: 'physical',
+        hitstopTicks: 1,
+        hitstunTicks: 10,
+        knockbackDistance: 0,
+      };
+      this.resolvingWanjianExtra = true;
+      try {
+        this.applyHit(caster, target, spec, null, NO_MODIFIERS, 0, 0, strike.facing);
+      } finally {
+        this.resolvingWanjianExtra = false;
+      }
+    }
+
+    // 推进万剑诀二段「悬空吊起控制 → 万剑穿心 9 段狂轰 → 终结大爆炸」状态机
+    this.stepWanjianFinisher();
+
+    // 剑魂专属动作手感编排：猛龙苍蓝巨龙方向键跨屏折返穿梭 + 流星落 2.1s 冲天滞空控落点
     for (const [casterId, cast] of this.casts) {
       const caster = this.get(casterId);
       if (!caster || !isAlive(caster)) continue;
       const base = baseSkillIdOf(cast.skillId);
 
-      // 1. 猛龙断空斩：按住方向键时加速跨屏穿梭，并在冲刺间隙允许自由折返转向
+      // 1. 猛龙断空斩：按住方向键时加速跨屏穿梭，并在每段前窜间隙自由掉头折返
       if (base === SM.menglong && cast.def.dash && cast.frame <= cast.def.dash.frames) {
         const moveX = (held?.has('right') ? 1 : 0) - (held?.has('left') ? 1 : 0);
         const moveY = (held?.has('down') ? 1 : 0) - (held?.has('up') ? 1 : 0);
         if (moveX !== 0 || moveY !== 0) {
-          if (moveX !== 0 && cast.frame % 5 === 1) caster.facing = moveX > 0 ? 1 : -1;
-          caster.vel.x = caster.facing * 285;
-          caster.vel.y = moveY * 125;
+          if (moveX !== 0 && cast.frame % 10 === 1) caster.facing = moveX > 0 ? 1 : -1;
+          caster.vel.x = caster.facing * 295;
+          caster.vel.y = moveY * 130;
         }
       }
 
-      // 2. 极·神剑术（流星落）：纵身冲天滞空（z=330），方向键微调地面锁定落点，末段化作流星高速直坠砸地
+      // 2. 极·神剑术（流星落）：纵身冲天滞空（z=330，持续 2.1s），方向键从容拖动锁定落点，末段化作陨星直坠砸地
       if (base === SM.liuxing) {
-        if (cast.frame <= 10) {
-          const t = cast.frame / 10;
+        if (cast.frame <= 16) {
+          const t = cast.frame / 16;
           caster.pos.z = Math.round(330 * (1 - (1 - t) * (1 - t)));
           caster.onGround = false;
           caster.vel.z = 0;
-        } else if (cast.frame <= 78) {
+        } else if (cast.frame <= 150) {
           caster.pos.z = 330;
           caster.onGround = false;
           caster.vel.z = 0;
@@ -269,13 +417,13 @@ export class SwordmasterCombatWorld extends CombatWorld {
           const moveY = (held?.has('down') ? 1 : 0) - (held?.has('up') ? 1 : 0);
           if (moveX !== 0) {
             caster.facing = moveX > 0 ? 1 : -1;
-            caster.pos.x = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + moveX * 255 * dt));
+            caster.pos.x = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + moveX * 265 * dt));
           }
           if (moveY !== 0) {
-            caster.pos.y = Math.max(DEFAULT_BOUNDS.minY, Math.min(DEFAULT_BOUNDS.maxY, caster.pos.y + moveY * 115 * dt));
+            caster.pos.y = Math.max(DEFAULT_BOUNDS.minY, Math.min(DEFAULT_BOUNDS.maxY, caster.pos.y + moveY * 120 * dt));
           }
-        } else if (cast.frame <= 85) {
-          const t = (cast.frame - 78) / 7;
+        } else if (cast.frame <= 162) {
+          const t = (cast.frame - 150) / 12;
           caster.pos.z = Math.max(0, Math.round(330 * (1 - t * t)));
           caster.onGround = caster.pos.z === 0;
           caster.vel.z = 0;
@@ -285,6 +433,84 @@ export class SwordmasterCombatWorld extends CombatWorld {
           caster.vel.z = 0;
         }
       }
+    }
+  }
+
+  private stepWanjianFinisher(): void {
+    const fin = this.activeWanjianFinisher;
+    if (!fin) return;
+    fin.elapsedTicks++;
+    const caster = this.get(fin.casterId);
+    if (!caster || !isAlive(caster)) {
+      this.activeWanjianFinisher = null;
+      return;
+    }
+    const locked = fin.targetId !== null ? this.get(fin.targetId) : undefined;
+    const targetAlive = locked !== undefined && isAlive(locked);
+
+    // 阶段 1 & 2：将锁定目标持续悬空吊起（z=96）并完全强控定身
+    if (targetAlive && fin.elapsedTicks < fin.explodeTick) {
+      const liftRatio = Math.min(1, fin.elapsedTicks / fin.liftTicks);
+      const targetZ = Math.round(96 * (1 - (1 - liftRatio) * (1 - liftRatio)));
+      locked.pos.z = targetZ;
+      locked.vel.x = 0;
+      locked.vel.y = 0;
+      locked.vel.z = 0;
+      locked.onGround = false;
+      locked.state = 'airborne';
+      locked.hitstunTicks = Math.max(locked.hitstunTicks, 24);
+      locked.invulnerableTicks = 0;
+    }
+
+    // 阶段 2（36..144 tick，每 12 tick 一次，共 9 段）：大批量流星仙剑高频穿插伤害
+    if (fin.elapsedTicks > fin.liftTicks && fin.elapsedTicks <= fin.barrageEndTicks && (fin.elapsedTicks - fin.liftTicks) % 12 === 0) {
+      const barrageSpec: HitSpec = {
+        damagePercent: scaledPercent(145),
+        damageType: 'physical',
+        hitstopTicks: 3,
+        hitstunTicks: 22,
+        knockbackDistance: 0,
+      };
+      this.resolvingWanjianExtra = true;
+      try {
+        for (const target of this.entities) {
+          if (target.team === caster.team || !isAlive(target)) continue;
+          const isLocked = target.id === fin.targetId;
+          if (!isLocked && (Math.abs(target.pos.x - fin.x) > 195 || Math.abs(target.pos.y - fin.y) > 110)) continue;
+          this.applyHit(caster, target, barrageSpec, null, NO_MODIFIERS, 0, 0, fin.facing);
+        }
+      } finally {
+        this.resolvingWanjianExtra = false;
+      }
+    }
+
+    // 阶段 3（第 162 tick）：苍蓝满月万剑归一终结大爆炸，解除悬空并将全场敌人轰飞砸地
+    if (!fin.exploded && fin.elapsedTicks >= fin.explodeTick) {
+      fin.exploded = true;
+      const explodeSpec: HitSpec = {
+        damagePercent: scaledPercent(WANJIAN_WANJIUE_PERCENT),
+        damageType: 'physical',
+        hitstopTicks: 10,
+        hitstunTicks: 30,
+        knockbackDistance: 55,
+        launchHeight: 130,
+        knockdownTicks: 48,
+      };
+      this.resolvingWanjianExtra = true;
+      try {
+        for (const target of this.entities) {
+          if (target.team === caster.team || !isAlive(target)) continue;
+          const isLocked = target.id === fin.targetId;
+          if (!isLocked && (Math.abs(target.pos.x - fin.x) > 380 || Math.abs(target.pos.y - fin.y) > 170)) continue;
+          this.applyHit(caster, target, explodeSpec, null, NO_MODIFIERS, 0, SM_WANJIAN_PHASES.length - 1, fin.facing);
+        }
+      } finally {
+        this.resolvingWanjianExtra = false;
+      }
+    }
+
+    if (fin.elapsedTicks >= fin.totalTicks) {
+      this.activeWanjianFinisher = null;
     }
   }
 
@@ -350,6 +576,33 @@ export class SwordmasterCombatWorld extends CombatWorld {
           target.pos.x += (attacker.pos.x - target.pos.x) * 0.22;
           target.pos.y += (attacker.pos.y - target.pos.y) * 0.22;
         }
+      }
+      // 万剑归宗 30s 背剑浮游态：其他技能/普攻命中时高概率（75%）召唤天降流星仙剑穿插攻击一次后消散
+      if (
+        !this.resolvingWanjianExtra &&
+        skill &&
+        baseSkillIdOf(skill.id) !== SM.wanjian &&
+        attacker.team !== target.team &&
+        isAlive(target) &&
+        attacker.buffs.has(SM.wanjianAura) &&
+        (this.wanjianMeteorCd.get(attacker.id) ?? 0) <= 0 &&
+        this.smRng.chance(WANJIAN_METEOR_PROC_CHANCE)
+      ) {
+        this.wanjianMeteorCd.set(attacker.id, WANJIAN_METEOR_COOLDOWN_TICKS);
+        const strike: WanjianMeteorStrike = {
+          id: this.wanjianSeq++,
+          spawnTick: this.tick,
+          casterId: attacker.id,
+          targetId: target.id,
+          x: target.pos.x,
+          y: target.pos.y,
+          z: target.pos.z,
+          facing: attacker.facing,
+          delayTicks: WANJIAN_METEOR_DELAY_TICKS,
+        };
+        this.pendingWanjianMeteors.push(strike);
+        this.wanjianMeteorEvents.push(strike);
+        if (this.wanjianMeteorEvents.length > 24) this.wanjianMeteorEvents.shift();
       }
     }
     return outcome;

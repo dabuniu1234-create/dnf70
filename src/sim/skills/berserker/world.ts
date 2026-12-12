@@ -304,6 +304,19 @@ export class BerserkerCombatWorld extends CombatWorld {
     syncDoubleBlade(this, entity, profile);
     updatePassives(this, entity, profile);
   }
+
+  /** 进图永久开启核心 Buff（暴走 / 血之狂暴·双刀 / 嗜血）：不扣进图血量、持续时间无限、立即切双刀形态并刷新全部被动 */
+  applyPermanentOpeningBuffs(entity: CombatEntity, ids: readonly string[] = BERSERKER_OPENING_BUFFS): void {
+    const profile = this.profiles.get(entity);
+    if (!profile) return;
+    for (const id of ids) {
+      const def = this.skills.get(id);
+      if (!def?.selfBuffId) continue;
+      this.applyBuff(entity, entity, def.selfBuffId, { permanent: true });
+    }
+    syncDoubleBlade(this, entity, profile);
+    updatePassives(this, entity, profile);
+  }
 }
 
 /** 建世界：与 CombatWorld 同参；buff 注册表自动并入狂战士 buff，伤害函数自动换成狂战士公式（非狂战士回退默认） */

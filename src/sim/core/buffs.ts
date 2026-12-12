@@ -48,6 +48,8 @@ export interface BuffInstance {
   defId: string;
   sourceId: number;
   remainingTicks: number;
+  /** true = 永久生效（进图常驻 Buff，永不到期，HUD 显示 ∞） */
+  permanent?: boolean;
   stacks: number;
   dotCounter: number;
   hotCounter: number;
@@ -97,21 +99,26 @@ export class BuffRuntime {
     return this.instances;
   }
 
-  /** 添加 / 刷新。返回该 buff 当前的总层数。 */
-  add(def: BuffDef, sourceId: number): number {
+  /** 添加 / 刷新。返回该 buff 当前的总层数。传 permanent=true 可将限时 buff 设为永久常驻 */
+  add(def: BuffDef, sourceId: number, options?: { permanent?: boolean }): number {
+    const permanent = options?.permanent === true || def.durationTicks <= 0;
+    const initialTicks = permanent ? 0 : def.durationTicks;
     const existing = this.instances.find((instance) => instance.defId === def.id);
     if (def.stackMode === 'independent') {
       const mine = this.instances.find((instance) => instance.defId === def.id && instance.sourceId === sourceId);
       if (mine) {
-        mine.remainingTicks = def.durationTicks;
+        mine.remainingTicks = initialTicks;
+        if (permanent) mine.permanent = true;
       } else {
-        this.instances.push({ defId: def.id, sourceId, remainingTicks: def.durationTicks, stacks: 1, dotCounter: 0, hotCounter: 0 });
+        this.instances.push({ defId: def.id, sourceId, remainingTicks: initialTicks, ...(permanent ? { permanent: true } : {}), stacks: 1, dotCounter: 0, hotCounter: 0 });
       }
     } else if (existing) {
-      existing.remainingTicks = def.durationTicks;
+      const keepPerm = permanent || existing.permanent === true;
+      existing.remainingTicks = keepPerm ? 0 : def.durationTicks;
+      if (keepPerm) existing.permanent = true;
       if (def.stackMode === 'stack') existing.stacks = Math.min(def.maxStacks, existing.stacks + 1);
     } else {
-      this.instances.push({ defId: def.id, sourceId, remainingTicks: def.durationTicks, stacks: 1, dotCounter: 0, hotCounter: 0 });
+      this.instances.push({ defId: def.id, sourceId, remainingTicks: initialTicks, ...(permanent ? { permanent: true } : {}), stacks: 1, dotCounter: 0, hotCounter: 0 });
     }
     return this.stacksOf(def.id);
   }
@@ -161,7 +168,7 @@ export class BuffRuntime {
           });
         }
       }
-      if (def && def.durationTicks > 0) {
+      if (def && def.durationTicks > 0 && !instance.permanent) {
         instance.remainingTicks--;
         if (instance.remainingTicks <= 0) {
           this.instances.splice(i, 1);

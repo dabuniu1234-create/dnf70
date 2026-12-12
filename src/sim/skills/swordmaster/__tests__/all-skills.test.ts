@@ -55,7 +55,7 @@ const DOC: Record<string, DocRow> = {
   sm_kazan: { name: '刀魂之卡赞', cd: 1800, mp: 40, total: 0, hits: 0 },
   sm_poji: { name: '破极兵刃', cd: 1800, mp: 60, total: 0, hits: 0 },
   sm_pojun: { name: '破军升龙击', cd: 600, mp: 40, total: 230 * 2 + 346, hits: 3 },
-  sm_badao: { name: '拔刀斩', cd: 900, mp: 50, total: 1542, hits: 1 },
+  sm_badao: { name: '拔刀斩', cd: 900, mp: 50, total: 1542, hits: 2 },
   sm_menglong: { name: '猛龙断空斩', cd: 1200, mp: 60, total: 268 * 4 + 537, hits: 5 },
   sm_jianwu: { name: '幻影剑舞', cd: 2700, mp: 100, total: 85 * 20, hits: 20 },
   sm_baofeng: { name: '极·鬼剑术（暴风式）', cd: 8700, mp: 200, total: 272 * 2 + 181 * 8 + 1088, hits: 11 },
@@ -186,8 +186,9 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     const rig = makeRig({ slots: slotsWith('sm_badao') });
     spawnDummy(rig.world, rig.hero.pos.x + 44);
     const hits = castAndDrive(rig, 60);
-    expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(Math.round(scaled(1542) * 10 * MASTERY));
+    expect(hits.length).toBe(2);
+    const total = hits.reduce((sum, hit) => sum + hit.damage, 0);
+    expect(Math.abs(total - Math.round(scaled(1542) * 10 * MASTERY))).toBeLessThanOrEqual(2);
     expect(FLAT_HERO.physicalAtk).toBe(1000);
   });
 });

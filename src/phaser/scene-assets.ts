@@ -95,6 +95,8 @@ export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: ()
       ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey),
       ...HERO_WALK_ART_IDS.filter((id) => id !== 'swordmaster').map(heroWalkSheetKey),
       ...SWORDMASTER_FX_NAMES.map(smFxKey),
+      combatFxKey('cutin_berserker'),
+      combatFxKey('cutin_asura'),
     ]) {
       if (textures.exists(key)) textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }

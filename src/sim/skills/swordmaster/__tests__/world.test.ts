@@ -172,8 +172,9 @@ describe('SwordmasterCombatWorld · 修改器', () => {
     events.on('combat:hit', (hit) => hits.push(hit.damage));
     world.tryCast(hero.id, 6);
     drive(world, hero, 80);
-    expect(hits.length).toBe(1);
+    expect(hits.length).toBe(2);
     expect(dummy.hp).toBeLessThan(dummy.maxHp);
-    expect(Math.abs(hits[0]! - pct(1542) * 1.5)).toBeLessThanOrEqual(1);
+    const total = hits.reduce((sum, dmg) => sum + dmg, 0);
+    expect(Math.abs(total - pct(1542) * 1.5)).toBeLessThanOrEqual(2);
   });
 });

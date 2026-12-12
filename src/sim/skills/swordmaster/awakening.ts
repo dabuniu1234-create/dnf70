@@ -30,21 +30,21 @@ export const SM_BAOFENG: SkillDef = {
   id: SM.baofeng,
   name: '极·鬼剑术（暴风式）',
   type: 'area',
-  frame: { startup: 8, active: 2, recovery: 70, cancelFrom: 78, cancelInto: ['jump'] },
+  frame: { startup: 12, active: 2, recovery: 168, cancelFrom: 180, cancelInto: ['jump'] },
   cooldownTicks: sec(145),
   mpCost: 200,
-  area: { radius: 195, ticks: 66, hitInterval: 6, z0: 0, z1: 140, followCaster: true },
-  superArmorTicks: 80,
-  invulnerableTicks: 80,
-  hit: { damagePercent: perHit(scaledPercent(BAOFENG_TOTAL_PERCENT), BAOFENG_HITS), damageType: 'physical', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 },
-  source: 'S01 极·鬼剑术（暴风式）LV8 剑阵 272% / 剑乱舞 181% / 终结 1088%（重构规格 §2 由 1173 / 781 / 4690 缩放；※2+8+1 段；3 级全程无敌；6 级暴击率 / 9 级被动觉醒数值待确认）',
+  area: { radius: 215, ticks: 154, hitInterval: 14, z0: 0, z1: 150, followCaster: true },
+  superArmorTicks: 190,
+  invulnerableTicks: 190,
+  hit: { damagePercent: perHit(scaledPercent(BAOFENG_TOTAL_PERCENT), BAOFENG_HITS), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 22, knockbackDistance: 0 },
+  source: 'S01 极·鬼剑术（暴风式）LV8 剑阵 272% / 剑乱舞 181% / 终结 1088%（重构规格 §2 由 1173 / 781 / 4690 缩放；※2+8+1 段；3 级全程无敌；官方 3.6s 三段节奏）',
 };
 
 /** 暴风式分段：剑阵 2 × 272% → 剑乱舞 8 × 181% → 终结 1088%（浮空） */
 export const SM_BAOFENG_PHASES: readonly Partial<HitSpec>[] = [
   ...Array.from({ length: BAOFENG_ZHEN_HITS }, () => ({ damagePercent: scaledPercent(BAOFENG_ZHEN_PERCENT) })),
   ...Array.from({ length: BAOFENG_WU_HITS }, () => ({ damagePercent: scaledPercent(BAOFENG_WU_PERCENT) })),
-  { damagePercent: scaledPercent(BAOFENG_FINISH_PERCENT), launchHeight: 90, knockdownTicks: 40, hitstunTicks: 20 },
+  { damagePercent: scaledPercent(BAOFENG_FINISH_PERCENT), hitstopTicks: 10, launchHeight: 110, knockdownTicks: 45, hitstunTicks: 26 },
 ];
 
 /** 破军斩龙击：410% / 616% / 1026% */
@@ -56,16 +56,16 @@ export const SM_ZHANLONG: SkillDef = {
   id: SM.zhanlong,
   name: '破军斩龙击',
   type: 'dash',
-  frame: { startup: 7, active: 3, recovery: 14, hits: 3, hitInterval: 6, cancelFrom: 20, cancelInto: ['skill', 'jump'] },
+  frame: { startup: 9, active: 3, recovery: 18, hits: 3, hitInterval: 8, cancelFrom: 30, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(30),
   mpCost: 80,
-  dash: { distance: 60, frames: 39 },
-  superArmorTicks: 40,
+  dash: { distance: 60, frames: 44 },
+  superArmorTicks: 52,
   hit: {
     damagePercent: perHit(scaledPercent(ZHANLONG_TOTAL_PERCENT), 3),
     damageType: 'physical',
-    hitstopTicks: 6,
-    hitstunTicks: 20,
+    hitstopTicks: 7,
+    hitstunTicks: 22,
     knockbackDistance: 60,
     launchHeight: 120,
     knockdownTicks: 45,
@@ -89,12 +89,12 @@ export const SM_DABADAO: SkillDef = {
   id: SM.dabadao,
   name: '破空拔刀斩',
   type: 'projectile',
-  frame: { startup: 12, active: 4, recovery: 20, cancelFrom: 18, cancelInto: ['jump'] },
+  frame: { startup: 15, active: 4, recovery: 24, cancelFrom: 22, cancelInto: ['jump'] },
   cooldownTicks: sec(50),
   mpCost: 120,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
-  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 20, knockbackDistance: 120 },
-  projectile: { speed: 920, lifetimeTicks: 42, radius: 56, pierce: true },
+  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 10, hitstunTicks: 24, knockbackDistance: 120 },
+  projectile: { speed: 860, lifetimeTicks: 46, radius: 64, pierce: true },
   source: 'S01 破空拔刀斩 LV8 1178%，剑气 独立×7.66，蓄力 +57%（重构规格 §2 由 7097 + 独立×46.13 缩放；※ 蓄力 40 tick × 1.425%；剑气固伤 = 7.66 × 1000 基准，按独立 / 力量放大）',
 };
 

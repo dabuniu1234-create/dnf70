@@ -295,7 +295,7 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         }
         node.root.classList.toggle('is-permanent', buff.durationTicks <= 0);
         node.root.classList.toggle('is-ending', buff.durationTicks > 0 && buff.remainingTicks <= 180);
-        node.time.textContent = buff.durationTicks <= 0 ? '' : formatSeconds(buff.remainingTicks);
+        node.time.textContent = buff.durationTicks <= 0 ? '∞' : formatSeconds(buff.remainingTicks);
         node.stacks.textContent = buff.stacks > 1 ? `×${buff.stacks}` : '';
       });
 

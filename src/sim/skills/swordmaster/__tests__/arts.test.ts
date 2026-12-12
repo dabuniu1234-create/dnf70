@@ -53,8 +53,9 @@ describe('拔刀斩', () => {
     drive(rig.world, rig.hero, 45, new Set(['skill6']));
     expect(rig.world.casts.get(rig.hero.id)?.chargedTicks).toBe(40);
     drive(rig.world, rig.hero, 40);
-    expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(Math.round(1542 * BOSS_HP_SCALE * 10 * 1.12 * 1.6));
+    expect(hits.length).toBe(2);
+    const total = hits.reduce((sum, hit) => sum + hit.damage, 0);
+    expect(Math.abs(total - Math.round(1542 * BOSS_HP_SCALE * 10 * 1.12 * 1.6))).toBeLessThanOrEqual(2);
   });
 });
 
@@ -76,9 +77,9 @@ describe('猛龙断空斩', () => {
     const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 44);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 60);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 5, 140)).toBe(true);
     expect(hits.length).toBe(5);
-    expect(dummy.pos.x - rig.hero.pos.x).toBeLessThan(130);
+    expect(dummy.pos.x - rig.hero.pos.x).toBeLessThan(145);
     expect(dummy.pos.x - rig.hero.pos.x).toBeGreaterThan(0);
   });
 

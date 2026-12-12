@@ -330,17 +330,19 @@ describe('CombatWorld · 技能运行时', () => {
     expect(world.casts.get(hero.id)?.frame).toBe(0);
     drive(world, hero, 30, held);
     expect(world.casts.get(hero.id)?.chargedTicks).toBe(40);
-    drive(world, hero, 30);
-    expect(hits.length).toBe(1);
-    const base = 9.4312 * 10; // 1000 物攻 × 拔刀斩（文档值 1542% × BOSS_HP_SCALE = 9.4312%）= 94.312，不预取整以对齐公式对最终值取整
-    expect(hits[0]?.damage).toBe(Math.round(base * 1.6)); // 40 tick × 1.5% = +60%（公式对最终值取整：9.4312% × 1000 × 1.6 = 150.9 → 151）
+    drive(world, hero, 40);
+    expect(hits.length).toBe(2);
+    const base = 9.4312 * 10; // 1000 物攻 × 拔刀斩总（文档值 1542% × BOSS_HP_SCALE = 9.4312%，两段合计）
+    const chargedTotal = hits.reduce((sum, h) => sum + h.damage, 0);
+    expect(Math.abs(chargedTotal - Math.round(base * 1.6))).toBeLessThanOrEqual(2);
     const { world: w2, events: e2 } = makeWorld();
     const hero2 = spawnHero(w2);
     spawnDummy(w2, 240);
     const hits2 = collect<HitEvent>(e2, 'combat:hit');
     w2.tryCast(hero2.id, 4);
-    drive(w2, hero2, 30);
-    expect(hits2[0]?.damage).toBe(Math.round(base));
+    drive(w2, hero2, 40);
+    const plainTotal = hits2.reduce((sum, h) => sum + h.damage, 0);
+    expect(Math.abs(plainTotal - Math.round(base))).toBeLessThanOrEqual(2);
   });
 
   it('投射物：起手后生成，飞行命中远处目标；穿透可连中两个', () => {
@@ -352,11 +354,11 @@ describe('CombatWorld · 技能运行时', () => {
     const spawned = collect<SimEvents['projectile:spawn']>(events, 'projectile:spawn');
     const ended = collect<SimEvents['projectile:end']>(events, 'projectile:end');
     world.tryCast(hero.id, 6); // G 破空拔刀斩
-    drive(world, hero, 12);
+    drive(world, hero, 15);
     expect(world.projectiles.length).toBe(1);
     drive(world, hero, 8);
     expect(spawned).toHaveLength(1);
-    drive(world, hero, 80);
+    drive(world, hero, 90);
     expect(hits.map((h) => h.targetId).sort()).toEqual([far1.id, far2.id].sort());
     expect(hits.every((h) => h.damage === 72)).toBe(true); // 1000 物攻 × 大拔刀（文档值 1178% × BOSS_HP_SCALE = 7.2049%）；剑气固伤按独立 0 → 0
     expect(world.projectiles.length).toBe(0);

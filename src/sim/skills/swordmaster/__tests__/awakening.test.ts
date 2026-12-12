@@ -12,16 +12,17 @@ describe('极·鬼剑术（暴风式）· 一觉', () => {
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.mp).toBe(9000 - 200);
-    drive(rig.world, rig.hero, 12);
+    drive(rig.world, rig.hero, 14);
     expect(rig.world.areas.length).toBe(1);
     expect(rig.hero.invulnerableTicks).toBeGreaterThan(0);
     expect(rig.hero.superArmor).toBe(true);
-    drive(rig.world, rig.hero, 120);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 11, 260)).toBe(true);
     expect(hits.length).toBe(11);
     expect(hits.slice(0, 2).map((hit) => hit.damage)).toEqual([pct(272), pct(272)]);
     expect(hits.slice(2, 10).every((hit) => hit.damage === pct(181))).toBe(true);
     expect(hits[10]?.damage).toBe(pct(1088));
     expect(dummy.state).toBe('airborne');
+    drive(rig.world, rig.hero, 40);
     expect(rig.world.areas.length).toBe(0);
   });
 });
@@ -32,13 +33,13 @@ describe('破军斩龙击 · 60EX', () => {
     const dummy = spawnDummy(rig.world, rig.hero.pos.x + 44);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 14);
+    drive(rig.world, rig.hero, 17);
     expect(hits.length).toBe(1);
     expect(hits[0]?.damage).toBe(pct(410));
     expect(dummy.buffs.has('sm_stun_long')).toBe(true);
-    // 首段在 drive 第 7 tick 命中并上 buff；随后 6 tick 顿帧整个世界冻结（buff 不倒计时），第 14 tick 计时走一次 → 264 − 1
+    // 首段在 drive 第 9 tick 命中并上 buff；随后 7 tick 顿帧整个世界冻结（buff 不倒计时），第 17 tick 计时走一次 → 264 − 1
     expect(dummy.buffs.remainingOf('sm_stun_long')).toBe(263);
-    drive(rig.world, rig.hero, 60);
+    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 90)).toBe(true);
     expect(hits.map((hit) => hit.damage)).toEqual([pct(410), pct(616), pct(1026)]);
     expect(dummy.state).toBe('airborne');
   });

@@ -60,19 +60,19 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 8 })).toBe(13);
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 16 })).toBe(12);
     // 猛龙断空斩：前段突进交替 → 末段上挑 (12)
-    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 8 })).toBe(14);
-    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 24 })).toBe(12);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 10 })).toBe(14);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 50 })).toBe(12);
     // 幻影剑舞：有效期间高频切帧
-    const f1 = swordmasterFrameFor(e, { phase: 'active', style: 'cast', skillId: 'sm_jianwu@light', frame: 10 });
-    const f2 = swordmasterFrameFor(e, { phase: 'active', style: 'cast', skillId: 'sm_jianwu@light', frame: 12 });
+    const f1 = swordmasterFrameFor(e, { phase: 'active', style: 'cast', skillId: 'sm_jianwu@light', frame: 12 });
+    const f2 = swordmasterFrameFor(e, { phase: 'active', style: 'cast', skillId: 'sm_jianwu@light', frame: 15 });
     expect(f1).not.toBe(f2);
     // 暴风式：起手施法 (15) → 乱舞 → 末段上挑 (12)
     expect(swordmasterFrameFor(e, { phase: 'startup', style: 'cast', skillId: 'sm_baofeng', frame: 4 })).toBe(15);
-    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_baofeng', frame: 60 })).toBe(12);
+    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_baofeng', frame: 160 })).toBe(12);
     // 流星落：起跳 (16) → 空中掷剑 (15) → 下劈 (13)
     expect(swordmasterFrameFor(e, { phase: 'startup', style: 'cast', skillId: 'sm_liuxing', frame: 6 })).toBe(16);
-    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_liuxing', frame: 30 })).toBe(15);
-    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_liuxing', frame: 84 })).toBe(13);
+    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_liuxing', frame: 40 })).toBe(15);
+    expect(swordmasterFrameFor(e, { phase: 'recovery', style: 'cast', skillId: 'sm_liuxing', frame: 156 })).toBe(13);
   });
 
   it('城镇 NPC 资源清单配置完整且路径合规', () => {

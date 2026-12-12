@@ -154,21 +154,21 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
     return f >= 14 ? FRAMES.uppercut : FRAMES.thrust;
   }
 
-  // 猛龙断空斩：前段高速突进三式交替 → 末段上挑
+  // 猛龙断空斩：前段化身苍蓝巨龙高速来回前窜 → 末段昂首升龙上挑
   if (id === 'sm_menglong') {
     if (cast.phase === 'startup') return FRAMES.windup;
     if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
-    if (f >= 22) return FRAMES.uppercut;
+    if (f >= 48) return FRAMES.uppercut;
     const seq = [FRAMES.thrust, FRAMES.slashFore, FRAMES.drawSlash];
-    return seq[Math.floor(f / 4) % seq.length]!;
+    return seq[Math.floor(f / 5) % seq.length]!;
   }
 
-  // 幻影剑舞：有效期间高频多向切换，收尾定格大横斩
+  // 幻影剑舞：有效期间高频多向切换（12..90 帧），末段定格巨型剑气横斩
   if (id === 'sm_jianwu') {
     if (cast.phase === 'startup') return FRAMES.windup;
-    if (cast.phase === 'recovery' || cast.phase === 'done') return f < 34 ? FRAMES.drawSlash : FRAMES.recovery;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return f < 104 ? FRAMES.drawSlash : FRAMES.recovery;
     const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.thrust, FRAMES.drawSlash];
-    return seq[Math.floor(f / 2) % seq.length]!;
+    return seq[Math.floor(f / 3) % seq.length]!;
   }
 
   // 拔刀斩 / 破空拔刀斩：起手与蓄力期间保持居合伏低，active 爆发大横斩
@@ -186,35 +186,35 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
     return FRAMES.thrust;
   }
 
-  // 一觉暴风式：起手举剑立剑阵 → 中段高速乱舞 → 末段巨型上挑终结
+  // 一觉暴风式：起手举剑立 16 把神剑阵（0..38）→ 中段剑阵折线高速乱舞（38..154）→ 末段聚剑破天上挑终结
   if (id === 'sm_baofeng') {
-    if (f < 14) return FRAMES.cast;
-    if (f >= 56) return FRAMES.uppercut;
+    if (f < 38) return FRAMES.cast;
+    if (f >= 154) return FRAMES.uppercut;
     const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.drawSlash];
-    return seq[Math.floor(f / 3) % seq.length]!;
+    return seq[Math.floor(f / 5) % seq.length]!;
   }
 
-  // 二觉破空斩：6 连斩击 → 终结横斩爆炸
+  // 二觉破空斩：6 道大开大合凌厉连斩 → 终结星芒横斩爆炸
   if (id === 'sm_shenkong') {
     if (cast.phase === 'startup') return FRAMES.windup;
-    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
-    if (f >= 20) return FRAMES.drawSlash;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return f < 76 ? FRAMES.drawSlash : FRAMES.recovery;
+    if (f >= 60) return FRAMES.drawSlash;
     const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.drawSlash];
-    return seq[Math.floor(f / 3) % seq.length]!;
+    return seq[Math.floor(f / 5) % seq.length]!;
   }
 
-  // 二觉流星落：起跳 → 空中掷剑 → 下坠重劈
+  // 二觉流星落：冲天起跳（0..16）→ 空中 2.1s 滞空掷剑雨（16..150）→ 陨星下坠重劈
   if (id === 'sm_liuxing') {
-    if (f < 14) return FRAMES.jump;
-    if (f >= 78) return FRAMES.thrust;
+    if (f < 18) return FRAMES.jump;
+    if (f >= 150) return FRAMES.thrust;
     return FRAMES.cast;
   }
 
-  // 二觉万剑归宗：起手聚阵 → 御剑穿刺交替 → 末段上挑收剑
+  // 二觉万剑归宗：起手聚万剑阵（0..20）→ 御剑穿刺交替 → 末段上挑收剑
   if (id === 'sm_wanjian') {
-    if (f < 14) return FRAMES.cast;
-    if (cast.phase === 'recovery' || cast.phase === 'done' || f >= 54) return FRAMES.uppercut;
-    return Math.floor(f / 4) % 2 === 0 ? FRAMES.thrust : FRAMES.slashFore;
+    if (f < 22) return FRAMES.cast;
+    if (cast.phase === 'recovery' || cast.phase === 'done' || f >= 96) return FRAMES.uppercut;
+    return Math.floor(f / 6) % 2 === 0 ? FRAMES.thrust : FRAMES.slashFore;
   }
 
   if (cast.style === 'cast' || CAST_SKILLS.has(id)) return FRAMES.cast;
@@ -380,6 +380,8 @@ export const COMBAT_FX_NAMES = [
   'fireball',
   'darkorb',
   'orb',
+  'cutin_berserker',
+  'cutin_asura',
 ] as const;
 
 export type CombatFxName = (typeof COMBAT_FX_NAMES)[number];
@@ -412,6 +414,7 @@ export const SWORDMASTER_FX_NAMES = [
   'meteor_reticle',
   'wanjian_moon_bg',
   'sm_cutin',
+  'dragon_rush',
 ] as const;
 
 export type SwordmasterFxName = (typeof SWORDMASTER_FX_NAMES)[number];

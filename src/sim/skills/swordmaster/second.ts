@@ -24,14 +24,14 @@ export const SM_SHENKONG: SkillDef = {
   id: SM.shenkong,
   name: '极·神剑术（破空斩）',
   type: 'multi',
-  frame: { startup: 7, active: 2, recovery: 14, hits: SHENKONG_HITS, hitInterval: 3, cancelFrom: 16, cancelInto: ['skill', 'jump'] },
+  frame: { startup: 14, active: 2, recovery: 32, hits: SHENKONG_HITS, hitInterval: 8, cancelFrom: 70, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(35),
   mpCost: 120,
   charge: { maxTicks: 30, damageBonusPctPerTick: 1.5 },
-  superArmorTicks: 40,
-  hit: { damagePercent: scaledPercent(SHENKONG_PERCENT), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 0, debuffId: SM.bleed },
-  range: { reach: 110, depth: 90, z0: 0, z1: 100 },
-  source: 'S01 极·神剑术（破空斩）LV6 386%（重构规格 §2 由 1672% 缩放；※6 段；太刀出血 6637 / 3s；蓄力时末段追加爆炸 独立×5.79；光剑感电 / 钝器眩晕 / 短剑放大见 weapons.ts）',
+  superArmorTicks: 105,
+  hit: { damagePercent: scaledPercent(SHENKONG_PERCENT), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 0, debuffId: SM.bleed },
+  range: { reach: 125, depth: 98, z0: 0, z1: 110 },
+  source: 'S01 极·神剑术（破空斩）LV6 386%（重构规格 §2 由 1672% 缩放；※6 段；太刀出血 6637 / 3s；蓄力时末段追加爆炸 独立×5.79；官方 ~2.0s 节奏）',
 };
 
 /** 破空斩蓄力后末段追加的爆炸固伤基准（独立×5.79 → k × 1000） */
@@ -46,21 +46,21 @@ export const SM_LIUXING: SkillDef = {
   id: SM.liuxing,
   name: '极·神剑术（流星落）',
   type: 'area',
-  frame: { startup: 10, active: 2, recovery: 90 },
+  frame: { startup: 16, active: 2, recovery: 156 },
   cooldownTicks: sec(45),
   mpCost: 150,
-  area: { radius: 170, ticks: LIUXING_SWORD_HITS * 2, hitInterval: 2, z0: 0, z1: 200, followCaster: true },
-  superArmorTicks: 102,
-  invulnerableTicks: 102,
-  hit: { damagePercent: scaledPercent(LIUXING_SWORD_PERCENT), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 0 },
-  source: 'S01 极·神剑术（流星落）LV3 流星剑 35%×42（重构规格 §2 由 449% 缩放；区域每 2 tick 一段；起跳 独立×1.05 / 下坠 独立×6.30 见分段表；掷剑期间无敌）',
+  area: { radius: 185, ticks: LIUXING_SWORD_HITS * 3, hitInterval: 3, z0: 0, z1: 220, followCaster: true },
+  superArmorTicks: 180,
+  invulnerableTicks: 180,
+  hit: { damagePercent: scaledPercent(LIUXING_SWORD_PERCENT), damageType: 'physical', hitstopTicks: 1, hitstunTicks: 12, knockbackDistance: 0 },
+  source: 'S01 极·神剑术（流星落）LV3 流星剑 35%×42（重构规格 §2 由 449% 缩放；区域每 3 tick 一段，空中滞空 2.1s；起跳 独立×1.05 / 下坠 独立×6.30；掷剑期间无敌）',
 };
 
-/** 流星落分段：第 1 段追加起跳固伤，末段追加下坠固伤（其余段只有 35%） */
+/** 流星落分段：第 1 段追加起跳固伤，末段追加下坠固伤（重顿帧 + 浮空） */
 export const SM_LIUXING_PHASES: readonly Partial<HitSpec>[] = [
   { damageFlat: independentFlat(LIUXING_JUMP_INDEPENDENT) },
   ...Array.from({ length: LIUXING_SWORD_HITS - 2 }, () => ({})),
-  { damageFlat: independentFlat(LIUXING_FALL_INDEPENDENT), launchHeight: 60, knockdownTicks: 36 },
+  { damageFlat: independentFlat(LIUXING_FALL_INDEPENDENT), hitstopTicks: 9, launchHeight: 80, knockdownTicks: 42 },
 ];
 
 /** 万剑归宗 */
@@ -76,27 +76,27 @@ export const SM_WANJIAN: SkillDef = {
   id: SM.wanjian,
   name: '万剑归宗',
   type: 'grab',
-  frame: { startup: 10, active: 2, recovery: 20, hits: WANJIAN_HITS, hitInterval: 6, cancelFrom: 30, cancelInto: ['jump'] },
+  frame: { startup: 16, active: 2, recovery: 28, hits: WANJIAN_HITS, hitInterval: 7, cancelFrom: 112, cancelInto: ['jump'] },
   cooldownTicks: sec(180),
   mpCost: 300,
-  superArmorTicks: 104,
+  superArmorTicks: 132,
   hit: {
     damagePercent: perHit(scaledPercent(WANJIAN_TOTAL_PERCENT), WANJIAN_HITS),
     damageType: 'physical',
     hitstopTicks: 4,
-    hitstunTicks: 20,
+    hitstunTicks: 24,
     knockbackDistance: 0,
-    grabTicks: 100,
+    grabTicks: 120,
   },
-  range: { reach: 170, depth: 120, z0: 0, z1: 140 },
-  source: 'S01 万剑归宗 LV1 穿云刺 143% / 御剑术 215% / 万剑诀 858%（重构规格 §2 由 417 / 626 / 2501 缩放；※3+6+1 段，首段抓取、末段浮空；持续 30s 剑域无数值暂不实装；伤害按开启时面板锁定待 engine 支持）',
+  range: { reach: 190, depth: 130, z0: 0, z1: 150 },
+  source: 'S01 万剑归宗 LV1 穿云刺 143% / 御剑术 215% / 万剑诀 858%（重构规格 §2；一段开启 30s 背剑浮游态高概率天降流星剑穿插；二段悬空吊起全图最高阶级目标万剑穿插终结爆炸）',
 };
 
 /** 万剑归宗分段：穿云刺 3 × 143%（首段抓取）→ 御剑术 6 × 215% → 万剑诀 858%（浮空） */
 export const SM_WANJIAN_PHASES: readonly Partial<HitSpec>[] = [
   ...Array.from({ length: WANJIAN_CHUANYUN_HITS }, (_, index) => ({ damagePercent: scaledPercent(WANJIAN_CHUANYUN_PERCENT), grabTicks: index === 0 ? 100 : 0, launchHeight: 0, knockdownTicks: 0 })),
   ...Array.from({ length: WANJIAN_YUJIAN_HITS }, () => ({ damagePercent: scaledPercent(WANJIAN_YUJIAN_PERCENT), grabTicks: 0, launchHeight: 0, knockdownTicks: 0 })),
-  { damagePercent: scaledPercent(WANJIAN_WANJIUE_PERCENT), grabTicks: 0, launchHeight: 100, knockdownTicks: 40 },
+  { damagePercent: scaledPercent(WANJIAN_WANJIUE_PERCENT), hitstopTicks: 9, grabTicks: 0, launchHeight: 110, knockdownTicks: 44 },
 ];
 
 export const SWORDMASTER_SECOND_SKILLS: readonly SkillDef[] = [SM_SHENKONG, SM_LIUXING, SM_WANJIAN];

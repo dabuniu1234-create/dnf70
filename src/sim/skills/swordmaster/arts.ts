@@ -37,16 +37,16 @@ export const SM_POJUN: SkillDef = {
   id: SM.pojun,
   name: '破军升龙击',
   type: 'dash',
-  frame: { startup: 6, active: 3, recovery: 14, hits: 3, hitInterval: 5, cancelFrom: 18, cancelInto: ['skill', 'jump'] },
+  frame: { startup: 7, active: 3, recovery: 16, hits: 3, hitInterval: 7, cancelFrom: 28, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(10),
   mpCost: 40,
   dash: { distance: 36, frames: 38 },
-  superArmorTicks: 40,
+  superArmorTicks: 48,
   hit: {
     damagePercent: perHit(scaledPercent(POJUN_TOTAL_PERCENT), 3),
     damageType: 'physical',
-    hitstopTicks: 5,
-    hitstunTicks: 18,
+    hitstopTicks: 6,
+    hitstunTicks: 20,
     knockbackDistance: 36,
     launchHeight: 110,
     knockdownTicks: 40,
@@ -62,21 +62,30 @@ export const SM_POJUN_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(POJUN_UPPERCUT_PERCENT), launchHeight: 110, knockdownTicks: 40, hitstunTicks: 20, knockbackDistance: 60 },
 ];
 
-/** 拔刀斩：范围近战，可蓄力（蓄力 40 tick × 1.5% = +60% ※） */
+/** 拔刀斩：利落 0.5s 居合双段斩（主刀 1028% + 返手追击 514% = 1542%，可蓄力 +60%） */
 export const BADAO_PERCENT = 1542;
+export const BADAO_FIRST_PERCENT = 1028;
+export const BADAO_SECOND_PERCENT = 514;
+export const BADAO_HITS = 2;
 export const SM_BADAO: SkillDef = {
   id: SM.badao,
   name: '拔刀斩',
   type: 'melee',
-  frame: { startup: 10, active: 4, recovery: 18, cancelFrom: 16, cancelInto: ['jump'] },
+  frame: { startup: 9, active: 2, recovery: 12, hits: BADAO_HITS, hitInterval: 4, cancelFrom: 18, cancelInto: ['jump'] },
   cooldownTicks: sec(15),
   mpCost: 50,
   charge: { maxTicks: 40, damageBonusPctPerTick: 1.5 },
-  hit: { damagePercent: scaledPercent(BADAO_PERCENT), damageType: 'physical', hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 160 },
+  hit: { damagePercent: perHit(scaledPercent(BADAO_PERCENT), BADAO_HITS), damageType: 'physical', hitstopTicks: 6, hitstunTicks: 24, knockbackDistance: 140 },
   // 360° 银白水墨环形满月刀幕：前后环绕大范围清场
   range: { offset: -110, reach: 260, depth: 150, z0: 0, z1: 95 },
-  source: 'S01 拔刀斩 LV26 1542%（重构规格 §2 由 3874% 缩放；※ 蓄力 +1.5%/tick；斩击敌人越少攻击越高 / 太刀光剑追击 / 短剑剑气固伤待确认）',
+  source: 'S01 拔刀斩 LV26 1542%（0.5s 居合双段斩：主斩 1028% + 返手追击 514%；重构规格 §2 由 3874% 缩放；※ 蓄力 +1.5%/tick）',
 };
+
+/** 拔刀斩分段：主斩 1028%（短硬直留人）→ 返手追击 514%（大击退重顿帧） */
+export const SM_BADAO_PHASES: readonly Partial<HitSpec>[] = [
+  { damagePercent: scaledPercent(BADAO_FIRST_PERCENT), hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 16 },
+  { damagePercent: scaledPercent(BADAO_SECOND_PERCENT), hitstopTicks: 7, hitstunTicks: 24, knockbackDistance: 160 },
+];
 
 /** 猛龙断空斩：※4 段 × 268% + 终结 537% */
 export const MENGLONG_DASH_PERCENT = 268;
@@ -89,22 +98,22 @@ export const SM_MENGLONG: SkillDef = {
   id: SM.menglong,
   name: '猛龙断空斩',
   type: 'dash',
-  frame: { startup: 6, active: 2, recovery: 12, hits: MENGLONG_DASH_HITS + 1, hitInterval: 5, cancelFrom: 20, cancelInto: ['skill', 'jump'] },
+  frame: { startup: 7, active: 2, recovery: 16, hits: MENGLONG_DASH_HITS + 1, hitInterval: 9, cancelFrom: 44, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(20),
   mpCost: 60,
-  dash: { distance: 60, frames: 47 },
-  superArmorTicks: 20,
+  dash: { distance: 60, frames: 56 },
+  superArmorTicks: 40,
   hit: {
     damagePercent: perHit(scaledPercent(MENGLONG_TOTAL_PERCENT), MENGLONG_DASH_HITS + 1),
     damageType: 'physical',
-    hitstopTicks: 4,
-    hitstunTicks: 14,
+    hitstopTicks: 5,
+    hitstunTicks: 18,
     knockbackDistance: 60,
     launchHeight: 70,
     knockdownTicks: 40,
   },
-  // 包裹高速穿刺轨迹，配合方向键转向折返
-  range: { offset: -36, reach: 130, depth: 66, z0: 0, z1: 85 },
+  // 包裹苍蓝剑气巨龙高速穿刺轨迹，配合方向键转向来回前窜
+  range: { offset: -40, reach: 145, depth: 72, z0: 0, z1: 90 },
   source: 'S01 猛龙断空斩 LV23 每段 268% / 最后一击 537%（重构规格 §2 由 811 / 1622 缩放；※4 段突进 + 终结；霸体仅前 20 tick ≈ 霸体空隙；光剑感电 / 短剑冲刺 +2 见 weapons.ts）',
 };
 
@@ -130,12 +139,12 @@ export const SM_JIANWU: SkillDef = {
   id: SM.jianwu,
   name: '幻影剑舞',
   type: 'sustained',
-  frame: { startup: 10, active: 2, recovery: 24, hits: JIANWU_HITS_KATANA, hitInterval: 1 },
+  frame: { startup: 12, active: 2, recovery: 30, hits: JIANWU_HITS_KATANA, hitInterval: 2 },
   cooldownTicks: sec(45),
   mpCost: 100,
-  superArmorTicks: 90,
-  hit: { damagePercent: scaledPercent(JIANWU_SLASH_PERCENT), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 0 },
-  range: { reach: 72, depth: 50, z0: 0, z1: 80 },
+  superArmorTicks: 130,
+  hit: { damagePercent: scaledPercent(JIANWU_SLASH_PERCENT), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 14, knockbackDistance: 0 },
+  range: { reach: 82, depth: 56, z0: 0, z1: 84 },
   source: 'S01/S46 幻影剑舞 LV21 斩击 85%（太刀 20 斩；重构规格 §2 由 662% 缩放，剑气 1326~1591 → 170~204、钝器冲击波 7160 → 915 见 weapons.ts；※ 帧数据）',
 };
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
+import { AS, asuraPassiveLayer } from '../../data/characters/asura';
 import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { skillIconFor } from '../../data/icons';
 import { GRADUATION_STATS } from '../../data/panels';
@@ -57,8 +58,11 @@ import {
 } from '../../sim';
 import { RARITY_COLORS, type Rarity } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
+import { createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
 import {
   createSwordmasterWorld,
+  physicalCritBonus,
+  presetPassiveLevels,
   SWORDMASTER_DEFAULT_LOADOUT_ID,
   SWORDMASTER_LOADOUTS,
   WEAPON_NAMES,
@@ -66,6 +70,7 @@ import {
   type SwordmasterCombatWorld,
   type WeaponType,
 } from '../../sim/skills/swordmaster';
+import { addLayers, defineLayer, withLayer } from '../../sim/stats/block';
 import type { ResolvedTuning } from '../../sim/tuning';
 import type { TuningStore } from '../../tuning';
 import { getUiRoot } from '../../ui/dom';
@@ -147,6 +152,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private world!: CombatWorld;
   /** 剑魂专用世界（其它角色为 undefined） */
   private swordmaster?: SwordmasterCombatWorld;
+  /** 狂战士专用世界（其它角色为 undefined；自动激活重甲/巨剑/血气唤醒/鲜血之忆/汲血之力/双刀变体与增伤公式） */
+  private berserker?: BerserkerCombatWorld;
   /** 待落到规则世界的切页 / 换武器请求（keydown 只登记，simStep 执行） */
   private pendingLoadoutIndex?: number;
   private pendingWeapon?: WeaponType;
@@ -218,10 +225,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.skin = skinForCharacter(launch.characterId);
     const heroName = launch.characterName || TRAINING_HERO.name;
 
-    // —— 规则世界（剑魂：带分段表 / 被动 / 武器变体 / 技能页的 SwordmasterCombatWorld；其它角色：通用世界） ——
+    // —— 规则世界（剑魂：SwordmasterCombatWorld；狂战士：BerserkerCombatWorld；阿修罗等：通用世界 + 职业被动层） ——
     const worldOptions = { tuning: this.resolved, rng: createRng(this.seed), events: this.simEvents, skills: SKILL_REGISTRY, buffs: BUFF_REGISTRY };
     this.swordmaster = launch.characterId === 'swordmaster' ? createSwordmasterWorld(worldOptions) : undefined;
-    this.world = this.swordmaster ?? new CombatWorld(worldOptions);
+    this.berserker = launch.characterId === 'berserker' ? createBerserkerWorld(worldOptions) : undefined;
+    this.world = this.swordmaster ?? this.berserker ?? new CombatWorld(worldOptions);
     this.pendingLoadoutIndex = undefined;
     this.pendingWeapon = undefined;
     this.hintsKeybinds = null;
@@ -239,12 +247,22 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const baseHeroStats = level !== undefined && level < GRADUATION_STATS[launch.characterId].level
       ? heroStatsFor(launch.characterId, bag.loadout, { level })
       : GRADUATION_STATS[launch.characterId];
+    // 进图自动激活各职业被动层（剑魂物理暴击 LV10 + 武器奥义/斩铁/极限境界；狂战由 BerserkerCombatWorld 托管；阿修罗挫折意志/心眼/绝对感知）
+    let heroBlock = baseHeroStats.block;
+    if (heroBlock) {
+      if (launch.characterId === 'swordmaster') {
+        const passiveLayer = defineLayer({ pcrit: physicalCritBonus(presetPassiveLevels()) * 100 });
+        heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, passiveLayer));
+      } else if (launch.characterId === 'asura') {
+        heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, asuraPassiveLayer()));
+      }
+    }
     this.hero = this.world.spawn({
       kind: 'player',
       name: heroName,
       pos: { x: 200, y: 70 },
       // 武器强化 / 增幅伤害乘区：从流程层背包的武器部位读强化与红字增幅的较大者（amplify-rework-spec §2；2026-12-11 起强化与增幅同口径）
-      stats: { ...baseHeroStats, weaponAmplify: weaponAmplifyOf(bag.loadout, EQUIPMENT_REGISTRY) },
+      stats: { ...baseHeroStats, block: heroBlock, weaponAmplify: weaponAmplifyOf(bag.loadout, EQUIPMENT_REGISTRY) },
       skills: new SkillRuntime(baseSlots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
@@ -292,6 +310,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.simEvents.on('player:jump', (pos) => this.effects?.playDust(pos.x, pos.y, this.hero.facing)),
       this.simEvents.on('player:land', (pos) => this.effects?.playDust(pos.x, pos.y, this.hero.facing)),
     );
+
+    // —— 进图自动开启本职业核心 Buff（持续时间无限 ∞）并弹出专属高清 Cut-in 插画 ——
+    this.applyAutoOpeningBuffs(launch.characterId);
 
     this.bindKeyboard();
     this.mountTouch();
@@ -394,7 +415,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       const moveX = effectiveMoveX(this.heroGait, frame.moveX);
       const speedScale = gait === 'run' ? 1.15 : gait === 'walk' ? 0.72 : 1;
       const moveFrame = moveX === frame.moveX ? frame : { ...frame, moveX };
-      stepPlayer(this.hero, moveFrame, this.resolved, dt, DEFAULT_BOUNDS, this.simEvents, speedScale);
+      const moveTuning = this.berserker ? this.berserker.tuningFor(this.hero, this.resolved) : this.resolved;
+      stepPlayer(this.hero, moveFrame, moveTuning, dt, DEFAULT_BOUNDS, this.simEvents, speedScale);
       if (
         (this.heroGait.autoRunDir === -1 && this.hero.pos.x <= DEFAULT_BOUNDS.minX + 0.5) ||
         (this.heroGait.autoRunDir === 1 && this.hero.pos.x >= DEFAULT_BOUNDS.maxX - 0.5)
@@ -509,6 +531,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       const block = createBlock({ level: 70, base: { hp: spec.hp, pdef: spec.pdef, mdef: spec.mdef } });
       const entity = this.world.spawn({
         kind: 'enemy',
+        rank: spec.role,
         name: spec.name,
         team: 'enemy',
         motion: 'world',
@@ -859,7 +882,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     session?.setTick(this.world.tick);
     const buffs: HudBuff[] = this.hero.buffs.all().map((buff) => {
       const def = BUFF_REGISTRY.get(buff.defId);
-      return { id: buff.defId, name: def?.name ?? buff.defId, remainingTicks: buff.remainingTicks, durationTicks: def?.durationTicks ?? 0, stacks: buff.stacks };
+      return {
+        id: buff.defId,
+        name: def?.name ?? buff.defId,
+        remainingTicks: buff.permanent ? 0 : buff.remainingTicks,
+        durationTicks: buff.permanent ? 0 : (def?.durationTicks ?? 0),
+        stacks: buff.stacks,
+      };
     });
     const last = this.world.lastHit;
     const stats = session?.stats;
@@ -916,6 +945,30 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.projection?.apply();
   }
 
+  /** 进图自动开启本职业核心 Buff（持续时间无限 ∞）并弹出专属高清 Cut-in 插画 */
+  private applyAutoOpeningBuffs(characterId: string): void {
+    let title = '';
+    if (this.swordmaster) {
+      this.swordmaster.applyPersistentBuffs(this.hero, { permanent: true });
+      title = '破极兵刃 · 刀魂之卡赞';
+    } else if (this.berserker) {
+      this.berserker.applyPermanentOpeningBuffs(this.hero);
+      title = '暴走 · 血之狂暴 · 嗜血';
+    } else if (characterId === 'asura') {
+      for (let i = 0; i < 5; i++) {
+        this.world.applyBuff(this.hero, this.hero, AS.mark, { permanent: true });
+      }
+      this.world.applyBuff(this.hero, this.hero, AS.mind, { permanent: true });
+      title = '波动刻印 · 杀意波动';
+    }
+    if (!title) return;
+    const timer = this.time.delayedCall(80, () => {
+      if (!this.sys?.isActive()) return;
+      this.effects?.playBuffCutin(characterId, title, 'left');
+    });
+    this.cleanups.push(() => timer.remove(false));
+  }
+
   private teardown(): void {
     this.scale.off(Phaser.Scale.Events.RESIZE, this.layout, this);
     this.session?.dispose();
@@ -938,6 +991,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.room?.destroy();
     this.room = undefined;
     this.projection = undefined;
+    this.swordmaster = undefined;
+    this.berserker = undefined;
     setPlaytestTarget(null);
   }
 

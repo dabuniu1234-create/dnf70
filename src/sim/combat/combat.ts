@@ -557,10 +557,10 @@ export class CombatWorld {
 
   // ---------- 命中结算 ----------
 
-  applyBuff(target: CombatEntity, source: CombatEntity, buffId: string): number {
+  applyBuff(target: CombatEntity, source: CombatEntity, buffId: string, options?: { permanent?: boolean }): number {
     const def = this.buffs.get(buffId);
     if (!def) return 0;
-    const stacks = target.buffs.add(def, source.id);
+    const stacks = target.buffs.add(def, source.id, options);
     this.events?.emit('buff:added', { id: target.id, buffId, stacks });
     return stacks;
   }

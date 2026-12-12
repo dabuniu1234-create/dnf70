@@ -39,8 +39,10 @@ export class CombatEffects {
   private readonly areas = new Map<number, AreaSpriteEntry>();
   /** 按 casterId 记录已派发过的最大 cast.frame，确保同一帧不重复出刀光且顿帧期间完全冻结 */
   private readonly lastCastKey = new Map<number, string>();
-  /** 已播放过的最近一次万剑诀二段终结 tick（防重播） */
-  private lastWanjianFinisherTick = -1;
+  /** 已播放过的最近一次万剑诀二段终结 id（防重播） */
+  private lastWanjianFinisherId = 0;
+  /** 已播放过的最近一次天降流星剑事件 id（防重播、防漏播） */
+  private lastWanjianMeteorId = 0;
   private readonly lib: FxTextureLibrary;
   private readonly swordFx: SwordmasterFxController;
   private readonly dbFx: DawnbreakFxController;
@@ -153,10 +155,46 @@ export class CombatEffects {
     );
   }
 
-  /** 起手瞬间（skill:cast）通知剑魂与 Dawnbreak 特效层 */
+  /** 起手瞬间（skill:cast）通知剑魂与 Dawnbreak 特效层，并对各职业核心 Buff 弹出立绘插画 */
   playSkillCast(skillId: string, x: number, y: number, z: number, facing: 1 | -1, weapon?: string, _reach = 64): void {
     this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
     this.dbFx.playSkillStart(skillId, x, y, z, facing);
+    const base = baseSkillId(skillId);
+    switch (base) {
+      case 'sm_kazan':
+        this.playBuffCutin('swordmaster', '刀魂之卡赞');
+        break;
+      case 'bz_baozou':
+        this.playBuffCutin('berserker', '暴走');
+        break;
+      case 'bz_xuezhi_kuangbao':
+        this.playBuffCutin('berserker', '血之狂暴');
+        break;
+      case 'bz_shixue':
+        this.playBuffCutin('berserker', '嗜血');
+        break;
+      case 'as_mark':
+        this.playBuffCutin('asura', '波动刻印');
+        break;
+      case 'as_awaken':
+        this.playBuffCutin('asura', '暗天波动眼');
+        break;
+      default:
+        break;
+    }
+  }
+
+  /** 三职业 Buff / 进图自动开启专属高清 Cut-in 插画 */
+  playBuffCutin(characterId: string, title: string, side: 'left' | 'center' = 'left'): void {
+    if (characterId === 'berserker') {
+      this.swordFx.playJobCutin(combatFxKey('cutin_berserker'), title, '#ffd8d8', '#4a090c', side, 820);
+      return;
+    }
+    if (characterId === 'asura') {
+      this.swordFx.playJobCutin(combatFxKey('cutin_asura'), title, '#f4e8ff', '#25104a', side, 820);
+      return;
+    }
+    this.swordFx.playJobCutin(smFxKey('sm_cutin'), title, '#e8f8ff', '#0a192f', side, 820);
   }
 
   playPotionHeal(x: number, y: number, z: number, kind: 'hp' | 'mp', amount: number): void {
@@ -222,19 +260,14 @@ export class CombatEffects {
           this.hooks.weaponOf?.(casterId),
           cast.def.range?.reach ?? 64,
         );
-        // 万剑归宗 30s 背剑浮游态联动：普攻或放其它技能时自动召唤悬浮飞剑穿刺敌人
-        const base = baseSkillId(cast.skillId);
-        if (caster.buffs.has(SM.wanjianAura) && base.startsWith('sm_') && base !== SM.wanjian && cast.frame === 5) {
-          this.swordFx.playWanjianAutoSword(caster.pos.x, caster.pos.y, caster.facing);
-        }
       }
     }
 
-    // 同步剑魂常驻视觉（万剑归宗背后悬浮仙剑翼 + 流星落地面锁定准星）
+    // 同步剑魂常驻视觉（万剑归宗背后悬浮仙剑翼 + 流星落 2.1s 滞空期地面实时锁定准星）
     for (const entity of world.entities) {
       if (entity.kind !== 'player') continue;
       const cast = world.casts.get(entity.id);
-      const isLiuxingAir = !!cast && baseSkillId(cast.skillId) === SM.liuxing && cast.frame >= 4 && cast.frame <= 80;
+      const isLiuxingAir = !!cast && baseSkillId(cast.skillId) === SM.liuxing && cast.frame >= 6 && cast.frame <= 152;
       this.swordFx.syncPersistentVisuals(
         entity.id,
         entity.pos.x,
@@ -247,11 +280,20 @@ export class CombatEffects {
       );
     }
 
-    // 万剑诀二段苍蓝满月贯日终结演出
+    // 万剑归宗 30s 背剑浮游态：规则层高概率（75%）触发的天降流星剑穿插攻击
     const smWorld = world as Partial<SwordmasterCombatWorld>;
+    if (smWorld.wanjianMeteorEvents) {
+      for (const strike of smWorld.wanjianMeteorEvents) {
+        if (strike.id <= this.lastWanjianMeteorId) continue;
+        this.lastWanjianMeteorId = strike.id;
+        this.swordFx.playWanjianSkyMeteor(strike.x, strike.y, strike.z, strike.facing);
+      }
+    }
+
+    // 万剑诀二段「悬空吊起控制 → 大批量流星剑穿插狂轰 → 苍蓝满月终结大爆炸」3.3s 完整演出
     const fin = smWorld.lastWanjianFinisher;
-    if (fin && fin.tick !== this.lastWanjianFinisherTick) {
-      this.lastWanjianFinisherTick = fin.tick;
+    if (fin && fin.id !== this.lastWanjianFinisherId) {
+      this.lastWanjianFinisherId = fin.id;
       this.swordFx.playWanjianFinisher(fin.x, fin.y, fin.facing);
     }
 
