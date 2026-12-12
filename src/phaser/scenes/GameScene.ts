@@ -229,7 +229,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.mpPotions = 5;
     this.clearDelayTicks = -1;
     this.roomGateOpen = false;
-    this.lootRng = createRng(this.seed + 13);
+    // 每次进本独立采样真随机掉落种子，避免副本爆装序列固定（playtest.setSeed 仍可覆盖为确定性种子）
+    const lootSeed = ((Date.now() ^ Math.imul(Math.floor(Math.random() * 0xffffffff), 0x9e3779b1)) >>> 0) || 1;
+    this.lootRng = createRng(lootSeed);
     this.dropSeq = 1;
     const baseSlots = defaultSlotsFor(launch.characterId);
     const bag = flow.bagFor(launch.characterId);
@@ -516,13 +518,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         body: { hw: Math.round(16 * spec.scale), hd: Math.round(9 * spec.scale), z0: 0, z1: Math.round(58 * spec.scale) },
       });
       const ai = createMonsterAi(spec.role, { attackDamage: spec.attackDamage });
-      const skin = skinFromGreybox(`m_${run.roomIndex}_${i}`, {
+      const shape = spec.role === 'boss' && run.dungeonId === 'ghost-train' ? 'ghost' : 'humanoid';
+      const skinKey = `m_${shape}_${spec.palette.body.toString(16)}_${spec.palette.accent.toString(16)}_${Math.round(spec.scale * 100)}`;
+      const skin = skinFromGreybox(skinKey, {
         width: Math.round(44 * spec.scale),
         height: Math.round(64 * spec.scale),
         body: spec.palette.body,
         dark: spec.palette.dark,
         accent: spec.palette.accent,
-        shape: spec.role === 'boss' && run.dungeonId === 'ghost-train' ? 'ghost' : 'humanoid',
+        shape,
       });
       const view = new MonsterView(this, this.actors, skin, this.projection, entity, spec.role);
       this.monsters.set(entity.id, { entity, ai, view, spec });
@@ -734,11 +738,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       // Tab（焦点切换）与 F1–F5（浏览器帮助等）只给切页 / 换武器用，不让浏览器处理
       keyboard.addCapture('SPACE,UP,DOWN,LEFT,RIGHT,TAB,F1,F2,F3,F4,F5');
       const onKeyDown = (event: KeyboardEvent): void => {
-        if (!event.repeat && event.code === 'KeyQ') {
+        if (!event.repeat && event.code === 'Digit1') {
           this.usePotion('hp');
           return;
         }
-        if (!event.repeat && event.code === 'KeyE') {
+        if (!event.repeat && event.code === 'Digit2') {
           this.usePotion('mp');
           return;
         }
@@ -1015,6 +1019,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   setSeed(seed: number): void {
     this.seed = seed >>> 0;
     this.world.reseed(this.seed);
+    this.lootRng = createRng((this.seed + 13) >>> 0);
   }
 
   /** 按真实时间推进规则（自动试玩用），不受单帧补帧上限影响 */

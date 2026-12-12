@@ -78,30 +78,33 @@ export const ACTION_LABELS: Readonly<Record<Action, string>> = {
 };
 
 /**
- * 默认键位：W A S D 移动、X 攻击、C 跳跃、Space 受身、
- * 1 2 3 4 5 6 快捷栏 1、7 8 9 0 - = 快捷栏 2、Z 指令技能、V 宠物、I 背包、K 技能窗口、M 状态窗口、J 武器图鉴、Esc 菜单。
+ * 默认键位（经典 DNF 端游布局）：
+ * ↑ ↓ ← → 移动、X 普通攻击、C 跳跃、Space 受身蹲伏、
+ * A S D F G H 技能快捷栏 1（下排）、Q W E R T Y 技能快捷栏 2（上排）、
+ * Z 指令技能、V 宠物攻击、1/2 血蓝药水（战斗场景快捷道具栏）、
+ * I 背包、K 技能窗口、M 状态窗口 / 选图、J 武器图鉴、Esc 菜单。
  * 改键后的键位表按角色保存（src/sim/keybinds.ts）。
  */
 export const DEFAULT_KEYMAP: KeyMap = {
-  left: ['KeyA'],
-  right: ['KeyD'],
-  up: ['KeyW'],
-  down: ['KeyS'],
+  left: ['ArrowLeft'],
+  right: ['ArrowRight'],
+  up: ['ArrowUp'],
+  down: ['ArrowDown'],
   attack: ['KeyX'],
   jump: ['KeyC'],
   recover: ['Space'],
-  skill1: ['Digit1'],
-  skill2: ['Digit2'],
-  skill3: ['Digit3'],
-  skill4: ['Digit4'],
-  skill5: ['Digit5'],
-  skill6: ['Digit6'],
-  skill7: ['Digit7'],
-  skill8: ['Digit8'],
-  skill9: ['Digit9'],
-  skill10: ['Digit0'],
-  skill11: ['Minus'],
-  skill12: ['Equal'],
+  skill1: ['KeyA'],
+  skill2: ['KeyS'],
+  skill3: ['KeyD'],
+  skill4: ['KeyF'],
+  skill5: ['KeyG'],
+  skill6: ['KeyH'],
+  skill7: ['KeyQ'],
+  skill8: ['KeyW'],
+  skill9: ['KeyE'],
+  skill10: ['KeyR'],
+  skill11: ['KeyT'],
+  skill12: ['KeyY'],
   command: ['KeyZ'],
   pet: ['KeyV'],
   inventory: ['KeyI'],

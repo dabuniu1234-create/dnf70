@@ -206,8 +206,8 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
     potions.appendChild(pSlot);
     return { root: pSlot, count: cnt };
   };
-  const hpPotion = makePotionSlot('Q', POTION_ICONS.hp, '生命药剂（按 Q 恢复 35% HP）');
-  const mpPotion = makePotionSlot('E', POTION_ICONS.mp, '魔力药剂（按 E 恢复 35% MP）');
+  const hpPotion = makePotionSlot('1', POTION_ICONS.hp, '生命药剂（按 1 恢复 35% HP）');
+  const mpPotion = makePotionSlot('2', POTION_ICONS.mp, '魔力药剂（按 2 恢复 35% MP）');
 
   wrap.append(left, stage, right, combo);
   wrap.append(skillbar, potions);

@@ -19,7 +19,7 @@
 
 import { resolveAppearance, type ResolvedAppearance } from '../data/appearance';
 import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
-import { isCharacterId, type CharacterId } from '../data/characters';
+import { isBaseProfessionId, isCharacterId, type CharacterId } from '../data/characters';
 import { NEW_CHARACTER_GOLD, NEW_CHARACTER_LEVEL } from '../data/characters/creation';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
 import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
@@ -28,9 +28,10 @@ import type { EquippedPlusChange, EquipmentBag } from '../sim/equipment';
 import type { SimEventBus } from '../sim/events';
 import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
+import { LEVEL_CAP } from '../sim/stats/types';
 import { MAX_CHARACTERS, spendFatigue, type CharacterSave } from '../save';
 import { el, getUiRoot } from './dom';
-import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollDrops, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
+import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollClearRewards, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
 import { createStarterBag, createEpic12Bag } from './inventory-data';
 import { createKeybindStore, KEYBIND_STORAGE_KEY, type KeybindStore } from './keybind-store';
 import type { CurrentRun, RoomState } from './map-window-data';
@@ -47,7 +48,7 @@ import { showPauseScreen } from './screens/PauseScreen';
 import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
 import type { ScreenHandle } from './screens/screen';
 import { showSkillWindowScreen } from './screens/SkillWindowScreen';
-import { createInitialSkillTree, type SkillTreeState } from './skill-tree-data';
+import { createInitialSkillTree, syncSkillTreeLevel, type SkillTreeState } from './skill-tree-data';
 import { showTitleScreen, type TitleAction } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { showWeaponCodexScreen } from './screens/WeaponCodexScreen';
@@ -247,6 +248,19 @@ class FlowController {
     return this.save.progressOf(this.saveIdFor(characterId))?.level;
   }
 
+  /** 将指定角色提升至目标等级（如管理员满级胶囊），同步存档、背包穿戴上限与城镇面板 */
+  setCharacterLevel(characterId: CharacterId, level: number): void {
+    const target = Math.max(1, Math.min(LEVEL_CAP, Math.floor(level)));
+    if (!this.careerTrial) {
+      const id = this.saveIdFor(characterId);
+      this.save.patch(id, { level: target });
+    }
+    this.bagFor(characterId).setCharacterLevel(target);
+    syncSkillTreeLevel(this.skillTreeFor(characterId), target);
+    this.townHandle?.refreshPlayerStats();
+    this.flushProgress();
+  }
+
   /** 某角色当前键位表（永远合法；同一份引用直到该角色改键）。战斗场景的输入映射与 HUD、各页面的键位提示都用它 */
   keybindsFor(characterId: string): Keybinds {
     if (this.careerTrial) return this.careerTrial.keybinds;
@@ -330,16 +344,19 @@ class FlowController {
   /** 某角色的技能树状态（SP 加点 / 指令锁 / 技能栏配置） */
   skillTreeFor(characterId: string): SkillTreeState {
     const id = this.saveIdFor(characterId);
+    const level = this.save.progressOf(id)?.level ?? LEVEL_CAP;
     let tree = this.skillTrees.get(id);
     if (!tree) {
       const saved = this.save.progressOf(id);
-      tree = createInitialSkillTree(this.classFor(id), this.keybindStore.get(id).slots);
+      tree = createInitialSkillTree(this.classFor(id), this.keybindStore.get(id).slots, level);
       if (saved && Object.keys(saved.skillLevels).length) {
         tree.levels = { ...tree.levels, ...saved.skillLevels };
-        tree.sp = saved.sp;
+        syncSkillTreeLevel(tree, level);
       }
       tree.cmdLocked = { ...saved?.commandLocks };
       this.skillTrees.set(id, tree);
+    } else {
+      syncSkillTreeLevel(tree, level);
     }
     return tree;
   }
@@ -448,6 +465,7 @@ class FlowController {
         characterId,
         bag: this.bagFor(characterId),
         wardrobe: this.wardrobeFor(characterId),
+        onSetLevel: (level) => this.setCharacterLevel(characterId, level),
         onChange: () => this.townHandle?.refreshPlayerStats(),
         onClose,
       });
@@ -549,13 +567,17 @@ class FlowController {
       },
       onConfirm: (choice: CharacterChoice) => {
         const legacy = this.save.progressOf(choice.characterId);
+        const isBase = isBaseProfessionId(choice.characterId);
         const result = this.save.createProfile((id) => ({
           id,
           classId: choice.characterId,
           name: choice.name,
           gender: choice.gender,
-          level: NEW_CHARACTER_LEVEL,
-          bag: createStarterBag(choice.characterId, id, NEW_CHARACTER_GOLD).toJSON(),
+          level: isBase ? NEW_CHARACTER_LEVEL : LEVEL_CAP,
+          bag: (isBase
+            ? createStarterBag(choice.characterId, id, NEW_CHARACTER_GOLD)
+            : createEpic12Bag(choice.characterId, id)
+          ).toJSON(),
           slots: defaultSlotsFor(choice.characterId),
           keybinds: legacy?.keybinds ?? this.newRoleKeybinds.get('new-character').keybinds,
         }));
@@ -575,7 +597,12 @@ class FlowController {
       () =>
         showTownScreen({
           parent: this.container(),
-          player: { name: this.state.characterName, characterId: this.state.characterId, level: this.characterLevelFor(this.state.characterId) },
+          player: {
+            name: this.state.characterName,
+            characterId: this.state.characterId,
+            level: this.characterLevelFor(this.state.characterId),
+            getLevel: () => this.characterLevelFor(this.state.characterId),
+          },
           fatigue: { value: this.state.fatigue, max: MAX_FATIGUE },
           movement: this.driver?.townMovement,
           keybinds,
@@ -648,7 +675,8 @@ class FlowController {
     const launch = host.launch;
     const rooms: RoomState[] = roomsFor(launch);
     const tracker = createRunTracker(host.events, host.heroId, {
-      clearKills: launch.clearKills,
+      // 多房间地下城（非 Boss 房 15 怪群刷）由 GameScene 在击败最终 Boss 后显式调用 session.complete() 通关，避免击杀 10 只小怪就提前结算
+      clearKills: launch.mode === 'dungeon' ? Number.MAX_SAFE_INTEGER : launch.clearKills,
       onClear: () => this.finishRun(session, 'clear'),
       onDeath: () => this.finishRun(session, 'failed'),
     });
@@ -783,12 +811,24 @@ class FlowController {
     const cleared = outcome === 'clear';
     host.controls.pause();
     const score = scoreRun({ cleared, elapsedTicks: stats.elapsedTicks, maxCombo: stats.maxCombo });
+    const rewardSeed = ((Date.now() ^ Math.imul(Math.floor(Math.random() * 0xffffffff), 0x85ebca6b) ^ stats.elapsedTicks) >>> 0) || 1;
+    const clearDrops = cleared ? rollClearRewards(launch.category, score.grade, createRng(rewardSeed), EQUIPMENT_REGISTRY) : [];
+    if (clearDrops.length > 0) {
+      const bag = this.bagFor(launch.characterId);
+      for (const reward of clearDrops) {
+        if (!reward.itemId) continue;
+        if (reward.kind === 'material') bag.addMaterial(reward.itemId, reward.count);
+        else if (reward.kind === 'equipment') {
+          for (let i = 0; i < reward.count; i++) bag.add(reward.itemId);
+        }
+      }
+    }
     const result: RunResult = {
       outcome,
       launch,
       stats: { ...stats },
       score,
-      drops: cleared ? rollDrops(launch.category, score.grade) : [],
+      drops: clearDrops,
     };
     this.state.lastResult = result;
     // 通关记录进存档（训练场不算地下城记录）；结算即写盘

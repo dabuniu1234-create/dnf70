@@ -13,6 +13,8 @@
 
 import { getCharacter, isCharacterId, type CharacterId } from '../data/characters';
 import { DUNGEON_LIST, type DungeonDef } from '../data/dungeons';
+import type { EquipmentRegistry, ItemDef, Rarity as EquipRarity } from '../sim/equipment';
+import type { Rng } from '../sim/rng';
 
 // ---------------------------------------------------------------------------
 // 场景键（Phaser config 用同一份常量，避免 UI 与表现层各写一份字符串）
@@ -326,6 +328,9 @@ export interface DropItem {
   name: string;
   rarity: Rarity;
   count: number;
+  /** 真实物品目录 id（通关翻牌奖励可据此直接入包） */
+  itemId?: string;
+  kind?: 'material' | 'equipment';
 }
 
 /** 品级中文名（main-design §5：蓝 / 紫 / 粉 / SS 橙） */
@@ -356,4 +361,87 @@ export function rollDrops(category: DungeonCategory, grade: Grade): readonly Dro
   if (grade === 'F') return [];
   const multiplier = grade === 'S' ? 3 : grade === 'A' ? 2 : 1;
   return STUB_DROPS[category].map((item) => ({ ...item, count: item.count * multiplier }));
+}
+
+function toUiRarity(rarity: EquipRarity): Rarity {
+  if (rarity === 'ss') return 'unique';
+  if (rarity === 'pink' || rarity === 'brave') return 'artifact';
+  if (rarity === 'purple' || rarity === 'inherit') return 'rare';
+  if (rarity === 'blue') return 'advanced';
+  return 'common';
+}
+
+/**
+ * 真实随机通关翻牌奖励（材料 + 0~3 件随机图鉴武器 / 高品装备，三连爆几率较低）。
+ * 返回的每条均带 itemId / kind，结算时直接写入玩家背包。
+ */
+export function rollClearRewards(
+  category: DungeonCategory,
+  grade: Grade,
+  rng: Rng,
+  registry: EquipmentRegistry,
+): readonly DropItem[] {
+  if (grade === 'F') return [];
+  if (category === 'training') {
+    const count = grade === 'S' ? 12 : grade === 'A' ? 8 : 5;
+    return [{ id: 'clear_mat_wuse', itemId: 'mat_wuse', kind: 'material', name: '无色小晶块', rarity: 'common', count }];
+  }
+
+  const out: DropItem[] = [];
+  const gradeBoost = grade === 'S' ? 1.35 : grade === 'A' ? 1.15 : 1;
+
+  // 1. 随机 1~2 种养成材料，数量随评级与随机骰波动
+  const matPool =
+    category === 'otherworld'
+      ? (['mat_maodun', 'mat_luyan', 'mat_wuse'] as const)
+      : (['mat_luyan', 'mat_wuse', 'mat_maodun'] as const);
+  const pickedMats = new Set<string>();
+  const matKinds = rng.chance(0.65) ? 2 : 1;
+  for (let i = 0; i < matKinds; i++) {
+    const avail = matPool.filter((id) => !pickedMats.has(id));
+    const matId = avail.length > 0 ? rng.pick(avail) : matPool[0]!;
+    pickedMats.add(matId);
+    const def = registry.items.get(matId);
+    const base = matId === 'mat_wuse' ? rng.int(18, 42) : matId === 'mat_luyan' ? rng.int(6, 16) : rng.int(2, 6);
+    out.push({
+      id: `clear_${matId}_${i}`,
+      itemId: matId,
+      kind: 'material',
+      name: def?.name ?? matId,
+      rarity: def ? toUiRarity(def.rarity) : 'common',
+      count: Math.max(1, Math.round(base * gradeBoost)),
+    });
+  }
+
+  // 2. 通关翻牌装备：最高同时翻出 3 件（优先随机抽取 50–70 级武器图谱，三连概率约 3.5%~5%）
+  const allEquip = [...registry.items.values()].filter((it) => it.category === 'equipment' && it.slot !== 'title');
+  const codexWeapons = allEquip.filter(
+    (it) => it.slot === 'weapon' && (it.rarity === 'pink' || it.rarity === 'ss') && it.level >= 50,
+  );
+  const highPool = allEquip.filter((it) => it.rarity === 'pink' || it.rarity === 'ss' || it.rarity === 'brave' || it.rarity === 'inherit');
+  const firstChance = grade === 'S' ? 0.92 : grade === 'A' ? 0.82 : 0.72;
+  const chainChances = [firstChance, 0.24, 0.18] as const;
+  const pickedEquipIds = new Set<string>();
+
+  for (let i = 0; i < 3; i++) {
+    if (!rng.chance(chainChances[i]!)) break;
+    const preferCodex = codexWeapons.length > 0 && rng.chance(0.75);
+    const primary = preferCodex ? codexWeapons : highPool.length > 0 ? highPool : allEquip;
+    const candidates = primary.filter((it) => !pickedEquipIds.has(it.id));
+    const fallback = allEquip.filter((it) => !pickedEquipIds.has(it.id));
+    const chosen: ItemDef | undefined =
+      candidates.length > 0 ? rng.pick(candidates) : fallback.length > 0 ? rng.pick(fallback) : undefined;
+    if (!chosen) break;
+    pickedEquipIds.add(chosen.id);
+    out.push({
+      id: `clear_${chosen.id}_${i}`,
+      itemId: chosen.id,
+      kind: 'equipment',
+      name: chosen.name,
+      rarity: toUiRarity(chosen.rarity),
+      count: 1,
+    });
+  }
+
+  return out;
 }

@@ -5,7 +5,7 @@
  * - 支持购买前试穿（时装套/单件、武器装扮、宠物 4 帧动态、光环脚底特效），购买后自动同步到个人面板与背包
  */
 
-export type CashTab = 'rec' | 'avatar' | 'weapon' | 'pet' | 'aura' | 'consumable' | 'contract' | 'pack' | 'box';
+export type CashTab = 'rec' | 'avatar' | 'weapon' | 'pet' | 'aura' | 'consumable' | 'contract' | 'pack' | 'box' | 'admin';
 export type AvatarSetId = 'spring' | 'summer' | 'academy' | 'sky1' | 'sky2';
 export type AvatarSlotKey = 'hat' | 'hair' | 'face' | 'chest' | 'top' | 'belt' | 'bottom' | 'shoes';
 
@@ -16,6 +16,8 @@ export interface CashGoods {
   readonly sub?: AvatarSetId | 'etc';
   readonly rarity: 'white' | 'blue' | 'purple' | 'pink' | 'ss';
   readonly price: number;
+  /** 结算货币：缺省为点券（cera），管理员内部测试页签使用金币（gold） */
+  readonly currency?: 'cera' | 'gold';
   readonly basePrice?: number;
   readonly tag?: string;
   readonly icon: string;
@@ -38,6 +40,12 @@ export interface CashGoods {
   readonly statChoices?: readonly string[];
   /** 消耗品/礼包发放到背包的材料（可多项） */
   readonly grantMaterials?: readonly { readonly itemId: string; readonly count: number }[];
+  /** 购买后发放金币数量 */
+  readonly grantGold?: number;
+  /** 购买后发放点券数量 */
+  readonly grantCera?: number;
+  /** 购买并立即使用后，直接将角色提升至指定等级 */
+  readonly setLevel?: number;
   /** 礼包内额外附带穿戴外观（如节日礼包包含整套时装+宠物+光环+武器装扮） */
   readonly bundleSet?: AvatarSetId;
   readonly bundlePetId?: string;
@@ -837,6 +845,122 @@ const BOX_GOODS: CashGoods[] = [
   },
 ];
 
+const ADMIN_SUPPLY_AMOUNT = 500_000_000;
+
+const ADMIN_GOODS: CashGoods[] = [
+  {
+    id: 'admin_all_in_one',
+    name: '管理员一键全满补给箱',
+    tab: 'admin',
+    rarity: 'ss',
+    price: 1,
+    currency: 'gold',
+    tag: '一键全满',
+    icon: './assets/cash/box_supply.webp',
+    desc: '内部测试专用：仅需 1 金币，一次性发放 5 亿金币、5 亿点券、5 亿炉岩碳、5 亿矛盾、5 亿无色与 999 张保护券。',
+    statHint: '金币/点券/炉岩碳/矛盾/无色 各 +5亿 · 保护券 +999',
+    grantGold: ADMIN_SUPPLY_AMOUNT,
+    grantCera: ADMIN_SUPPLY_AMOUNT,
+    grantMaterials: [
+      { itemId: 'mat_luyan', count: ADMIN_SUPPLY_AMOUNT },
+      { itemId: 'mat_maodun', count: ADMIN_SUPPLY_AMOUNT },
+      { itemId: 'mat_wuse', count: ADMIN_SUPPLY_AMOUNT },
+      { itemId: 'mat_enhance_guard', count: 999 },
+    ],
+  },
+  {
+    id: 'admin_level_70',
+    name: '70 级满级升级胶囊',
+    tab: 'admin',
+    rarity: 'ss',
+    price: 1,
+    currency: 'gold',
+    tag: '直达满级',
+    icon: './assets/icons/items/item_elixir.webp',
+    desc: '内部测试专用：仅需 1 金币，购买后立即使用，直接将当前角色升至 Lv.70 并解锁全等级装备穿戴。',
+    statHint: '立即升至 Lv.70 · 解锁全等级装备',
+    setLevel: 70,
+  },
+  {
+    id: 'admin_gold_500m',
+    name: '5 亿金币补给箱',
+    tab: 'admin',
+    rarity: 'pink',
+    price: 1,
+    currency: 'gold',
+    tag: '测试',
+    icon: './assets/cash/box_gold.webp',
+    desc: '内部测试专用：1 金币兑换 5 亿游戏金币，可用于商店购物、强化、增幅与修理。',
+    statHint: '金币 +500,000,000 G',
+    grantGold: ADMIN_SUPPLY_AMOUNT,
+  },
+  {
+    id: 'admin_cera_500m',
+    name: '5 亿点券充值卡',
+    tab: 'admin',
+    rarity: 'pink',
+    price: 1,
+    currency: 'gold',
+    tag: '测试',
+    icon: './assets/cash/cera_l.webp',
+    desc: '内部测试专用：1 金币兑换 5 亿商城点券，畅购全套天空时装、宠物、光环与魔盒。',
+    statHint: '点券 +500,000,000',
+    grantCera: ADMIN_SUPPLY_AMOUNT,
+  },
+  {
+    id: 'admin_luyan_500m',
+    name: '5 亿炉岩碳补给箱',
+    tab: 'admin',
+    rarity: 'purple',
+    price: 1,
+    currency: 'gold',
+    tag: '测试',
+    icon: './assets/icons/items/item_crystal_red.webp',
+    desc: '内部测试专用：1 金币获得 5 亿炉岩碳，用于凯丽装备强化测试。',
+    statHint: '炉岩碳 +500,000,000',
+    grantMaterials: [{ itemId: 'mat_luyan', count: ADMIN_SUPPLY_AMOUNT }],
+  },
+  {
+    id: 'admin_maodun_500m',
+    name: '5 亿矛盾的结晶体',
+    tab: 'admin',
+    rarity: 'purple',
+    price: 1,
+    currency: 'gold',
+    tag: '测试',
+    icon: './assets/icons/items/item_crystal_black.webp',
+    desc: '内部测试专用：1 金币获得 5 亿矛盾的结晶体，用于克伦特增幅炉与赋红字测试。',
+    statHint: '矛盾的结晶体 +500,000,000',
+    grantMaterials: [{ itemId: 'mat_maodun', count: ADMIN_SUPPLY_AMOUNT }],
+  },
+  {
+    id: 'admin_wuse_500m',
+    name: '5 亿无色小晶块',
+    tab: 'admin',
+    rarity: 'blue',
+    price: 1,
+    currency: 'gold',
+    tag: '测试',
+    icon: './assets/icons/items/item_crystal_white.webp',
+    desc: '内部测试专用：1 金币获得 5 亿无色小晶块，用于强化、技能消耗与副本测试。',
+    statHint: '无色小晶块 +500,000,000',
+    grantMaterials: [{ itemId: 'mat_wuse', count: ADMIN_SUPPLY_AMOUNT }],
+  },
+  {
+    id: 'admin_guard_999',
+    name: '装备强化保护券 ×999',
+    tab: 'admin',
+    rarity: 'pink',
+    price: 1,
+    currency: 'gold',
+    tag: '测试',
+    icon: './assets/cash/guard.webp',
+    desc: '内部测试专用：1 金币获得 999 张装备强化保护券。',
+    statHint: '装备强化保护券 +999',
+    grantMaterials: [{ itemId: 'mat_enhance_guard', count: 999 }],
+  },
+];
+
 export const CASH_CATALOG: readonly CashGoods[] = Object.freeze([
   ...PACK_GOODS,
   ...SET_PIECES,
@@ -847,6 +971,7 @@ export const CASH_CATALOG: readonly CashGoods[] = Object.freeze([
   ...CONSUMABLE_GOODS,
   ...CONTRACT_GOODS,
   ...BOX_GOODS,
+  ...ADMIN_GOODS,
 ]);
 
 export const CASH_TAB_DEFS: readonly { readonly id: CashTab; readonly label: string }[] = Object.freeze([
@@ -859,6 +984,7 @@ export const CASH_TAB_DEFS: readonly { readonly id: CashTab; readonly label: str
   { id: 'contract', label: '契约' },
   { id: 'pack', label: '礼包' },
   { id: 'box', label: '魔盒' },
+  { id: 'admin', label: '管理员' },
 ]);
 
 export interface CashWardrobeState {
@@ -985,10 +1111,19 @@ export function equipCashGoods(state: CashWardrobeState, item: CashGoods, option
   return `已获得「${item.name}」`;
 }
 
+export interface BuyCashGoodsOptions {
+  readonly option?: string;
+  readonly gold?: number;
+  readonly onSpendGold?: (amount: number) => boolean;
+  readonly onGrantGold?: (amount: number) => void;
+  readonly onGrantMaterial?: (itemId: string, count: number) => void;
+  readonly onSetLevel?: (level: number) => void;
+}
+
 export function buyCashGoods(
   state: CashWardrobeState,
   goodsId: string,
-  options: { option?: string; onGrantMaterial?: (itemId: string, count: number) => void } = {},
+  options: BuyCashGoodsOptions = {},
 ): { ok: boolean; message: string } {
   const item = findCashGoods(goodsId);
   if (!item) return { ok: false, message: '商品不存在' };
@@ -997,15 +1132,37 @@ export function buyCashGoods(
     const msg = equipCashGoods(state, item, options.option);
     return { ok: true, message: `已拥有，${msg}` };
   }
-  if (state.cera < item.price) {
-    return { ok: false, message: `点券不足（需要 ${item.price.toLocaleString('zh-CN')}，持有 ${state.cera.toLocaleString('zh-CN')}）` };
-  }
-  state.cera -= item.price;
 
+  if (item.currency === 'gold') {
+    const heldGold = options.gold ?? 0;
+    if (options.onSpendGold) {
+      if (!options.onSpendGold(item.price)) {
+        return { ok: false, message: `金币不足（需要 ${item.price.toLocaleString('zh-CN')} G，持有 ${heldGold.toLocaleString('zh-CN')} G）` };
+      }
+    } else if (heldGold < item.price) {
+      return { ok: false, message: `金币不足（需要 ${item.price.toLocaleString('zh-CN')} G，持有 ${heldGold.toLocaleString('zh-CN')} G）` };
+    }
+  } else {
+    if (state.cera < item.price) {
+      return { ok: false, message: `点券不足（需要 ${item.price.toLocaleString('zh-CN')}，持有 ${state.cera.toLocaleString('zh-CN')}）` };
+    }
+    state.cera -= item.price;
+  }
+
+  if (item.grantGold && options.onGrantGold) {
+    options.onGrantGold(item.grantGold);
+  }
+  if (item.grantCera) {
+    state.cera += item.grantCera;
+  }
   if (item.grantMaterials && options.onGrantMaterial) {
     for (const grant of item.grantMaterials) {
       options.onGrantMaterial(grant.itemId, grant.count);
     }
+  }
+  if (item.setLevel && options.onSetLevel) {
+    options.onSetLevel(item.setLevel);
+    return { ok: true, message: `购买成功！已使用「${item.name}」，角色已升至 Lv.${item.setLevel}` };
   }
 
   if (isEquipableCashGoods(item)) {

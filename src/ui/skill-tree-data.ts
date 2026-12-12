@@ -17,6 +17,7 @@ import { SLOT_COUNT, type SkillDef, type SkillSlots, type SkillType } from '../s
 import { DEFAULT_KEYMAP } from '../sim/input';
 import { type Keybinds } from '../sim/keybinds';
 import { SWORDMASTER_ACTIVE_SKILL_IDS, SWORDMASTER_PASSIVES } from '../sim/skills/swordmaster';
+import { LEVEL_CAP } from '../sim/stats/types';
 import { defaultSlotsFor, ELEMENT_LABELS, SKILL_TYPE_LABELS, skillRowOf, type SkillRow } from './skill-window-data';
 
 export type SkillCategoryTab = 'base' | 'job';
@@ -54,7 +55,8 @@ export interface SkillTreeState {
   slots: string[];
 }
 
-export const DEFAULT_MAX_SP = 3600;
+/** 70 级默认参考最大 SP（剑魂放弃一个 35/40 级技能后其余全满基准） */
+export const DEFAULT_MAX_SP = 10320;
 
 const SKILL_COMMANDS: Readonly<Record<string, string>> = Object.freeze({
   // 剑魂
@@ -298,26 +300,76 @@ export function skillCatalogFor(characterId: CharacterId): readonly SkillNode[] 
   return list;
 }
 
-export function createInitialSkillTree(characterId: CharacterId, initialSlots?: SkillSlots): SkillTreeState {
+/** 统计某职业全部技能从初始点满所需的总 SP */
+export function totalFullSkillSp(characterId: CharacterId): number {
+  return skillCatalogFor(characterId).reduce((sum, node) => sum + Math.max(0, node.maxLv - node.minLv) * node.spCost, 0);
+}
+
+/**
+ * 按「70 级满级时放弃一个 35 或 40 级技能、其余所有技能均可点满」计算总 SP，
+ * 并随角色等级（1..70）线性成长，70 级达到最大。
+ */
+export function maxSpForLevel(characterId: CharacterId, level: number = LEVEL_CAP): number {
+  const catalog = skillCatalogFor(characterId);
+  const fullCost = totalFullSkillSp(characterId);
+  const dropCandidates = catalog
+    .filter((node) => !node.isPassive && (node.learnLv === 35 || node.learnLv === 40))
+    .map((node) => Math.max(0, node.maxLv - node.minLv) * node.spCost);
+  const dropOneCost = dropCandidates.length > 0 ? Math.max(...dropCandidates) : 0;
+  const maxAtCap = Math.max(500, fullCost - dropOneCost);
+
+  const clampedLv = Math.max(1, Math.min(LEVEL_CAP, Math.floor(level)));
+  if (clampedLv >= LEVEL_CAP) return maxAtCap;
+  const ratio = (clampedLv - 1) / (LEVEL_CAP - 1);
+  // 1 级给 4% 起步 SP，每升一级稳定增加至 70 级达满值（5 的倍数对齐）
+  return Math.max(200, Math.round((maxAtCap * (0.04 + 0.96 * ratio)) / 5) * 5);
+}
+
+/** 统计当前技能树已消耗的总 SP */
+export function spentSpOf(state: Pick<SkillTreeState, 'characterId' | 'levels'>): number {
+  let spent = 0;
+  for (const node of skillCatalogFor(state.characterId)) {
+    const lv = state.levels[node.id] ?? 0;
+    if (lv > node.minLv) spent += (lv - node.minLv) * node.spCost;
+  }
+  return spent;
+}
+
+/** 角色等级变化（升级 / 满级胶囊 / 读取旧存档）时，按新等级同步最大 SP 与可用 SP */
+export function syncSkillTreeLevel(state: SkillTreeState, level: number = LEVEL_CAP): void {
+  const nextMax = maxSpForLevel(state.characterId, level);
+  const spent = spentSpOf(state);
+  state.maxSp = nextMax;
+  state.sp = Math.max(0, nextMax - spent);
+}
+
+export function createInitialSkillTree(characterId: CharacterId, initialSlots?: SkillSlots, level: number = LEVEL_CAP): SkillTreeState {
   const catalog = skillCatalogFor(characterId);
   const rawSlots = initialSlots && initialSlots.length ? initialSlots : defaultSlotsFor(characterId);
   const slotList: string[] = rawSlots.map((s) => s ?? '');
   while (slotList.length < SLOT_COUNT) slotList.push('');
+  const maxSp = maxSpForLevel(characterId, level);
   const levels: Record<string, number> = {};
-  let sp = DEFAULT_MAX_SP;
+  let sp = maxSp;
   for (const node of catalog) {
-    if (node.isBasic || slotList.includes(node.id) || node.isPassive) {
-      const initLv = node.isBasic ? 1 : Math.min(node.maxLv, node.isAwaken ? 3 : 5);
+    if (node.isBasic) {
+      levels[node.id] = 1;
+      continue;
+    }
+    if ((slotList.includes(node.id) || node.isPassive) && node.learnLv <= level) {
+      const targetLv = Math.min(node.maxLv, node.isAwaken ? 3 : 5);
+      const affordable = node.spCost > 0 ? Math.floor(sp / node.spCost) : targetLv;
+      const initLv = Math.min(targetLv, node.minLv + affordable);
       levels[node.id] = initLv;
       sp -= Math.max(0, initLv - node.minLv) * node.spCost;
     } else {
-      levels[node.id] = 0;
+      levels[node.id] = node.minLv;
     }
   }
   return {
     characterId,
-    sp: Math.max(200, sp),
-    maxSp: DEFAULT_MAX_SP,
+    sp: Math.max(0, sp),
+    maxSp,
     levels,
     cmdLocked: {},
     slots: slotList.slice(0, SLOT_COUNT),

@@ -4,17 +4,17 @@ import { SLOT_ACTIONS, SLOT_COUNT, SLOT_KEYS } from './combat/skills';
 import { keyLabel } from './keybinds';
 
 describe('输入映射', () => {
-  it('默认键位：WASD 移动、X 攻击、C 跳跃、Space 受身、123456 + 7890-= 快捷栏、Z 指令、I / K / M / J 面板', () => {
-    expect(actionForCode('KeyA')).toBe('left');
-    expect(actionForCode('KeyD')).toBe('right');
-    expect(actionForCode('KeyW')).toBe('up');
-    expect(actionForCode('KeyS')).toBe('down');
+  it('默认键位：方向键移动、X 攻击、C 跳跃、Space 受身、A-H + Q-Y 快捷栏、Z 指令、I / K / M / J 面板', () => {
+    expect(actionForCode('ArrowLeft')).toBe('left');
+    expect(actionForCode('ArrowRight')).toBe('right');
+    expect(actionForCode('ArrowUp')).toBe('up');
+    expect(actionForCode('ArrowDown')).toBe('down');
     expect(actionForCode('KeyX')).toBe('attack');
     expect(actionForCode('KeyC')).toBe('jump');
     expect(actionForCode('Space')).toBe('recover');
     expect(actionForCode('KeyZ')).toBe('command');
     expect(actionForCode('KeyV')).toBe('pet');
-    expect(['Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5', 'Digit6'].map((code) => actionForCode(code))).toEqual([
+    expect(['KeyA', 'KeyS', 'KeyD', 'KeyF', 'KeyG', 'KeyH'].map((code) => actionForCode(code))).toEqual([
       'skill1',
       'skill2',
       'skill3',
@@ -22,7 +22,7 @@ describe('输入映射', () => {
       'skill5',
       'skill6',
     ]);
-    expect(['Digit7', 'Digit8', 'Digit9', 'Digit0', 'Minus', 'Equal'].map((code) => actionForCode(code))).toEqual([
+    expect(['KeyQ', 'KeyW', 'KeyE', 'KeyR', 'KeyT', 'KeyY'].map((code) => actionForCode(code))).toEqual([
       'skill7',
       'skill8',
       'skill9',
@@ -36,9 +36,9 @@ describe('输入映射', () => {
     expect(actionForCode('KeyJ')).toBe('codex');
     expect(actionForCode('Escape')).toBe('pause');
     expect(actionForCode('Enter')).toBe('confirm');
-    // 原版方向键 / Q 未绑定
-    expect(actionForCode('ArrowLeft')).toBeUndefined();
-    expect(actionForCode('KeyQ')).toBeUndefined();
+    // 数字 1/2 留给药水栏，未绑定到规则层动作
+    expect(actionForCode('Digit1')).toBeUndefined();
+    expect(actionForCode('Digit2')).toBeUndefined();
     expect(actionForCode('F13')).toBeUndefined();
     expect(actionForCode('KeyB')).toBeUndefined();
   });
@@ -64,10 +64,10 @@ describe('输入映射', () => {
 
   it('按下产生边沿；系统重复 keydown 不产生新边沿；endStep 清空边沿但保持按住', () => {
     const state = createInputState();
-    expect(pressCode(state, 'KeyD')).toBe('right');
+    expect(pressCode(state, 'ArrowRight')).toBe('right');
     expect(isDown(state, 'right')).toBe(true);
     expect(wasPressed(state, 'right')).toBe(true);
-    pressCode(state, 'KeyD');
+    pressCode(state, 'ArrowRight');
     expect(wasPressed(state, 'right')).toBe(true);
     endStep(state);
     expect(wasPressed(state, 'right')).toBe(false);
@@ -75,25 +75,25 @@ describe('输入映射', () => {
   });
 
   it('同一动作绑了两个键：松开一个仍按住，全部松开才抬起', () => {
-    const map: KeyMap = { ...DEFAULT_KEYMAP, left: ['KeyA', 'Delete'] };
+    const map: KeyMap = { ...DEFAULT_KEYMAP, left: ['ArrowLeft', 'Delete'] };
     const state = createInputState();
     pressCode(state, 'Delete', map);
-    pressCode(state, 'KeyA', map);
+    pressCode(state, 'ArrowLeft', map);
     expect(releaseCode(state, 'Delete')).toBe('left');
     expect(isDown(state, 'left')).toBe(true);
-    expect(releaseCode(state, 'KeyA')).toBe('left');
+    expect(releaseCode(state, 'ArrowLeft')).toBe('left');
     expect(isDown(state, 'left')).toBe(false);
-    expect(releaseCode(state, 'KeyA')).toBeUndefined();
+    expect(releaseCode(state, 'ArrowLeft')).toBeUndefined();
   });
 
   it('读帧：方向按合成，对向键同时按下相互抵消', () => {
     const state = createInputState();
-    pressCode(state, 'KeyA');
-    pressCode(state, 'KeyW');
+    pressCode(state, 'ArrowLeft');
+    pressCode(state, 'ArrowUp');
     let frame = readFrame(state);
     expect(frame.moveX).toBe(-1);
     expect(frame.moveY).toBe(-1);
-    pressCode(state, 'KeyD');
+    pressCode(state, 'ArrowRight');
     frame = readFrame(state);
     expect(frame.moveX).toBe(0);
     expect(frame.moveY).toBe(-1);
@@ -106,7 +106,7 @@ describe('输入映射', () => {
     expect(pressCode(state, 'KeyB', remap)).toBe('jump');
     expect(pressCode(state, 'KeyC', remap)).toBeUndefined();
     expect(pressCode(state, 'KeyP', remap)).toBe('left');
-    expect(pressCode(state, 'Digit8', remap)).toBe('skill8');
+    expect(pressCode(state, 'KeyW', remap)).toBe('skill8');
     expect(isDown(state, 'jump')).toBe(true);
   });
 
@@ -122,7 +122,7 @@ describe('输入映射', () => {
 
   it('releaseAll 清空全部按住状态（失焦用）', () => {
     const state = createInputState();
-    pressCode(state, 'KeyD');
+    pressCode(state, 'ArrowRight');
     pressAction(state, 'attack');
     releaseAll(state);
     expect(readFrame(state).moveX).toBe(0);

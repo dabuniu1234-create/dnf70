@@ -35,6 +35,7 @@ export interface CashShopOptions extends ScreenOptions {
   characterId: CharacterId;
   bag: EquipmentBag;
   wardrobe: CashWardrobeState;
+  onSetLevel?: (level: number) => void;
   onChange?: () => void;
   onClose: () => void;
 }
@@ -176,7 +177,7 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
   const tabs = el('div', 'cash-tabs');
   const tabButtons = new Map<CashTab, HTMLButtonElement>();
   for (const def of CASH_TAB_DEFS) {
-    const tabBtn = button(def.label, 'cash-tab');
+    const tabBtn = button(def.label, `cash-tab${def.id === 'admin' ? ' is-admin' : ''}`);
     tabBtn.dataset.tab = def.id;
     tabBtn.addEventListener('click', () => {
       if (activeTab === def.id) return;
@@ -205,6 +206,11 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
 
   panel.append(closeBtn, head, tabs, body);
   mount.stagger();
+
+  function formatGoodsPrice(item: CashGoods): string {
+    if (item.price === 0) return '免费';
+    return `${formatNumber(item.price)} ${item.currency === 'gold' ? '金币' : '点券'}`;
+  }
 
   function renderWalletAndTabs(): void {
     ceraText.textContent = `${formatNumber(wardrobe.cera)} 点券`;
@@ -267,7 +273,7 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
       nm.dataset.rarity = item.rarity;
       const pr = el('div', 'cash-card-price');
       if (item.basePrice) pr.appendChild(el('s', '', formatNumber(item.basePrice)));
-      pr.appendChild(el('span', '', item.price === 0 ? '免费' : `${formatNumber(item.price)} 点券`));
+      pr.appendChild(el('span', '', formatGoodsPrice(item)));
       meta.append(nm, pr);
       if (item.wholeSet || item.bundleSet) meta.appendChild(el('div', 'cash-card-desc', item.statHint));
       card.appendChild(meta);
@@ -351,10 +357,20 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
     const priceLine = el('div', 'cash-buy-price');
     priceLine.append(
       el('span', '', selOwned ? '状态：已拥有' : '售价'),
-      el('strong', '', sel.price === 0 ? '免费' : `${formatNumber(sel.price)} 点券`),
+      el('strong', '', formatGoodsPrice(sel)),
     );
-    const btnText = selEquipped ? '穿戴中' : selOwned ? '穿戴' : sel.price === 0 ? '免费领取' : isEquipableCashGoods(sel) ? '购买并穿戴' : '立即购买';
-    const affordable = selOwned || wardrobe.cera >= sel.price;
+    const btnText = selEquipped
+      ? '穿戴中'
+      : selOwned
+        ? '穿戴'
+        : sel.price === 0
+          ? '免费领取'
+          : sel.setLevel
+            ? '购买并使用'
+            : isEquipableCashGoods(sel)
+              ? '购买并穿戴'
+              : '立即购买';
+    const affordable = selOwned || (sel.currency === 'gold' ? bag.wallet.gold >= sel.price : wardrobe.cera >= sel.price);
     const buyBtn = button(btnText, `btn btn-primary cash-buy-btn${affordable ? '' : ' is-disabled'}`);
     buyBtn.dataset.action = 'cash-buy';
     buyBtn.disabled = !affordable;
@@ -364,7 +380,11 @@ export function showCashShopScreen(options: CashShopOptions): CashShopHandle {
       } else {
         notice = buyCashGoods(wardrobe, sel.id, {
           option: selectedOption,
+          gold: bag.wallet.gold,
+          onSpendGold: (amount) => bag.spendGold(amount),
+          onGrantGold: (amount) => bag.addGold(amount),
           onGrantMaterial: (itemId, count) => bag.addMaterial(itemId, count),
+          onSetLevel: options.onSetLevel,
         }).message;
       }
       options.onChange?.();

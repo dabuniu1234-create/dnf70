@@ -44,7 +44,7 @@ export interface EquippedPlusChange {
 export class EquipmentBag {
   state: BagState;
   private readonly registry: EquipmentRegistry;
-  private readonly deps: BagDeps;
+  private deps: BagDeps;
   private readonly uidPrefix: string;
   private cached: { loadout: Loadout; result: LoadoutResult } | undefined;
 
@@ -234,6 +234,11 @@ export class EquipmentBag {
       changes.push({ slot, uid: item.uid, field, from, to: target });
     }
     return changes;
+  }
+
+  /** 角色升级后同步背包穿戴等级校验上限（如使用满级胶囊） */
+  setCharacterLevel(level: number): void {
+    this.deps = { ...this.deps, characterLevel: Math.max(1, Math.floor(level)) };
   }
 
   // ---------- 金币 / 材料 ----------

@@ -1,7 +1,7 @@
 /**
  * 多房间地下城关卡推进（纯规则层，零浏览器/Phaser 依赖）。
  *
- * 为全部 5 个地下城生成 3～4 间递增波次，末尾为对应领主 Boss 房，
+ * 为全部 5 个地下城生成 3 间递增波次（普通房 15 只怪群刷、末尾领主 Boss 房 5 只怪：1 领主 + 4 护卫），
  * 复用现有舞台主题与 2.5D 坐标体系。
  */
 
@@ -39,6 +39,10 @@ export interface DungeonRunState {
   cleared: boolean;
 }
 
+/** 推荐普通房间怪物总数（15 只群刷爽感）与 Boss 房间总数（1 领主 + 4 护卫 = 5 只） */
+export const NORMAL_ROOM_MONSTER_COUNT = 15;
+export const BOSS_ROOM_MONSTER_COUNT = 5;
+
 const PALETTES = {
   ghost: { body: 0x5da7b8, dark: 0x26444e, accent: 0xb6fff6 },
   pirate: { body: 0xc26e48, dark: 0x4f291c, accent: 0xf4c876 },
@@ -49,11 +53,11 @@ const PALETTES = {
   bossVoid: { body: 0x7a4de0, dark: 0x2c1759, accent: 0x88f0ff },
 } as const satisfies Record<string, MonsterPaletteSpec>;
 
-function mob(name: string, x: number, y: number, hp: number, palette: MonsterPaletteSpec, attackDamage = 150): MonsterSpawnSpec {
+function mob(name: string, x: number, y: number, hp: number, palette: MonsterPaletteSpec, attackDamage = 105): MonsterSpawnSpec {
   return { name, role: 'mob', x, y, hp, pdef: 4200, mdef: 4200, attackDamage, scale: 1, palette };
 }
 
-function elite(name: string, x: number, y: number, hp: number, palette: MonsterPaletteSpec, attackDamage = 260): MonsterSpawnSpec {
+function elite(name: string, x: number, y: number, hp: number, palette: MonsterPaletteSpec, attackDamage = 240): MonsterSpawnSpec {
   return { name, role: 'elite', x, y, hp, pdef: 8500, mdef: 8500, attackDamage, scale: 1.2, palette };
 }
 
@@ -61,145 +65,233 @@ function boss(name: string, x: number, y: number, hp: number, palette: MonsterPa
   return { name, role: 'boss', x, y, hp, pdef: 16_000, mdef: 16_000, attackDamage, scale: 1.46, palette };
 }
 
+interface MobArchetype {
+  readonly name: string;
+  readonly hp: number;
+  readonly palette: MonsterPaletteSpec;
+  readonly attackDamage?: number;
+}
+
+/** 15 只小怪的三排错落站位（x: 450..1030，y: 30..118，便于大技能一波聚怪割草） */
+const PACK_15_SLOTS: readonly (readonly [number, number])[] = [
+  [460, 42],
+  [520, 74],
+  [480, 108],
+  [585, 34],
+  [615, 64],
+  [595, 96],
+  [685, 48],
+  [715, 82],
+  [690, 114],
+  [785, 38],
+  [815, 72],
+  [795, 104],
+  [895, 46],
+  [935, 80],
+  [985, 110],
+];
+
+/** 构造 15 只普通房怪群（可选在中后排嵌入 1 只领队精英） */
+function buildNormalRoomSpawns(
+  archetypes: readonly MobArchetype[],
+  leadElite?: { name: string; hp: number; palette: MonsterPaletteSpec; attackDamage: number },
+): MonsterSpawnSpec[] {
+  const out: MonsterSpawnSpec[] = [];
+  const eliteSlot = leadElite ? 10 : -1; // 第 11 个位置（x=815, y=72 中轴核心位）
+  for (let i = 0; i < PACK_15_SLOTS.length; i++) {
+    const [x, y] = PACK_15_SLOTS[i]!;
+    if (i === eliteSlot && leadElite) {
+      out.push(elite(leadElite.name, x, y, leadElite.hp, leadElite.palette, leadElite.attackDamage));
+      continue;
+    }
+    const arch = archetypes[i % archetypes.length]!;
+    out.push(mob(arch.name, x, y, arch.hp, arch.palette, arch.attackDamage ?? 105));
+  }
+  return out;
+}
+
+/** 构造 Boss 房 5 只怪（4 只护卫呈扇形布阵 + 1 只领主压轴） */
+function buildBossRoomSpawns(
+  guardArch: readonly MobArchetype[],
+  leadBoss: { name: string; hp: number; palette: MonsterPaletteSpec; attackDamage: number },
+): MonsterSpawnSpec[] {
+  const guardCoords: readonly (readonly [number, number])[] = [
+    [600, 42],
+    [640, 106],
+    [760, 38],
+    [775, 110],
+  ];
+  const guards = guardCoords.map(([x, y], idx) => {
+    const arch = guardArch[idx % guardArch.length]!;
+    return mob(arch.name, x, y, arch.hp, arch.palette, arch.attackDamage ?? 120);
+  });
+  return [...guards, boss(leadBoss.name, 910, 74, leadBoss.hp, leadBoss.palette, leadBoss.attackDamage)];
+}
+
 const DUNGEON_PLANS: Readonly<Record<string, readonly DungeonRoomPlan[]>> = {
   'ghost-train': [
     {
       name: '车厢前段 · 幽魂聚集',
       isBoss: false,
-      spawns: [
-        mob('诅咒水手', 540, 48, 3600, PALETTES.ghost),
-        mob('诅咒水手', 720, 88, 3600, PALETTES.ghost),
-        mob('亡灵炮手', 860, 62, 4000, PALETTES.ghost),
-      ],
+      spawns: buildNormalRoomSpawns([
+        { name: '诅咒水手', hp: 2000, palette: PALETTES.ghost, attackDamage: 95 },
+        { name: '亡灵炮手', hp: 2200, palette: PALETTES.ghost, attackDamage: 105 },
+        { name: '幽灵船员', hp: 2100, palette: PALETTES.void, attackDamage: 100 },
+      ]),
     },
     {
       name: '车厢中段 · 列车长警卫',
       isBoss: false,
-      spawns: [
-        mob('幽灵船员', 580, 52, 4200, PALETTES.ghost),
-        elite('列车长拉宾特', 790, 74, 7200, PALETTES.void, 290),
-        mob('幽灵船员', 920, 96, 4200, PALETTES.ghost),
-      ],
+      spawns: buildNormalRoomSpawns(
+        [
+          { name: '幽灵船员', hp: 2300, palette: PALETTES.ghost, attackDamage: 105 },
+          { name: '恶灵水手长', hp: 2500, palette: PALETTES.void, attackDamage: 115 },
+        ],
+        { name: '列车长拉宾特', hp: 7200, palette: PALETTES.void, attackDamage: 260 },
+      ),
     },
     {
       name: '末节车厢 · 巨灵布鲁',
       isBoss: true,
-      spawns: [
-        mob('鬼魂随从', 620, 46, 4400, PALETTES.ghost),
-        boss('巨灵布鲁', 880, 74, 15_000, PALETTES.bossVoid, 460),
-      ],
+      spawns: buildBossRoomSpawns(
+        [
+          { name: '鬼魂随从', hp: 2800, palette: PALETTES.ghost, attackDamage: 120 },
+          { name: '深渊鬼火', hp: 2600, palette: PALETTES.void, attackDamage: 125 },
+        ],
+        { name: '巨灵布鲁', hp: 15_000, palette: PALETTES.bossVoid, attackDamage: 460 },
+      ),
     },
   ],
   'pirates-train': [
     {
       name: '货舱甲板 · 海贼喽啰',
       isBoss: false,
-      spawns: [
-        mob('黑鳞海贼', 540, 50, 3400, PALETTES.pirate),
-        mob('黑鳞火枪手', 740, 92, 3600, PALETTES.pirate),
-        mob('黑鳞海贼', 880, 64, 3400, PALETTES.pirate),
-      ],
+      spawns: buildNormalRoomSpawns([
+        { name: '黑鳞海贼', hp: 1900, palette: PALETTES.pirate, attackDamage: 92 },
+        { name: '黑鳞火枪手', hp: 2100, palette: PALETTES.pirate, attackDamage: 102 },
+        { name: '海贼水手', hp: 2000, palette: PALETTES.pirate, attackDamage: 96 },
+      ]),
     },
     {
       name: '动力室 · 副船长突袭',
       isBoss: false,
-      spawns: [
-        mob('海贼爆破兵', 590, 54, 4100, PALETTES.pirate),
-        elite('鳄鱼副船长', 800, 72, 6800, PALETTES.bossCrimson, 280),
-        mob('黑鳞火枪手', 940, 92, 3800, PALETTES.pirate),
-      ],
+      spawns: buildNormalRoomSpawns(
+        [
+          { name: '海贼爆破兵', hp: 2200, palette: PALETTES.pirate, attackDamage: 108 },
+          { name: '黑鳞火枪手', hp: 2150, palette: PALETTES.pirate, attackDamage: 105 },
+        ],
+        { name: '鳄鱼副船长', hp: 6800, palette: PALETTES.bossCrimson, attackDamage: 255 },
+      ),
     },
     {
       name: '驾驶舱 · 黑鳞莫贝尼',
       isBoss: true,
-      spawns: [
-        mob('近卫海贼', 620, 52, 4200, PALETTES.pirate),
-        boss('黑鳞莫贝尼', 890, 74, 14_500, PALETTES.bossCrimson, 440),
-      ],
+      spawns: buildBossRoomSpawns(
+        [
+          { name: '近卫海贼', hp: 2700, palette: PALETTES.pirate, attackDamage: 118 },
+          { name: '甲板火炮手', hp: 2600, palette: PALETTES.pirate, attackDamage: 122 },
+        ],
+        { name: '黑鳞莫贝尼', hp: 14_500, palette: PALETTES.bossCrimson, attackDamage: 440 },
+      ),
     },
   ],
   'painful-village': [
     {
       name: '列瑟芬外围 · 感染民兵',
       isBoss: false,
-      spawns: [
-        mob('染疫盗贼', 540, 48, 3800, PALETTES.plague),
-        mob('疫病犬', 710, 86, 3600, PALETTES.plague),
-        mob('染疫盗贼', 870, 60, 3800, PALETTES.plague),
-      ],
+      spawns: buildNormalRoomSpawns([
+        { name: '染疫盗贼', hp: 2100, palette: PALETTES.plague, attackDamage: 98 },
+        { name: '疫病犬', hp: 1950, palette: PALETTES.plague, attackDamage: 95 },
+        { name: '感染民兵', hp: 2200, palette: PALETTES.plague, attackDamage: 104 },
+      ]),
     },
     {
       name: '广场中心 · 刀疤鼠群',
       isBoss: false,
-      spawns: [
-        mob('变异鼠兵', 570, 50, 4300, PALETTES.plague),
-        elite('公爵尤里斯', 790, 72, 7800, PALETTES.void, 310),
-        mob('变异鼠兵', 940, 95, 4300, PALETTES.plague),
-      ],
+      spawns: buildNormalRoomSpawns(
+        [
+          { name: '变异鼠兵', hp: 2350, palette: PALETTES.plague, attackDamage: 108 },
+          { name: '染疫狂徒', hp: 2450, palette: PALETTES.plague, attackDamage: 112 },
+        ],
+        { name: '公爵尤里斯', hp: 7800, palette: PALETTES.void, attackDamage: 280 },
+      ),
     },
     {
       name: '瘟疫祭坛 · 黑色瘟疫狄瑞吉',
       isBoss: true,
-      spawns: [
-        mob('瘟疫幻影', 630, 54, 4800, PALETTES.plague),
-        boss('黑色瘟疫狄瑞吉', 880, 72, 16_500, PALETTES.bossVoid, 490),
-      ],
+      spawns: buildBossRoomSpawns(
+        [
+          { name: '瘟疫幻影', hp: 3000, palette: PALETTES.plague, attackDamage: 125 },
+          { name: '污秽之影', hp: 2900, palette: PALETTES.void, attackDamage: 128 },
+        ],
+        { name: '黑色瘟疫狄瑞吉', hp: 16_500, palette: PALETTES.bossVoid, attackDamage: 490 },
+      ),
     },
   ],
   'creeping-city': [
     {
       name: '异界入口 · 蜥蜴守卫',
       isBoss: false,
-      spawns: [
-        mob('龙人战士', 550, 52, 4000, PALETTES.void),
-        mob('龙人巫师', 740, 88, 3900, PALETTES.void),
-        mob('龙人战士', 890, 62, 4000, PALETTES.void),
-      ],
+      spawns: buildNormalRoomSpawns([
+        { name: '龙人战士', hp: 2200, palette: PALETTES.void, attackDamage: 105 },
+        { name: '龙人巫师', hp: 2100, palette: PALETTES.void, attackDamage: 108 },
+        { name: '异界斥候', hp: 2150, palette: PALETTES.void, attackDamage: 102 },
+      ]),
     },
     {
       name: '献祭走廊 · 傀儡阵',
       isBoss: false,
-      spawns: [
-        mob('异界傀儡', 580, 52, 4500, PALETTES.void),
-        elite('伪装者卡米尔', 810, 74, 8200, PALETTES.bossVoid, 320),
-        mob('龙人巫师', 950, 92, 4400, PALETTES.void),
-      ],
+      spawns: buildNormalRoomSpawns(
+        [
+          { name: '异界傀儡', hp: 2450, palette: PALETTES.void, attackDamage: 112 },
+          { name: '龙人巫师', hp: 2350, palette: PALETTES.void, attackDamage: 115 },
+        ],
+        { name: '伪装者卡米尔', hp: 8200, palette: PALETTES.bossVoid, attackDamage: 290 },
+      ),
     },
     {
       name: '混沌王座 · 贝里斯克',
       isBoss: true,
-      spawns: [
-        mob('混沌祭司', 640, 52, 4800, PALETTES.void),
-        boss('贝里斯克', 890, 74, 17_500, PALETTES.bossCrimson, 510),
-      ],
+      spawns: buildBossRoomSpawns(
+        [
+          { name: '混沌祭司', hp: 3100, palette: PALETTES.void, attackDamage: 130 },
+          { name: '暗黑蜥蜴卫', hp: 3000, palette: PALETTES.void, attackDamage: 126 },
+        ],
+        { name: '贝里斯克', hp: 17_500, palette: PALETTES.bossCrimson, attackDamage: 510 },
+      ),
     },
   ],
   'goblin-kingdom': [
     {
       name: '哥布林营地 · 前哨警卫',
       isBoss: false,
-      spawns: [
-        mob('哥布林士兵', 530, 48, 3500, PALETTES.goblin),
-        mob('哥布林投掷手', 700, 86, 3400, PALETTES.goblin),
-        mob('哥布林工兵', 860, 60, 3700, PALETTES.goblin),
-      ],
+      spawns: buildNormalRoomSpawns([
+        { name: '哥布林士兵', hp: 1950, palette: PALETTES.goblin, attackDamage: 92 },
+        { name: '哥布林投掷手', hp: 1900, palette: PALETTES.goblin, attackDamage: 96 },
+        { name: '哥布林工兵', hp: 2050, palette: PALETTES.goblin, attackDamage: 100 },
+      ]),
     },
     {
       name: '油罐陷阱区 · 守护队长',
       isBoss: false,
-      spawns: [
-        mob('疯狂哥布林', 580, 52, 4200, PALETTES.goblin),
-        elite('哥布林守卫队长', 800, 74, 7600, PALETTES.pirate, 300),
-        mob('哥布林投掷手', 940, 90, 3900, PALETTES.goblin),
-      ],
+      spawns: buildNormalRoomSpawns(
+        [
+          { name: '疯狂哥布林', hp: 2300, palette: PALETTES.goblin, attackDamage: 108 },
+          { name: '哥布林投掷手', hp: 2150, palette: PALETTES.goblin, attackDamage: 104 },
+        ],
+        { name: '哥布林守卫队长', hp: 7600, palette: PALETTES.pirate, attackDamage: 270 },
+      ),
     },
     {
       name: '王座大厅 · 哥布林王高格',
       isBoss: true,
-      spawns: [
-        mob('近卫哥布林', 620, 50, 4600, PALETTES.goblin),
-        boss('哥布林王高格', 890, 74, 17_000, PALETTES.bossCrimson, 500),
-      ],
+      spawns: buildBossRoomSpawns(
+        [
+          { name: '近卫哥布林', hp: 2950, palette: PALETTES.goblin, attackDamage: 122 },
+          { name: '王座炮手', hp: 2800, palette: PALETTES.pirate, attackDamage: 125 },
+        ],
+        { name: '哥布林王高格', hp: 17_000, palette: PALETTES.bossCrimson, attackDamage: 500 },
+      ),
     },
   ],
 };

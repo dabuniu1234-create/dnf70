@@ -130,8 +130,8 @@ describe('狂战士数据表 · 完整性', () => {
   });
 
   it('默认键位表（※ 设计值，与 berserker.md §6.2 一致）：槽位 → 工程默认键（SLOT_KEYS）→ 技能', () => {
-    // 工程默认键位（2026-12-08 起与剑魂一致，见 src/sim/combat/skills.ts SLOT_KEYS）：X 普攻、快捷栏 1 = 1–6、快捷栏 2 = 7 8 9 0 - =、Z 指令槽
-    expect(SLOT_KEYS).toEqual(['X', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'Z']);
+    // 工程默认键位（端游经典布局，见 src/sim/combat/skills.ts SLOT_KEYS）：X 普攻、快捷栏 1 = A S D F G H、快捷栏 2 = Q W E R T Y、Z 指令槽
+    expect(SLOT_KEYS).toEqual(['X', 'A', 'S', 'D', 'F', 'G', 'H', 'Q', 'W', 'E', 'R', 'T', 'Y', 'Z']);
     const keyOfSlot = (page: readonly (string | null)[], slot: number): string | null => page[slot] ?? null;
     const damage = BERSERKER_SLOT_PAGES.damage;
     const blood = BERSERKER_SLOT_PAGES.blood;
@@ -164,17 +164,17 @@ describe('狂战士数据表 · 完整性', () => {
       [12, BZ.miehunZhishou],
       [COMMAND_SLOT, BZ.moyuXuesha],
     ]);
-    // 反向：按技能查键，与文档 §6.2 的「键」列逐格一致
+    // 反向：按技能查键，与端游默认 SLOT_KEYS（A-H / Q-Y）逐格一致
     const keyOf = (skillId: string, page: readonly (string | null)[]): string => SLOT_KEYS[page.indexOf(skillId)]!;
-    expect(keyOf(BZ.bengshan, damage)).toBe('1');
-    expect(keyOf(BZ.daxi, damage)).toBe('6');
-    expect(keyOf(BZ.shihunZhishou, damage)).toBe('7');
-    expect(keyOf(BZ.yuxueZhinu, damage)).toBe('0');
-    expect(keyOf(BZ.moshaXueyun, damage)).toBe('-');
-    expect(keyOf(BZ.xuemoShitian, damage)).toBe('=');
+    expect(keyOf(BZ.bengshan, damage)).toBe('A');
+    expect(keyOf(BZ.daxi, damage)).toBe('H');
+    expect(keyOf(BZ.shihunZhishou, damage)).toBe('Q');
+    expect(keyOf(BZ.yuxueZhinu, damage)).toBe('R');
+    expect(keyOf(BZ.moshaXueyun, damage)).toBe('T');
+    expect(keyOf(BZ.xuemoShitian, damage)).toBe('Y');
     expect(keyOf(BZ.moyuXuesha, damage)).toBe('Z');
-    expect(keyOf(BZ.baozou, blood)).toBe('7');
-    expect(keyOf(BZ.siwangKangju, blood)).toBe('0');
+    expect(keyOf(BZ.baozou, blood)).toBe('Q');
+    expect(keyOf(BZ.siwangKangju, blood)).toBe('R');
   });
 
   it('核心口径：damageFlat = 独立×k 的 k×1000；双刀变体 CD 更短且名称不变', () => {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buyCashGoods,
+  CASH_CATALOG,
+  CASH_TAB_DEFS,
   createInitialWardrobeState,
   equipCashGoods,
   findCashGoods,
@@ -9,18 +11,21 @@ import {
 } from '../data/cash-shop';
 import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
 import { createRng } from '../sim/rng';
-import { previewEnhance } from '../sim/equipment';
+import { EquipmentBag, previewEnhance } from '../sim/equipment';
 import { compareItemWithEquipped, createEpic12Bag } from './inventory-data';
 import {
   clearSkillSlot,
   createInitialSkillTree,
+  maxSpForLevel,
   placeSkillInSlot,
   resetSkillTree,
   skillAutoLearn,
   skillCatalogFor,
   skillDown,
   skillUp,
+  syncSkillTreeLevel,
   toggleCommandLock,
+  totalFullSkillSp,
 } from './skill-tree-data';
 
 describe('createEpic12Bag · +12 全身史诗与对比', () => {
@@ -118,6 +123,31 @@ describe('技能树加点 / 指令锁 / 技能栏配置', () => {
     expect(placeSkillInSlot(tree, 5, 'as_wave').ok).toBe(true);
     expect(tree.slots[5]).toBe('as_wave');
   });
+
+  it('SP 随等级 1→70 提升，70 级达到最大且满足放弃一个 35/40 级技能后其余全部点满', () => {
+    for (const cid of ['swordmaster', 'berserker', 'asura'] as const) {
+      const sp1 = maxSpForLevel(cid, 1);
+      const sp35 = maxSpForLevel(cid, 35);
+      const sp70 = maxSpForLevel(cid, 70);
+      expect(sp1).toBeLessThan(sp35);
+      expect(sp35).toBeLessThan(sp70);
+
+      const full = totalFullSkillSp(cid);
+      const dropMax = Math.max(
+        ...skillCatalogFor(cid)
+          .filter((n) => !n.isPassive && (n.learnLv === 35 || n.learnLv === 40))
+          .map((n) => (n.maxLv - n.minLv) * n.spCost),
+      );
+      expect(sp70).toBe(full - dropMax);
+    }
+
+    // 1 级角色升级到 70 级（例如吃满级胶囊）自动同步补足 SP
+    const tree = createInitialSkillTree('swordmaster', undefined, 1);
+    const spBefore = tree.sp;
+    syncSkillTreeLevel(tree, 70);
+    expect(tree.maxSp).toBe(maxSpForLevel('swordmaster', 70));
+    expect(tree.sp).toBeGreaterThan(spBefore + 9000);
+  });
 });
 
 describe('点券商城购买与试穿衣柜', () => {
@@ -159,5 +189,61 @@ describe('点券商城购买与试穿衣柜', () => {
     const summerSet = findCashGoods('set_summer')!;
     equipCashGoods(wardrobe, summerSet);
     expect(wardrobe.equippedAvatarSet).toBe('summer');
+  });
+
+  it('管理员页签支持 1 金币购买 5 亿金币/点券/炉岩碳/矛盾/无色与 70 级满级胶囊', () => {
+    expect(CASH_TAB_DEFS.some((t) => t.id === 'admin' && t.label === '管理员')).toBe(true);
+    const adminGoods = CASH_CATALOG.filter((g) => g.tab === 'admin');
+    expect(adminGoods.length).toBeGreaterThanOrEqual(7);
+    expect(adminGoods.every((g) => g.currency === 'gold' && g.price === 1)).toBe(true);
+
+    // 0 金币时禁止购买且不发放
+    const poorBag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 1 }, { gold: 0 });
+    const poorWardrobe = createInitialWardrobeState();
+    const failRes = buyCashGoods(poorWardrobe, 'admin_gold_500m', {
+      gold: poorBag.wallet.gold,
+      onSpendGold: (n) => poorBag.spendGold(n),
+      onGrantGold: (n) => poorBag.addGold(n),
+    });
+    expect(failRes.ok).toBe(false);
+    expect(poorBag.wallet.gold).toBe(0);
+
+    // 10 金币逐项购买管理员商品
+    const bag = EquipmentBag.create(EQUIPMENT_REGISTRY, { characterLevel: 1 }, { gold: 10 });
+    const wardrobe = createInitialWardrobeState();
+    let currentLevel = 1;
+    const opts = () => ({
+      gold: bag.wallet.gold,
+      onSpendGold: (n: number) => bag.spendGold(n),
+      onGrantGold: (n: number) => bag.addGold(n),
+      onGrantMaterial: (id: string, n: number) => bag.addMaterial(id, n),
+      onSetLevel: (lv: number) => {
+        currentLevel = lv;
+        bag.setCharacterLevel(lv);
+      },
+    });
+
+    expect(buyCashGoods(wardrobe, 'admin_gold_500m', opts()).ok).toBe(true);
+    expect(bag.wallet.gold).toBe(500_000_009);
+
+    expect(buyCashGoods(wardrobe, 'admin_cera_500m', opts()).ok).toBe(true);
+    expect(wardrobe.cera).toBe(INITIAL_CERA + 500_000_000);
+
+    expect(buyCashGoods(wardrobe, 'admin_luyan_500m', opts()).ok).toBe(true);
+    expect(bag.wallet.materials[MATERIAL.luyan]).toBe(500_000_000);
+
+    expect(buyCashGoods(wardrobe, 'admin_maodun_500m', opts()).ok).toBe(true);
+    expect(bag.wallet.materials[MATERIAL.maodun]).toBe(500_000_000);
+
+    expect(buyCashGoods(wardrobe, 'admin_wuse_500m', opts()).ok).toBe(true);
+    expect(bag.wallet.materials[MATERIAL.wuse]).toBe(500_000_000);
+
+    // 1 级背包穿戴 Lv.55 武器原本被拒，吃 70 级满级胶囊后立即可穿
+    const ep = bag.add('ss_qiannian');
+    expect(() => bag.equipFromBag(ep.uid, 'weapon')).toThrow();
+    const lvRes = buyCashGoods(wardrobe, 'admin_level_70', opts());
+    expect(lvRes.ok).toBe(true);
+    expect(currentLevel).toBe(70);
+    expect(bag.equipFromBag(ep.uid, 'weapon').slot).toBe('weapon');
   });
 });

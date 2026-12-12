@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DUNGEON_LIST, getDungeon } from '../data/dungeons';
+import { EQUIPMENT_REGISTRY } from '../data/equipment/catalog';
+import { createRng } from '../sim/rng';
 import {
   FLOW_SCENE,
   launchFor,
@@ -7,6 +9,7 @@ import {
   MAX_FATIGUE,
   objectiveFor,
   readGameLaunch,
+  rollClearRewards,
   rollDrops,
   scoreRun,
   TOWN_NPCS,
@@ -71,6 +74,27 @@ describe('flow-data（UI 流程占位数据）', () => {
     expect(rollDrops('otherworld', 'S')[0]?.count).toBe(3);
     expect(rollDrops('otherworld', 'A')[0]?.count).toBe(2);
     expect(rollDrops('otherworld', 'B')[0]?.count).toBe(1);
+  });
+
+  it('通关随机翻牌奖励：失败无掉落，通关含随机材料与最多 3 件不重复武器图谱/装备', () => {
+    const rng = createRng(777);
+    expect(rollClearRewards('normal', 'F', rng, EQUIPMENT_REGISTRY)).toEqual([]);
+    let maxEquip = 0;
+    let tripleCount = 0;
+    const seenEquips = new Set<string>();
+    for (let i = 0; i < 600; i++) {
+      const rewards = rollClearRewards('normal', 'S', rng, EQUIPMENT_REGISTRY);
+      const equips = rewards.filter((r) => r.kind === 'equipment');
+      expect(equips.length).toBeLessThanOrEqual(3);
+      if (equips.length > maxEquip) maxEquip = equips.length;
+      if (equips.length === 3) tripleCount++;
+      const ids = equips.map((r) => r.itemId);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) if (id) seenEquips.add(id);
+    }
+    expect(maxEquip).toBe(3);
+    expect(tripleCount / 600).toBeLessThan(0.1);
+    expect(seenEquips.size).toBeGreaterThan(40);
   });
 
   it('场景键与疲劳上限是稳定常量', () => {

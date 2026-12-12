@@ -72,7 +72,19 @@ export function showResultScreen(options: ResultScreenOptions): ScreenHandle {
 
   // 掉落
   const drops = el('div', 'drop-box');
-  drops.appendChild(el('div', 'drop-title', cleared ? '掉落（示例 · 真实掉落表随后续任务接入）' : quit ? '掉落（中途退出：无掉落）' : '掉落（失败：无掉落；「保留一半金币」设计 ※ 待金币系统）'));
+  drops.appendChild(
+    el(
+      'div',
+      'drop-title',
+      cleared
+        ? training
+          ? '训练奖励（已自动入包）'
+          : '通关翻牌奖励（已自动入包）'
+        : quit
+          ? '掉落（中途退出：无通关翻牌）'
+          : '掉落（挑战失败：无通关翻牌）',
+    ),
+  );
   const dropList = el('ul', 'drop-list');
   if (result.drops.length === 0) {
     dropList.appendChild(el('li', 'drop-empty', '无'));

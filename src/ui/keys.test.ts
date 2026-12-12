@@ -22,8 +22,8 @@ describe('UI 键位显示（keys.ts）', () => {
     expect(slotKeyLabels().length).toBe(SLOT_COUNT);
     const { next } = rebind(DEFAULT_KEYMAP, 'skill1', 'KeyB');
     expect(slotKeyLabel(next, 1)).toBe('B');
-    // skill1 原来的 1 没有别的动作占用 → 仍是 2；下标 2（skill2）不变
-    expect(slotKeyLabel(next, 2)).toBe('2');
+    // skill1 原来的 A 没有别的动作占用 → 仍是 S；下标 2（skill2）不变
+    expect(slotKeyLabel(next, 2)).toBe('S');
     expect(SLOT_ACTIONS[1]).toBe('skill1');
     expect(slotKeyLabel(next, 999)).toBe('');
   });
@@ -42,8 +42,8 @@ describe('UI 键位显示（keys.ts）', () => {
     // 标题页 = 战斗提示（含图鉴）+ 两排快捷栏 + 指令 / 受身 / 选图：下标跟着 battleHints 的长度走
     const base = battleHints().length;
     expect(titleHints()[base]?.label).toBe('快捷栏 1');
-    expect(titleHints()[base]?.keys).toEqual(['1', '2', '3', '4', '5', '6']);
-    expect(titleHints()[base + 1]?.keys).toEqual(['7', '8', '9', '0', '-', '=']);
+    expect(titleHints()[base]?.keys).toEqual(['A', 'S', 'D', 'F', 'G', 'H']);
+    expect(titleHints()[base + 1]?.keys).toEqual(['Q', 'W', 'E', 'R', 'T', 'Y']);
   });
 
   it('keybindsHave：按动作查键码（TownScreen 的选图键）', () => {

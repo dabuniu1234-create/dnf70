@@ -2,9 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { createRng, resolveTuning } from './index';
 import { createWorld } from './combat/combat';
 import { createMonsterAi, stepMonsterAi } from './monster-ai';
-import { advanceDungeonRoom, createDungeonRun, currentRoomPlan, roomStatesOf } from './dungeon-run';
-import { collectNearbyDrops, rollMonsterDrops, stepGroundDrops } from './loot';
+import {
+  advanceDungeonRoom,
+  BOSS_ROOM_MONSTER_COUNT,
+  createDungeonRun,
+  currentRoomPlan,
+  NORMAL_ROOM_MONSTER_COUNT,
+  roomStatesOf,
+} from './dungeon-run';
+import { collectNearbyDrops, MAX_EQUIP_DROPS_PER_KILL, rollMonsterDrops, stepGroundDrops } from './loot';
 import { createRegistry } from './equipment/registry';
+import { EQUIPMENT_REGISTRY } from '../data/equipment/catalog';
 import { WEAPONS } from '../data/equipment/weapons';
 import { MATERIALS } from '../data/equipment/materials';
 
@@ -35,10 +43,18 @@ describe('dungeon-gameplay · 怪物 AI / 多房间地下城 / 地面掉落', ()
     expect(player.hp).toBeLessThan(5000);
   });
 
-  it('五个地下城均可顺序推进多房间直至 Boss 房通关', () => {
+  it('五个地下城均可顺序推进多房间直至 Boss 房通关，且非 Boss 房 15 只怪、Boss 房 5 只怪', () => {
     for (const id of ['ghost-train', 'pirates-train', 'painful-village', 'creeping-city', 'goblin-kingdom']) {
       const run = createDungeonRun(id);
       expect(run.rooms.length).toBeGreaterThanOrEqual(3);
+      for (const room of run.rooms) {
+        if (room.isBoss) {
+          expect(room.spawns.length, `${id}:${room.name}`).toBe(BOSS_ROOM_MONSTER_COUNT);
+          expect(room.spawns.filter((s) => s.role === 'boss').length).toBe(1);
+        } else {
+          expect(room.spawns.length, `${id}:${room.name}`).toBe(NORMAL_ROOM_MONSTER_COUNT);
+        }
+      }
       expect(currentRoomPlan(run).isBoss).toBe(false);
       expect(roomStatesOf(run)[0]).toBe('current');
       while (advanceDungeonRoom(run)) {
@@ -62,5 +78,40 @@ describe('dungeon-gameplay · 怪物 AI / 多房间地下城 / 地面掉落', ()
     const picked = collectNearbyDrops(drops, first.x, first.y, 180);
     expect(picked.length).toBeGreaterThan(0);
     expect(picked.every((d) => d.collected)).toBe(true);
+  });
+
+  it('武器图谱随机掉落：单次击杀最高同时掉落 3 件（三连爆为低几率）、同怪不重名且种类丰富不固定', () => {
+    const rng = createRng(20261212);
+    let seq = 1;
+    let maxEquip = 0;
+    let doubleHits = 0;
+    let tripleHits = 0;
+    const seenCodexWeaponIds = new Set<string>();
+    const runs = 2000;
+
+    for (let i = 0; i < runs; i++) {
+      const drops = rollMonsterDrops(rng, 'boss', 800, 70, EQUIPMENT_REGISTRY, () => seq++);
+      const equips = drops.filter((d) => d.kind === 'equipment');
+      expect(equips.length).toBeGreaterThanOrEqual(1);
+      expect(equips.length).toBeLessThanOrEqual(MAX_EQUIP_DROPS_PER_KILL);
+      if (equips.length > maxEquip) maxEquip = equips.length;
+      if (equips.length === 2) doubleHits++;
+      if (equips.length === 3) tripleHits++;
+      // 同怪单次多件掉落不允许出现重复 itemId
+      const ids = equips.map((d) => d.itemId);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const eq of equips) {
+        if (eq.itemId?.startsWith('codex_')) seenCodexWeaponIds.add(eq.itemId);
+      }
+    }
+
+    expect(maxEquip).toBe(3);
+    expect(doubleHits).toBeGreaterThan(200);
+    // 三连爆触发但保持较低几率（约 4.3%，断言 1% ~ 10%）
+    const tripleRate = tripleHits / runs;
+    expect(tripleRate).toBeGreaterThan(0.01);
+    expect(tripleRate).toBeLessThan(0.1);
+    // 覆盖大量图鉴武器（65 把新增图谱武器基本都能随机出货）
+    expect(seenCodexWeaponIds.size).toBeGreaterThanOrEqual(55);
   });
 });

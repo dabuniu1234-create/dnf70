@@ -181,7 +181,7 @@ export const SLOT_ACTIONS: readonly Action[] = [
   'command',
 ];
 /** 与 SLOT_ACTIONS 对应的默认按键名（HUD 显示用；改键后表现层应改用 sim/keybinds 的 keyLabel） */
-export const SLOT_KEYS: readonly string[] = ['X', '1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '-', '=', 'Z'];
+export const SLOT_KEYS: readonly string[] = ['X', 'A', 'S', 'D', 'F', 'G', 'H', 'Q', 'W', 'E', 'R', 'T', 'Y', 'Z'];
 export const SLOT_COUNT = SLOT_ACTIONS.length;
 /** 指令槽下标（Z） */
 export const COMMAND_SLOT = 13;

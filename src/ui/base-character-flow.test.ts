@@ -5,7 +5,7 @@ import { EQUIPMENT_REGISTRY } from '../data/equipment/catalog';
 import { normalizeSaveData } from '../save/normalize';
 import { bagFromSave, createNewSaveData } from '../save/serialize';
 import { launchFor, listDungeonEntries, readGameLaunch } from './flow-data';
-import { createStarterBag } from './inventory-data';
+import { createEpic12Bag, createStarterBag } from './inventory-data';
 import { skillCatalogFor } from './skill-tree-data';
 import { buildSkillWindowData, defaultSlotsFor } from './skill-window-data';
 
@@ -38,5 +38,18 @@ describe.each(BASE_PROFESSION_LIST)('$name 建角与战斗入口', (def) => {
     expect(nodes.map(node => node.id).sort()).toEqual(def.skillIds.filter(id => !/_basic_[234]$/.test(id)).sort());
     expect(nodes.every(node => node.learnLv === 1)).toBe(true);
     for (const entry of listDungeonEntries()) expect(readGameLaunch(launchFor(entry, def.id, '灰烬')).characterId).toBe(def.id);
+  });
+});
+
+describe.each(['swordmaster', 'berserker', 'asura'] as const)('转职职业直建：%s', (classId) => {
+  it('创建转职职业直接带 Lv.70、毕业背包与默认技能槽且可存档往返', () => {
+    const id = `career_${classId}`;
+    const bag = createEpic12Bag(classId, id);
+    const slots = defaultSlotsFor(classId);
+    const save = createNewSaveData([{ id, classId, gender: 'male', level: 70, bag: bag.toJSON(), slots }]);
+    const loaded = normalizeSaveData(JSON.parse(JSON.stringify(save)))!;
+    expect(loaded.warnings).toEqual([]);
+    expect(loaded.data.characters[0]).toMatchObject({ id, classId, level: 70 });
+    expect(bagFromSave(loaded.data, id, EQUIPMENT_REGISTRY)!.loadout.weapon?.enhance).toBe(12);
   });
 });

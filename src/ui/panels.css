@@ -4108,6 +4108,18 @@
   background: linear-gradient(180deg, rgba(168, 44, 108, 0.35), rgba(76, 20, 48, 0.25));
 }
 
+.cash-tab.is-admin {
+  color: #fde68a;
+  border-color: rgba(250, 204, 21, 0.42);
+  background: rgba(161, 98, 7, 0.16);
+}
+
+.cash-tab.is-admin.is-active {
+  color: #fffbeb;
+  border-color: rgba(250, 204, 21, 0.85);
+  background: linear-gradient(180deg, rgba(202, 138, 4, 0.42), rgba(113, 63, 18, 0.32));
+}
+
 .cash-body {
   flex: 1 1 auto;
   min-height: 0;

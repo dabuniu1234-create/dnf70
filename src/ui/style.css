@@ -1257,12 +1257,36 @@ kbd {
 }
 
 .create-career-item {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
   display: grid;
   gap: 2px;
   padding: 5px 9px;
   border: 1px solid #80634452;
   border-radius: 4px;
   background: #1a1420cc;
+}
+
+.create-career-item.is-selectable {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.create-career-item.is-selectable:hover {
+  border-color: #d4a65a99;
+  background: #281e30e0;
+}
+
+.create-career-item.is-selectable[aria-pressed='true'] {
+  border-color: #f3c86a;
+  background: linear-gradient(135deg, #3c2918e8, #24192ce8);
+  box-shadow: 0 0 0 1px #f3c86a55, inset 0 0 12px #f3c86a22;
+}
+
+.create-career-item.is-disabled {
+  opacity: 0.68;
 }
 
 .create-career-head {

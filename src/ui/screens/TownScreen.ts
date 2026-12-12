@@ -24,7 +24,7 @@ import { showNpcDialogScreen, type NpcDialogHandle } from './NpcDialogScreen';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenMount, type ScreenOptions } from './screen';
 
 export interface TownScreenOptions extends ScreenOptions {
-  player: { name: string; characterId: CharacterId; level?: number };
+  player: { name: string; characterId: CharacterId; level?: number; getLevel?: () => number | undefined };
   fatigue: { value: number; max: number };
   movement?: TouchHandlers;
   /** 当前角色键位表（选图键的响应与提示；缺省原版默认） */
@@ -100,7 +100,8 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
 
   const defaultTitle = getCharacter(options.player.characterId)?.title ?? '';
   function refreshPlayerStats(): void {
-    const stats = heroStatsFor(options.player.characterId, options.bag.loadout, { level: options.player.level });
+    const currentLevel = options.player.getLevel?.() ?? options.player.level;
+    const stats = heroStatsFor(options.player.characterId, options.bag.loadout, { level: currentLevel });
     const equippedTitle = options.bag.loadout.title;
     title.textContent = equippedTitle ? itemViewOf(equippedTitle).name : defaultTitle;
     level.textContent = `Lv. ${stats.level}`;

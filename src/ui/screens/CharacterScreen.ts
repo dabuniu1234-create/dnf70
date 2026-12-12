@@ -71,7 +71,7 @@ function diceIcon(): SVGSVGElement {
 }
 
 export interface CharacterChoice {
-  characterId: ProfessionId;
+  characterId: CharacterId;
   gender: GenderId;
   name: string;
 }
@@ -124,9 +124,9 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
   const classTitle = el('h2', 'character-menu-name');
   const story = el('p', 'create-character-story');
   const careersCard = el('section', 'create-detail-card create-careers-card');
-  const careerHeading = el('h3', 'create-character-section-title', '转职方向（Lv.15）');
+  const careerHeading = el('h3', 'create-character-section-title', '职业选择（可直接选择已开放转职）');
   const careerList = el('ul', 'create-career-list');
-  careerList.setAttribute('aria-label', '转职方向');
+  careerList.setAttribute('aria-label', '职业与转职方向');
   careersCard.append(careerHeading, careerList);
 
   const skillsCard = el('section', 'create-detail-card create-skills-card');
@@ -178,6 +178,8 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
 
   let profession = PROFESSIONS.find((entry) => entry.id === options.draft?.profession) ?? PROFESSIONS[0]!;
   let gender: GenderId = options.draft?.gender ?? profession.defaultGender;
+  let selectedCareerId: CharacterId | null =
+    profession.careers.find((entry) => entry.id === options.draft?.career || entry.combatId === options.draft?.career)?.combatId ?? null;
   let selectedSkillIndex: number | null = null;
   let skillButtons: HTMLButtonElement[] = [];
   let automaticName = !options.draft;
@@ -196,6 +198,7 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
       if (entry === profession) return;
       profession = entry;
       gender = entry.defaultGender;
+      selectedCareerId = null;
       selectedSkillIndex = null;
       sync();
     });
@@ -231,18 +234,57 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
     skillPopover.hidden = false;
   }
 
+  function selectedCareerEntry() {
+    if (!selectedCareerId) return undefined;
+    return profession.careers.find((entry) => entry.combatId === selectedCareerId);
+  }
+
   function renderCareers(): void {
-    careerList.replaceChildren(
-      ...profession.careers.map((entry) => {
-        const item = el('li', 'create-career-item');
-        const head = el('div', 'create-career-head');
-        head.appendChild(el('strong', 'create-career-name', entry.name));
-        const badge = el('span', entry.combatId ? 'create-career-badge is-open' : 'create-career-badge', entry.combatId ? '已开放' : '规划中');
-        head.appendChild(badge);
-        item.append(head, el('p', 'create-career-desc', entry.style));
-        return item;
-      }),
+    const baseLi = el('li');
+    const baseBtn = button('', 'create-career-item is-selectable');
+    baseBtn.dataset.career = profession.id;
+    baseBtn.setAttribute('aria-pressed', String(selectedCareerId === null));
+    const baseHead = el('div', 'create-career-head');
+    baseHead.append(
+      el('strong', 'create-career-name', `${profession.name}（基础职业）`),
+      el('span', 'create-career-badge is-open', 'Lv.1 起步'),
     );
+    baseBtn.append(baseHead, el('p', 'create-career-desc', profession.style));
+    baseBtn.addEventListener('click', () => {
+      if (selectedCareerId === null) return;
+      selectedCareerId = null;
+      sync(false);
+    });
+    baseLi.appendChild(baseBtn);
+
+    const careerNodes = profession.careers.map((entry) => {
+      const item = el('li');
+      if (entry.combatId) {
+        const btn = button('', 'create-career-item is-selectable');
+        btn.dataset.career = entry.combatId;
+        btn.setAttribute('aria-pressed', String(selectedCareerId === entry.combatId));
+        const head = el('div', 'create-career-head');
+        head.append(
+          el('strong', 'create-career-name', entry.name),
+          el('span', 'create-career-badge is-open', selectedCareerId === entry.combatId ? '已选中 · Lv.70' : '已开放 · 直选'),
+        );
+        btn.append(head, el('p', 'create-career-desc', entry.style));
+        btn.addEventListener('click', () => {
+          selectedCareerId = entry.combatId!;
+          sync(false);
+        });
+        item.appendChild(btn);
+      } else {
+        const box = el('div', 'create-career-item is-disabled');
+        const head = el('div', 'create-career-head');
+        head.append(el('strong', 'create-career-name', entry.name), el('span', 'create-career-badge', '规划中'));
+        box.append(head, el('p', 'create-career-desc', entry.style));
+        item.appendChild(box);
+      }
+      return item;
+    });
+
+    careerList.replaceChildren(baseLi, ...careerNodes);
   }
 
   function renderBasicSkills(): void {
@@ -299,34 +341,44 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
   }
 
   function defaultCareerForCurrent() {
-    return profession.careers.find((entry) => Boolean(entry.combatId));
+    return selectedCareerEntry() ?? profession.careers.find((entry) => Boolean(entry.combatId));
   }
 
   function sync(generateName = true): void {
     const genderOpt = currentGenderOption();
     gender = genderOpt.gender;
-    const defaultCareer = defaultCareerForCurrent();
-    const combatId = defaultCareer?.combatId;
-    mount.wrap.dataset.character = profession.id;
+    const activeCareer = selectedCareerEntry();
+    const trialCareer = defaultCareerForCurrent();
+    const combatId = trialCareer?.combatId;
+    const targetCharacterId: CharacterId = activeCareer?.combatId ?? profession.id;
+    mount.wrap.dataset.character = targetCharacterId;
     renderGenderSwitch();
-    animation.show(`${profession.name}（${genderOpt.label}）`, genderOpt.modelId);
-    stageBadge.textContent = genderOpt.hasSpriteArt ? '\u00A0' : `${profession.name}（${genderOpt.label}）形象待绘制 · 预览轮廓`;
-    stageBadge.classList.toggle('is-hidden', genderOpt.hasSpriteArt);
+    if (activeCareer?.combatId) {
+      animation.show(activeCareer.name, activeCareer.combatId, activeCareer.combatId);
+      stageBadge.textContent = '\u00A0';
+      stageBadge.classList.add('is-hidden');
+    } else {
+      animation.show(`${profession.name}（${genderOpt.label}）`, genderOpt.modelId);
+      stageBadge.textContent = genderOpt.hasSpriteArt ? '\u00A0' : `${profession.name}（${genderOpt.label}）形象待绘制 · 预览轮廓`;
+      stageBadge.classList.toggle('is-hidden', genderOpt.hasSpriteArt);
+    }
 
-    const genderPill = profession.genders.length > 1 ? el('span', 'create-gender-pill') : null;
+    const genderPill = !activeCareer && profession.genders.length > 1 ? el('span', 'create-gender-pill') : null;
     if (genderPill) genderPill.append(genderIcon(genderOpt.gender), el('span', undefined, genderOpt.label));
     classTitle.replaceChildren(
-      document.createTextNode(profession.name),
+      document.createTextNode(activeCareer ? `${profession.name} · ${activeCareer.name}` : profession.name),
       ...(genderPill ? [genderPill] : []),
     );
-    story.textContent = genderOpt.story ?? profession.story;
+    story.textContent = activeCareer ? `${activeCareer.style}（代表技能：${activeCareer.skills.join('、')}）` : (genderOpt.story ?? profession.story);
 
     renderCareers();
     renderBasicSkills();
 
+    submit.textContent = activeCareer ? `创建角色（${activeCareer.name}）` : `创建角色（${profession.name}）`;
     status.classList.toggle('is-hidden', Boolean(combatId));
     status.textContent = combatId ? '\u00A0' : '该职业暂无开放转职试玩。';
     trial.disabled = !combatId;
+    trial.textContent = trialCareer ? `试玩${trialCareer.name}` : '试玩转职';
     classButtons.forEach((option) => option.setAttribute('aria-pressed', String(option.dataset.profession === profession.id)));
     if (automaticName && generateName) input.value = pickRandomCharacterName(profession.id, input.value);
     clearError();
@@ -354,8 +406,9 @@ export function showCharacterScreen(options: CharacterScreenOptions): ScreenHand
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const name = input.value.trim().normalize('NFKC');
+    const chosenId: CharacterId = selectedCareerId ?? profession.id;
     const error = /^[\p{L}\p{N}_]{1,8}$/u.test(name)
-      ? options.onConfirm({ characterId: profession.id, gender, name })
+      ? options.onConfirm({ characterId: chosenId, gender, name })
       : '请输入 1–8 个字的有效角色名。';
     if (error) {
       message.textContent = error;

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { WEAPON_CODEX, WEAPON_CODEX_TABS, codexByType, type WeaponCodexEntry, type WeaponCodexType, type WeaponIconSpec } from './codex';
+import { EQUIPMENT_REGISTRY } from './catalog';
+import { CODEX_WEAPON_ITEMS, WEAPON_CODEX, WEAPON_CODEX_STUB, WEAPON_CODEX_TABS, codexByType, type WeaponCodexEntry, type WeaponCodexType, type WeaponIconSpec } from './codex';
 
 /** 形状 ↔ 类型（契约 §2：shape 与 type 对应） */
 const SHAPE_OF_TYPE: Readonly<Record<WeaponCodexType, WeaponIconSpec['shape']>> = {
@@ -93,5 +94,22 @@ describe('武器图鉴数据（codex.ts）', () => {
     expect(byKeyword('雷鸣剑')).toMatchObject({ type: '短剑', rarity: 'ss', level: 55 });
     // 65 粉钝器：钝器页签里至少有一把 65 级粉
     expect(codexByType('钝器').some((entry) => entry.rarity === 'pink' && entry.level === 65)).toBe(true);
+  });
+
+  it('已完整录入全部 72 把鬼剑士 50–70 级粉 / SS 武器并接入可掉落装备注册表', () => {
+    expect(WEAPON_CODEX_STUB).toBe(false);
+    expect(WEAPON_CODEX).toHaveLength(72);
+    expect(codexByType('太刀')).toHaveLength(17);
+    expect(codexByType('光剑')).toHaveLength(16);
+    expect(codexByType('巨剑')).toHaveLength(15);
+    expect(codexByType('短剑')).toHaveLength(13);
+    expect(codexByType('钝器')).toHaveLength(11);
+    expect(CODEX_WEAPON_ITEMS).toHaveLength(65);
+    for (const item of CODEX_WEAPON_ITEMS) {
+      const reg = EQUIPMENT_REGISTRY.items.get(item.id);
+      expect(reg, item.id).toBeDefined();
+      expect(reg?.slot).toBe('weapon');
+      expect(['pink', 'ss']).toContain(reg?.rarity);
+    }
   });
 });

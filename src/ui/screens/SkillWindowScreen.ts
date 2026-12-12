@@ -79,7 +79,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
   const headLeft = el('div');
   headLeft.appendChild(el('h2', 'gamepanel-title', '技能窗口'));
   const hints = el('div', 'gamepanel-hints');
-  const spBadge = el('span', 'skillwin-sp-badge', `SP ${tree.sp.toLocaleString('zh-CN')}`);
+  const spBadge = el('span', 'skillwin-sp-badge', `SP ${tree.sp.toLocaleString('zh-CN')} / ${tree.maxSp.toLocaleString('zh-CN')}`);
   hints.appendChild(spBadge);
   head.append(headLeft, hints);
 
@@ -136,7 +136,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
   mount.stagger();
 
   function renderDynamic(): void {
-    spBadge.textContent = `SP ${tree.sp.toLocaleString('zh-CN')}`;
+    spBadge.textContent = `SP ${tree.sp.toLocaleString('zh-CN')} / ${tree.maxSp.toLocaleString('zh-CN')}`;
     for (const [id, btn] of tabButtons) btn.classList.toggle('is-active', id === activeTab);
     noticeEl.textContent = notice;
 

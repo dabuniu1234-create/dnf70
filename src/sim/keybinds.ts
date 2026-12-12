@@ -78,9 +78,38 @@ export function validateKeybinds(k: Keybinds): string[] {
   return errors;
 }
 
+/** 旧版默认键位签名（WASD + 1..6 / 7..=）：读档命中且未自定义时平滑升级到端游默认键位 */
+const LEGACY_WASD_DEFAULT: Readonly<Partial<Record<Action, readonly string[]>>> = {
+  left: ['KeyA'],
+  right: ['KeyD'],
+  up: ['KeyW'],
+  down: ['KeyS'],
+  skill1: ['Digit1'],
+  skill2: ['Digit2'],
+  skill3: ['Digit3'],
+  skill4: ['Digit4'],
+  skill5: ['Digit5'],
+  skill6: ['Digit6'],
+  skill7: ['Digit7'],
+  skill8: ['Digit8'],
+  skill9: ['Digit9'],
+  skill10: ['Digit0'],
+  skill11: ['Minus'],
+  skill12: ['Equal'],
+};
+
+function isLegacyWasdDefault(k: Keybinds): boolean {
+  for (const [action, expected] of Object.entries(LEGACY_WASD_DEFAULT) as [Action, readonly string[]][]) {
+    const actual = k[action];
+    if (actual.length !== expected.length || actual[0] !== expected[0]) return false;
+  }
+  return true;
+}
+
 /**
  * 从存档读入脏数据并修正为合法键位表：未知字段丢弃、非法键码丢弃、重复键码保留先出现的、
  * 缺失或清空的动作补默认键（默认键被占时与占用者交换，保证每个动作都有键且无重复）。
+ * 若读入结果恰好为旧版默认 WASD + 数字键布局，自动平滑升级为端游默认方向键 + A..H / Q..Y。
  */
 export function normalizeKeybinds(raw: unknown): Keybinds {
   const source = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -101,6 +130,7 @@ export function normalizeKeybinds(raw: unknown): Keybinds {
     if (Array.isArray(codes)) for (const code of codes) if (isKeyCode(code)) take(action, code);
   }
   for (const action of ACTIONS) if (next[action].length === 0) fillDefault(action);
+  if (isLegacyWasdDefault(next)) return defaultKeybinds();
   return next;
 
   /** 给空动作补默认键；默认键全被占时与第一个占用者交换（对方让出该键后只补空闲键，不再抢，必然终止） */

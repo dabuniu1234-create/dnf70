@@ -34,10 +34,10 @@ describe('键位绑定 · rebind', () => {
   });
 
   it('交换后规则层立即按新表工作', () => {
-    const { next } = rebind(defaultKeybinds(), 'skill7', 'Digit1');
+    const { next } = rebind(defaultKeybinds(), 'skill7', 'KeyA');
     const state = createInputState();
-    expect(pressCode(state, 'Digit1', next)).toBe('skill7');
-    expect(pressCode(state, 'Digit7', next)).toBe('skill1');
+    expect(pressCode(state, 'KeyA', next)).toBe('skill7');
+    expect(pressCode(state, 'KeyQ', next)).toBe('skill1');
   });
 
   it('绑到已有的键 = 原样；非法键码抛错', () => {
@@ -85,11 +85,45 @@ describe('键位绑定 · normalize（读档）', () => {
     // attack 在 ACTIONS 里先于 jump：attack 拿到 KeyB，jump 的 KeyB 是重复 → 丢弃 → jump 为空 → 补默认 KeyC
     expect(k.attack).toEqual(['KeyX', 'KeyB']);
     expect(k.jump).toEqual(['KeyC']);
-    expect(k.left).toEqual(['KeyA']);
+    expect(k.left).toEqual(['ArrowLeft']);
     expect(k.pet).toEqual(['virtual:pad:pet']);
     expect('bogus' in k).toBe(false);
     expect(validateKeybinds(k)).toEqual([]);
     expect(actionForCode(k, 'KeyB')).toBe('attack');
+  });
+
+  it('旧版默认 WASD + 数字键存档自动平滑升级到端游方向键 + A-H / Q-Y', () => {
+    const legacy = {
+      left: ['KeyA'],
+      right: ['KeyD'],
+      up: ['KeyW'],
+      down: ['KeyS'],
+      attack: ['KeyX'],
+      jump: ['KeyC'],
+      recover: ['Space'],
+      skill1: ['Digit1'],
+      skill2: ['Digit2'],
+      skill3: ['Digit3'],
+      skill4: ['Digit4'],
+      skill5: ['Digit5'],
+      skill6: ['Digit6'],
+      skill7: ['Digit7'],
+      skill8: ['Digit8'],
+      skill9: ['Digit9'],
+      skill10: ['Digit0'],
+      skill11: ['Minus'],
+      skill12: ['Equal'],
+      command: ['KeyZ'],
+      pet: ['KeyV'],
+      inventory: ['KeyI'],
+      skillPanel: ['KeyK'],
+      map: ['KeyM'],
+      codex: ['KeyJ'],
+      pause: ['Escape'],
+      confirm: ['Enter', 'NumpadEnter'],
+    };
+    const migrated = normalizeKeybinds(legacy);
+    expect(migrated).toEqual(DEFAULT_KEYMAP);
   });
 
   it('自定义键抢了别人的默认键且对方缺失：对方补默认并与占用者交换，仍无重复', () => {

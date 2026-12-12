@@ -533,6 +533,7 @@ export class TownScene extends Phaser.Scene {
   private bindKeyboard(): void {
     const keyboard = this.input.keyboard;
     if (keyboard) {
+      keyboard.addCapture('UP,DOWN,LEFT,RIGHT');
       const onKeyDown = (event: KeyboardEvent): void => {
         if (flow.currentScreen !== 'town' || flow.currentPanel !== null || flow.isTownModalOpen) return;
         if (event.code === 'Space' && !event.repeat && this.nearbyTarget) {

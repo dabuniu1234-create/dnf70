@@ -308,7 +308,7 @@ describe('SaveStore · 内存主档（背包 / 键位 / 通关记录 → 写盘 
     const keybinds2 = createKeybindStore({ storage, backing: reopened });
     expect(keybinds2.get('swordmaster').keybinds.skill7).toEqual(['KeyP']);
     expect(keybinds2.get('berserker').slots[0]).toBe('bz_basic_1');
-    expect(keybinds2.get('asura').keybinds.skill7).toEqual(['Digit7']);
+    expect(keybinds2.get('asura').keybinds.skill7).toEqual(['KeyQ']);
     expect(validateSaveData(reopened.data).ok).toBe(true);
   });
 
