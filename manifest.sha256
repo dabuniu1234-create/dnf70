@@ -246,6 +246,8 @@ b3a508e1da590bbe23ea54001abf055692d1a80bdacf809cf4cddefa41706a3a  ./assets/fx/bl
 227378c6ac981e158af80e132f6ad72cd83e75b2fadda6e320cb255378580ebb  ./assets/fx/bz_demon.webp
 4d53a66845f11deed395b391d10fe97d022337e2b16e26e38a3f3c108c11abba  ./assets/fx/crit.webp
 d5287daa8e3a96dc3a1d90e8a3c17455bf97fe7e866c7ef34683b87893ba8e4a  ./assets/fx/crossx.webp
+47e967b8cdcc2bfcff6d283fcae7f449a0bd322f0e17002dd7f9fc091537f4ea  ./assets/fx/cutin_asura.webp
+e680b2d2f1f80f278e7efda7ef0c55f2dce262ee16fa8b5c1edc8676452bf3ca  ./assets/fx/cutin_berserker.webp
 8e564bb147b4a61c6f9cd55cb98c22241e9bc4891d099df707eeb03577cc6261  ./assets/fx/darkorb.webp
 e8ebc5c8c0dc82dfb09870099da946a977e765a8c6a1bb1f0c0bf1a52a4e59d3  ./assets/fx/dust.webp
 de533cf766ea052390fc61cb49f72ead306903ba3b5d6bd4bbeb31ffc88f13e7  ./assets/fx/explosion.webp
@@ -268,6 +270,7 @@ be310c9a9e51e8d8bce5ebc7df590c3567aee66b53806fa2c96cd6df8e2b649c  ./assets/fx/sp
 7571b4e96d477658061906ec0f229b4442fd987f446ed6e7177e6a91452a55c2  ./assets/fx/swordmaster/badao_ring.webp
 5cd60beaf65b1eaf9c0c18ed75a3c68f0acb075e9ad47445839b93e6bddaa0be  ./assets/fx/swordmaster/baofeng_circle.webp
 da255978314b1254105596248460ce115c26a922584e46de0dd81efa39ab9706  ./assets/fx/swordmaster/comet_tail.webp
+25798df79825341fcb3c10eda285864857d9ba074d07c50241b7511a995dd8f1  ./assets/fx/swordmaster/dragon_rush.webp
 0940f5233d624156939ab9c801b585ca9fde9d9af640fb949ccb8a80f5928ec5  ./assets/fx/swordmaster/ink_cloud_arc.webp
 c1f579c58c4ab887d096fe1934eff11cab0cda9dc3a0fe64eecc7cce279cb58d  ./assets/fx/swordmaster/jianwu_wave.webp
 cdd5d0d0603d48c3782c3e6f07bc1b279d4ed96e89e6c7d4d4a4255442088801  ./assets/fx/swordmaster/meteor_burst.webp
@@ -477,7 +480,7 @@ ce501e301c9ae0b36df04d245a9b30f902cadd050eb0e698b71ff378792b5f78  ./assets/icons
 dc0fa405182b4908dd18a586ee36de8f49c336d2edbf0cf532bb791facd8c279  ./assets/icons/skills/wm_swap.webp
 ed31612f912b5dee63812feed5b1400b9eedb67f741eb29fab72a9424fd23fb9  ./assets/icons/skills/wm_swap2.webp
 1f43f92a3e5b19c9fc30556a0fa459464c4f0093c6f438a2cfd978f6bca7d6fa  ./assets/icons/skills/wm_zantetsu.webp
-fede7388c5978deeb97a47d56103675b526bdd0ba1460d15bed67ab18ebc0b82  ./assets/index-Cd0iTjtp.js
+9b4a2a06f3fcedbe1ef43492779de20f234bdbfde944355a78101b548934c8aa  ./assets/index-DH63IGS_.js
 f071efa10229fe8113d9dc7ce030b207243f3c8e391f8323d0054cfaae7a0e62  ./assets/index-Ddl34P2a.css
 fcbf2123262cc060b17a8938ab6b643eb63d2271301a4fa30cb6aee160fc25e9  ./assets/pet/fox_0.webp
 12fec16b7e7f9b35700c9b9607ea106e42d2100afe3f0d7c1aa18e04173f5fa5  ./assets/pet/fox_1.webp
@@ -534,7 +537,7 @@ db0e40619c972fffb04dec7aa667182836b8c76605788a405f7e59c4cd8f5524  ./assets/ui/eq
 2fb19a2ab8bf6cb4bfe3cecb0686570892c4c9e81084f72cf83c952581d81b28  ./assets/ui/town-settings.png
 76512adf71d70ae1e933274b74213bde5801d6b84299d207040793c91b509db2  ./assets/ui/town-shop.png
 654f67bcf062125af550b82bce7461f1c557079ad8862882840a74136d2b2e51  ./assets/ui/town-skills.png
-59a1fe5a34db69bdef8ad0f780f56669871c84e8183a2a3b5a693a72eb94c491  ./assets/weapon-icon-DeFlz84d.js
+d4dec9bed6bd46576a7271bae280241d4f5de8ad16caa72b9285f075a0ba2171  ./assets/weapon-icon-DMr4AwT-.js
 3d30aef2033c1576b7e7912c552b2c8f849934d5059a5fb22201aa7cd3da9697  ./assets/weapon/academy_club.webp
 8ff83d2b7798972cd9abab95ea85b8e2fa67ee9a808dd198f82b031feb27ea1f  ./assets/weapon/academy_greatsword.webp
 702d0e51957d6c0f342cfdbca5ffebd6644f4b80bd6dcd3a4739a1b46eb24bd1  ./assets/weapon/academy_katana.webp
@@ -592,6 +595,6 @@ d7550b4437c6a5fb8bb847df19c3f9d4557c7cffc119497f89b5e5ffe73a59e7  ./assets/weapo
 cecd0f5aed570a0e4756959780cde5c7fc626184e86bf99d7ae8962289b0c863  ./assets/weapon/summer_lightsaber.webp
 e6196a971c05a5f5d554ccd3ae1d272ccef7873ed2eb58b1fee47359e71c7a64  ./assets/weapon/summer_shortsword.webp
 25994c1447f3992d62dcc7d9eaa2509989e800054d62e4b2d38f4defcde035e0  ./favicon.svg
-271e7d6b30a6a43d92561989119d5a69f312de8dedbd6716bcc7e8ca488f34bc  ./index.html
+798fadcbe91fb361da9e9a8596f5edcc4573f014980773c7f9f05e82cf64cbef  ./index.html
 822b9d0361b950450c558ca7b37674f2ff3127abc0af8a141a0744587387e827  ./tuning.json
-81a81b56352da206a9e4fc0948bb0eaa97ec173f7af390ec4064195ac7c5d378  ./version.txt
+4d156436177503b3c9731917ff1057045ed962531248baf59aeed41f81d8442a  ./version.txt
