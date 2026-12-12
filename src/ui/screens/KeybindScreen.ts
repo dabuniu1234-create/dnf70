@@ -18,6 +18,9 @@ export interface KeybindScreenOptions extends ScreenOptions {
   characterId: string;
   characterName: string;
   store: KeybindStore;
+  onSavePreset?: () => string;
+  onRestorePreset?: () => string;
+  onImportPreset?: () => Promise<string>;
   onBack: () => void;
 }
 
@@ -45,7 +48,39 @@ export function showKeybindScreen(options: KeybindScreenOptions): ScreenHandle {
   const back = button('返回', 'btn btn-primary');
   back.setAttribute('data-action', 'keybind-back');
   const actions = el('div', 'btn-row');
-  actions.append(reset, back, keyHintRow(['Esc'], '返回'));
+  actions.append(reset);
+  if (options.onSavePreset) {
+    const savePreset = button('保存个人方案', 'btn btn-ghost');
+    savePreset.setAttribute('data-action', 'preset-save');
+    savePreset.addEventListener('click', () => say(options.onSavePreset!()));
+    actions.append(savePreset);
+  }
+  if (options.onRestorePreset) {
+    const restorePreset = button('恢复个人方案', 'btn btn-ghost');
+    restorePreset.setAttribute('data-action', 'preset-restore');
+    restorePreset.addEventListener('click', () => {
+      const msg = options.onRestorePreset!();
+      waiting = null;
+      render();
+      say(msg);
+    });
+    actions.append(restorePreset);
+  }
+  if (options.onImportPreset) {
+    const importPreset = button('导入备份', 'btn btn-ghost');
+    importPreset.setAttribute('data-action', 'preset-import');
+    importPreset.addEventListener('click', () => {
+      void options.onImportPreset!().then((msg) => {
+        if (!disposed) {
+          waiting = null;
+          render();
+          say(msg);
+        }
+      });
+    });
+    actions.append(importPreset);
+  }
+  actions.append(back, keyHintRow(['Esc'], '返回'));
   panel.appendChild(actions);
 
   let waiting: Action | null = null;

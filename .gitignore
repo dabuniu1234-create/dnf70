@@ -27,3 +27,6 @@ scratch-*/
 # 队长本地运维工具（依赖本机 CC Switch 数据库与路径，不属于项目）
 tools/quota_monitor.py
 tools/dsh-ohmygame-studio-mcp/
+
+# 本机私有个人键位与加点备份（不入库，避免覆盖或干扰协作者设置）
+public/personal-preset.local.json

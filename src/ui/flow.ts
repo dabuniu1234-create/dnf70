@@ -34,6 +34,16 @@ import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, rollClearRewards, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
 import { createStarterBag, createEpic12Bag } from './inventory-data';
 import { createKeybindStore, KEYBIND_STORAGE_KEY, type KeybindStore } from './keybind-store';
+import {
+  downloadPersonalPresetJson,
+  fetchLocalPersonalPreset,
+  getPersonalPresetEntry,
+  mergePersonalPresetFile,
+  parsePersonalPresetJson,
+  pickPersonalPresetFile,
+  savePersonalPresetEntry,
+  type PersonalPresetFile,
+} from './personal-preset';
 import type { CurrentRun, RoomState } from './map-window-data';
 import { createRunTracker, type RunStats } from './run-stats';
 import { showCashShopScreen } from './screens/CashShopScreen';
@@ -176,6 +186,8 @@ class FlowController {
   private autosaveTimer: ReturnType<typeof setInterval> | undefined;
   /** 每个角色当前键位表的稳定引用：HUD / 页面提示靠引用比较决定是否重画，改键时清掉 */
   private readonly keybindCache = new Map<string, Keybinds>();
+  /** 本机私有兜底配置（public/personal-preset.local.json，已加入 .gitignore，不影响协作者） */
+  private localPresetFile: PersonalPresetFile | null = null;
   /** 城镇里的规则随机（NPC 强化 / 增幅）：带种子的 Rng；试玩桥 setSeed 可重置，保证同种子可复现 */
   private townRng: Rng = createRng(Date.now() >>> 0);
   /**
@@ -195,6 +207,10 @@ class FlowController {
               ? '浏览器本地存储不可用，无法保存新角色。'
               : load.reason ?? null;
     this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
+    // 静默预热本机私有配置文件（仅本机存在时加载，不入库、无报错、不影响协作者）
+    void fetchLocalPersonalPreset().then((file) => {
+      if (file) this.localPresetFile = file;
+    });
     const self = this;
     this.rngView = {
       get seed(): number {
@@ -258,6 +274,77 @@ class FlowController {
     this.bagFor(characterId).setCharacterLevel(target);
     syncSkillTreeLevel(this.skillTreeFor(characterId), target);
     this.townHandle?.refreshPlayerStats();
+    this.flushProgress();
+  }
+
+  /** 保存当前角色的个人键位、14 格技能栏、技能加点与手搓锁到独立备份槽，并导出 JSON 文件（不影响协作者） */
+  savePersonalPreset(characterId: CharacterId, downloadFile = true): string {
+    if (this.careerTrial) return '体验模式暂不支持保存方案。';
+    const saveId = this.saveIdFor(characterId);
+    const classId = this.classFor(saveId);
+    const keybinds = this.keybindsFor(characterId);
+    const tree = this.skillTreeFor(characterId);
+    const file = savePersonalPresetEntry(this.save.storage, {
+      classId,
+      keybinds,
+      slots: tree.slots.map((skill) => skill || null),
+      skillLevels: { ...tree.levels },
+      commandLocks: { ...tree.cmdLocked },
+      savedAt: Date.now(),
+    });
+    this.flushProgress();
+    if (downloadFile) downloadPersonalPresetJson(file);
+    return '已保存个人键位与加点方案（独立备份 + 已导出 personal-preset.local.json）';
+  }
+
+  /** 一键恢复当前职业的个人键位、14 格技能栏、技能加点与手搓锁 */
+  restorePersonalPreset(characterId: CharacterId): string {
+    if (this.careerTrial) return '体验模式暂不支持恢复方案。';
+    const saveId = this.saveIdFor(characterId);
+    const classId = this.classFor(saveId);
+    const entry = getPersonalPresetEntry(this.save.storage, classId, this.localPresetFile);
+    if (!entry) return '尚未找到该职业的个人备份方案，请先点击「保存方案」或「导入备份」。';
+    this.applyPresetEntry(saveId, characterId, entry);
+    return '已一键恢复你的个人键位与加点方案！';
+  }
+
+  /** 从本地 JSON 文件导入个人键位与加点备份并立即应用到当前角色 */
+  async importPersonalPresetFromPicker(characterId: CharacterId): Promise<string> {
+    const text = await pickPersonalPresetFile();
+    if (text === null) return '已取消导入。';
+    return this.importPersonalPresetJson(characterId, text);
+  }
+
+  importPersonalPresetJson(characterId: CharacterId, jsonText: string): string {
+    const parsed = parsePersonalPresetJson(jsonText);
+    if (!parsed.ok) return parsed.reason;
+    mergePersonalPresetFile(this.save.storage, parsed.file);
+    const saveId = this.saveIdFor(characterId);
+    const classId = this.classFor(saveId);
+    const entry = parsed.file.presets[classId] ?? Object.values(parsed.file.presets)[0];
+    if (!entry) return '导入的文件中没有可用预设。';
+    this.applyPresetEntry(saveId, characterId, entry);
+    return `已导入并恢复「${entry.classId}」的个人键位与加点方案！`;
+  }
+
+  private applyPresetEntry(
+    saveId: string,
+    characterId: CharacterId,
+    entry: { keybinds: Keybinds; slots: readonly (string | null)[]; skillLevels: Readonly<Record<string, number>>; commandLocks: Readonly<Record<string, boolean>> },
+  ): void {
+    const slots = entry.slots.map((s) => s || null);
+    this.save.setKeybinds(saveId, { characterId: saveId, keybinds: entry.keybinds, slots });
+    this.keybindCache.delete(saveId);
+    const tree = this.skillTreeFor(characterId);
+    tree.levels = { ...tree.levels, ...entry.skillLevels };
+    tree.cmdLocked = { ...entry.commandLocks };
+    tree.slots = slots.map((s) => s ?? '');
+    const level = this.save.progressOf(saveId)?.level ?? LEVEL_CAP;
+    syncSkillTreeLevel(tree, level);
+    if (this.session && Array.isArray(this.session.slots)) {
+      const target = this.session.slots as (string | null)[];
+      for (let i = 0; i < target.length && i < slots.length; i++) target[i] = slots[i] ?? null;
+    }
     this.flushProgress();
   }
 
@@ -430,7 +517,14 @@ class FlowController {
       });
     } else if (kind === 'settings') {
       this.panel = showKeybindScreen({
-        parent, characterId: this.saveIdFor(characterId), characterName, store: this.keybindStore, onBack: () => this.showTown(),
+        parent,
+        characterId: this.saveIdFor(characterId),
+        characterName,
+        store: this.keybindStore,
+        onSavePreset: () => this.savePersonalPreset(characterId, true),
+        onRestorePreset: () => this.restorePersonalPreset(characterId),
+        onImportPreset: () => this.importPersonalPresetFromPicker(characterId),
+        onBack: () => this.showTown(),
       });
     } else if (kind === 'skillPanel') {
       const tree = this.skillTreeFor(characterId);
@@ -438,6 +532,8 @@ class FlowController {
         ...common,
         characterId,
         tree,
+        onSavePreset: () => this.savePersonalPreset(characterId, true),
+        onRestorePreset: () => this.restorePersonalPreset(characterId),
         onChange: () => {
           if (this.session && Array.isArray(this.session.slots)) {
             const target = this.session.slots as (string | null)[];
@@ -792,6 +888,9 @@ class FlowController {
           characterId: this.saveIdFor(characterId),
           characterName,
           store: this.keybindStore,
+          onSavePreset: () => this.savePersonalPreset(characterId, true),
+          onRestorePreset: () => this.restorePersonalPreset(characterId),
+          onImportPreset: () => this.importPersonalPresetFromPicker(characterId),
           onBack: () => this.showPauseMenu(session),
         }),
     );

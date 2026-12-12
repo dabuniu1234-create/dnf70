@@ -40,6 +40,8 @@ export interface SkillWindowScreenOptions extends ScreenOptions {
   keybinds?: Keybinds;
   keyMode: PanelKeyMode;
   onChange?: () => void;
+  onSavePreset?: () => string;
+  onRestorePreset?: () => string;
   onClose: () => void;
 }
 
@@ -117,6 +119,27 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
     renderDynamic();
   });
   tabActions.append(autoBtn, resetBtn);
+  if (options.onSavePreset) {
+    const savePresetBtn = button('保存方案', 'btn btn-ghost btn-sm');
+    savePresetBtn.dataset.action = 'preset-save';
+    savePresetBtn.title = '同时保存当前职业的键位、14格技能栏与加点方案（独立备份并导出 JSON）';
+    savePresetBtn.addEventListener('click', () => {
+      notice = options.onSavePreset!();
+      renderDynamic();
+    });
+    tabActions.append(savePresetBtn);
+  }
+  if (options.onRestorePreset) {
+    const restorePresetBtn = button('恢复方案', 'btn btn-ghost btn-sm');
+    restorePresetBtn.dataset.action = 'preset-restore';
+    restorePresetBtn.title = '一键恢复已保存的个人键位、14格技能栏与加点方案';
+    restorePresetBtn.addEventListener('click', () => {
+      notice = options.onRestorePreset!();
+      options.onChange?.();
+      renderDynamic();
+    });
+    tabActions.append(restorePresetBtn);
+  }
   tabBar.appendChild(tabActions);
 
   const main = el('div', 'skillwin-main');
