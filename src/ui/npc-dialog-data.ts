@@ -51,7 +51,16 @@ import {
   type Wallet,
 } from '../sim/equipment';
 import { EquipmentBag } from '../sim/equipment';
-import { AMPLIFY_HIGH_STEP, AMPLIFY_LOW_MAX, AMPLIFY_LOW_STEP, amplifyDamageMultiplier } from '../sim/stats/amplify-bonus';
+import {
+  AMPLIFY_HIGH_MAX,
+  AMPLIFY_HIGH_STEP,
+  AMPLIFY_LOW_MAX,
+  AMPLIFY_LOW_STEP,
+  AMPLIFY_MID_MAX,
+  AMPLIFY_MID_STEP,
+  AMPLIFY_TOP_STEP,
+  amplifyDamageMultiplier,
+} from '../sim/stats/amplify-bonus';
 import { ELEMENT_LABELS, describeLayer, itemViewOf, type ItemView } from './inventory-data';
 
 // ---------------------------------------------------------------------------
@@ -110,11 +119,11 @@ export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object
   buy: { title: '购买装备', note: '蓝白装备商店：60 级蓝装 / 55–60 白装，按部位分组；买价 = 售价 × 4，购买后放入背包。' },
   amplify: {
     title: '装备增幅',
-    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%（用户 2026-12-11 定；原为 22%），冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级（最低跌回 +6），永不破碎、永不归 0；武器增幅提升伤害（+1~+${AMPLIFY_LOW_MAX} 每级 ×1.05，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MAX} 每级 ×1.10），其他部位只加防御；材料与金币先扣，失败不退。`,
+    note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%，冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级（最低跌回 +6），永不破碎、永不归 0；武器增幅提升伤害（+1~+${AMPLIFY_LOW_MAX} 每级 ×${AMPLIFY_LOW_STEP}，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MID_MAX} 每级 ×${AMPLIFY_MID_STEP.toFixed(2)}，+${AMPLIFY_MID_MAX + 1}~+${AMPLIFY_HIGH_MAX} 每级 ×${AMPLIFY_HIGH_STEP}，+${AMPLIFY_HIGH_MAX + 1}~+${AMPLIFY_MAX} 每级 ×${AMPLIFY_TOP_STEP.toFixed(2)}），其他部位只加防御；材料与金币先扣，失败不退。`,
   },
   assignRed: {
     title: '赋予红字',
-    note: `克伦特：55 级以上紫色 / 粉色装备可赋予异次元气息（已强化的不行）；费用 金币 ${ASSIGN_RED_COST.gold.toLocaleString('zh-CN')} + 矛盾的结晶体 ×${ASSIGN_RED_COST.maodun}。赋予后只能增幅，不能强化。`,
+    note: `克伦特：粉色及以上品级装备（神器 / 史诗，不限等级）可赋予异次元气息（已强化的不行）；费用 金币 ${ASSIGN_RED_COST.gold.toLocaleString('zh-CN')} + 矛盾的结晶体 ×${ASSIGN_RED_COST.maodun}。赋予后只能增幅，不能强化。`,
   },
   disassemble: { title: '分解装备', note: '林纳斯：分解背包装备获得无色小晶块（白 10 / 蓝 30 / 紫 80 / 粉 200 / SS 500）；身上穿着的装备请先脱下。' },
   repair: { title: '修理装备', note: '' },
@@ -181,7 +190,7 @@ export function listAmplifiable(bag: EquipmentBag): NpcItemEntry[] {
   return entriesOf(bag, (instance, def) => isEquipment(def) && !!instance.redStat && instance.amplify < AMPLIFY_MAX, true);
 }
 
-/** 赋予红字：可带红字（55 级以上紫 / 粉）、未强化、还没有红字 */
+/** 赋予红字：可带红字（粉以上品级，不限等级）、未强化、还没有红字 */
 export function listAssignRed(bag: EquipmentBag): NpcItemEntry[] {
   return entriesOf(bag, (instance, def) => canHaveRedStat(def) && instance.enhance === 0 && !instance.redStat, true);
 }
@@ -529,7 +538,7 @@ export function isWeaponSlot(def: ItemDef): boolean {
   return def.slot === 'weapon';
 }
 
-/** 增幅效果文案：武器 = 伤害乘区（+1~+10 每级 ×1.05，+11~+AMPLIFY_MAX 每级 ×1.10）；非武器 = 物防 +200/级（※） */
+/** 增幅效果文案：武器 = 伤害乘区（+1~+10 ×1.05，+11~+15 ×1.10，+16~+20 ×1.15，+21~+25 ×1.20）；非武器 = 物防 +200/级（※） */
 export function amplifyEffectText(def: ItemDef, level: number): string {
   if (isWeaponSlot(def)) return `伤害 ×${amplifyDamageMultiplier(level).toFixed(3)}`;
   return `物防 +${(AMPLIFY_PDEF_PER_LEVEL * Math.max(0, level)).toLocaleString('zh-CN')}`;
@@ -537,7 +546,7 @@ export function amplifyEffectText(def: ItemDef, level: number): string {
 
 export function amplifyEffectHint(def: ItemDef): string {
   if (isWeaponSlot(def)) {
-    return `武器增幅提升伤害：+1~+${AMPLIFY_LOW_MAX} 每级 ×${AMPLIFY_LOW_STEP}，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MAX} 每级 ×${AMPLIFY_HIGH_STEP}（叠乘）`;
+    return `武器增幅提升伤害：+1~+${AMPLIFY_LOW_MAX} 每级 ×${AMPLIFY_LOW_STEP}，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MID_MAX} 每级 ×${AMPLIFY_MID_STEP.toFixed(2)}，+${AMPLIFY_MID_MAX + 1}~+${AMPLIFY_HIGH_MAX} 每级 ×${AMPLIFY_HIGH_STEP}，+${AMPLIFY_HIGH_MAX + 1}~+${AMPLIFY_MAX} 每级 ×${AMPLIFY_TOP_STEP.toFixed(2)}（叠乘）`;
   }
   return `该部位增幅提升防御 +${AMPLIFY_PDEF_PER_LEVEL}/级（非武器不进伤害）`;
 }

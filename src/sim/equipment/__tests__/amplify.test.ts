@@ -80,12 +80,14 @@ describe('增幅失败规则（amplify-rework-spec §1，用户 2026-12-11 定�
 });
 
 describe('红字资格', () => {
-  it('55 级以上紫色 / 粉色装备；蓝 / 史诗 / 称号 / 材料不行', () => {
+  it('粉以上品级（粉 / 史诗）均可赋予红字且不分等级；白 / 蓝 / 紫 / 称号 / 材料不行', () => {
     expect(canHaveRedStat(pink60)).toBe(true); // 粉 60
-    expect(canHaveRedStat(ITEMS[2]!)).toBe(true); // 紫 55
+    expect(canHaveRedStat({ ...pink60, level: 1 })).toBe(true); // 粉 1 级（不限等级）
+    expect(canHaveRedStat({ ...pink60, id: 't_ss_50', rarity: 'ss', level: 50 })).toBe(true); // 史诗 50 级（如无影剑）
+    expect(canHaveRedStat(ITEMS[2]!)).toBe(false); // 紫 55（低于粉）
     expect(canHaveRedStat(ITEMS[3]!)).toBe(false); // 紫 50
     expect(canHaveRedStat(ENHANCE_TEST_RING)).toBe(false); // 蓝 60
-    expect(canHaveRedStat(TITLE_ITEM)).toBe(false); // 称号（紫 60）
+    expect(canHaveRedStat(TITLE_ITEM)).toBe(false); // 称号
     expect(canHaveRedStat(MATERIAL_ITEM)).toBe(false); // 材料
   });
 });
@@ -266,8 +268,8 @@ describe('previewAmplify / tryAmplify', () => {
   });
 });
 
-describe('武器增幅伤害乘区 amplifyDamageMultiplier（amplify-rework-spec §2 / §5）', () => {
-  it('+0 = 1.000；+5 = 1.276；+10 = 1.629；+11 = 1.792；+13 = 2.168；+15 ≈ 2.623；+20 ≈ 4.225；+25 ≈ 6.804', () => {
+describe('武器增幅伤害乘区 amplifyDamageMultiplier（四段叠乘：+5% / +10% / +15% / +20%）', () => {
+  it('+0 = 1.000；+5 = 1.276；+10 = 1.629；+11 = 1.792；+13 = 2.168；+15 ≈ 2.623；+20 ≈ 5.276；+25 ≈ 13.128', () => {
     expect(amplifyDamageMultiplier(0)).toBe(1);
     expect(amplifyDamageMultiplier(5)).toBeCloseTo(1.276, 3);
     expect(amplifyDamageMultiplier(10)).toBeCloseTo(1.629, 3);
@@ -275,19 +277,26 @@ describe('武器增幅伤害乘区 amplifyDamageMultiplier（amplify-rework-spec
     expect(amplifyDamageMultiplier(13)).toBeCloseTo(2.168, 3);
     expect(amplifyDamageMultiplier(15)).toBeCloseTo(2.623, 3);
     expect(amplifyDamageMultiplier(15)).toBeCloseTo(2.624, 2);
-    expect(amplifyDamageMultiplier(20)).toBeCloseTo(1.05 ** 10 * 1.1 ** 10, 9);
-    expect(amplifyDamageMultiplier(25)).toBeCloseTo(1.05 ** 10 * 1.1 ** 15, 9);
+    expect(amplifyDamageMultiplier(20)).toBeCloseTo(1.05 ** 10 * 1.1 ** 5 * 1.15 ** 5, 9);
+    expect(amplifyDamageMultiplier(25)).toBeCloseTo(1.05 ** 10 * 1.1 ** 5 * 1.15 ** 5 * 1.2 ** 5, 9);
   });
 
-  it('+1~+10 每级 ×1.05 叠乘，+11~+25 每级 ×1.10 叠乘', () => {
+  it('+1~+10 每级 ×1.05，+11~+15 每级 ×1.10，+16~+20 每级 ×1.15，+21~+25 每级 ×1.20', () => {
     for (let level = 1; level <= AMPLIFY_MAX; level++) {
-      const expected = Math.pow(1.05, Math.min(level, 10)) * Math.pow(1.1, Math.max(0, level - 10));
+      const expected =
+        Math.pow(1.05, Math.min(level, 10)) *
+        Math.pow(1.1, Math.max(0, Math.min(level, 15) - 10)) *
+        Math.pow(1.15, Math.max(0, Math.min(level, 20) - 15)) *
+        Math.pow(1.2, Math.max(0, level - 20));
       expect(amplifyDamageMultiplier(level), `+${level}`).toBeCloseTo(expected, 12);
     }
     expect(amplifyDamageMultiplier(10) / amplifyDamageMultiplier(9)).toBeCloseTo(1.05, 12);
     expect(amplifyDamageMultiplier(11) / amplifyDamageMultiplier(10)).toBeCloseTo(1.1, 12);
     expect(amplifyDamageMultiplier(15) / amplifyDamageMultiplier(14)).toBeCloseTo(1.1, 12);
-    expect(amplifyDamageMultiplier(25) / amplifyDamageMultiplier(24)).toBeCloseTo(1.1, 12);
+    expect(amplifyDamageMultiplier(16) / amplifyDamageMultiplier(15)).toBeCloseTo(1.15, 12);
+    expect(amplifyDamageMultiplier(20) / amplifyDamageMultiplier(19)).toBeCloseTo(1.15, 12);
+    expect(amplifyDamageMultiplier(21) / amplifyDamageMultiplier(20)).toBeCloseTo(1.2, 12);
+    expect(amplifyDamageMultiplier(25) / amplifyDamageMultiplier(24)).toBeCloseTo(1.2, 12);
   });
 
   it('超过 +25 按 +25；负数 / 小数向下取整按 0 起算；非有限值 = 1', () => {

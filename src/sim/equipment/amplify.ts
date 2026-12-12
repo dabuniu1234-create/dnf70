@@ -30,10 +30,10 @@ export const AMPLIFY_PDEF_PER_LEVEL = 200;
 /** 赋予红字（克伦特「异次元气息」）费用：20 万金币 + 2 个矛盾的结晶体（用户 2026-12-08 定） */
 export const ASSIGN_RED_COST = { gold: 200_000, maodun: 2 } as const;
 
-/** 可带红字的品级 */
-export const RED_RARITIES: readonly Rarity[] = ['purple', 'pink'];
-/** 可带红字的最低等级 */
-export const RED_MIN_LEVEL = 55;
+/** 可带红字的品级：粉色（神器）及以上（粉 / 史诗），不分等级 */
+export const RED_RARITIES: readonly Rarity[] = ['pink', 'ss'];
+/** 可带红字的最低等级（1 = 不限等级） */
+export const RED_MIN_LEVEL = 1;
 
 /**
  * 红字数值（60 粉基准）：下标 = 增幅等级 0..25。
@@ -76,13 +76,13 @@ export function amplifyCost(def: ItemDef, target: number): { maodun: number; gol
 }
 
 export function canHaveRedStat(def: ItemDef): boolean {
-  return def.category === 'equipment' && def.slot !== undefined && def.slot !== 'title' && def.level >= RED_MIN_LEVEL && RED_RARITIES.includes(def.rarity);
+  return def.category === 'equipment' && def.slot !== undefined && def.slot !== 'title' && RED_RARITIES.includes(def.rarity);
 }
 
-/** 赋予红字（克伦特「异次元气息」）：只能给未强化的可红字装备；收费 20 万金币 + 2 矛盾 */
+/** 赋予红字（克伦特「异次元气息」）：只能给未强化的粉色及以上品级装备（不限等级）；收费 20 万金币 + 2 矛盾 */
 export function tryAssignRedStat(instance: ItemInstance, def: ItemDef, wallet: Wallet, redStat: RedStat): { ok: boolean; reason?: string; instance: ItemInstance; spent: { gold: number; maodun: number } } {
   const spent = { gold: 0, maodun: 0 };
-  if (!canHaveRedStat(def)) return { ok: false, reason: `装备「${def.name}」不能带红字（需 55 级以上紫色 / 粉色装备）`, instance, spent };
+  if (!canHaveRedStat(def)) return { ok: false, reason: `装备「${def.name}」不能带红字（需粉色及以上品级装备）`, instance, spent };
   if (instance.redStat) return { ok: false, reason: '该装备已有红字', instance, spent };
   if (instance.enhance > 0) return { ok: false, reason: '已强化装备不能赋予红字', instance, spent };
   if ((wallet.materials[MATERIAL_MAODUN] ?? 0) < ASSIGN_RED_COST.maodun) return { ok: false, reason: `矛盾的结晶体不足（需要 ${ASSIGN_RED_COST.maodun}）`, instance, spent };

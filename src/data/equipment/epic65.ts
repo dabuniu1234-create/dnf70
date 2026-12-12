@@ -7,6 +7,7 @@
  */
 
 import type { ItemDef, SetDef, SlotFamily } from '../../sim/equipment/types';
+import { standardWeaponLayer } from './weapon-curve';
 
 const SRC = 'dawnbreak 毕业史诗参考（设计值）';
 
@@ -56,7 +57,7 @@ export const EPIC65_ITEMS: readonly ItemDef[] = [
     level: 65,
     weaponType: '巨剑',
     weaponElement: 'fire',
-    layer: { weaponPhys: 980, weaponMag: 720, independent: 1356, str: 962, pcrit: 5, fireStrong: 65, damagePct: 12 },
+    layer: standardWeaponLayer('巨剑', 'ss', 65, { pcrit: 5, fireStrong: 24, damagePct: 12 }),
     specials: [{ id: 'duanhun_bleed', text: '攻击出血状态敌人时附加 25% 伤害' }],
     source: SRC,
     confidence: 'design',

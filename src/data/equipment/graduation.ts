@@ -22,17 +22,20 @@ import type { EquipSlot, Loadout, WeaponType } from '../../sim/equipment/types';
 import type { LegacyCharacterId as CharacterId } from '../characters';
 import { GRADUATION_LOADOUT, GRADUATION_TEMPLATE_PANELS, GRADUATION_TEMPLATES, graduationBaseOf } from '../panels';
 import { EQUIPMENT_REGISTRY } from './catalog';
+import { WEAPON_LEVEL_STEP_RATE, WEAPON_RARITY_SCALE, weaponLevelScale } from './weapon-curve';
 
-/** 品级 / 等级缩放规则（※ 设计值） */
+export { SLAYER_WEAPON_BASE_50_SS, WEAPON_LEVEL_BASE, WEAPON_LEVEL_STEP, WEAPON_LEVEL_STEP_RATE, WEAPON_RARITY_SCALE, standardWeaponLayer, standardWeaponStats, weaponLevelScale } from './weapon-curve';
+
+/** 品级 / 等级缩放规则（2026-12-12 统一：同品类每 +5 级 +5% 复利；品级 SS 1.00 / 粉 0.94 / 紫 0.86） */
 export const WEAPON_TIER_RULES = Object.freeze({
-  /** 65 紫 = 65 粉 × 0.9 */
-  purpleToPink: 0.9,
-  /** 65 SS 相对 65 粉 */
-  ss: Object.freeze({ weaponPhys: 1.15, weaponMag: 1.15, independent: 1.2, extraElementStrong: 20 }),
-  /** 等级比例：55 级 = 65 级 × 0.88；60 级 = 65 级 × 0.95 */
-  level: Object.freeze({ 55: 0.88, 60: 0.95 } as Readonly<Record<number, number>>),
+  /** 紫 / 粉比（0.86 / 0.94） */
+  purpleToPink: WEAPON_RARITY_SCALE.purple / WEAPON_RARITY_SCALE.pink,
+  /** SS / 粉比（1.00 / 0.94） */
+  ssToPink: WEAPON_RARITY_SCALE.ss / WEAPON_RARITY_SCALE.pink,
+  /** 每 5 级复利增幅（5%） */
+  levelStepRate: WEAPON_LEVEL_STEP_RATE,
   /** 设计值取整 */
-  roundTo: 5,
+  roundTo: 1,
 });
 
 /** 各类型相对本职业基准类型的物攻 / 魔攻比（取自 shop-low 60 蓝占位表：光 400/360、太 390/400、巨 460/340、钝 440/320、短 360/420） */
@@ -134,37 +137,37 @@ export function weaponResidualFor(id: CharacterId): WeaponResidual {
   };
 }
 
-/** 等级缩放（fromLevel 的武器折到 toLevel；只缩放 weaponPhys / weaponMag / independent） */
+/** 等级缩放（fromLevel 的武器折到 toLevel：每 +5 级 ×1.05 复利，缩放攻击 / 独立 / 主属性） */
 export function scaleByLevel(layer: StatLayer, fromLevel: number, toLevel: number): StatLayer {
-  const factorOf = (level: number): number | undefined => (level === 65 ? 1 : WEAPON_TIER_RULES.level[level]);
-  const a = factorOf(fromLevel);
-  const b = factorOf(toLevel);
-  if (a === undefined || b === undefined) return { ...layer };
-  const factor = b / a;
+  const factor = weaponLevelScale(toLevel) / weaponLevelScale(fromLevel);
   return {
     ...layer,
     weaponPhys: layer.weaponPhys === undefined ? undefined : Math.round(layer.weaponPhys * factor),
     weaponMag: layer.weaponMag === undefined ? undefined : Math.round(layer.weaponMag * factor),
     independent: layer.independent === undefined ? undefined : Math.round(layer.independent * factor),
+    str: layer.str === undefined ? undefined : Math.round(layer.str * factor),
+    int: layer.int === undefined ? undefined : Math.round(layer.int * factor),
   };
 }
 
-/** 品级缩放（65 粉 → 65 紫：物攻 / 魔攻 / 独立 / 四维 / 属强 全部 × purpleToPink；攻速 / 暴击 / 命中不缩放） */
+/** 品级缩放（粉 → 紫：按 0.86 / 0.94 缩放基础面板） */
 export function scalePurpleFromPink(layer: StatLayer): StatLayer {
   const f = WEAPON_TIER_RULES.purpleToPink;
   const out: Record<string, number | undefined> = {};
-  for (const [key, value] of Object.entries(layer)) out[key] = ['aspd', 'pcrit', 'hit', 'cast'].includes(key) ? value : Math.round((value ?? 0) * f);
+  for (const [key, value] of Object.entries(layer)) {
+    out[key] = ['weaponPhys', 'weaponMag', 'independent', 'str', 'int'].includes(key) ? Math.round((value ?? 0) * f) : value;
+  }
   return out;
 }
 
-/** 65 粉 → 65 SS：物攻 / 魔攻 × 1.15、独立 × 1.2、主属性属强 +20 */
+/** 品级缩放（粉 → SS：按 1.00 / 0.94 缩放基础面板） */
 export function scaleSsFromPink(layer: StatLayer, elementStrongKey: string | undefined): StatLayer {
-  const { ss } = WEAPON_TIER_RULES;
+  const f = WEAPON_TIER_RULES.ssToPink;
   const out: Record<string, number | undefined> = {};
   for (const [key, value] of Object.entries(layer)) {
     const v = value ?? 0;
-    out[key] = key === 'weaponPhys' || key === 'weaponMag' ? Math.round(v * ss.weaponPhys) : key === 'independent' ? Math.round(v * ss.independent) : v;
+    out[key] = ['weaponPhys', 'weaponMag', 'independent', 'str', 'int'].includes(key) ? Math.round(v * f) : v;
   }
-  if (elementStrongKey) out[elementStrongKey] = (out[elementStrongKey] ?? 0) + ss.extraElementStrong;
+  if (elementStrongKey && out[elementStrongKey] !== undefined) out[elementStrongKey] = out[elementStrongKey]! + 8;
   return out;
 }

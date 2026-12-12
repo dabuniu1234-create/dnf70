@@ -144,12 +144,13 @@ describe('NPC 对话 · 物品列表（与规则层筛选一致）', () => {
     expect(equippedSlotLabel(bag, sellable[0]!.instance.uid)).toBe('');
   });
 
-  it('增幅 / 赋予红字：没有红字时增幅列表为空；赋予（收费 20 万金币 + 2 矛盾）后进增幅列表、不再出现在可赋予列表', () => {
+  it('增幅 / 赋予红字：没有红字时增幅列表为空；粉以上品级（粉 / 史诗，不限等级）可赋予红字，紫 / 蓝 / 传承不行', () => {
     expect(listAmplifiable(bag)).toHaveLength(0);
     const assignable = listAssignRed(bag);
-    // 55 级以上紫 / 粉：55 紫万仞圣光剑（身上）、60 粉屠戮之刃、65 紫魔法石；史诗 / 传承 / 蓝 / 勇者不行
-    expect(ids(assignable)).toEqual(expect.arrayContaining(['wp_wanren(身上)', 'wp_tulu', 'stone_purple65']));
-    expect(ids(assignable)).not.toContain('ss_qiannian');
+    // 粉以上品级（不限等级）：55 粉屠戮之刃、65 SS 千年之光；紫 / 传承 / 蓝不行
+    expect(ids(assignable)).toEqual(expect.arrayContaining(['wp_tulu', 'ss_qiannian']));
+    expect(ids(assignable)).not.toContain('wp_wanren(身上)');
+    expect(ids(assignable)).not.toContain('stone_purple65');
     expect(ids(assignable)).not.toContain('inh_mojie_light_top');
     expect(ids(assignable)).not.toContain('acc_blue60_ring');
     const tulu = bag.list().find((item) => item.itemId === 'wp_tulu')!;
@@ -360,7 +361,9 @@ describe('NPC 对话 · 增幅结果文案', () => {
     expect(amplifyFailureText(12)).toBe('只降 1 级（最低跌回 +6，永不破碎 / 归 0）');
 
     expect(NPC_ACTION_DEFS.amplify.note).toContain(`${AMPLIFY_SUCCESS_RATE}%`);
-    expect(NPC_ACTION_DEFS.amplify.note).toContain(`+11~+${AMPLIFY_MAX}`);
+    expect(NPC_ACTION_DEFS.amplify.note).toContain('+11~+15');
+    expect(NPC_ACTION_DEFS.amplify.note).toContain('+16~+20');
+    expect(NPC_ACTION_DEFS.amplify.note).toContain(`+21~+${AMPLIFY_MAX}`);
     expect(NPC_ACTION_DEFS.amplify.note).toContain('冲 +7 及以下失败不掉级');
     expect(NPC_ACTION_DEFS.amplify.note).toContain('冲 +8 起失败只降 1 级（最低跌回 +6）');
 
@@ -455,16 +458,17 @@ describe('增幅炉数据（amplify-rework-spec §3）', () => {
     expect(amplifyEffectText(tuluDef, 10)).toBe('伤害 ×1.629');
     expect(amplifyEffectText(tuluDef, 12)).toBe('伤害 ×1.971');
     expect(amplifyEffectHint(tuluDef)).toContain('武器增幅提升伤害');
-    expect(amplifyEffectHint(tuluDef)).toContain(`+11~+${AMPLIFY_MAX}`);
-    // 非武器：身上的 65 紫魔法石赋予红字后只加物防
-    const stone = bag.loadout.stone!;
-    expect(bag.assignRed(stone.uid, 'vit').ok).toBe(true);
-    const armor = amplifyForecast(entryOf(bag, stone.uid, true), bag);
+    expect(amplifyEffectHint(tuluDef)).toContain('+16~+20');
+    expect(amplifyEffectHint(tuluDef)).toContain(`+21~+${AMPLIFY_MAX}`);
+    // 非武器：65 史诗魔法石赋予红字后只加物防
+    const ssStone = bag.add('ss_dawn_stone');
+    expect(bag.assignRed(ssStone.uid, 'vit').ok).toBe(true);
+    const armor = amplifyForecast(entryOf(bag, ssStone.uid, false), bag);
     expect(armor).toMatchObject({ weapon: false, ok: true });
     expect(armor.effectNow).toBe('物防 +0');
     expect(armor.effectNext).toBe('物防 +200');
-    expect(amplifyEffectText(EQUIPMENT_REGISTRY.items.get(stone.itemId)!, 10)).toBe('物防 +2,000');
-    expect(amplifyEffectHint(EQUIPMENT_REGISTRY.items.get(stone.itemId)!)).toBe('该部位增幅提升防御 +200/级（非武器不进伤害）');
+    expect(amplifyEffectText(EQUIPMENT_REGISTRY.items.get(ssStone.itemId)!, 10)).toBe('物防 +2,000');
+    expect(amplifyEffectHint(EQUIPMENT_REGISTRY.items.get(ssStone.itemId)!)).toBe('该部位增幅提升防御 +200/级（非武器不进伤害）');
     // 矛盾不够 → 不 ok 并给规则层原因（先查矛盾再查金币）
     bag.state.materials[MATERIAL_MAODUN] = 0;
     expect(amplifyForecast(entryOf(bag, tulu.uid, false), bag)).toMatchObject({ ok: false, reason: expect.stringContaining('矛盾的结晶体不足') });

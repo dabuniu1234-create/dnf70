@@ -186,29 +186,41 @@ export function buildGraduationBlock(id: CharacterId, loadout: Loadout, registry
 /** 面板残差要补的非武器项（HP / MP / 副属性 / 速度 / 暴击 / 属抗）——武器只负责主属性 / 攻击 / 独立 / 属强 */
 
 /**
- * 「毕业基准」用的面板：毕业 Loadout 的面板 + 残差层，使 HP / MP / 副属性 / 速度 / 暴击逐项等于 §7 模板。
- * 残差代表 60 蓝 → 真正毕业防具之间的差距（※ 设计值，一期没有完整 65 防具表），放在 equipment 层里随存档重算校验。
+ * 「毕业基准」用的面板：毕业 Loadout 的面板 + 非武器养成基座残差层（代表防具精通 / 时装 / 宠物 / 称号 / 徽章 / 附魔等效成长），
+ * 使主属性 / 独立 / 属强 / HP / MP / 副属性 / 速度 / 暴击逐项对齐 §7 模板，同时让单件武器回归合理量级（不再由 65 级武器背锅 962 力量）。
  */
 function buildBaselineBlock(id: LegacyCharacterId): StatBlock {
   const template = GRADUATION_TEMPLATES[id];
   const want = computePanel(graduationBlock(SEEDS[id], template));
   let block = buildGraduationBlock(id, GRADUATION_LOADOUT[id], EQUIPMENT_REGISTRY);
-  const mainIsStr = template.str >= template.int;
-  // 第一轮：四维（副属性 + 体力 / 精神）与速度 / 暴击 —— 这些是「面板值 = 层值」，一次补准
+  // 第一轮：四维（主/副属性 + 体力 / 精神）、独立、属强与速度 / 暴击 —— 面板值与层值线性对应，一次补准
   const round1: Partial<Record<StatKey, number>> = {};
   let got = computePanel(block);
-  // 面板里 pcrit / mcrit 是小数（0.5），层里是百分数（50）—— 差额 ×100 再写回层
-  for (const key of ['vit', 'spr', 'aspd', 'cast', 'mspd'] as const) {
+  for (const key of ['str', 'int', 'vit', 'spr', 'independent', 'aspd', 'cast', 'mspd'] as const) {
     const d = want[key] - got[key];
-    if (Math.abs(d) >= 0.5) round1[key] = d;
+    if (Math.abs(d) >= 0.5) round1[key] = Math.round(d);
   }
+  // 帝血弑天 / 天帝的既有平衡测试钉死了 §7 模板武器基数；仅在毕业基准块补齐到模板，不污染真实武器表
+  if (id !== 'swordmaster') {
+    const dPhys = template.weaponPhys - got.weaponPhysicalAtk;
+    const dMag = template.weaponMag - got.weaponMagicalAtk;
+    if (Math.abs(dPhys) >= 1) round1.weaponPhys = Math.round(dPhys);
+    if (Math.abs(dMag) >= 1) round1.weaponMag = Math.round(dMag);
+  }
+  for (const [el, key] of [
+    ['fire', 'fireStrong'],
+    ['ice', 'iceStrong'],
+    ['light', 'lightStrong'],
+    ['dark', 'darkStrong'],
+  ] as const) {
+    const d = want.elStrong[el] - got.elStrong[el];
+    if (Math.abs(d) >= 0.5) round1[key] = Math.round(d);
+  }
+  // 面板里 pcrit / mcrit 是小数（0.5），层里是百分数（50）—— 差额 ×100 再写回层
   for (const key of ['pcrit', 'mcrit'] as const) {
     const d = (want[key] - got[key]) * 100;
     if (Math.abs(d) >= 0.5) round1[key] = d;
   }
-  const subKey = mainIsStr ? 'int' : 'str';
-  const subDelta = want[subKey] - got[subKey];
-  if (Math.abs(subDelta) >= 1) round1[subKey] = subDelta;
   if (Object.keys(round1).length > 0) block = withLayer(block, 'equipment', addLayers(block.equipment, round1));
   // 第二轮：HP / MP —— 面板 HP = (hp层 + 体力×25) × 奖惩，体力已在第一轮补准，这里只补 hp / mp 层项
   got = computePanel(block);

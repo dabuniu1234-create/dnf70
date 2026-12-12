@@ -15,6 +15,7 @@ import { ARMOR_ITEMS } from './armor';
 import { MATERIALS } from './materials';
 import { OTHERVERSE_ITEMS } from './sets-otherverse';
 import { WEAPONS } from './weapons';
+import { standardWeaponLayer } from './weapon-curve';
 
 const DESIGN = 'npc-dialogue-spec §2.1 蓝白商店 ※ 占位';
 
@@ -32,8 +33,8 @@ export const SHOP_LOW_STUBS: readonly ItemDef[] = [
     level: 60,
     weaponType: '光剑',
     weaponElement: 'light',
-    layer: { weaponPhys: 400, weaponMag: 360, independent: 250, aspd: 3 },
-    source: `${DESIGN}：光剑 物攻 400 / 魔攻 360 / 独立 250 / 攻速 +3%（低于 55 紫万仞圣光剑）`,
+    layer: standardWeaponLayer('光剑', 'blue', 60, { aspd: 3 }),
+    source: `${DESIGN}：光剑（统一曲线 60 蓝，低于 55 紫万仞圣光剑）`,
     confidence: 'design',
     stub: true,
   },
@@ -45,8 +46,8 @@ export const SHOP_LOW_STUBS: readonly ItemDef[] = [
     rarity: 'blue',
     level: 60,
     weaponType: '短剑',
-    layer: { weaponPhys: 360, weaponMag: 420, independent: 250, mcrit: 2 },
-    source: `${DESIGN}：短剑 物攻 360 / 魔攻 420 / 独立 250 / 魔暴 +2%（偏魔法，阿修罗过渡）`,
+    layer: standardWeaponLayer('短剑', 'blue', 60, { mcrit: 2 }),
+    source: `${DESIGN}：短剑（统一曲线 60 蓝）`,
     confidence: 'design',
     stub: true,
   },
@@ -58,8 +59,8 @@ export const SHOP_LOW_STUBS: readonly ItemDef[] = [
     rarity: 'blue',
     level: 60,
     weaponType: '太刀',
-    layer: { weaponPhys: 390, weaponMag: 400, independent: 250, aspd: 2 },
-    source: `${DESIGN}：太刀 物攻 390 / 魔攻 400 / 独立 250 / 攻速 +2%（物魔均衡）`,
+    layer: standardWeaponLayer('太刀', 'blue', 60, { aspd: 2 }),
+    source: `${DESIGN}：太刀（统一曲线 60 蓝）`,
     confidence: 'design',
     stub: true,
   },
@@ -71,8 +72,8 @@ export const SHOP_LOW_STUBS: readonly ItemDef[] = [
     rarity: 'blue',
     level: 60,
     weaponType: '巨剑',
-    layer: { weaponPhys: 460, weaponMag: 340, independent: 280, str: 10 },
-    source: `${DESIGN}：巨剑 物攻 460 / 魔攻 340 / 独立 280 / 力量 +10（高物攻慢速）`,
+    layer: standardWeaponLayer('巨剑', 'blue', 60),
+    source: `${DESIGN}：巨剑（统一曲线 60 蓝）`,
     confidence: 'design',
     stub: true,
   },
@@ -84,8 +85,8 @@ export const SHOP_LOW_STUBS: readonly ItemDef[] = [
     rarity: 'blue',
     level: 60,
     weaponType: '钝器',
-    layer: { weaponPhys: 440, weaponMag: 320, independent: 280, str: 12 },
-    source: `${DESIGN}：钝器 物攻 440 / 魔攻 320 / 独立 280 / 力量 +12（高物攻慢速）`,
+    layer: standardWeaponLayer('钝器', 'blue', 60),
+    source: `${DESIGN}：钝器（统一曲线 60 蓝）`,
     confidence: 'design',
     stub: true,
   },

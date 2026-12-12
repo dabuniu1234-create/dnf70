@@ -17,6 +17,7 @@
 
 import type { Confidence, Element, ItemDef, SpecialEffect } from '../../sim/equipment/types';
 import type { StatKey } from '../../sim/stats/types';
+import { standardWeaponStats } from './weapon-curve';
 
 /** 武器类型 = 图鉴页签（顺序固定） */
 export type WeaponCodexType = '太刀' | '光剑' | '巨剑' | '短剑' | '钝器';
@@ -85,7 +86,7 @@ export const WEAPON_CODEX_STUB = false;
 
 const DOC = 'weapons-55-70.md';
 
-export const WEAPON_CODEX: readonly WeaponCodexEntry[] = [
+const RAW_WEAPON_CODEX: readonly WeaponCodexEntry[] = [
   // ———————————————————————— 太刀（17 把） ————————————————————————
   {
     id: 'codex_liuguang',
@@ -1305,6 +1306,22 @@ export const WEAPON_CODEX: readonly WeaponCodexEntry[] = [
   },
 ];
 
+/**
+ * 统一按武器成长曲线（同品类每 +5 级基础面板复利 +5%，weapon-curve.ts）标准化全部 72 把图鉴武器面板，
+ * 确保图鉴展示与实战穿戴的物攻 / 魔攻 / 独立 / 主属性完全一致、无跨等级断层。
+ */
+export const WEAPON_CODEX: readonly WeaponCodexEntry[] = Object.freeze(
+  RAW_WEAPON_CODEX.map((entry) => {
+    const std = standardWeaponStats(entry.type, entry.rarity, entry.level);
+    return Object.freeze({
+      ...entry,
+      physicalAtk: std.weaponPhys,
+      magicalAtk: std.weaponMag,
+      independentAtk: std.independent,
+    });
+  }),
+);
+
 const EMPTY: readonly WeaponCodexEntry[] = Object.freeze([]);
 
 const byType = new Map<WeaponCodexType, WeaponCodexEntry[]>();
@@ -1363,11 +1380,13 @@ function extractStatValue(text: string, pattern: RegExp): number | undefined {
 }
 
 function buildCodexLayer(entry: WeaponCodexEntry): Readonly<Partial<Record<StatKey, number>>> {
-  const independent = entry.independentAtk ?? Math.round(entry.level * 6.5 + (entry.rarity === 'ss' ? 18 : 0));
+  const std = standardWeaponStats(entry.type, entry.rarity, entry.level);
   const layer: Partial<Record<StatKey, number>> = {
-    weaponPhys: entry.physicalAtk,
-    weaponMag: entry.magicalAtk,
-    independent,
+    weaponPhys: std.weaponPhys,
+    weaponMag: std.weaponMag,
+    independent: std.independent,
+    ...(std.str !== undefined ? { str: std.str } : {}),
+    ...(std.int !== undefined ? { int: std.int } : {}),
   };
   const extra = entry.extraStats ?? '';
   const special = entry.special;
@@ -1377,8 +1396,7 @@ function buildCodexLayer(entry: WeaponCodexEntry): Readonly<Partial<Record<StatK
     if (value !== undefined && value !== 0) layer[key] = (layer[key] ?? 0) + value;
   };
 
-  parseInto('str', extra, /力量\s*([+−-])?(\d+)(?:~(\d+))?/);
-  parseInto('int', extra, /智力\s*([+−-])?(\d+)(?:~(\d+))?/);
+  // 基础力量 / 智力由 standardWeaponStats 统一按每 +5 级 +5% 复利生成，这里只补充副属性与特色词条
   parseInto('vit', extra, /体力\s*([+−-])?(\d+)(?:~(\d+))?/);
   parseInto('spr', extra, /精神\s*([+−-])?(\d+)(?:~(\d+))?/);
   parseInto('hp', extra, /HP\s*MAX\s*([+−-])?(\d+)(?:~(\d+))?/i);
@@ -1407,9 +1425,11 @@ function buildCodexLayer(entry: WeaponCodexEntry): Readonly<Partial<Record<StatK
   switch (entry.id) {
     case 'codex_posui':
       addStat('otherPhys', 167);
+      addStat('str', 44);
       break;
     case 'codex_huangjin':
       addStat('otherPhys', 150);
+      addStat('str', 40);
       addStat('masteryPct', 2);
       addStat('aspd', -10);
       break;

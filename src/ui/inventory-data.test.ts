@@ -89,8 +89,8 @@ describe('inventory-data · 背包 / 装备栏视图', () => {
     expect(weapon.redStatLabel).toBe('异次元力量');
     expect(weapon.enchantName).toBeTruthy();
     expect(weapon.lines).toContain('无视防御攻击力 +146');
-    // 基础力量 22 + 武器力量附魔 30 + 红字 22 = 74（itemLayer 已含附魔 / 增幅）
-    expect(weapon.lines).toContain('力量 +74');
+    // 基础力量 46（统一曲线 60 紫光剑）+ 武器力量附魔 30 + 红字 22 = 98（itemLayer 已含附魔 / 增幅）
+    expect(weapon.lines).toContain('力量 +98');
     expect(weapon.lines).toContain('体力 +12');
     expect(weapon.elementLabel).toBe('光属性攻击');
     expect(weapon.stub).toBe(true);
