@@ -506,8 +506,8 @@ ce501e301c9ae0b36df04d245a9b30f902cadd050eb0e698b71ff378792b5f78  ./assets/icons
 dc0fa405182b4908dd18a586ee36de8f49c336d2edbf0cf532bb791facd8c279  ./assets/icons/skills/wm_swap.webp
 ed31612f912b5dee63812feed5b1400b9eedb67f741eb29fab72a9424fd23fb9  ./assets/icons/skills/wm_swap2.webp
 1f43f92a3e5b19c9fc30556a0fa459464c4f0093c6f438a2cfd978f6bca7d6fa  ./assets/icons/skills/wm_zantetsu.webp
-c85a73338c84816ba31f11b01a89a344eabf4f7ae616a19d95b08fe710b98b14  ./assets/index-CtjXmLBn.css
-ce42ca71337977e8f07fbbe9dac6abb22c0ca82f748e70607e006f2da6523abb  ./assets/index-Dx3ZQ3Aa.js
+e6dfe60537d06a18074ec787ad9904e6ed278e00e2122cf288d9b1875548f629  ./assets/index-BJlFHDck.css
+2440e8a793b5ec33210239e4389c61f6427a875e3aedf5aa21969585be95424c  ./assets/index-GE37y5g4.js
 fcbf2123262cc060b17a8938ab6b643eb63d2271301a4fa30cb6aee160fc25e9  ./assets/pet/fox_0.webp
 12fec16b7e7f9b35700c9b9607ea106e42d2100afe3f0d7c1aa18e04173f5fa5  ./assets/pet/fox_1.webp
 6ebdfb32ac261ad6e7547f5d8bfd022eb47cf27fd653966bdae6adb849c1e539  ./assets/pet/fox_2.webp
@@ -566,7 +566,7 @@ db0e40619c972fffb04dec7aa667182836b8c76605788a405f7e59c4cd8f5524  ./assets/ui/eq
 2fb19a2ab8bf6cb4bfe3cecb0686570892c4c9e81084f72cf83c952581d81b28  ./assets/ui/town-settings.png
 76512adf71d70ae1e933274b74213bde5801d6b84299d207040793c91b509db2  ./assets/ui/town-shop.png
 654f67bcf062125af550b82bce7461f1c557079ad8862882840a74136d2b2e51  ./assets/ui/town-skills.png
-e9f6cc60ca61170f66100543a38922999f7aac0d1533d739530d09ea5e9d11e3  ./assets/weapon-icon-B4uJJRPg.js
+f7696dcf371c726faa81ddf8d4759bd0b5812de4c10562c1ca75bdfd3912de1d  ./assets/weapon-icon-B9gCuI1j.js
 3d30aef2033c1576b7e7912c552b2c8f849934d5059a5fb22201aa7cd3da9697  ./assets/weapon/academy_club.webp
 8ff83d2b7798972cd9abab95ea85b8e2fa67ee9a808dd198f82b031feb27ea1f  ./assets/weapon/academy_greatsword.webp
 702d0e51957d6c0f342cfdbca5ffebd6644f4b80bd6dcd3a4739a1b46eb24bd1  ./assets/weapon/academy_katana.webp
@@ -624,6 +624,6 @@ d7550b4437c6a5fb8bb847df19c3f9d4557c7cffc119497f89b5e5ffe73a59e7  ./assets/weapo
 cecd0f5aed570a0e4756959780cde5c7fc626184e86bf99d7ae8962289b0c863  ./assets/weapon/summer_lightsaber.webp
 e6196a971c05a5f5d554ccd3ae1d272ccef7873ed2eb58b1fee47359e71c7a64  ./assets/weapon/summer_shortsword.webp
 25994c1447f3992d62dcc7d9eaa2509989e800054d62e4b2d38f4defcde035e0  ./favicon.svg
-d2150bc115205f9892754dc463e4e018d19b0b5811074c9ea26ec6980ca19a7d  ./index.html
+c9c64e51b45035028c9930f4c2db33a00703aa276fa48b9014e8eae5311c0b40  ./index.html
 822b9d0361b950450c558ca7b37674f2ff3127abc0af8a141a0744587387e827  ./tuning.json
-c9f349e8736eb6e0b6bedae2bbcfa54fe5db7d089fb3209b53b684b0e65c2ffb  ./version.txt
+e92b9dbe64c180a22fbad9c29a9f2146598c787bc8ac9fdac724d6a911674022  ./version.txt
