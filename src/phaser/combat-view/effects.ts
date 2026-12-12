@@ -68,6 +68,7 @@ export class CombatEffects {
       }),
     );
     this.unsub.push(events.on('entity:died', (died) => hooks.onDied(died.id, died.kind)));
+    this.unsub.push(events.on('weapon:proc', (ev) => this.dbFx.playWeaponProc(ev)));
 
     this.unsub.push(
       events.on('projectile:spawn', (spawn) => {
@@ -75,7 +76,15 @@ export class CombatEffects {
         const ownerWeapon = hooks.weaponOf?.(spawn.ownerId);
         const isBigDabadao = base === 'sm_dabadao';
         const c = base === 'sm_ghostslash' ? FX_PALETTES.ghost : paletteForWeapon(ownerWeapon);
-        const dbKey = base === 'as_orb' ? combatFxKey('darkorb') : base.startsWith('as_') ? combatFxKey('wave') : '';
+        const wpnKey =
+          base === 'wpn_proc_guangyan'
+            ? combatFxKey('fireball')
+            : base === 'wpn_proc_juguang'
+              ? combatFxKey('wave')
+              : base === 'wpn_proc_cross'
+                ? combatFxKey('crossx')
+                : '';
+        const dbKey = wpnKey || (base === 'as_orb' ? combatFxKey('darkorb') : base.startsWith('as_') ? combatFxKey('wave') : '');
         const useSmWave = isBigDabadao && this.scene.textures.exists(smFxKey('jianwu_wave'));
         const key = useSmWave
           ? smFxKey('jianwu_wave')
@@ -92,6 +101,12 @@ export class CombatEffects {
           .setBlendMode(Phaser.BlendModes.ADD);
         if (useSmWave) {
           img.setScale(0.95, 0.85);
+        } else if (base === 'wpn_proc_guangyan' && this.scene.textures.exists(dbKey)) {
+          img.setScale(0.42).setTint(0xffdf7a);
+        } else if (base === 'wpn_proc_juguang' && this.scene.textures.exists(dbKey)) {
+          img.setScale(0.52).setTint(0x70ff9c);
+        } else if (base === 'wpn_proc_cross' && this.scene.textures.exists(dbKey)) {
+          img.setScale(0.46).setTint(0xff3a4a);
         } else if (dbKey && this.scene.textures.exists(dbKey)) {
           img.setScale(base === 'as_evil' ? 0.65 : base === 'as_orb' ? 0.36 : 0.45);
           if (base === 'as_orb') img.setTint(0xb896ff);

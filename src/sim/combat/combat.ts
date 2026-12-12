@@ -15,13 +15,21 @@ import { createBuffRegistry, type BuffDef } from '../core/buffs';
 import { canAct, createEntity, hurtboxOf, isAlive, type CombatEntity, type EntitySpawn } from '../core/entity';
 import { canCancelAt, hitCountOf, phaseAt, totalFrames } from '../core/frame-data';
 import { isStunned, setState } from '../core/state-machine';
-import type { CastRejectionReason, SimEventBus } from '../events';
+import type { CastRejectionReason, SimEventBus, SimEvents } from '../events';
 import { box3, boxesOverlap, type Box3 } from '../hitbox';
 import type { Action } from '../input';
 import { createRng, type Rng } from '../rng';
 import type { ResolvedTuning } from '../tuning';
 import { defaultDamage, isCounterHit, type DamageFunction, type DamageResult } from './damage';
 import { NO_MODIFIERS, SLOT_ACTIONS, type ActiveCast, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from './skills';
+import {
+  WEAPON_STATUS_BUFFS,
+  handleWeaponOnCast,
+  handleWeaponOnHit,
+  handleWeaponOnMiss,
+  weaponSkillModFor,
+  type WeaponProjectileRequest,
+} from './weapon-effects';
 
 export interface Projectile {
   readonly id: number;
@@ -110,6 +118,8 @@ export class CombatWorld {
   hitStopCount = 0;
   /** 上一次命中的快照（调试 / 试玩桥） */
   lastHit: { attackerId: number; targetId: number; damage: number; crit: boolean; tick: number } | null = null;
+  /** 防递归锁：武器特效追加伤害期间置 true，避免触发二次武器特效死循环 */
+  resolvingWeaponProc = false;
   private hitStopTotal = 0;
 
   private tuning: ResolvedTuning;
@@ -131,8 +141,31 @@ export class CombatWorld {
     this.antiMagicThreshold = options.antiMagicThreshold;
     this.counterPredicate = options.counterHits === undefined ? isCounterHit : typeof options.counterHits === 'function' ? options.counterHits : () => false;
     const buffs = options.buffs;
-    this.buffs = buffs instanceof Map ? buffs : createBuffRegistry(buffs ? [...(buffs as Iterable<BuffDef>)] : []);
+    const baseBuffs = buffs instanceof Map ? buffs : createBuffRegistry(buffs ? [...(buffs as Iterable<BuffDef>)] : []);
+    const mergedBuffs = new Map<string, BuffDef>(baseBuffs);
+    for (const wb of WEAPON_STATUS_BUFFS) {
+      if (!mergedBuffs.has(wb.id)) mergedBuffs.set(wb.id, wb);
+    }
+    this.buffs = mergedBuffs;
     this.skills = options.skills;
+  }
+
+  get rngSource(): Rng {
+    return this.rng;
+  }
+
+  private effectiveModifiers(caster: CombatEntity, skillId: string): SkillModifiers {
+    const base = this.modifierProvider(skillId);
+    const wMod = weaponSkillModFor(caster.weaponId, skillId);
+    if (!wMod) return base;
+    return {
+      damagePct: base.damagePct + (wMod.damagePct ?? 0),
+      cooldownPct: base.cooldownPct + (wMod.cooldownPct ?? 0),
+      mpPct: base.mpPct + (wMod.mpPct ?? 0),
+      rangePct: base.rangePct + (wMod.rangePct ?? 0),
+      hitsPct: base.hitsPct + (wMod.hitsPct ?? 0),
+      hitstopPct: base.hitstopPct + (wMod.hitstopPct ?? 0),
+    };
   }
 
   get stepMs(): number {
@@ -222,7 +255,7 @@ export class CombatWorld {
     if (def.onlyWhileHit && !escapingHit) return reject('state', skillId);
     if (!def.airOk && !caster.onGround && !escapingHit) return reject('state', skillId);
 
-    const mods = this.modifierProvider(skillId);
+    const mods = this.effectiveModifiers(caster, skillId);
     if (def.cooldownTicks > 0 && caster.skills.remaining(skillId) > 0) return reject('cooldown', skillId);
     const cost = Math.ceil(def.mpCost * (1 + mods.mpPct / 100));
     if (caster.mp < cost) return reject('mp', skillId);
@@ -265,6 +298,7 @@ export class CombatWorld {
     };
     this.casts.set(casterId, cast);
     this.events?.emit('skill:cast', { id: casterId, skillId, slot: resolvedSlot });
+    handleWeaponOnCast(this, caster, skillId, resolvedSlot);
     return cast;
   }
 
@@ -391,7 +425,7 @@ export class CombatWorld {
 
   private resolveMeleeWindow(caster: CombatEntity, cast: ActiveCast, hitIndex: number): void {
     const def = cast.def;
-    const mods = this.modifierProvider(cast.skillId);
+    const mods = this.effectiveModifiers(caster, cast.skillId);
     const box = this.attackBoxOf(caster, def, mods);
     if (!box || !def.hit) return;
     for (const target of this.entities) {
@@ -501,7 +535,7 @@ export class CombatWorld {
   private spawnProjectiles(caster: CombatEntity, cast: ActiveCast): void {
     const spec = cast.def.projectile;
     if (!spec || !cast.def.hit) return;
-    const mods = this.modifierProvider(cast.skillId);
+    const mods = this.effectiveModifiers(caster, cast.skillId);
     const count = Math.max(1, spec.count ?? 1);
     for (let i = 0; i < count; i++) {
       const offset = (i - (count - 1) / 2) * (spec.spreadDepth ?? 0);
@@ -532,18 +566,19 @@ export class CombatWorld {
   private spawnArea(caster: CombatEntity, cast: ActiveCast): void {
     const spec = cast.def.area;
     if (!spec || !cast.def.hit) return;
-    const reach = (cast.def.range?.reach ?? 0) * (1 + this.modifierProvider(cast.skillId).rangePct / 100);
+    const mods = this.effectiveModifiers(caster, cast.skillId);
+    const reach = (cast.def.range?.reach ?? 0) * (1 + mods.rangePct / 100);
     const area: AreaEffect = {
       id: this.nextId++,
       ownerId: caster.id,
       skillId: cast.skillId,
       hit: cast.def.hit,
-      mods: this.modifierProvider(cast.skillId),
+      mods,
       chargeBonusPct: this.chargeBonusOf(cast),
       pos: { x: caster.pos.x + (spec.followCaster ? 0 : caster.facing * reach * 0.5), y: caster.pos.y, z: 0 },
       z0: spec.z0 ?? 0,
       z1: spec.z1 ?? 120,
-      radius: spec.radius * (1 + this.modifierProvider(cast.skillId).rangePct / 100),
+      radius: spec.radius * (1 + mods.rangePct / 100),
       remainingTicks: spec.ticks,
       hitInterval: Math.max(1, spec.hitInterval),
       counter: 0,
@@ -553,6 +588,85 @@ export class CombatWorld {
     };
     this.areas.push(area);
     this.events?.emit('area:spawn', { id: area.id, ownerId: caster.id, skillId: cast.skillId, x: area.pos.x, y: area.pos.y, z0: area.z0, z1: area.z1, radius: area.radius, ticks: area.remainingTicks });
+  }
+
+  // ---------- 武器特效辅助 ----------
+
+  spawnWeaponProjectile(req: WeaponProjectileRequest): void {
+    const projectile: Projectile = {
+      id: this.nextId++,
+      ownerId: req.owner.id,
+      skillId: req.skillId,
+      hit: req.hit,
+      mods: NO_MODIFIERS,
+      chargeBonusPct: 0,
+      pos: { x: req.pos.x, y: req.pos.y, z: req.pos.z },
+      vel: { x: req.vel.x, y: req.vel.y, z: req.vel.z },
+      radius: req.radius,
+      remainingTicks: req.lifetimeTicks,
+      pierce: req.pierce ?? false,
+      gravity: req.gravity ?? 0,
+      hitRegistered: new Set(),
+    };
+    this.projectiles.push(projectile);
+    this.events?.emit('projectile:spawn', {
+      id: projectile.id,
+      ownerId: req.owner.id,
+      skillId: req.skillId,
+      x: projectile.pos.x,
+      y: projectile.pos.y,
+      z: projectile.pos.z,
+      vx: projectile.vel.x,
+      vy: projectile.vel.y,
+      vz: projectile.vel.z,
+      radius: projectile.radius,
+    });
+  }
+
+  emitWeaponProc(payload: SimEvents['weapon:proc']): void {
+    this.events?.emit('weapon:proc', payload);
+  }
+
+  dealWeaponProcDamage(
+    attacker: CombatEntity,
+    target: CombatEntity,
+    damage: number,
+    options?: { launchHeight?: number; interruptTicks?: number; debuffId?: string },
+  ): void {
+    if (!isAlive(target) || damage <= 0) return;
+    const amount = Math.max(1, Math.round(damage));
+    target.hp = Math.max(0, target.hp - amount);
+    if (options?.debuffId) this.applyBuff(target, attacker, options.debuffId);
+    if (options?.launchHeight && options.launchHeight > 0 && !target.superArmor) {
+      target.vel.z = jumpVelocityFor(options.launchHeight, this.tuning.gravity);
+      target.onGround = false;
+      target.knockdownTicks = DEFAULT_KNOCKDOWN_TICKS;
+      this.transition(target, 'airborne');
+    } else if (options?.interruptTicks && options.interruptTicks > 0) {
+      this.casts.delete(target.id);
+      target.hitstunTicks = Math.max(target.hitstunTicks, options.interruptTicks);
+      this.transition(target, 'hit');
+    }
+    let killed = false;
+    if (target.hp <= 0) {
+      this.kill(target);
+      killed = true;
+    }
+    this.events?.emit('combat:hit', {
+      attackerId: attacker.id,
+      targetId: target.id,
+      skillId: null,
+      hitIndex: 0,
+      tick: this.tick,
+      x: target.pos.x,
+      y: target.pos.y,
+      z: target.pos.z + target.body.z1,
+      damage: amount,
+      crit: false,
+      killed,
+      hitstopTicks: 0,
+      targetState: target.state,
+    });
   }
 
   // ---------- 命中结算 ----------
@@ -586,10 +700,12 @@ export class CombatWorld {
     }
     if (target.invulnerableTicks > 0) {
       this.events?.emit('combat:miss', { attackerId: attacker.id, targetId: target.id, skillId, ...anchor });
+      handleWeaponOnMiss(this, attacker, target);
       return { skipped: false, missed: true, damage: { amount: 0, crit: false }, killed: false, hitstopTicks: 0, armorBroken: false, targetState: target.state };
     }
 
     const targetEffects = target.buffs.aggregate(this.buffs);
+    const counter = this.counterPredicate(target);
     const damage = this.damageFn({
       attacker,
       target,
@@ -600,7 +716,7 @@ export class CombatWorld {
       targetDefensePct: targetEffects.defensePct,
       attackerEffects: attacker.buffs.aggregate(this.buffs),
       antiMagicThreshold: this.antiMagicThreshold,
-      counter: this.counterPredicate(target),
+      counter,
       rng: this.rng,
     });
     target.hp = Math.max(0, target.hp - damage.amount);
@@ -678,6 +794,7 @@ export class CombatWorld {
       hitstopTicks,
       targetState: target.state,
     });
+    handleWeaponOnHit(this, attacker, target, skill, hitIndex, counter);
     return { skipped: false, missed: false, damage, killed, hitstopTicks, armorBroken, targetState: target.state };
   }
 

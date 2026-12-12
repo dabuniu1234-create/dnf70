@@ -78,6 +78,22 @@ export type EntityState = 'idle' | 'move' | 'jump' | 'attack' | 'skill' | 'hit' 
 
 export type CastRejectionReason = 'unknown' | 'noSkill' | 'cooldown' | 'mp' | 'state' | 'busy';
 
+/** 武器特效触发视觉类型（规则层发出事实，表现层按 kind 播特效与触发飘字） */
+export type WeaponProcKind =
+  | 'meteor'
+  | 'lightning'
+  | 'red_lightning'
+  | 'explosion'
+  | 'blood_butterfly'
+  | 'poison_mist'
+  | 'dark_slash'
+  | 'ghost_scream'
+  | 'dimension_slash'
+  | 'holy_swords'
+  | 'ice_prison'
+  | 'burn_flare'
+  | 'rune_burst';
+
 /** 规则层事件目录。新增事件在这里登记，表现层按名字订阅。 */
 export interface SimEvents extends Record<string, unknown> {
   /** 玩家起跳 */
@@ -133,6 +149,18 @@ export interface SimEvents extends Record<string, unknown> {
   'buff:tick': { id: number; buffId: string; damage: number; x: number; y: number; z: number };
   /** 持续回复跳一次 */
   'buff:heal': { id: number; buffId: string; amount: number; x: number; y: number; z: number };
+  /** 武器特殊效果触发（落雷 / 陨石 / 血蝴蝶 / 怨灵 / 次元斩 / 四象等） */
+  'weapon:proc': {
+    attackerId: number;
+    targetId?: number;
+    weaponId: string;
+    kind: WeaponProcKind;
+    x: number;
+    y: number;
+    z: number;
+    label?: string;
+    damage?: number;
+  };
 }
 
 export type SimEventBus = EventBus<SimEvents>;

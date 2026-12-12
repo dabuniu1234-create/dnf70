@@ -16,8 +16,9 @@ import { addLayers, createBlock, defineLayer, layerFromBuffEffects, withLayer } 
 import { amplifyDamageMultiplier } from '../stats/amplify-bonus';
 import { computeDamage, type DamageBreakdown } from '../stats/damage';
 import { computePanel } from '../stats/panel';
-import type { DamageHit, StatPanel } from '../stats/types';
+import type { DamageHit, StatLayer, StatPanel } from '../stats/types';
 import type { HitSpec, SkillDef, SkillModifiers } from './skills';
+import { EMPTY_WEAPON_DAMAGE_BONUS, resolveWeaponDamageBonus } from './weapon-effects';
 
 export interface DamageContext {
   attacker: CombatEntity;
@@ -57,8 +58,14 @@ export function isCounterHit(target: CombatEntity): boolean {
  * - 有 block：buff 层 = block.buff（常驻）+ 实体 BuffRuntime 聚合（动态），按 formulas 全公式换算；
  * - 无 block：扁平字段拼最小面板——物攻 / 魔攻即面板（四维 0 → 倍率 1）、暴击同值、物魔防同值、属强属抗 0。
  */
-export function panelOfEntity(entity: CombatEntity, effects: AggregatedEffects = EMPTY_EFFECTS, antiMagicThreshold?: number): StatPanel {
-  const dynamic = layerFromBuffEffects(effects);
+export function panelOfEntity(
+  entity: CombatEntity,
+  effects: AggregatedEffects = EMPTY_EFFECTS,
+  antiMagicThreshold?: number,
+  extraLayer?: StatLayer,
+): StatPanel {
+  const baseDynamic = layerFromBuffEffects(effects);
+  const dynamic = extraLayer ? addLayers(baseDynamic, extraLayer) : baseDynamic;
   const block = entity.block
     ? withLayer(entity.block, 'buff', addLayers(entity.block.buff, dynamic))
     : createBlock({
@@ -80,6 +87,13 @@ export function panelOfEntity(entity: CombatEntity, effects: AggregatedEffects =
   return computePanel(block, { antiMagicThreshold });
 }
 
+/** 按比例削减目标双防（武器破甲 / 诅咒） */
+export function withDefenseShredRatio(panel: StatPanel, ratio: number): StatPanel {
+  if (!(ratio > 0)) return panel;
+  const keep = Math.max(0, 1 - Math.min(0.9, ratio));
+  return { ...panel, pdef: Math.round(panel.pdef * keep), mdef: Math.round(panel.mdef * keep) };
+}
+
 function hitOf(spec: HitSpec): DamageHit {
   return {
     damageType: spec.damageType,
@@ -91,21 +105,36 @@ function hitOf(spec: HitSpec): DamageHit {
   };
 }
 
-/** 默认伤害函数：formulas.md §2 全公式（面板来自实体的 StatBlock；没有 block 时退化为扁平字段）+ 武器增幅乘区 */
+/** 默认伤害函数：formulas.md §2 全公式（面板来自实体的 StatBlock；没有 block 时退化为扁平字段）+ 武器增幅乘区 + 武器特殊效果 */
 export const defaultDamage: DamageFunction = (ctx) => {
+  const wBonus = resolveWeaponDamageBonus(ctx);
+  const hasBonus = wBonus !== EMPTY_WEAPON_DAMAGE_BONUS;
+  const attackerPanel = panelOfEntity(ctx.attacker, ctx.attackerEffects, ctx.antiMagicThreshold, hasBonus ? wBonus.bonusLayer : undefined);
+  const rawTargetPanel = panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold);
+  const targetPanel = wBonus.targetDefShredRatio > 0 ? withDefenseShredRatio(rawTargetPanel, wBonus.targetDefShredRatio) : rawTargetPanel;
   const result = computeDamage(
-    { panel: panelOfEntity(ctx.attacker, ctx.attackerEffects, ctx.antiMagicThreshold) },
+    { panel: attackerPanel },
     hitOf(ctx.hit),
-    { panel: panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold) },
+    { panel: targetPanel },
     ctx.rng,
     {
-      skillDamagePct: ctx.modifiers.damagePct,
+      skillDamagePct: ctx.modifiers.damagePct + wBonus.skillDamagePct,
       chargePct: ctx.chargeBonusPct,
       counter: ctx.counter,
       targetDefensePct: ctx.targetDefensePct,
       // 武器增幅：最终伤害 × 乘区（所有乘区之后、白字之前）；只读攻击者的武器部位增幅（amplify-rework-spec §2）
       amplifyMultiplier: amplifyDamageMultiplier(ctx.attacker.weaponAmplify ?? 0),
       alwaysHit: true,
+      ...(hasBonus
+        ? {
+            critDamageBonusPct: wBonus.critDamageBonusPct,
+            counterDamageBonusPct: wBonus.counterDamageBonusPct,
+            extraDamagePct: wBonus.extraDamagePct,
+            extraAdditionalPct: wBonus.extraAdditionalPct,
+            extraAdditionalFlat: wBonus.extraAdditionalFlat,
+            fallbackElement: wBonus.fallbackElement,
+          }
+        : {}),
     },
   );
   return { amount: result.amount, crit: result.crit, breakdown: result };

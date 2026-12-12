@@ -5,6 +5,7 @@
 
 import { BASE_PROFESSION_SKILLS } from '../../data/skills/base';
 import type { SkillType } from '../../sim/combat/skills';
+import type { SimEvents } from '../../sim/events';
 import Phaser from 'phaser';
 import { baseSkillId, combatFxKey, type CombatFxName } from '../assets';
 
@@ -302,6 +303,137 @@ export class DawnbreakFxController {
     if (id === 'as_mark') {
       this.spawn('aura', x, ground, depth, { originY: 0.88, scale: 0.54, tint: waveCol, durationMs: 420 });
       this.spawn('orb', x, sy - 16, depth + 0.2, { scale: 0.44, tint: thunderCol, durationMs: 360 });
+    }
+  }
+
+  /** 武器特殊效果触发视觉演出（13 种神兵触发 + 琥珀金触发飘字） */
+  playWeaponProc(ev: SimEvents['weapon:proc']): void {
+    const { x, y, z, kind, label } = ev;
+    const sy = this.screenY(y, z);
+    const ground = this.screenY(y, 2);
+    const depth = Math.round(y) + 6;
+
+    switch (kind) {
+      case 'meteor': {
+        this.spawn('fireball', x + 90, sy - 160, depth + 0.3, {
+          scale: 0.68,
+          tint: 0xff8a2a,
+          angle: 135,
+          dx: -90,
+          dy: 155,
+          durationMs: 170,
+          ease: 'Cubic.easeIn',
+          targetScale: 1.05,
+        });
+        this.after(145, () => {
+          this.spawn('explosion', x, sy, depth + 0.2, { scale: 0.78, tint: 0xff7b29, durationMs: 360 });
+          this.spawn('flame', x, ground, depth + 0.1, { originY: 0.9, scale: 0.64, tint: 0xffb347, durationMs: 400 });
+          this.spawn('shock', x, ground, depth - 0.1, { scaleX: 0.85, scaleY: 0.36, tint: 0xff6a2a, durationMs: 320 });
+        });
+        break;
+      }
+      case 'lightning': {
+        this.spawn('thunderbolt', x, ground, depth + 0.2, { originY: 0.96, scale: 0.72, tint: 0x8ad8ff, durationMs: 340 });
+        this.spawn('lightning', x + 10, ground, depth + 0.3, { originY: 0.96, scale: 0.58, tint: 0xeefaff, durationMs: 280 });
+        this.spawn('spark', x, sy, depth + 0.4, { scale: 0.52, tint: 0xa8e6ff, durationMs: 240 });
+        break;
+      }
+      case 'red_lightning': {
+        this.spawn('thunderbolt', x, ground, depth + 0.2, { originY: 0.96, scale: 0.86, tint: 0xff3a2a, durationMs: 420 });
+        this.spawn('lightning', x - 14, ground, depth + 0.3, { originY: 0.96, scale: 0.72, tint: 0xff8a6a, durationMs: 360 });
+        this.spawn('explosion', x, sy, depth + 0.4, { scale: 0.66, tint: 0xff3a3a, durationMs: 300 });
+        break;
+      }
+      case 'explosion': {
+        this.spawn('explosion', x, sy, depth + 0.2, { scale: 0.76, tint: 0xff7a2a, durationMs: 340 });
+        this.spawn('flame', x, ground, depth + 0.1, { originY: 0.9, scale: 0.58, tint: 0xffc04a, durationMs: 320 });
+        this.spawn('shock', x, ground, depth - 0.1, { scaleX: 0.78, scaleY: 0.34, tint: 0xff6a2a, durationMs: 280 });
+        break;
+      }
+      case 'blood_butterfly': {
+        this.spawn('bloodwave', x, sy, depth + 0.1, { scale: 0.62, tint: 0xff3a5a, durationMs: 360 });
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI * 2 * i) / 6;
+          this.spawn('spark', x + Math.cos(ang) * 18, sy + Math.sin(ang) * 10, depth + 0.3, {
+            scale: 0.34,
+            tint: i % 2 === 0 ? 0xff4060 : 0xff9ab0,
+            dx: Math.cos(ang) * 62,
+            dy: Math.sin(ang) * 30 - 18,
+            durationMs: 420,
+          });
+        }
+        break;
+      }
+      case 'poison_mist': {
+        this.spawn('frost', x, ground, depth - 0.1, { scaleX: 0.88, scaleY: 0.4, tint: 0x52e88a, durationMs: 520 });
+        this.spawn('vortex', x, sy, depth + 0.1, { scale: 0.62, tint: 0x4ad87a, durationMs: 460 });
+        break;
+      }
+      case 'dark_slash': {
+        this.spawn('crossx', x, sy, depth + 0.2, { scale: 0.66, tint: 0xc05aff, durationMs: 300 });
+        this.spawn('darkorb', x, sy, depth + 0.1, { scale: 0.48, tint: 0x8a30d8, durationMs: 340 });
+        break;
+      }
+      case 'ghost_scream': {
+        this.spawn('darkorb', x, sy - 8, depth + 0.2, { scale: 0.72, tint: 0x7ce6ff, durationMs: 420 });
+        this.spawn('vortex', x, sy, depth + 0.1, { scale: 0.78, tint: 0x58a8ff, durationMs: 380 });
+        this.spawn('shock', x, ground, depth - 0.1, { scaleX: 0.86, scaleY: 0.38, tint: 0x98e4ff, durationMs: 340 });
+        break;
+      }
+      case 'dimension_slash': {
+        this.spawn('slashx', x, sy, depth + 0.3, { scale: 0.84, tint: 0xd08aff, durationMs: 340 });
+        this.spawn('crossx', x, sy, depth + 0.4, { scale: 0.74, tint: 0xffffff, durationMs: 280 });
+        this.spawn('hexagram', x, ground, depth - 0.1, { scaleX: 0.76, scaleY: 0.34, tint: 0xa04aff, durationMs: 420 });
+        break;
+      }
+      case 'holy_swords': {
+        this.spawn('hexagram', x, ground, depth - 0.1, { scaleX: 0.96, scaleY: 0.42, tint: 0xffe89a, durationMs: 620 });
+        this.spawn('pillar', x, ground, depth + 0.1, { originY: 0.92, scale: 0.78, tint: 0xfff4c8, durationMs: 520 });
+        this.spawn('swordrain', x, sy - 36, depth + 0.3, { scale: 0.72, tint: 0xffe89a, dy: 34, durationMs: 460 });
+        break;
+      }
+      case 'ice_prison': {
+        this.spawn('icespike', x, ground, depth + 0.2, { originY: 0.92, scale: 0.64, tint: 0x8be4ff, durationMs: 460 });
+        this.spawn('frost', x, ground, depth - 0.1, { scaleX: 0.82, scaleY: 0.36, tint: 0xa8f0ff, durationMs: 520 });
+        break;
+      }
+      case 'burn_flare': {
+        this.spawn('flame', x, ground, depth + 0.2, { originY: 0.9, scale: 0.62, tint: 0xff7a2a, durationMs: 380 });
+        this.spawn('burst', x, sy, depth + 0.3, { scale: 0.54, tint: 0xffc25c, durationMs: 280 });
+        break;
+      }
+      case 'rune_burst': {
+        this.spawn('rune', x, sy, depth + 0.2, { scale: 0.62, tint: 0xffd86b, durationMs: 460 });
+        this.spawn('pillar', x, ground, depth + 0.1, { originY: 0.92, scale: 0.56, tint: 0xffe69a, durationMs: 380 });
+        break;
+      }
+    }
+
+    if (label && this.scene.sys?.isActive()) {
+      const text = this.scene.add
+        .text(x, sy - 46, label, {
+          resolution: this.scene.cameras.main.zoom,
+          fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+          fontSize: '14px',
+          fontStyle: 'bold',
+          color: '#ffe07d',
+          stroke: '#1b1106',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(10005);
+      this.objects.add(text);
+      this.scene.tweens.add({
+        targets: text,
+        y: text.y - 36,
+        alpha: 0,
+        duration: 780,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          this.objects.delete(text);
+          if (text.scene) text.destroy();
+        },
+      });
     }
   }
 

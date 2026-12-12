@@ -1395,9 +1395,64 @@ function buildCodexLayer(entry: WeaponCodexEntry): Readonly<Partial<Record<StatK
   parseInto('darkStrong', `${extra} ${special}`, /暗(?:属性)?强(?:化)?\s*([+−-])?(\d+)(?:~(\d+))?/);
   parseInto('fireResist', extra, /火抗\s*([+−-])?(\d+)(?:~(\d+))?/);
 
-  // 无条件常驻白字附加伤害（如邪灵饮血剑 30%、赤血鬼影虫 10%）
+  // 无条件常驻白字附加伤害（如邪灵饮血剑 30%、赤血鬼影虫 10%、电锯 5%）
   if (entry.id === 'codex_xieling') layer.additionalPct = 30;
   else if (entry.id === 'codex_chixue') layer.additionalPct = 10;
+  else if (entry.id === 'codex_dianju') layer.additionalPct = 5;
+
+  // 特殊词条中的静态面板增益（附加物攻 / 独立 / 精通比率 / HP 惩罚 / 攻速）
+  const addStat = (key: StatKey, delta: number): void => {
+    layer[key] = (layer[key] ?? 0) + delta;
+  };
+  switch (entry.id) {
+    case 'codex_posui':
+      addStat('otherPhys', 167);
+      break;
+    case 'codex_huangjin':
+      addStat('otherPhys', 150);
+      addStat('masteryPct', 2);
+      addStat('aspd', -10);
+      break;
+    case 'codex_nuli':
+      addStat('otherPhys', 20);
+      break;
+    case 'codex_emo_nuli':
+      addStat('otherPhys', 30);
+      break;
+    case 'codex_taitan_ciji':
+      addStat('independent', 55);
+      break;
+    case 'codex_apophis':
+      addStat('hp', -450);
+      break;
+    case 'codex_xielong':
+      addStat('otherPhys', 210);
+      break;
+    case 'codex_tianxingzhe':
+      addStat('masteryPct', 2);
+      break;
+    case 'codex_moyan':
+      addStat('masteryPct', 1);
+      break;
+    case 'codex_wange':
+      addStat('masteryPct', 5);
+      break;
+    case 'codex_tianhen':
+      addStat('masteryPct', 1);
+      break;
+    case 'codex_guoshang':
+      addStat('masteryPct', 1);
+      break;
+    case 'codex_xingcunzhe':
+      addStat('masteryPct', 2);
+      break;
+    case 'codex_wanjian':
+      addStat('masteryPct', 1);
+      addStat('aspd', 3);
+      break;
+    default:
+      break;
+  }
 
   return Object.freeze(layer);
 }

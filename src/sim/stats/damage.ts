@@ -41,6 +41,18 @@ export interface DamageOptions {
   amplifyMultiplier?: number;
   /** 缺省 true：一期默认必中。命中率只计算不判定（命中 / 回避的 miss 结算入口留给战斗核心） */
   alwaysHit?: boolean;
+  /** 暴击伤害加成（百分点，如安佛拉斯 +20% → 暴击乘区 1.5 × 1.2） */
+  critDamageBonusPct?: number;
+  /** 破招伤害加成（百分点，如复仇之剑 +20% → 破招乘区 1.25 × 1.2） */
+  counterDamageBonusPct?: number;
+  /** 额外黄字加成（百分点，加算到攻击类增幅区，如近距 / 空中 / 条件增伤） */
+  extraDamagePct?: number;
+  /** 额外白字加成（百分点，加算到附加伤害区，如天脊乾坤剑灼伤 +50%、屠戮出血 +30%） */
+  extraAdditionalPct?: number;
+  /** 额外固定附加伤害（直接计入白字，如感电每击 +400 / +230 / +200） */
+  extraAdditionalFlat?: number;
+  /** 攻击方面板无 weaponElement 时的兜底属性攻击（如四象赋属性 / 武器自带属性） */
+  fallbackElement?: Element;
 }
 
 /** 结算明细：每个乘区的取值，供测试对照手算、飘字 / 调试面板展示 */
@@ -121,7 +133,7 @@ export function computeDamage(attacker: DamageAttacker, hit: DamageHit, defender
     : flat * independentMultiplier(a.independent) * (scaleStat === 'int' ? a.intMultiplier : a.strMultiplier);
 
   // —— 属强区（真实伤害无属性） ——
-  const candidates = trueDamage ? [] : resolveHitElements(hit, a.weaponElement);
+  const candidates = trueDamage ? [] : resolveHitElements(hit, a.weaponElement ?? options.fallbackElement);
   const picked = candidates.length > 0 ? pickLowestResistElement(candidates, d.elResist) : undefined;
   const element = picked ?? null;
   const elementMult = picked ? elementMultiplier(a.elStrong[picked], d.elResist[picked], defender.resistMode ?? 'subtract') : 1;
@@ -133,7 +145,7 @@ export function computeDamage(attacker: DamageAttacker, hit: DamageHit, defender
   const levelMult = levelDifferenceMultiplier(a.level, d.level);
 
   // —— 增幅区 ——
-  const attackMult = 1 + a.damagePct / 100;
+  const attackMult = 1 + (a.damagePct + finite(options.extraDamagePct)) / 100;
   const skillMult = (1 + finite(options.skillDamagePct) / 100) * (1 + finite(options.chargePct) / 100);
   const antiMagicMult = 1 + Math.max(0, a.antiMagicBonus);
   const targetDefenseMult = 1 - clamp(finite(options.targetDefensePct), 0, 90) / 100;
@@ -144,8 +156,11 @@ export function computeDamage(attacker: DamageAttacker, hit: DamageHit, defender
   // —— 暴击区 / 破招区 ——
   const critChance = clamp(useMagic ? a.mcrit : a.pcrit, 0, 1);
   const crit = rng.chance(critChance);
-  if (crit) main *= FORMULA.CRIT_MULTIPLIER;
-  const counterMultiplier = options.counter ? FORMULA.COUNTER_MULTIPLIER : 1;
+  const critMult = FORMULA.CRIT_MULTIPLIER * (1 + Math.max(0, finite(options.critDamageBonusPct)) / 100);
+  if (crit) main *= critMult;
+  const counterMultiplier = options.counter
+    ? FORMULA.COUNTER_MULTIPLIER * (1 + Math.max(0, finite(options.counterDamageBonusPct)) / 100)
+    : 1;
   main *= counterMultiplier;
 
   // —— 武器增幅乘区（最终伤害，所有乘区之后、白字之前；amplify-rework-spec §2） ——
@@ -155,11 +170,16 @@ export function computeDamage(attacker: DamageAttacker, hit: DamageHit, defender
   // —— 附加伤害（白字，独立结算）：面板 × 技能% × 白字%，不受防御与属抗影响，单独掷暴击，可破招 ——
   let white = 0;
   let whiteCrit = false;
-  if (!trueDamage && a.additionalPct > 0 && percentBase + fixedBase > 0) {
-    white = (percentBase + fixedBase) * (a.additionalPct / 100);
+  const totalAdditionalPct = a.additionalPct + finite(options.extraAdditionalPct);
+  if (!trueDamage && totalAdditionalPct > 0 && percentBase + fixedBase > 0) {
+    white = (percentBase + fixedBase) * (totalAdditionalPct / 100);
     whiteCrit = rng.chance(critChance);
-    if (whiteCrit) white *= FORMULA.CRIT_MULTIPLIER;
+    if (whiteCrit) white *= critMult;
     white *= counterMultiplier;
+  }
+  const extraFlat = Math.max(0, finite(options.extraAdditionalFlat));
+  if (!trueDamage && extraFlat > 0) {
+    white += extraFlat;
   }
 
   // —— 命中（一期默认必中） ——

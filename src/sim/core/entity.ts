@@ -76,6 +76,8 @@ export interface CombatEntity {
   block: StatBlock | undefined;
   /** 武器部位进伤害乘区的等级（出生时由 stats.weaponAmplify 带入，强化 / 红字增幅取较大者，夹在 0..AMPLIFY_DAMAGE_MAX（现 +25））：最终伤害的乘区只读它 */
   readonly weaponAmplify: number;
+  /** 穿戴武器 id（来自装备栏 Loadout.weapon.itemId；武器特效引擎按此查表触发特殊效果） */
+  weaponId?: string;
   state: EntityState;
   /** 已处于当前状态的 tick 数 */
   stateTicks: number;
@@ -113,6 +115,8 @@ export interface EntitySpawn {
   skills?: SkillRuntime;
   superArmor?: boolean;
   superArmorHits?: number;
+  /** 穿戴武器 id（如 'codex_tianji_qiankun' / 'ss_guangyan' / 'wp_tulu'） */
+  weaponId?: string;
 }
 
 export const DEFAULT_BODY: BodySize = { hw: 16, hd: 8, z0: 0, z1: 56 };
@@ -145,6 +149,7 @@ export function createEntity(id: number, spawn: EntitySpawn): CombatEntity {
     defense: stats.defense ?? 0,
     block: stats.block,
     weaponAmplify,
+    weaponId: spawn.weaponId,
     state: 'idle',
     stateTicks: 0,
     hitstunTicks: 0,

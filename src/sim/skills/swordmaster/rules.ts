@@ -16,7 +16,8 @@
 
 import { EMPTY_EFFECTS, type AggregatedEffects, type BuffDef } from '../../core/buffs';
 import type { CombatEntity } from '../../core/entity';
-import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
+import { defaultDamage, panelOfEntity, withDefenseShredRatio, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
+import { EMPTY_WEAPON_DAMAGE_BONUS, resolveWeaponDamageBonus } from '../../combat/weapon-effects';
 import { NO_MODIFIERS, type ModifierProvider, type SkillModifiers } from '../../combat/skills';
 import { addLayers, createBlock, defineLayer, layerFromBuffEffects, withLayer } from '../../stats/block';
 import { amplifyDamageMultiplier } from '../../stats/amplify-bonus';
@@ -107,14 +108,17 @@ export class SwordmasterRules {
   readonly damage: DamageFunction = (ctx: DamageContext): DamageResult => {
     if (!this.isSwordmaster(ctx.attacker) || !ctx.skill) return defaultDamage(ctx);
     const weapon = this.weaponOf(ctx.attacker);
+    const wBonus = resolveWeaponDamageBonus(ctx);
+    const hasBonus = wBonus !== EMPTY_WEAPON_DAMAGE_BONUS;
 
-    // 攻击者面板：卡赞力量 / 智力 + 武器精通（破极兵刃 atkAdd / critAdd 走通用 buff 聚合）
-    const attackerPanel = this.attackerPanel(ctx.attacker, ctx.attackerEffects, weapon, ctx.antiMagicThreshold);
+    // 攻击者面板：卡赞力量 / 智力 + 武器精通 + 武器特效动态层（破极兵刃 atkAdd / critAdd 走通用 buff 聚合）
+    const attackerPanel = this.attackerPanel(ctx.attacker, ctx.attackerEffects, weapon, ctx.antiMagicThreshold, hasBonus ? wBonus.bonusLayer : undefined);
 
-    // 目标面板：斩铁式减防
+    // 目标面板：斩铁式减防 + 武器破甲 / 诅咒减防
     const shred = zhantieDefenseShred(ctx.target.buffs.stacksOf(SM.zhantie), this.levels);
     const targetPanel = panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold);
-    const defended = shred > 0 ? withDefenseShred(targetPanel, shred) : targetPanel;
+    const afterZhantie = shred > 0 ? withDefenseShred(targetPanel, shred) : targetPanel;
+    const defended = wBonus.targetDefShredRatio > 0 ? withDefenseShredRatio(afterZhantie, wBonus.targetDefShredRatio) : afterZhantie;
 
     // 二觉被动的技能攻击力 TODO
     const jixianPct = this.hasPassive('sm_jixian') ? JIXIAN_DAMAGE_PCT : 0;
@@ -132,13 +136,23 @@ export class SwordmasterRules {
       { panel: defended },
       ctx.rng,
       {
-        skillDamagePct: ctx.modifiers.damagePct + jixianPct,
+        skillDamagePct: ctx.modifiers.damagePct + jixianPct + wBonus.skillDamagePct,
         chargePct: ctx.chargeBonusPct,
         counter: ctx.counter,
         targetDefensePct: ctx.targetDefensePct,
         // 武器增幅乘区（与 defaultDamage 同口径：最终伤害 ×，只读攻击者的武器部位增幅）
         amplifyMultiplier: amplifyDamageMultiplier(ctx.attacker.weaponAmplify ?? 0),
         alwaysHit: true,
+        ...(hasBonus
+          ? {
+              critDamageBonusPct: wBonus.critDamageBonusPct,
+              counterDamageBonusPct: wBonus.counterDamageBonusPct,
+              extraDamagePct: wBonus.extraDamagePct,
+              extraAdditionalPct: wBonus.extraAdditionalPct,
+              extraAdditionalFlat: wBonus.extraAdditionalFlat,
+              fallbackElement: wBonus.fallbackElement,
+            }
+          : {}),
       },
     );
     return { amount: result.amount, crit: result.crit, breakdown: result };
@@ -158,8 +172,15 @@ export class SwordmasterRules {
    * 攻击者面板 = 实体 block（或扁平字段拼的最小 block）+ buff 聚合层 + 剑魂附加层。
    * 扁平字段的映射与 combat/damage.ts panelOfEntity 一致。
    */
-  attackerPanel(attacker: CombatEntity, effects: AggregatedEffects, weapon: WeaponType, antiMagicThreshold?: number): StatPanel {
-    const dynamic = addLayers(layerFromBuffEffects(effects), this.attackerLayers(attacker, weapon));
+  attackerPanel(
+    attacker: CombatEntity,
+    effects: AggregatedEffects,
+    weapon: WeaponType,
+    antiMagicThreshold?: number,
+    extraLayer?: StatLayer,
+  ): StatPanel {
+    const baseDynamic = addLayers(layerFromBuffEffects(effects), this.attackerLayers(attacker, weapon));
+    const dynamic = extraLayer ? addLayers(baseDynamic, extraLayer) : baseDynamic;
     const block = attacker.block
       ? withLayer(attacker.block, 'buff', addLayers(attacker.block.buff, dynamic))
       : createBlock({

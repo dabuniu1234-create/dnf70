@@ -265,6 +265,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       pos: { x: 200, y: 70 },
       // 武器强化 / 增幅伤害乘区：从流程层背包的武器部位读强化与红字增幅的较大者（amplify-rework-spec §2；2026-12-11 起强化与增幅同口径）
       stats: { ...baseHeroStats, block: heroBlock, weaponAmplify: weaponAmplifyOf(bag.loadout, EQUIPMENT_REGISTRY) },
+      weaponId: bag.loadout.weapon?.itemId,
       skills: new SkillRuntime(baseSlots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });

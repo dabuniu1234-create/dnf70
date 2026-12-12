@@ -9,12 +9,14 @@ import { SWORDMASTER_BUFFS } from '../sim/skills/swordmaster/buffs';
 import { BERSERKER_BUFFS } from './characters/berserker';
 import { ASURA_BUFFS } from './characters/asura';
 import { BASE_PROFESSION_BUFFS } from './skills/base';
+import { WEAPON_STATUS_BUFFS } from '../sim/combat/weapon-effects';
 
 export const BUFFS: readonly BuffDef[] = [
   ...SWORDMASTER_BUFFS, // 剑魂专属 buff（斩铁式 / 眩晕 / 感电 / 卡赞 / 格挡 / 疾影手），t6
   ...BERSERKER_BUFFS,
   ...ASURA_BUFFS,
   ...BASE_PROFESSION_BUFFS,
+  ...WEAPON_STATUS_BUFFS,
   {
     id: 'sm_poji',
     name: '破极兵刃',

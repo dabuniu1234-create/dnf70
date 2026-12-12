@@ -12,9 +12,11 @@
 
 import type { CombatEntity } from '../../core/entity';
 import { EMPTY_EFFECTS } from '../../core/buffs';
-import { defaultDamage, panelOfEntity, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
+import { defaultDamage, panelOfEntity, withDefenseShredRatio, type DamageContext, type DamageFunction, type DamageResult } from '../../combat/damage';
+import { EMPTY_WEAPON_DAMAGE_BONUS, resolveWeaponDamageBonus } from '../../combat/weapon-effects';
 import type { HitSpec, SkillDef } from '../../combat/skills';
 import { amplifyDamageMultiplier } from '../../stats/amplify-bonus';
+import { addLayers } from '../../stats/block';
 import { computeDamage } from '../../stats/damage';
 import type { DamageHit } from '../../stats/types';
 import { FORMULA } from '../../stats/types';
@@ -62,22 +64,36 @@ export function createBerserkerDamage(profiles: { get(entity: CombatEntity): Ber
   return (ctx: DamageContext): DamageResult => {
     const profile = profiles.get(ctx.attacker);
     if (!profile || !ctx.skill) return fallback(ctx);
-    const parts = berserkerDynamicParts(ctx.attacker, profile);
+    const wBonus = resolveWeaponDamageBonus(ctx);
+    const hasBonus = wBonus !== EMPTY_WEAPON_DAMAGE_BONUS;
+    const rawParts = berserkerDynamicParts(ctx.attacker, profile);
+    const parts = hasBonus ? { ...rawParts, layer: addLayers(rawParts.layer, wBonus.bonusLayer) } : rawParts;
     const attackerPanel = berserkerPanelOf(ctx.attacker, ctx.attackerEffects, parts, ctx.antiMagicThreshold);
-    const targetPanel = panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold);
+    const rawTargetPanel = panelOfEntity(ctx.target, EMPTY_EFFECTS, ctx.antiMagicThreshold);
+    const targetPanel = wBonus.targetDefShredRatio > 0 ? withDefenseShredRatio(rawTargetPanel, wBonus.targetDefShredRatio) : rawTargetPanel;
     const result = computeDamage(
       { panel: attackerPanel },
       hitOf(ctx.attacker, ctx.skill, ctx.hit, profile),
       { panel: targetPanel },
       ctx.rng,
       {
-        skillDamagePct: ctx.modifiers.damagePct + conditionalDamagePct(ctx.attacker, ctx.target, ctx.skill),
+        skillDamagePct: ctx.modifiers.damagePct + conditionalDamagePct(ctx.attacker, ctx.target, ctx.skill) + wBonus.skillDamagePct,
         chargePct: ctx.chargeBonusPct,
         counter: ctx.counter,
         targetDefensePct: ctx.targetDefensePct,
         // 武器增幅乘区（与 defaultDamage 同口径：最终伤害 ×，只读攻击者的武器部位增幅）
         amplifyMultiplier: amplifyDamageMultiplier(ctx.attacker.weaponAmplify ?? 0),
         alwaysHit: true,
+        ...(hasBonus
+          ? {
+              critDamageBonusPct: wBonus.critDamageBonusPct,
+              counterDamageBonusPct: wBonus.counterDamageBonusPct,
+              extraDamagePct: wBonus.extraDamagePct,
+              extraAdditionalPct: wBonus.extraAdditionalPct,
+              extraAdditionalFlat: wBonus.extraAdditionalFlat,
+              fallbackElement: wBonus.fallbackElement,
+            }
+          : {}),
       },
     );
     return { amount: result.amount, crit: result.crit, breakdown: result };
