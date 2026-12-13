@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="stone" x2="0" y2="1">
+      <stop stop-color="#e2daf4"/><stop offset=".42" stop-color="#9287af"/><stop offset="1" stop-color="#393151"/>
+    </linearGradient>
+    <radialGradient id="gate" cy=".82" r=".81">
+      <stop stop-color="#fff"/><stop offset=".34" stop-color="#ecaaff"/><stop offset=".7" stop-color="#9232fc"/><stop offset="1" stop-color="#250f52"/>
+    </radialGradient>
+    <g id="pillar" stroke="#22182e" stroke-width="1.5" stroke-linejoin="round">
+      <path fill="url(#stone)" d="M5 39V16L10 7l5 9v23z"/>
+      <path fill="#ffc86b" d="M3 20h14v5H3zm1 14h12v5H4z"/>
+      <path fill="#fff1ac" d="m10 12 2 4-2 3-2-3z"/>
+      <path stroke="#e2cdf9" d="M8 26v7"/>
+    </g>
+  </defs>
+  <path d="M8 41V19Q9 9 24 3q15 6 16 16v22z" fill="url(#stone)" stroke="#201528" stroke-width="3"/>
+  <path d="M14 40V22Q15 15 24 11q9 4 10 11v18z" fill="url(#gate)" stroke="#f3b452" stroke-width="2"/>
+  <path d="M17 35V23l3-5m11 16V22l-3-4m-4 2v11" fill="none" stroke="#ffddff" stroke-width="1.5"/>
+  <use href="#pillar"/><use href="#pillar" transform="translate(28)"/>
+  <path d="m24 1 6 7-6 8-6-8z" fill="#ffca5e" stroke="#35213d" stroke-width="2"/>
+  <path d="m24 4 3 4-3 4-3-4z" fill="#ad49ed"/>
+  <path d="M4 38h40l3 7H1z" fill="url(#stone)" stroke="#21152b" stroke-width="2"/>
+  <path d="M13 39h22m-25 3h28" stroke="#fff0bf" stroke-width="2"/>
+</svg>
