@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EQUIPMENT_REGISTRY, LOADOUT_PRESETS, MATERIAL } from '../data/equipment';
 import { createInstance, EquipmentBag, getItem, type EquipSlot } from '../sim/equipment';
-import { buildInventoryView, compareCandidateWithEquipped, compareItemWithEquipped, createStarterBag, describeLayer, describeSkillMod, equipFromBagSafely, formatNumber, itemViewOf, STARTER_BAG_ITEMS, STARTER_GOLD, unequipSafely } from './inventory-data';
+import { sortBagEquipment, buildInventoryView, compareCandidateWithEquipped, compareItemWithEquipped, createStarterBag, describeLayer, describeSkillMod, equipFromBagSafely, formatNumber, itemViewOf, STARTER_BAG_ITEMS, STARTER_GOLD, unequipSafely } from './inventory-data';
 
 describe('inventory-data · 背包 / 装备栏视图', () => {
   it('商店可对比未购买的武器，不改背包、已穿戴装备或钱包', () => {
@@ -125,4 +125,11 @@ describe('inventory-data · 背包 / 装备栏视图', () => {
     expect(equipFromBagSafely(bag, instance.uid)).toMatchObject({ ok: false, message: expect.stringMatching(/需要等级/) });
     expect(bag.loadout.weapon).toBeUndefined();
   });
+});
+
+it('整理将不同强化等级的同名装备归组，组内高等级优先', () => {
+  const make = (id: string, enhance: number) => createInstance(getItem(EQUIPMENT_REGISTRY, id), id + enhance, { enhance });
+  const items = [make('wp_blue60_katana', 1), make('wp_blue60_club', 8), make('wp_blue60_katana', 10)];
+  sortBagEquipment(items);
+  expect(items.map(i => i.enhance)).toEqual([10, 1, 8]);
 });

@@ -28,6 +28,7 @@ import {
   heroWalkSheetKey,
   npcSheetKey,
   swordmasterFrameFor,
+  swordmasterPoseScale,
   swordmasterIndexFor,
 } from '../assets';
 import { ACTOR_FEET_X, ACTOR_FEET_Y, ACTOR_FRAME_HEIGHT, ACTOR_FRAME_WIDTH, POSES, type ActorAnim, type ActorSkin } from './actor';
@@ -284,7 +285,7 @@ export class ActorSprite {
     const ghost = this.scene.add
       .image(this.body.x + offsetX, this.body.y, this.resolveSheetKey(SWORDMASTER_SHEET_KEY), frame)
       .setOrigin(this.body.originX, this.body.originY)
-      .setScale(this.body.scaleX, this.body.scaleY)
+      .setScale(this.baseScale * swordmasterPoseScale(frame))
       .setAngle(this.body.angle)
       .setFlipX(this.body.flipX)
       .setDepth(this.body.depth - 0.1)
@@ -334,7 +335,6 @@ export class ActorSprite {
   sync(entity: CombatEntity, cast?: CastPose, gait?: MoveGait, ai?: MonsterAiState): void {
     const baseId = cast?.skillId ? baseSkillId(cast.skillId) : '';
     const f = cast?.frame ?? entity.stateTicks;
-    const isWindup = cast?.phase === 'startup' || (cast?.chargedTicks ?? 0) > 0;
     const isActiveThrust =
       cast?.phase === 'active' &&
       (baseId === 'sm_triple' ||
@@ -351,33 +351,12 @@ export class ActorSprite {
     const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 124 : 0;
     const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 32 : 0;
 
-    // 三段斩 / 五段斩原版鬼剑士姿态：压低重心大幅前倾贴地疾冲 + 水平速度拉伸 + 收刀平滑回正（绝不倒立旋转）
-    const isTripleDash = baseId === 'sm_triple' && f >= 1 && f <= 44;
-    let tripleLeanDeg = 0;
-    let tripleScaleX = 1;
-    let tripleScaleY = 1;
-    if (isTripleDash) {
-      if (f <= 8) {
-        const p = f / 8;
-        tripleLeanDeg = entity.facing * 12 * p;
-        tripleScaleX = 1 + 0.06 * p;
-        tripleScaleY = 1 - 0.1 * p;
-      } else if (f <= 34) {
-        tripleLeanDeg = entity.facing * 22;
-        tripleScaleX = 1.12;
-        tripleScaleY = 0.88;
-      } else {
-        const p = Math.min(1, (f - 34) / 10);
-        tripleLeanDeg = entity.facing * 22 * (1 - p);
-        tripleScaleX = 1 + 0.12 * (1 - p);
-        tripleScaleY = 1 - 0.12 * (1 - p);
-      }
-    }
+    // 突进用前倾表达速度，不拉宽或压扁角色。
+    const lean = baseId === 'sm_triple' ? Math.max(0, Math.min(f / 8, 1, (44 - f) / 10)) : 0;
 
     const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX;
     // 流星落滞空已由规则层 entity.pos.z（0 → 330 → 0）精确控制；暴风式终结瞬间跃起劈斩
     const visualZOffset = baseId === 'sm_baofeng' && f >= 155 && f <= 168 ? 58 : 0;
-    const scaleYFactor = isTripleDash ? tripleScaleY : isWindup && (entity.state === 'attack' || entity.state === 'skill') ? 0.96 : 1;
 
     this.body.x = entity.pos.x + visualXOffset;
     this.shadow.x = entity.pos.x + blinkX;
@@ -387,8 +366,7 @@ export class ActorSprite {
     this.auraPlaced.y = entity.pos.y + blinkY;
     this.auraPlaced.z = entity.pos.z + visualZOffset;
     this.shadowPlaced.y = entity.pos.y + blinkY;
-    this.body.setScale(this.baseScale * tripleScaleX, this.baseScale * scaleYFactor);
-    this.body.setAngle(tripleLeanDeg);
+    this.body.setAngle(entity.facing * 12 * lean);
 
     const totalZ = entity.pos.z + visualZOffset;
     const lift = Math.min(1, totalZ / 240);
@@ -410,6 +388,7 @@ export class ActorSprite {
       } else {
         this.setSheetTextureAndFrame(SWORDMASTER_SHEET_KEY, swordmasterFrameFor(entity, cast));
       }
+      this.body.setScale(this.baseScale * swordmasterPoseScale(this.currentSheetFrame));
       const tickKey = cast ? f : entity.stateTicks;
       if (baseId === 'sm_jianwu' && f >= 12 && f <= 90 && tickKey % 3 === 0 && tickKey !== this.lastAfterimageTick) {
         // 幻影剑舞：左右错位生成墨黑 + 冰蓝双色半透明剑魂幻影分身（复刻视频 00:30）

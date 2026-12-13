@@ -19,6 +19,7 @@ export interface RunStats {
   damageTaken: number;
   hitsTaken: number;
   combo: number;
+  comboDamage: number;
   maxCombo: number;
   /** 距上一次命中的 tick 数（≥ 窗口即视为连击结束） */
   comboIdleTicks: number;
@@ -48,6 +49,7 @@ export function createRunTracker(events: SimEventBus, heroId: number, options: R
     damageTaken: 0,
     hitsTaken: 0,
     combo: 0,
+    comboDamage: 0,
     maxCombo: 0,
     comboIdleTicks: COMBO_WINDOW_TICKS,
     elapsedTicks: 0,
@@ -65,6 +67,7 @@ export function createRunTracker(events: SimEventBus, heroId: number, options: R
         stats.damageDealt += hit.damage;
         if (lastHitTick !== null && hit.tick - lastHitTick <= COMBO_WINDOW_TICKS && stats.combo > 0) stats.combo++;
         else stats.combo = 1;
+        stats.comboDamage = stats.combo === 1 ? hit.damage : stats.comboDamage + hit.damage;
         lastHitTick = hit.tick;
         stats.comboIdleTicks = 0;
         stats.maxCombo = Math.max(stats.maxCombo, stats.combo);

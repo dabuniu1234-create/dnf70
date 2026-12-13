@@ -599,3 +599,23 @@ export function unequipSafely(bag: EquipmentBag, slot: EquipSlot): BagActionResu
     return { ok: false, message: error instanceof Error ? error.message : String(error) };
   }
 }
+
+/** 以未附加强化后缀的名称分组，组内按强化或增幅从高到低。 */
+export function sortBagEquipment(items: ItemInstance[]): void {
+  const rank: Record<Rarity, number> = { ss: 0, pink: 1, brave: 2, inherit: 3, purple: 4, blue: 5, white: 6 };
+  const groups = new Map<string, { rank: number; items: ItemInstance[] }>();
+  for (const item of items) {
+    const def = EQUIPMENT_REGISTRY.items.get(item.itemId);
+    const name = def?.name ?? item.itemId;
+    const rarity = rank[def?.rarity ?? 'white'];
+    const group = groups.get(name) ?? { rank: rarity, items: [] };
+    group.rank = Math.min(group.rank, rarity);
+    group.items.push(item);
+    groups.set(name, group);
+  }
+  const level = (item: ItemInstance) => Math.max(item.enhance, item.amplify);
+  const ordered = [...groups.values()];
+  for (const group of ordered) group.items.sort((a, b) => level(b) - level(a));
+  ordered.sort((a, b) => a.rank - b.rank || level(b.items[0]!) - level(a.items[0]!));
+  items.splice(0, items.length, ...ordered.flatMap(group => group.items));
+}

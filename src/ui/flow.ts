@@ -73,8 +73,8 @@ export type FlowScreen = 'boot' | 'title' | 'select' | 'create' | 'town' | 'game
 export type { RoomState };
 
 /** 战斗 / 城镇里可开的面板：背包 / 技能窗口 / 状态窗口 / 武器图鉴 / 强化 / 商城（动作名与 src/sim/input 一致） */
-type GamePanelKind = 'inventory' | 'skillPanel' | 'map' | 'codex';
-export type PanelKind = GamePanelKind | 'character' | 'settings' | 'enhance' | 'cashShop';
+type GamePanelKind = 'inventory' | 'skillPanel' | 'map' | 'codex' | 'cashShop';
+export type PanelKind = GamePanelKind | 'character' | 'settings' | 'enhance';
 
 /** 表现层提供给流程的切场景能力（场景 create() 里 attach）；data 必须是可 JSON 化的普通对象 */
 export interface SceneDriver {

@@ -6,7 +6,7 @@
  * DungeonRun 持有一个 EventBus<DungeonEvents>，场景订阅即可。
  */
 
-import type { ActiveZone, BossSpecialDef, Grade, LootGrant, RoomKind, StatusId } from './schema';
+import type { ActiveZone, BossSpecialDef, DoorSide, Grade, LootGrant, RoomKind, StatusId } from './schema';
 
 export interface DungeonEvents extends Record<string, unknown> {
   /** 进入副本（门槛通过、第 1 房尚未进入） */
@@ -18,7 +18,7 @@ export interface DungeonEvents extends Record<string, unknown> {
   /** 房间清空（门开） */
   'room:clear': { index: number; ticks: number };
   /** 门开启 */
-  'door:open': { index: number; side: 'left' | 'right' | 'both' };
+  'door:open': { index: number; side: DoorSide | 'both' };
   /** 离开房间（传送去下一房前一刻） */
   'room:leave': { index: number; next: number };
   /** 连击变化 */

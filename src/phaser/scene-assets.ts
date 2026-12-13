@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { GHOST_FRAME, GHOST_TRAIN_ART } from './ghost-train-art';
+import { GHOST_FRAME, GHOST_TRAIN_ART, PIRATE_ART, VILLAGE_ART } from './ghost-train-art';
 import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
@@ -19,8 +19,8 @@ function queueImage(scene: Phaser.Scene, key: string, path: string): void {
 }
 
 export function queueDungeonMonsters(scene: Phaser.Scene, dungeonId: string): void {
-  if (dungeonId !== 'ghost-train') return;
-  for (const spec of GHOST_TRAIN_ART) queueSheet(scene, spec.key, spec.path, GHOST_FRAME);
+  const art = dungeonId === 'painful-village' ? VILLAGE_ART : dungeonId === 'pirates-train' ? PIRATE_ART : dungeonId === 'ghost-train' ? GHOST_TRAIN_ART : [];
+  for (const spec of art) queueSheet(scene, spec.key, spec.path, GHOST_FRAME);
 }
 
 function queueSheet(scene: Phaser.Scene, key: string, path: string, frame: { width: number; height: number }): void {

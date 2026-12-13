@@ -46,9 +46,14 @@ describe('dungeon-gameplay · 怪物 AI / 多房间地下城 / 地面掉落', ()
   it('五个地下城均可顺序推进多房间直至 Boss 房通关，且非 Boss 房 15 只怪、Boss 房 5 只怪', () => {
     for (const id of ['ghost-train', 'pirates-train', 'painful-village', 'creeping-city', 'goblin-kingdom']) {
       const run = createDungeonRun(id);
-      expect(run.rooms.length).toBeGreaterThanOrEqual(3);
-      for (const room of run.rooms) {
-        if (room.isBoss) {
+      expect(run.rooms.length).toBeGreaterThanOrEqual(id === 'ghost-train' ? 6 : 3);
+      for (const [index, room] of run.rooms.entries()) {
+        expect(room.isBoss).toBe(index === run.rooms.length - 1);
+        expect(room.spawns.some(s => s.role === 'elite'), room.name).toBe(index > 0);
+        expect(room.spawns.some(s => s.role === 'boss'), room.name).toBe(room.isBoss || !!room.isSubBoss);
+        if (room.isSubBoss) {
+          expect(room.spawns).toHaveLength(3);
+        } else if (room.isBoss) {
           expect(room.spawns.length, `${id}:${room.name}`).toBe(BOSS_ROOM_MONSTER_COUNT);
           expect(room.spawns.filter((s) => s.role === 'boss').length).toBe(1);
         } else {
@@ -62,7 +67,7 @@ describe('dungeon-gameplay · 怪物 AI / 多房间地下城 / 地面掉落', ()
       }
       expect(run.cleared).toBe(true);
       expect(currentRoomPlan(run).isBoss).toBe(true);
-      expect(roomStatesOf(run).every((s) => s === 'done')).toBe(true);
+      expect(roomStatesOf(run).filter(s => s === 'done')).toHaveLength(id === 'pirates-train' ? 4 : id === 'painful-village' ? 5 : run.rooms.length);
     }
   });
 

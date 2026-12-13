@@ -5222,3 +5222,58 @@
   .service-card { padding: 5px; gap: 4px; }
   .service-card img { width: 24px; }
 }
+
+.sale-guide { margin-right: auto; color: #cbb58c; font-size: 13px; }
+.trade-cell[aria-pressed="true"] { outline: 2px solid #f3c56d; outline-offset: 1px; }
+.trade-cell[aria-pressed="true"]::after {
+  content: '✓'; position: absolute; left: 2px; bottom: 2px;
+  width: 17px; height: 17px; line-height: 17px; text-align: center;
+  color: #231b10; background: #ffdb85; border-radius: 5px; font-weight: 800;
+}
+.trade-cell[aria-pressed="false"].is-selected:not(:focus-visible) { outline: none; }
+.trade-cell[aria-pressed="false"].is-selected .npcdlg-row-icon { background: #17171e; }
+.sale-order .trade-price { width: 100%; justify-content: space-between; }
+.screen-panel.is-trade .sale-order .btn-ghost { background: #201f26; border-color: #504653; }
+.trade-review strong { color: #ffe4ac; font-size: 15px; }
+.trade-review-line {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto auto; text-align: left;
+  width: 100%; align-items: center; gap: 6px; padding: 9px 3px;
+  border: 0; border-bottom: 1px solid #dbc18b30; background: none; color: #ffda89; cursor: pointer;
+}
+.trade-review-line:hover { background: #ffd98712; }
+
+.dnf-tooltip.drop-details {
+  max-height: calc(100dvh - 20px);
+  overflow-y: auto;
+  pointer-events: auto;
+  touch-action: pan-y;
+  scrollbar-width: thin;
+}
+
+.sale-single { font-size: 13px; overflow-wrap: anywhere; }
+
+.sale-qualities {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(36px, 1fr)); gap: 4px;
+  flex-basis: 100%; min-width: 0;
+}
+.sale-quality {
+  position: relative; padding: 5px 0; font: inherit; font-size: 12px; cursor: pointer;
+  color: var(--quality); border: 1px solid color-mix(in srgb, currentColor 40%, #201e26);
+  border-radius: 6px; background: #191920;
+}
+.sale-quality:disabled { opacity: .42; cursor: default; }
+.sale-quality:enabled:hover, .sale-quality[aria-pressed="true"] {
+  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 16%, #14131a);
+}
+.sale-quality[aria-pressed="true"] { box-shadow: inset 0 -2px currentColor; }
+.sale-quality[aria-pressed="mixed"]::after {
+  content: ''; position: absolute; left: 32%; right: 32%; bottom: 1px;
+  height: 2px; background: currentColor;
+}
+.trade-pane[data-side="sell"] .trade-cell { touch-action: pan-y; user-select: none; }
+.trade-pane[data-side="sell"] .trade-cell > * { pointer-events: none; }
+@media (max-width: 620px) {
+  .sale-qualities { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; }
+  .sale-guide { display: none; }
+}

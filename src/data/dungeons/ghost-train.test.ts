@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { SLOT_COUNT } from '../../sim/combat/skills';
+import { createDungeonRun } from '../../sim/dungeon-run';
 import { DUNGEON_LIST, PLAYABLE_DUNGEONS, getPlayableDungeon } from './index';
 import { GHOST_TRAIN } from './ghost-train';
 import { ALL_MONSTER_SKILLS, GHOST_TRAIN_MONSTERS, MONSTER_REGISTRY, getMonster } from '../monsters';
@@ -14,14 +15,17 @@ import { STATUS_BUFFS } from '../monsters/statuses';
 const skillIds = new Set(ALL_MONSTER_SKILLS.map((skill) => skill.id));
 
 describe('幽灵列车 · 副本数据', () => {
-  it('五个房间按 1→5 线性排列：前四房右门通下一房，最后一房是 Boss 房且没有门；网格位置不重复', () => {
-    expect(GHOST_TRAIN.rooms).toHaveLength(5);
+  it('实战与模拟路线等长，首房后均有精英，最后一房是 Boss 房且没有门', () => {
+    expect(GHOST_TRAIN.rooms).toHaveLength(createDungeonRun('ghost-train').rooms.length);
     GHOST_TRAIN.rooms.forEach((room, index) => {
+      const hasElite = room.waves.some(w => w.spawns.some(s => s.elite ?? (getMonster(s.monsterId)?.grade === 'named')));
+      expect(hasElite, room.id).toBe(index > 0);
       expect(room.waves.length, room.id).toBeGreaterThan(0);
       expect(new Set(room.grid ? [`${room.grid.col},${room.grid.row}`] : []).size, room.id).toBe(1);
       if (index < GHOST_TRAIN.rooms.length - 1) {
         expect(room.kind, room.id).not.toBe('boss');
-        expect(room.doors, room.id).toEqual([{ side: 'right', to: index + 1 }]);
+        const side = ['right', 'up', 'right', 'right', 'down', 'right'][index];
+        expect(room.doors, room.id).toEqual([{ side, to: index + 1 }]);
       } else {
         expect(room.kind, room.id).toBe('boss');
         expect(room.doors, room.id).toEqual([]);

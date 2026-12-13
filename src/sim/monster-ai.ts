@@ -1,3 +1,5 @@
+import { stepVillage, type VillageState } from './village-combat';
+import { JAVELIN, THROW_HEIGHT, pirateMove, pirateRange, pirateHit, stepRush, type PirateState } from './pirate-combat';
 /**
  * 怪物 AI 状态机（纯规则层，零浏览器/Phaser 依赖）。
  *
@@ -15,6 +17,8 @@ import { NO_MODIFIERS } from './combat/skills';
 export type MonsterRole = 'mob' | 'elite' | 'boss';
 
 export interface MonsterAiState {
+  village?: VillageState;
+  pirate?: PirateState;
   readonly role: MonsterRole;
   readonly aggroRange: number;
   readonly attackRange: number;
@@ -22,7 +26,7 @@ export interface MonsterAiState {
   readonly moveSpeed: number;
   readonly attackDamage: number;
   readonly cooldownMaxTicks: number;
-  readonly windupMaxTicks: number;
+  windupMaxTicks: number;
   cooldownTicks: number;
   windupTicks: number;
   recoveryTicks: number;
@@ -69,7 +73,9 @@ export function stepMonsterAi(
   ai: MonsterAiState,
   _dt: number,
 ): MonsterStepResult {
+  if (ai.village) return stepVillage(world, monster, target, ai);
   if (!isAlive(monster) || !isAlive(target)) {
+    if (ai.pirate) ai.pirate.dash = 0;
     ai.isWindingUp = false;
     ai.windupTicks = 0;
     ai.recoveryTicks = 0;
@@ -78,6 +84,7 @@ export function stepMonsterAi(
   if (ai.cooldownTicks > 0) ai.cooldownTicks--;
 
   if (isStunned(monster.state) || monster.hitstunTicks > 0 || monster.grabbedById !== undefined || !monster.onGround) {
+    if (ai.pirate) ai.pirate.dash = 0;
     ai.isWindingUp = false;
     ai.windupTicks = 0;
     ai.recoveryTicks = 0;
@@ -109,7 +116,18 @@ export function stepMonsterAi(
   const absDy = Math.abs(dy);
   const dist = Math.hypot(dx, dy);
 
-  if (dx !== 0) monster.facing = dx >= 0 ? 1 : -1;
+  const p = ai.pirate;
+  if (p?.dash && p.move) {
+    stepRush(monster, p, ai);
+    if (!p.struck && pirateHit(p.move, target.pos.x - monster.pos.x, dy, target.pos.z)) {
+      p.struck = true;
+      const result = world.applyHit(monster, target, { damageFlat: ai.attackDamage, damageType: 'true',
+        hitstunTicks: 12, knockbackDistance: 48 }, null, NO_MODIFIERS, 0, 0, monster.facing);
+      return { attacked: true, hitPlayer: !result.missed && !result.skipped };
+    }
+    return { attacked: false, hitPlayer: false };
+  }
+  if (dx !== 0 && !(p?.move && ai.windupTicks)) monster.facing = dx >= 0 ? 1 : -1;
 
   // 正在前摇蓄力：停在原地并在结束时出招
   if (ai.windupTicks > 0) {
@@ -121,7 +139,39 @@ export function stepMonsterAi(
       ai.cooldownTicks = ai.cooldownMaxTicks;
       ai.recoveryTicks = 12;
       setState(monster, 'attack');
-      const inRange = Math.abs(target.pos.x - monster.pos.x) <= ai.attackRange + target.body.hw && Math.abs(target.pos.y - monster.pos.y) <= ai.attackDepth + target.body.hd && target.pos.z <= monster.body.z1 + 24;
+      if (p) p.sequence++;
+      const move = p?.move;
+      if (move === 'shot') {
+        // 出手后方向锁定。位置、碰撞和飞行时间由战斗世界统一推进。
+        const speed = 540;
+        world.spawnWeaponProjectile({
+          owner: monster, skillId: JAVELIN,
+          pos: { x: monster.pos.x, y: monster.pos.y, z: THROW_HEIGHT },
+          vel: { x: monster.facing * speed, y: 0, z: 66 },
+          gravity: 312, radius: 6, lifetimeTicks: Math.ceil(pirateRange(move)[0] * 60 / speed),
+          hit: { damageFlat: ai.attackDamage, damageType: 'true', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: 24 },
+        });
+        return { attacked: true, hitPlayer: false };
+      }
+      if (move === 'song') {
+        for (const ally of world.entities) {
+          if (ally.team === monster.team && isAlive(ally) && Math.hypot(ally.pos.x - monster.pos.x, ally.pos.y - monster.pos.y) <= 260) {
+            ally.barrier = Math.round(ally.maxHp * .18);
+          }
+        }
+      }
+      if (p && (move === 'rush' || move === 'tide')) {
+        p.dash = move === 'rush' ? 520 : 1600;
+        p.struck = false;
+        ai.recoveryTicks = 0;
+        return { attacked: true, hitPlayer: false };
+      }
+      if (move === 'slam' || move === 'sweep') ai.recoveryTicks = 44;
+      const inRange = move
+        ? pirateHit(move, dx * monster.facing, dy, target.pos.z)
+        : absDx <= ai.attackRange + target.body.hw && absDy <= ai.attackDepth + target.body.hd && target.pos.z <= monster.body.z1 + 24;
+      let hitPlayer = false;
+
       if (inRange) {
         const outcome = world.applyHit(
           monster,
@@ -131,7 +181,7 @@ export function stepMonsterAi(
             damageType: 'true',
             hitstopTicks: 2,
             hitstunTicks: 10,
-            knockbackDistance: ai.role === 'boss' ? 42 : 24,
+            knockbackDistance: move === 'hook' ? 0 : ai.role === 'boss' ? 42 : 24,
           },
           null,
           NO_MODIFIERS,
@@ -139,19 +189,27 @@ export function stepMonsterAi(
           0,
           monster.facing,
         );
-        return { attacked: true, hitPlayer: !outcome.missed && !outcome.skipped };
+        if (move === 'hook' && !outcome.skipped && !outcome.missed) {
+          target.pos.x -= monster.facing * Math.max(0, absDx - 40);
+        }
+        hitPlayer = !outcome.missed && !outcome.skipped;
       }
-      return { attacked: true, hitPlayer: false };
+      if (move === 'blast') world.dealWeaponProcDamage(monster, monster, monster.maxHp * 2);
+      return { attacked: true, hitPlayer };
     }
     return { attacked: false, hitPlayer: false };
   }
 
   // 在攻击范围内且冷却完毕 → 开始起手预警
-  if (absDx <= ai.attackRange && absDy <= ai.attackDepth) {
+  const move = p && pirateMove(monster.name, p, absDx);
+  const [reach, depth, ticks] = move ? pirateRange(move) : [ai.attackRange, ai.attackDepth, ai.windupMaxTicks];
+  if (absDx <= reach && absDy <= depth) {
     monster.vel.x = 0;
     monster.vel.y = 0;
     if (ai.cooldownTicks <= 0) {
-      ai.windupTicks = ai.windupMaxTicks;
+      if (p) p.move = move;
+      ai.windupMaxTicks = ticks;
+      ai.windupTicks = ticks;
       ai.isWindingUp = true;
       setState(monster, 'attack');
     } else {

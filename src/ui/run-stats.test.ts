@@ -12,14 +12,17 @@ describe('run-stats（进本统计）', () => {
     hit(60);
     hit(60 + COMBO_WINDOW_TICKS);
     expect(tracker.stats.combo).toBe(3);
+    expect(tracker.stats.comboDamage).toBe(300);
     hit(60 + COMBO_WINDOW_TICKS * 2 + 1);
     expect(tracker.stats.combo).toBe(1);
     expect(tracker.stats.maxCombo).toBe(3);
     expect(tracker.stats.hits).toBe(4);
     expect(tracker.stats.damageDealt).toBe(400);
+    expect(tracker.stats.comboDamage).toBe(100);
     // 被打：目标是我
     hit(500, 2, 1, 50);
     expect(tracker.stats.damageTaken).toBe(50);
+    expect(tracker.stats.comboDamage).toBe(100);
     expect(tracker.stats.hitsTaken).toBe(1);
     expect(tracker.stats.combo).toBe(1);
     tracker.dispose();

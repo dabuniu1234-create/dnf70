@@ -13,6 +13,7 @@ import type { DamageFunction } from '../combat/damage';
 import { CombatWorld, type CombatWorldOptions } from '../combat/combat';
 import { NO_MODIFIERS, SLOT_ACTIONS, SkillRuntime, type ModifierProvider, type SkillDef } from '../combat/skills';
 import { DEFAULT_BOUNDS, KNOCKBACK_FRICTION, ROOM, type Vec3 } from '../core/body';
+import { atRoomExit, exitPosition } from '../dungeon-layout';
 import { canAct, DEFAULT_BODY, isAlive, type CombatEntity } from '../core/entity';
 import { isStunned, setState } from '../core/state-machine';
 import { createEventBus, type EventBus, type SimEventBus, type SimEvents } from '../events';
@@ -694,7 +695,9 @@ export class DungeonRun implements BrainHost, BossHost {
 
   private clearRoom(): void {
     this.phase = 'roomClear';
-    this.doorsOpen = true;
+    this.doorsOpen = this.room.doors.length > 0;
+    // 上下出口在地图中线，清房后收雾，避免玩家必须逆着毒雾返回门口。
+    this.fog = undefined;
     this.boss?.release();
     this.despawnSummons();
     const room = this.room;
@@ -710,7 +713,7 @@ export class DungeonRun implements BrainHost, BossHost {
     this.events.emit('room:clear', { index: this.roomIndex, ticks: this.tick });
     const sides = room.doors.map((door) => door.side);
     const side = sides.includes('left') && sides.includes('right') ? 'both' : (sides[0] ?? 'both');
-    this.events.emit('door:open', { index: this.roomIndex, side });
+    if (this.doorsOpen) this.events.emit('door:open', { index: this.roomIndex, side });
     this.mechanic?.onRoomClear?.(this, room, this.roomIndex);
     if (this.roomIndex >= this.dungeon.rooms.length - 1) this.finish();
   }
@@ -723,7 +726,9 @@ export class DungeonRun implements BrainHost, BossHost {
     if (hero.state === 'dead') return;
     let atDoor: number | null = null;
     for (const door of room.doors) {
-      const atEdge = door.side === 'right' ? hero.pos.x >= DEFAULT_BOUNDS.maxX - 1 : hero.pos.x <= DEFAULT_BOUNDS.minX + 1;
+      const atEdge = door.side === 'left' ? hero.pos.x <= DEFAULT_BOUNDS.minX + 1
+        : door.side === 'right' ? hero.pos.x >= DEFAULT_BOUNDS.maxX - 1 && atRoomExit(exitPosition('right'), hero.pos)
+        : atRoomExit(exitPosition(door.side), hero.pos);
       if (atEdge) {
         atDoor = door.to;
         break;

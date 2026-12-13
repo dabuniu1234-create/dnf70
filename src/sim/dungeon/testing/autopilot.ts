@@ -25,6 +25,7 @@
 import { SLOT_ACTIONS, type SkillDef } from '../../combat/skills';
 import { canCancelAt, totalFrames } from '../../core/frame-data';
 import { DEFAULT_BOUNDS, ROOM } from '../../core/body';
+import { exitPosition } from '../../dungeon-layout';
 import { isAlive, type CombatEntity } from '../../core/entity';
 import type { Action, InputFrame } from '../../input';
 import type { DungeonRun } from '../dungeon-run';
@@ -194,9 +195,11 @@ export function autopilotFrame(run: DungeonRun, options: AutopilotOptions = DEFA
       moveX = safeX;
       moveY = safeY;
     } else if (run.doorsOpen && run.room.doors.length > 0) {
-      const onlyLeft = run.room.doors.every((door) => door.side === 'left');
-      moveX = onlyLeft ? -1 : 1;
-      moveY = hero.pos.y > ROOM.depth / 2 + 10 ? -1 : hero.pos.y < ROOM.depth / 2 - 10 ? 1 : 0;
+      const side = run.room.doors.find(door => door.side !== 'left')?.side;
+      if (!side || side === 'left') return out(-1, 0);
+      const exit = exitPosition(side);
+      moveX = side === 'right' ? 1 : Math.abs(hero.pos.x - exit.x) < 14 ? 0 : hero.pos.x < exit.x ? 1 : -1;
+      moveY = Math.abs(hero.pos.y - exit.y) < 10 ? 0 : hero.pos.y < exit.y ? 1 : -1;
     }
     return out(moveX, moveY);
   }

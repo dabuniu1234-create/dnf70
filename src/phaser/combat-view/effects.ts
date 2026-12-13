@@ -5,6 +5,10 @@
  */
 
 import Phaser from 'phaser';
+import { JAVELIN } from '../../sim/pirate-combat';
+import { javelin } from './pirate-fx';
+import { isVillageShot, type VillageShot } from '../../sim/village-combat';
+import { drawVillageShot, villageImpact } from './village-fx';
 import type { SimEventBus, SimEvents } from '../../sim/events';
 import type { CombatWorld } from '../../sim/combat/combat';
 import { SLOT_KEYS } from '../../sim/combat/skills';
@@ -35,6 +39,9 @@ export interface EffectHooks {
 
 export class CombatEffects {
   private readonly unsub: (() => void)[] = [];
+  private readonly spears = new Map<number, Phaser.GameObjects.Graphics>();
+  private readonly village = new Map<number, { sprite: Phaser.GameObjects.Graphics; kind: VillageShot }>();
+  private readonly impacts = new Set<Phaser.GameObjects.Graphics>();
   private readonly projectiles = new Map<number, Phaser.GameObjects.Image>();
   private readonly areas = new Map<number, AreaSpriteEntry>();
   /** 按 casterId 记录当前施放与已派发过的最大 cast.frame（兼容高攻速单拍跨帧不漏刀光，顿帧期间完全冻结） */
@@ -75,6 +82,17 @@ export class CombatEffects {
 
     this.unsub.push(
       events.on('projectile:spawn', (spawn) => {
+        const kind = spawn.skillId.startsWith('village_') ? spawn.skillId.slice(8) : '';
+        if (isVillageShot(kind)) {
+          this.village.set(spawn.id, { sprite: this.scene.add.graphics(), kind });
+          return;
+        }
+        if (spawn.skillId === JAVELIN) {
+          const spear = this.scene.add.graphics();
+          javelin(spear, true);
+          this.spears.set(spawn.id, spear);
+          return;
+        }
         const base = baseSkillId(spawn.skillId);
         const ownerWeapon = hooks.weaponOf?.(spawn.ownerId);
         const isBigDabadao = base === 'sm_dabadao';
@@ -121,6 +139,25 @@ export class CombatEffects {
 
     this.unsub.push(
       events.on('projectile:end', (end) => {
+        const shot = this.village.get(end.id);
+        if (shot) {
+          this.village.delete(end.id);
+          const { sprite, kind } = shot;
+          villageImpact(sprite, kind);
+          sprite.setPosition(end.x, this.groundY() + end.y - end.z).setDepth(182);
+          this.impacts.add(sprite);
+          this.scene.tweens.add({
+            targets: sprite, alpha: 0, scaleX: 1.8, scaleY: 1.8, duration: 180,
+            onComplete: () => { this.impacts.delete(sprite); sprite.destroy(); },
+          });
+          return;
+        }
+        const spear = this.spears.get(end.id);
+        if (spear) {
+          this.spears.delete(end.id);
+          spear.destroy();
+          return;
+        }
         const img = this.projectiles.get(end.id);
         if (!img) return;
         this.projectiles.delete(end.id);
@@ -326,6 +363,21 @@ export class CombatEffects {
     }
 
     for (const projectile of world.projectiles) {
+      const shot = this.village.get(projectile.id);
+      if (shot) {
+        const { pos, vel } = projectile;
+        drawVillageShot(shot.sprite, shot.kind, world.tick);
+        shot.sprite.setPosition(pos.x, gy + pos.y - pos.z)
+          .setRotation(Math.atan2(vel.y - vel.z, vel.x)).setDepth(180 + pos.y / 140);
+        continue;
+      }
+      const spear = this.spears.get(projectile.id);
+      if (spear) {
+        const { pos, vel } = projectile;
+        spear.setPosition(pos.x, gy + pos.y - pos.z)
+          .setRotation(Math.atan2(-vel.z, vel.x)).setDepth(Math.round(pos.y) + 1);
+        continue;
+      }
       const img = this.projectiles.get(projectile.id);
       if (!img) continue;
       img.setPosition(projectile.pos.x, gy + projectile.pos.y - projectile.pos.z - 28);
@@ -388,6 +440,15 @@ export class CombatEffects {
     for (const entry of this.areas.values()) {
       if (entry.img.scene) entry.img.destroy();
     }
+    for (const spear of this.spears.values()) spear.destroy();
+    this.spears.clear();
+    for (const shot of this.village.values()) shot.sprite.destroy();
+    this.village.clear();
+    for (const sprite of this.impacts) {
+      this.scene.tweens.killTweensOf(sprite);
+      sprite.destroy();
+    }
+    this.impacts.clear();
     this.projectiles.clear();
     this.areas.clear();
   }

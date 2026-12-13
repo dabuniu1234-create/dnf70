@@ -3,7 +3,7 @@
  * - 右上角统一悬浮圆圈叉叉关闭按钮；
  * - 持久化外框 + 局部更新，切换页面、任务与商店买卖时绝不触发整窗闪烁；
  * - 打开时自动推进「与该 NPC 对话」任务并优先触发可交付 / 可接取任务剧情；
- * - 右侧菜单按 NPC 职能精准呈现（不再每个 NPC 都强行塞出售/购买）；商店内自带「购买 / 出售」页签切换；
+ * - 右侧菜单按 NPC 职能精准呈现（不再每个 NPC 都强行塞出售/购买）；商店左右双栏支持跨分类多选出售；
  * - 剧情对白支持「下一页 ▶」与「跳过 Esc」，末页展示任务目标、带图标的任务奖励与「接受任务 / 完成任务」。
  */
 
@@ -39,7 +39,7 @@ import {
   repairAll,
   repairCost,
   MAX_DURABILITY,
-  sellItem,
+  sellItems,
   sellPrice,
   EquipmentBag,
 } from '../../sim/equipment';
@@ -63,6 +63,7 @@ import {
   type NpcItemEntry,
   type OutcomeTone,
 } from '../npc-dialog-data';
+import { saleControls } from '../sale-selection';
 import { npcArt } from '../panel-art';
 import { showAmplifyFurnaceScreen, type AmplifyFurnaceHandle } from './AmplifyFurnaceScreen';
 import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
@@ -162,8 +163,10 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   let floats = 0;
   let furnace: AmplifyFurnaceHandle | null = null;
   const facilityLabel = townFacilityLabel(npc);
-  const inShop = () => npc.id === 'linus' && view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell');
+  const inShop = () => view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell');
   const filters = { buy: '全部', sell: '全部' };
+  const sale = new Set<string>();
+  let reviewing = false;
   const shopScroll = { buy: 0, sell: 0 };
 
   // —— 主对话 / 任务剧情状态 ——
@@ -430,24 +433,93 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     return node;
   };
 
+  function renderSaleOrder(detail: HTMLElement): void {
+    const selected = listSellable(bag).filter(entry => sale.has(entry.instance.uid));
+    const total = selected.reduce((sum, entry) => sum + sellPrice(entry.def), 0);
+    if (reviewing) {
+      const list = el('div', 'trade-info trade-review');
+      list.append(el('strong', '', '确认出售清单'));
+      for (const { def, instance, view: item } of selected) {
+        const line = button('', 'trade-review-line');
+        line.title = '点击移出清单';
+        line.setAttribute('aria-label', '移出 ' + item.name);
+        const name = el('span', '', item.name);
+        rarityName(name, def.rarity);
+        line.append(name, resourceAmount('gold', sellPrice(def)), el('span', '', '×'));
+        line.addEventListener('click', () => {
+          sale.delete(instance.uid);
+          reviewing = sale.size > 0;
+          renderShop();
+        });
+        list.append(line);
+      }
+      detail.append(list);
+    }
+    if (!reviewing && selected.length === 1 && selected[0]) {
+      const only = selected[0];
+      const line = el('span', 'sale-single', '待售 · ' + only.view.name);
+      rarityName(line, only.def.rarity);
+      detail.append(line);
+    }
+    const order = el('div', 'trade-order sale-order');
+    const price = el('div', 'trade-price', '已选 ' + sale.size + ' 件');
+    price.append(resourceAmount('gold', total));
+    const clear = button(reviewing ? '返回选择' : '清空', 'btn btn-ghost btn-sm');
+    clear.addEventListener('click', () => {
+      if (!reviewing) sale.clear();
+      reviewing = false;
+      renderShop();
+    });
+    const sell = confirmButton(reviewing ? '确认出售' : sale.size > 1 ? '批量出售' : '出售', false, () => {
+      if (!reviewing && sale.size > 1) {
+        reviewing = true;
+        renderDetail();
+        return;
+      }
+      const result = sellItems(bag.state, bag.wallet, [...sale], EQUIPMENT_REGISTRY);
+      if (!result.ok) {
+        float(result.reason ?? '出售失败', 'bad');
+      } else {
+        applyTradeResult(bag, result);
+        float(resourceAmount('gold', '+' + formatNumber(result.gold)));
+      }
+      sale.clear();
+      reviewing = false;
+      refreshList();
+    });
+    if (reviewing) order.append(price, sell, clear);
+    else order.append(price, clear, sell);
+    detail.append(order);
+  }
+
   function renderDetail(): void {
     if (!detailEl) return;
     detailEl.replaceChildren();
     const row = view.kind === 'list' ? rows[view.index] : undefined;
     if (inShop()) {
-      if (!row) {
+      if (view.kind === 'list' && view.panel === 'sell') {
+        if (!reviewing) {
+          const info = el('div', 'trade-info');
+          if (row?.kind === 'item') fillItemDetails(info, { bag, instance: row.entry.instance, item: row.entry.view, shopPreview: true });
+          else info.append(el('span', 'trade-hint', '可按品级选择，也可横拖勾选一排'));
+          detailEl.append(info);
+        }
+        if (sale.size) renderSaleOrder(detailEl);
+        else if (row) detailEl.append(el('span', 'trade-hint', '已取消选择，点击装备可重新勾选'));
+        return;
+      }
+      if (row?.kind !== 'def') {
         detailEl.appendChild(el('span', 'trade-hint', '选择商店装备购买，或选择背包装备出售'));
         return;
       }
-      const selling = row.kind === 'item';
-      const def = selling ? row.entry.def : row.def;
+      const def = row.def;
       const info = el('div', 'trade-info');
-      const instance = selling ? row.entry.instance : createInstance(def, `preview:${def.id}`);
-      fillItemDetails(info, { bag, instance, item: selling ? row.entry.view : itemViewOf(instance), shopPreview: true });
+      const instance = createInstance(def, `preview:${def.id}`);
+      fillItemDetails(info, { bag, instance, item: itemViewOf(instance), shopPreview: true });
       const order = el('div', 'trade-order');
-      const price = el('div', 'trade-price', selling ? '售价' : '单价');
-      price.append(resourceAmount('gold', selling ? sellPrice(def) : buyPrice(def)));
-      order.append(price, confirmButton(selling ? '出售' : '购买'));
+      const price = el('div', 'trade-price', '单价');
+      price.append(resourceAmount('gold', buyPrice(def)));
+      order.append(price, confirmButton('购买'));
       detailEl.append(info);
       if (notice) detailEl.appendChild(el('span', 'npcdlg-reason', notice));
       detailEl.append(order);
@@ -464,9 +536,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       const card = detailHeader(item.name, item.rarity, meta);
       if (view.kind !== 'list') return;
       switch (view.panel) {
-        case 'sell':
-          card.append(lines([{ text: resourceAmount('gold', sellPrice(def)), tone: 'gold' }]), actions(confirmButton('出售'), backButton()));
-          break;
         case 'assignRed': {
           const next = amplifyRedValue(0, def.rarity);
           const shortage = assignRedShortage(bag);
@@ -519,15 +588,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       renderDetail();
     };
     switch (view.panel) {
-      case 'sell': {
-        if (row.kind !== 'item') return;
-        const result = sellItem(bag.state, bag.wallet, row.entry.instance.uid, EQUIPMENT_REGISTRY);
-        if (!result.ok) return fail(result.reason);
-        applyTradeResult(bag, result);
-        float(resourceAmount('gold', `+${formatNumber(result.gold)}`));
-        refreshList();
-        return;
-      }
       case 'buy': {
         if (row.kind !== 'def') return;
         const result = buyItem(bag.state, bag.wallet, row.def, options.nextShopUid());
@@ -561,6 +621,12 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   }
 
   const back = (): void => {
+    if (reviewing) {
+      reviewing = false;
+      renderShop();
+      return;
+    }
+    sale.clear();
     if (options.shopOnly && !inShop()) {
       close();
       return;
@@ -663,27 +729,6 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     const titleEl = el('h2', 'npcdlg-name', hideNpcName || facilityLabel || view.kind === 'repair' || view.kind === 'service' ? title : npc.name + ' · ' + title);
     if (!inShop() && view.kind !== 'repair' && view.kind !== 'service') sub.appendChild(backBtn);
     sub.appendChild(titleEl);
-
-    // 商店内切换「购买 / 出售」页签
-    if (!inShop() && view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell')) {
-      const tabs = el('div', 'npcdlg-shop-tabs');
-      const buyTab = button('购买', `npcdlg-shop-tab${view.panel === 'buy' ? ' is-active' : ''}`);
-      buyTab.setAttribute('data-shop-tab', 'buy');
-      buyTab.addEventListener('click', () => {
-        notice = '';
-        view = { kind: 'list', panel: 'buy', index: 0 };
-        renderView();
-      });
-      const sellTab = button('出售', `npcdlg-shop-tab${view.panel === 'sell' ? ' is-active' : ''}`);
-      sellTab.setAttribute('data-shop-tab', 'sell');
-      sellTab.addEventListener('click', () => {
-        notice = '';
-        view = { kind: 'list', panel: 'sell', index: 0 };
-        renderView();
-      });
-      tabs.append(buyTab, sellTab);
-      sub.appendChild(tabs);
-    }
 
     headLeftEl.appendChild(sub);
     renderWallet();
@@ -945,6 +990,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         tab.classList.toggle('is-active', filters[side] === label);
         tab.setAttribute('aria-pressed', String(filters[side] === label));
         tab.addEventListener('click', () => {
+          reviewing = false;
           filters[side] = label;
           shopScroll[side] = 0;
           notice = '';
@@ -971,7 +1017,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         cell.classList.toggle('is-selected', index === activeIndex);
         cell.dataset.index = String(index);
         cell.appendChild(makeIconBox(def, entry?.view.enhance, entry?.view.amplify));
-        cell.addEventListener('click', () => {
+        if (!entry) cell.addEventListener('click', () => {
+          reviewing = false;
           listEl?.querySelector('.is-selected')?.classList.remove('is-selected');
           listEl = grid;
           rows = items;
@@ -982,10 +1029,24 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       });
       if (!items.length) grid.appendChild(el('p', 'trade-empty', side === 'buy' ? '暂无商品' : '暂无可出售的装备'));
       else for (let i = items.length; i < 30; i++) grid.appendChild(el('span', 'trade-vacant'));
+      if (side === 'sell') {
+        const slots = items.flatMap(row => row.kind === 'item'
+          ? [{ uid: row.entry.instance.uid, rarity: row.entry.def.rarity }] : []);
+        bar.append(saleControls(grid, slots, sale, index => {
+          reviewing = false;
+          notice = '';
+          listEl?.querySelector('.is-selected')?.classList.remove('is-selected');
+          listEl = grid;
+          rows = items;
+          view = { kind: 'list', panel: 'sell', index };
+          renderDetail();
+        }));
+      }
       pane.append(bar, grid);
       panes.appendChild(pane);
     }
     const footer = el('div', 'trade-footer');
+    footer.append(el('span', 'sale-guide', '按品级选择当前分类 · 横拖连续勾选或取消'));
     renderResources(footer);
     panes.insertBefore(detailEl, panes.lastElementChild);
     body.append(panes, footer);

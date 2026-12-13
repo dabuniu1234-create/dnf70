@@ -1,11 +1,13 @@
 /** 战斗 HUD 只读场景快照，按键与房间节点按需更新。 */
 import { LEVEL_CAP } from "../sim/stats/types";
-import { POTION_ICONS, skillIconFor } from '../data/icons';
+import { itemIconFor, POTION_ICONS, skillIconFor } from '../data/icons';
+import type { SlayerWeaponType } from '../sim/equipment/types';
 import { DEFAULT_KEYMAP } from '../sim/input';
 import type { Keybinds } from '../sim/keybinds';
 import { SLOT_COUNT } from '../sim/combat/skills';
 import { button, el } from './dom';
 import { actionKey, slotKeyLabel } from './keys';
+import { placeRoom } from './room-layout';
 
 export interface HudSkill {
   name: string;
@@ -30,6 +32,7 @@ export interface HudBuff {
 }
 
 export interface HudSnapshot {
+  weapon?: SlayerWeaponType;
   stage: string;
   level: number;
   exp: number;
@@ -42,9 +45,10 @@ export interface HudSnapshot {
   buffs?: readonly HudBuff[];
   /** 连击数：idleTicks ≥ windowTicks 即视为连击结束 */
   combo?: { count: number; idleTicks: number; windowTicks: number };
+  trainingDamage?: { combo: number; total: number };
   boss?: { name: string; hp: number; maxHp: number };
   /** 小地图：每个房间的状态与当前房间下标 */
-  map?: { rooms: readonly ('done' | 'current' | 'next')[]; index: number; bossIndex?: number; x: number; y: number };
+  map?: { dungeonId?: string; rooms: readonly ('done' | 'current' | 'next')[]; index: number; bossIndex?: number; x: number; y: number };
   /** 消耗品快捷栏（1 红药 / 2 蓝药） */
   potions?: { hp: number; mp: number };
   /**
@@ -55,6 +59,8 @@ export interface HudSnapshot {
 }
 
 export interface HudOptions {
+  onPanel: (kind: 'inventory' | 'cashShop') => void;
+  onSwitchWeapon?: () => void;
   onPotion: (kind: 'hp' | 'mp') => void;
   /** 暂停按钮（触屏没有 Esc，必须有可点的入口） */
   onPause?: () => void;
@@ -128,7 +134,12 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   const combo = el('div', 'hud-combo is-hidden');
   const comboCount = el('div', 'hud-combo-count', '');
   const comboLabel = el('div', 'hud-combo-label', 'COMBO');
-  combo.append(comboCount, comboLabel);
+  const damage = el('div', 'training-damage');
+  const comboDamage = el('b');
+  const totalDamage = el('b');
+  const damageLabel = el('span', undefined, '连击伤害');
+  damage.append(damageLabel, comboDamage, el('span', undefined, '累计伤害'), totalDamage);
+  combo.append(comboCount, comboLabel, damage);
 
   // —— 底部中间：技能槽（普攻 + 快捷栏 1 + 快捷栏 2 + 指令 = SLOT_COUNT 格；CSS 排成两行各 7 格） ——
   const skillbar = el('div', 'skillbar');
@@ -166,9 +177,33 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
   };
   const hpPotion = makePotionSlot('hp', '1', POTION_ICONS.hp, '生命药剂（按 1 恢复 35% HP）');
   const mpPotion = makePotionSlot('mp', '2', POTION_ICONS.mp, '魔力药剂（按 2 恢复 35% MP）');
+  for (let i = 2; i < 6; i++) potions.append(el('span', 'potion-slot is-empty'));
 
-  dock.append(orb, skillbar, potions, buffs);
-  wrap.append(stageName, boss, corner, combo, dock, exp);
+  const shortcuts = el('div', 'hud-shortcuts');
+  const menus = el('div', 'hud-menus');
+  function shortcut(parent: HTMLElement, label: string, src: string, activate?: () => void) {
+    const node = button('', 'hud-shortcut');
+    node.title = label;
+    node.setAttribute('aria-label', label);
+    const icon = el('img', 'potion-icon');
+    icon.alt = '';
+    icon.draggable = false;
+    icon.src = src;
+    node.append(icon);
+    if (activate) node.addEventListener('click', activate);
+    else node.disabled = true;
+    parent.append(node);
+    return { node, icon };
+  }
+  const swap = shortcut(shortcuts, options.onSwitchWeapon ? '切换武器' : '切换武器（仅剑魂可用）',
+    itemIconFor({ slot: 'weapon', weaponType: '太刀' }), options.onSwitchWeapon);
+  swap.node.append(el('span', 'hud-swap-mark', '⇄'));
+  let shownWeapon: SlayerWeaponType | undefined;
+  for (let i = 1; i < 6; i++) shortcuts.append(el('span', 'hud-shortcut is-empty'));
+  shortcut(menus, '背包', './assets/ui/town-bag.png', () => options.onPanel('inventory'));
+  shortcut(menus, '商城', './assets/ui/town-shop.png', () => options.onPanel('cashShop'));
+  dock.append(orb, shortcuts, menus, skillbar, potions, buffs, exp);
+  wrap.append(stageName, boss, corner, combo, dock);
   root.appendChild(wrap);
   if (options.onPause) stageName.addEventListener('click', options.onPause);
 
@@ -208,6 +243,11 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
       const keybinds = snapshot.keybinds ?? DEFAULT_KEYMAP;
       if (keybinds !== shownKeybinds) applyKeybinds(keybinds);
       stageName.textContent = snapshot.stage;
+      if (snapshot.weapon && snapshot.weapon !== shownWeapon) {
+        shownWeapon = snapshot.weapon;
+        swap.icon.src = itemIconFor({ slot: 'weapon', weaponType: shownWeapon });
+        swap.node.title = '切换武器（当前为' + shownWeapon + '）';
+      }
       updateVital(hp, '生命', snapshot.hp, snapshot.maxHp);
       updateVital(mp, '魔力', snapshot.mp, snapshot.maxMp);
       level.textContent = 'Lv.' + snapshot.level;
@@ -261,8 +301,9 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
         const rooms = snapshot.map.rooms;
         if (mapRoomNodes.length !== rooms.length) {
           map.replaceChildren();
-          mapRoomNodes = rooms.map(() => {
+          mapRoomNodes = rooms.map((_, index) => {
             const room = el('span', 'map-room');
+            placeRoom(room, index, rooms.length, snapshot.map?.dungeonId);
             map.appendChild(room);
             return room;
           });
@@ -285,7 +326,16 @@ export function createHud(root: HTMLElement, options: HudOptions): Hud {
 
       // 连击
       const comboData = snapshot.combo;
-      const comboOn = !!comboData && comboData.count >= 2 && comboData.idleTicks < comboData.windowTicks;
+      const training = snapshot.trainingDamage;
+      const active = !!comboData && comboData.idleTicks < comboData.windowTicks;
+      const comboOn = !!comboData && (training ? comboData.count > 0 : comboData.count >= 2 && active);
+      combo.classList.toggle('is-training', !!training);
+      if (training) {
+        damageLabel.textContent = active ? '连击伤害' : '上次伤害';
+        comboLabel.textContent = active ? 'COMBO' : '上次连击';
+        comboDamage.textContent = Math.round(training.combo).toLocaleString('en-US');
+        totalDamage.textContent = Math.round(training.total).toLocaleString('en-US');
+      }
       combo.classList.toggle('is-hidden', !comboOn);
       if (comboOn && comboData) {
         comboCount.textContent = String(comboData.count);

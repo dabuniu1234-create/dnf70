@@ -1,3 +1,9 @@
+import { initVillage } from '../../sim/village-combat';
+import { VILLAGE, BELL, CISTERN } from '../../sim/village-route';
+import { showDropDetails } from '../../ui/item-tooltip';
+import { LOOKOUT, TIDE } from '../../sim/pirate-route';
+import { enterCaptainPhase, initPirate } from '../../sim/pirate-combat';
+import { pirateReinforcements } from '../../sim/dungeon-run';
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
 import { AS, asuraPassiveLayer } from '../../data/characters/asura';
@@ -58,6 +64,8 @@ import {
 } from '../../sim';
 import { canCancelAt } from '../../sim/core/frame-data';
 import { RoomGate, queueRoomGate } from '../combat-view/room-gate';
+import { BOSS_INTRO_TICKS, bossIntroScrollX } from '../combat-view/boss-intro';
+import { atRoomExit, roomExits, roomIsEmpty } from '../../sim/dungeon-layout';
 import { LootView, lootCaption, queueLootIcons } from '../combat-view/loot';
 import type { Keybinds } from '../../sim/keybinds';
 import { createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
@@ -82,7 +90,7 @@ import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overl
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
-import { applyGameplayZoom, PixelStage } from '../pixel/stage';
+import { applyGameplayZoom, DUNGEON_STAGE, PixelStage } from '../pixel/stage';
 import { stageThemesForDungeon, themeForDungeonRoom } from '../pixel/themes';
 import { HeroAppearanceOverlay } from '../pixel/actor-appearance';
 import { ActorLibrary } from '../pixel/actor-library';
@@ -99,7 +107,7 @@ const DEFAULT_SEED = 70;
 /** 剑魂训练场：换武器键 F1–F5 对应 WEAPON_TYPES 的顺序 */
 const WEAPON_KEY_RE = /^F([1-5])$/;
 /** t13：战斗中开 DOM 面板的动作（I / K / M / J，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
-const PANEL_ACTIONS: readonly Parameters<GameSession['requestPanel']>[0][] = ['inventory', 'skillPanel', 'map', 'codex'];
+const PANEL_ACTIONS = ['inventory', 'skillPanel', 'map', 'codex'] as const;
 
 interface Respawn {
   ticks: number;
@@ -156,10 +164,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly dummies = new Map<number, DummyView>();
   private readonly monsters = new Map<number, ActiveMonster>();
   private groundDrops: GroundDrop[] = [];
-  private readonly lootView = new LootView(this);
+  private readonly lootView = new LootView(this, (itemId, x, y) => {
+    if (flow.currentScreen !== 'game' || flow.currentPanel || this.bossIntro) return;
+    return showDropDetails(flow.bagFor(this.characterId), itemId, x, y);
+  });
   private dungeonRun: DungeonRunState | null = null;
-  private roomGateOpen = false;
-  private roomGate?: RoomGate;
+  private insideGate = false;
+  private roomGates: RoomGate[] = [];
+  private readonly savedDrops = new Map<number, GroundDrop[]>();
+  private bossIntro?: { tick: number; bossX: number };
   private clearDelayTicks = -1;
   private dropSeq = 1;
   private lootRng = createRng(DEFAULT_SEED + 7);
@@ -226,8 +239,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.pendingWeapon = undefined;
     this.hpPotions = 5;
     this.mpPotions = 5;
+    this.savedDrops.clear();
     this.clearDelayTicks = -1;
-    this.roomGateOpen = false;
+    this.insideGate = false;
     // 每次进本独立采样真随机掉落种子，避免副本爆装序列固定（playtest.setSeed 仍可覆盖为确定性种子）
     const lootSeed = ((Date.now() ^ Math.imul(Math.floor(Math.random() * 0xffffffff), 0x9e3779b1)) >>> 0) || 1;
     this.lootRng = createRng(lootSeed);
@@ -274,7 +288,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
     // —— 表现：像素舞台（按副本与房间主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
     applyGameplayZoom(this);
-    this.room = new PixelStage(this, themeForDungeonRoom(launch.dungeonId, 0).id);
+    this.room = new PixelStage(this, themeForDungeonRoom(launch.dungeonId, 0).id, launch.mode === 'dungeon' ? DUNGEON_STAGE : undefined);
     this.actors = new ActorLibrary(this);
     this.actors.preload(this.skin.id, this.skin.palette);
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
@@ -314,7 +328,16 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.applyAutoOpeningBuffs(launch.characterId);
 
     this.bindKeyboard();
-    this.hud = createHud(getUiRoot(), { onPotion: (kind) => this.usePotion(kind), onPause: () => this.session?.requestPause() });
+    this.hud = createHud(getUiRoot(), {
+      onPotion: (kind) => this.usePotion(kind),
+      onPause: () => this.session?.requestPause(),
+      onPanel: (kind) => this.session?.requestPanel(kind),
+      onSwitchWeapon: this.swordmaster ? () => {
+        if (this.bossIntro || !this.swordmaster || flow.currentScreen !== 'game' || flow.currentPanel) return;
+        const current = this.pendingWeapon ?? this.swordmaster.rules.weaponOf(this.hero);
+        this.pendingWeapon = WEAPON_TYPES[(WEAPON_TYPES.indexOf(current) + 1) % WEAPON_TYPES.length];
+      } : undefined,
+    });
     this.mountTouch();
     // 流程挂钩：Esc 暂停 / 结算 / 回城 由 src/ui/flow.ts 的 GameSession 负责，场景只提供控制
     flow.attach({ start: (key, data) => this.scene.start(key, data) });
@@ -376,6 +399,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (frame.pressed.has('pause')) {
       endStep(this.keys);
       this.session?.requestPause();
+      return;
+    }
+    if (this.bossIntro) {
+      endStep(this.keys);
+      if (++this.bossIntro.tick >= BOSS_INTRO_TICKS) this.endBossIntro();
       return;
     }
     const swordmaster = this.swordmaster;
@@ -546,8 +574,18 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (!run || !this.actors || !this.projection) return;
     this.clearMonstersAndGate();
     const plan = currentRoomPlan(run);
-    for (let i = 0; i < plan.spawns.length; i++) {
-      const spec = plan.spawns[i]!;
+    this.groundDrops = this.savedDrops.get(run.roomIndex) ?? [];
+    this.savedDrops.delete(run.roomIndex);
+    for (const drop of this.groundDrops) this.lootView.add(drop);
+    if (!run.completed.has(run.roomIndex)) this.spawnGroup(plan.spawns);
+    const obj = plan.isBoss ? '击败领主：' + plan.name : '清空房间：' + plan.name;
+    this.session?.setRoom(run.roomIndex, roomStatesOf(run), obj);
+  }
+
+  private spawnGroup(spawns: readonly MonsterSpawnSpec[], clone = false): void {
+    const run = this.dungeonRun;
+    if (!run || !this.actors || !this.projection) return;
+    for (const spec of spawns) {
       const block = createBlock({ level: 70, base: { hp: spec.hp, pdef: spec.pdef, mdef: spec.mdef } });
       const entity = this.world.spawn({
         kind: 'enemy',
@@ -561,6 +599,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         body: { hw: Math.round(16 * spec.scale), hd: Math.round(9 * spec.scale), z0: 0, z1: Math.round(58 * spec.scale) },
       });
       const ai = createMonsterAi(spec.role, { attackDamage: spec.attackDamage });
+      if (run.dungeonId === 'pirates-train') initPirate(entity, ai);
+      if (run.dungeonId === VILLAGE) initVillage(entity, ai, run.completed, clone);
       const shape = spec.role === 'boss' && run.dungeonId === 'ghost-train' ? 'ghost' : 'humanoid';
       const skinKey = `m_${shape}_${spec.palette.body.toString(16)}_${spec.palette.accent.toString(16)}_${Math.round(spec.scale * 100)}`;
       const skin = skinFromGreybox(skinKey, {
@@ -571,23 +611,31 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         accent: spec.palette.accent,
         shape,
       });
-      const view = new MonsterView(this, this.actors, skin, this.projection, entity, spec.role, ghostArtFor(run.dungeonId, spec.name));
+      const art = ghostArtFor(run.dungeonId, spec.name);
+      const view = new MonsterView(this, this.actors, skin, this.projection, entity, spec.role, art);
       this.monsters.set(entity.id, { entity, ai, view, spec });
+      if (spec.role === 'boss') {
+        this.bossIntro = { tick: 0, bossX: entity.pos.x };
+        this.room?.layout(entity.pos.x);
+      }
     }
-    const obj = plan.isBoss ? `击败领主：${plan.name}` : `清空房间：${plan.name}`;
-    this.session?.setRoom(run.roomIndex, roomStatesOf(run), obj);
   }
 
   private clearMonstersAndGate(): void {
+    this.endBossIntro();
     for (const active of this.monsters.values()) {
       active.view.destroy();
       this.world.remove(active.entity.id);
     }
     this.monsters.clear();
     this.clearDrops();
-    this.roomGateOpen = false;
-    this.roomGate?.destroy();
-    this.roomGate = undefined;
+    this.insideGate = false;
+    this.clearGates();
+  }
+
+  private clearGates(): void {
+    for (const gate of this.roomGates) gate.destroy();
+    this.roomGates.length = 0;
   }
 
   private stepMonsters(dt: number): void {
@@ -601,13 +649,32 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         }
         continue;
       }
+      const phase = enterCaptainPhase(active.entity, active.ai, this.dungeonRun.completed);
+      if (phase) {
+        if (phase.summon) this.spawnGroup(pirateReinforcements());
+        this.hud?.showPickup({ gold: false, color: '#7eefff', text: ['逆潮罗盘', phase.summon ? '援军登船' : '', phase.shield ? '潮盾展开' : '',
+          !phase.shield && !phase.summon ? '罗盘失效' : ''].filter(Boolean).join(' · ') });
+      }
       stepMonsterAi(this.world, active.entity, this.hero, active.ai, dt);
+      const village = active.ai.village;
+      if (village?.summon) {
+        village.summon = false;
+        this.spawnGroup([-1, 1].map(dir => ({ ...active.spec, name: '染疫盗贼', role: 'mob',
+          x: Phaser.Math.Clamp(village.x + 110 * dir, DEFAULT_BOUNDS.minX, DEFAULT_BOUNDS.maxX),
+          y: village.y, scale: 1, hp: 850, attackDamage: 85 })), true);
+      }
+      if (village?.clone && village.time >= 360) {
+        active.view.destroy();
+        this.world.remove(active.entity.id);
+        this.monsters.delete(active.entity.id);
+      }
     }
   }
 
   private onMonsterDied(active: ActiveMonster): void {
     if (active.diedAt !== undefined) return;
     active.diedAt = this.world.tick;
+    if (active.ai.village?.clone) return;
     if (!this.projection) return;
     const drops = rollMonsterDrops(
       this.lootRng,
@@ -655,20 +722,23 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private tickDungeonProgress(): void {
     const run = this.dungeonRun;
     if (!run || run.cleared) return;
+    // 等最后一只怪物完成死亡淡出，同时检查战斗世界内的额外敌人。
+    if (!roomIsEmpty(this.monsters.size, this.world.entities)) {
+      this.clearDelayTicks = -1;
+      this.clearGates();
+      return;
+    }
+    if (!isAlive(this.hero)) return;
     if (this.clearDelayTicks > 0) {
       this.clearDelayTicks--;
       if (this.clearDelayTicks === 0) {
-        run.cleared = true;
+        advanceDungeonRoom(run);
         this.session?.requestClear();
       }
       return;
     }
 
-    const anyAlive = [...this.monsters.values()].some((m) => isAlive(m.entity));
-    if (anyAlive) return;
-
-    const hasNext = run.roomIndex + 1 < run.rooms.length;
-    if (!hasNext) {
+    if (currentRoomPlan(run).isBoss) {
       if (this.clearDelayTicks < 0) {
         this.clearDelayTicks = 75;
         this.session?.setRoom(run.roomIndex, roomStatesOf(run), '领主已击败！拾取战利品…');
@@ -676,20 +746,36 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       return;
     }
 
-    if (!this.roomGateOpen) {
-      this.roomGateOpen = true;
-      this.roomGate = new RoomGate(this, ROOM.width - 76);
-      this.session?.setRoom(run.roomIndex, roomStatesOf(run), '房间已清空 · 前往右侧光门进入下一间');
+    if (!this.roomGates.length) {
+      const exits = roomExits(run);
+      this.roomGates = exits.map(exit => new RoomGate(this, exit));
+      this.insideGate = exits.some(exit => atRoomExit(exit, this.hero.pos));
+      if (run.dungeonId === 'pirates-train' && (run.roomIndex === LOOKOUT || run.roomIndex === TIDE)) {
+        this.hud?.showPickup({ gold: false, color: '#7eefff', text: run.roomIndex === LOOKOUT ? '援军信号已切断' : '船长潮盾已解除' });
+      }
+      if (run.dungeonId === VILLAGE && [BELL, CISTERN].includes(run.roomIndex)) {
+        if (run.roomIndex === CISTERN) this.room?.purifyCistern();
+        this.hud?.showPickup({ gold: false, color: '#91ffe1', text: run.roomIndex === BELL ? '丧钟沉寂 · 祭坛震波解除' : '水源净化 · 祭坛毒池解除' });
+      }
+      const message = exits.length > 1 ? '金色主线 · 青色支线' : '房间已清空 · 前往光门';
+      this.session?.setRoom(run.roomIndex, roomStatesOf(run), message);
+      return;
     }
 
-    if (this.hero.pos.x >= ROOM.width - 108) {
-      advanceDungeonRoom(run);
-      this.hero.pos.x = 130;
+    const gate = this.roomGates.find(g => atRoomExit(g.exit, this.hero.pos));
+    const entered = gate && !this.insideGate;
+    this.insideGate = !!gate;
+    if (entered && gate) {
+      const previous = run.roomIndex;
+      if (!advanceDungeonRoom(run, gate.exit.target)) return;
+      const returning = run.roomIndex < previous;
+      if ((run.dungeonId === VILLAGE || run.dungeonId === 'pirates-train') && gate.exit.direction !== 'right' && !returning) this.savedDrops.set(previous, this.groundDrops);
+      this.hero.pos.x = returning ? gate.exit.x : 130;
       this.hero.pos.y = 70;
       this.hero.vel.x = 0;
       this.hero.vel.y = 0;
       resetGaitTracker(this.heroGait);
-      this.cameras.main.scrollX = 0;
+      this.cameras.main.scrollX = returning ? Math.max(0, gate.exit.x - this.cameras.main.width / (2 * this.cameras.main.zoom)) : 0;
       this.switchStageTheme(themeForDungeonRoom(run.dungeonId, run.roomIndex).id);
       this.spawnRoomMonsters();
     }
@@ -698,12 +784,12 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private switchStageTheme(themeId: string): void {
     if (this.room?.theme.id === themeId) return;
     this.room?.destroy();
-    this.room = new PixelStage(this, themeId);
+    this.room = new PixelStage(this, themeId, DUNGEON_STAGE);
     this.room.sync(this.cameras.main.scrollX, 0);
   }
 
   private usePotion(kind: 'hp' | 'mp'): boolean {
-    if (!isAlive(this.hero) || flow.currentScreen !== 'game') return false;
+    if (this.bossIntro || !isAlive(this.hero) || flow.currentScreen !== 'game') return false;
     if (kind === 'hp') {
       if (this.hpPotions <= 0 || this.hero.hp >= this.hero.maxHp) return false;
       this.hpPotions--;
@@ -736,7 +822,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
           this.usePotion('mp');
           return;
         }
-        if (this.handleSwordmasterKey(event)) return;
+        if (!this.bossIntro && this.handleSwordmasterKey(event)) return;
         // 按当前角色的键位表分发（改键后立即生效；规则层只认动作名）
         pressCode(this.keys, event.code, this.keybinds);
       };
@@ -792,11 +878,23 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     }
   }
 
+  private endBossIntro(): void {
+    if (!this.bossIntro) return;
+    const camera = this.cameras.main;
+    camera.scrollX = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
+    this.bossIntro = undefined;
+  }
+
   private syncView(delta: number, snap: boolean): void {
     const camera = this.cameras.main;
-    const target = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
-    const blend = snap ? 1 : 1 - Math.pow(1 - this.resolved.cameraLerp, Math.max(1, delta / (1000 / 60)));
-    camera.scrollX += (target - camera.scrollX) * blend;
+    if (this.bossIntro) {
+      const { tick, bossX } = this.bossIntro;
+      camera.scrollX = bossIntroScrollX(tick, camera.displayWidth, this.hero.pos.x, bossX);
+    } else {
+      const target = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
+      const blend = snap ? 1 : 1 - Math.pow(1 - this.resolved.cameraLerp, Math.max(1, delta / (1000 / 60)));
+      camera.scrollX += (target - camera.scrollX) * blend;
+    }
     this.room?.sync(camera.scrollX, delta);
 
     if (this.heroView && this.projection) {
@@ -815,9 +913,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     for (const view of this.dummies.values()) view.sync(false);
     for (const m of this.monsters.values()) {
       const age = m.diedAt === undefined ? 0 : this.world.tick - m.diedAt;
-      m.view.sync(m.ai, Math.max(0, Math.min(1, (CORPSE_TICKS - age) / FADE_TICKS)));
+      m.view.sync(m.ai, Math.max(0, Math.min(1, (CORPSE_TICKS - age) / FADE_TICKS)), age);
     }
-    this.roomGate?.sync(this.room?.groundY ?? 0, this.world.tick);
+    for (const gate of this.roomGates) gate.sync(this.room?.groundY ?? 0, this.world.tick);
+    if (flow.currentScreen !== 'game' || flow.currentPanel) this.lootView.hidePreview();
     this.lootView.sync(this.room?.groundY ?? 0);
     this.projection?.apply();
     this.effects?.sync(this.world);
@@ -863,6 +962,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const bossMonster = [...this.monsters.values()].find((m) => m.ai.role === 'boss' && isAlive(m.entity));
     this.hud?.update({
       stage: launch?.dungeonName ?? '修炼道场',
+      weapon: this.swordmaster ? WEAPON_NAMES[this.swordmaster.rules.weaponOf(this.hero)] : undefined,
       level: flow.characterLevelFor(this.characterId) ?? GRADUATION_STATS[this.characterId].level,
       exp: flow.questStateFor(this.characterId).exp,
       hp: this.hero.hp,
@@ -871,10 +971,13 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       maxMp: this.hero.maxMp,
       skills,
       buffs,
-      boss: bossMonster ? { name: bossMonster.entity.name, hp: bossMonster.entity.hp, maxHp: bossMonster.entity.maxHp } : undefined,
+      boss: bossMonster ? { name: (currentRoomPlan(this.dungeonRun!).isSubBoss ? '副首领 · ' : '') + bossMonster.entity.name, hp: bossMonster.entity.hp, maxHp: bossMonster.entity.maxHp } : undefined,
       potions: { hp: this.hpPotions, mp: this.mpPotions },
       combo: stats ? { count: stats.combo, idleTicks: stats.comboIdleTicks, windowTicks: COMBO_WINDOW_TICKS } : undefined,
+      trainingDamage: launch?.dungeonId === 'training' && stats
+        ? { combo: stats.comboDamage, total: stats.damageDealt } : undefined,
       map: session ? {
+        dungeonId: this.dungeonRun?.dungeonId,
         rooms: session.rooms,
         index: session.roomIndex,
         bossIndex: this.dungeonRun?.rooms.findIndex((room) => room.isBoss),
@@ -906,7 +1009,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     applyGameplayZoom(this);
     this.room?.layout();
     const camera = this.cameras.main;
-    camera.scrollX = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
+    camera.scrollX = this.bossIntro
+      ? bossIntroScrollX(this.bossIntro.tick, camera.displayWidth, this.hero.pos.x, this.bossIntro.bossX)
+      : Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
     this.room?.sync(camera.scrollX, 0);
     this.projection?.apply();
   }
@@ -1018,7 +1123,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       monsters: [...this.monsters.values()].map((m) => ({ id: m.entity.id, name: m.entity.name, role: m.ai.role, x: m.entity.pos.x, y: m.entity.pos.y, hp: m.entity.hp, maxHp: m.entity.maxHp, state: m.entity.state })),
       drops: this.groundDrops.map((d) => ({ id: d.id, kind: d.kind, label: d.label, rarity: d.rarity, x: d.x, y: d.y, z: d.z })),
       potions: { hp: this.hpPotions, mp: this.mpPotions },
-      roomGateOpen: this.roomGateOpen,
+      roomGateOpen: this.roomGates.length > 0,
+      bossIntroTick: this.bossIntro?.tick ?? null,
+      roomExits: this.roomGates.map(g => g.exit),
+      roomExit: this.roomGates[0]?.exit ?? null,
       room: { width: ROOM.width, depth: ROOM.depth, bounds: DEFAULT_BOUNDS, themeId: this.room?.theme.id ?? null },
       view: { width: this.scale.width, height: this.scale.height, zoom: this.cameras.main.zoom, groundY: this.room?.groundY ?? 0, scrollX: this.cameras.main.scrollX, damageTexts: this.countDamageTexts() },
       tuning: this.resolved,

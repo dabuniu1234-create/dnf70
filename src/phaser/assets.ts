@@ -8,6 +8,7 @@
 import type { CombatEntity } from '../sim/core/entity';
 import type { ActorAnim } from './pixel/actor';
 import type { CastPose } from './pixel/actor-view';
+import { VILLAGE_STAGES, PIRATE_STAGES, TRAIN_STAGES } from './pixel/themes';
 
 export { ROSTER_MOTION_ART_IDS, hasRosterMotionArt } from '../data/characters/preview-designs';
 
@@ -48,6 +49,25 @@ const FRAMES = {
   hit: 18,
   down: 19,
 } as const;
+
+// 以待机帧为基准，按原图人物轮廓面积的平方根校准；不计蓝色剑气和透明边距。
+// 保留下蹲、弓步的自然高度差，绕脚底锚点等比缩放。
+const POSE_SCALE: Readonly<Partial<Record<number, number>>> = {
+  [FRAMES.windup]: 1.17,
+  [FRAMES.slashFore]: 1.11,
+  [FRAMES.slashBack]: 1.14,
+  [FRAMES.recovery]: 1.19,
+  [FRAMES.uppercut]: 1.27,
+  [FRAMES.thrust]: 1.28,
+  [FRAMES.drawSlash]: 1.21,
+  [FRAMES.cast]: 1.31,
+  [FRAMES.jump]: 1.08,
+  [FRAMES.fall]: 1.11,
+};
+
+export function swordmasterPoseScale(frame: number): number {
+  return POSE_SCALE[frame] ?? 1;
+}
 
 /** 剥离武器变体后缀（如 `sm_jianwu@light` → `sm_jianwu`） */
 export function baseSkillId(skillId: string): string {
@@ -228,7 +248,7 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
 }
 
 /** 已生成高精无缝视差图层的舞台主题 ID */
-export const ART_STAGE_THEMES = ['training', 'ghost-train', 'ghost-train-2', 'ghost-train-3', 'town'] as const;
+export const ART_STAGE_THEMES = ['training', ...VILLAGE_STAGES.map(theme => theme.id), ...PIRATE_STAGES.map(theme => theme.id), ...TRAIN_STAGES.map(theme => theme.id), 'town'] as const;
 export const TOWN_SKY_KEY = 'artstage:sky:town';
 export const TOWN_SKY_PATH = './assets/stages/town/sky.png';
 export const GATE_BASE_KEY = 'artstage:gate-base:town';

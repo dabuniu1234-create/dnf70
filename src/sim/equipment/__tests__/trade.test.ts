@@ -18,7 +18,7 @@ import {
   isShopLowEquipment,
   repairAll,
   repairCost,
-  sellItem,
+  sellItem, sellItems,
   sellPrice,
   sortShopEquipment,
   type TradeBag,
@@ -108,6 +108,20 @@ describe('修理费 = ceil(缺失耐久) × 10', () => {
 });
 
 describe('出售 / 购买', () => {
+  it('多件同名装备按实例出售，失效、重复、穿戴中或空选择不部分成交', () => {
+    const make = (id: string) => inst('t_weapon_pink60', id);
+    const bag: TradeBag = { items: [make('a'), make('b'), make('c')], loadout: { weapon: make('d') } };
+    const money = wallet(50);
+    const result = sellItems(bag, money, ['c', 'a'], REGISTRY);
+    expect(result).toMatchObject({ ok: true, gold: 6000, wallet: { gold: 6050 } });
+    expect(result.bag.items.map(item => item.uid)).toEqual(['b']);
+    for (const ids of [[], ['a','x'], ['b','b'], ['c','d']]) {
+      expect(sellItems(bag, money, ids, REGISTRY)).toMatchObject({ ok: false, bag, wallet: money, gold: 0 });
+    }
+    expect(bag.items).toHaveLength(3);
+    expect(money.gold).toBe(50);
+  });
+
   it('sellItem：从背包移除、金币 += 售价；入参 bag / wallet 不被修改', () => {
     const weapon = inst('t_weapon_pink60', 'w1');
     const bag: TradeBag = { items: [weapon], loadout: {} };

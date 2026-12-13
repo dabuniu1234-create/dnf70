@@ -183,6 +183,25 @@ export function sellItem(bag: TradeBag, wallet: Wallet, uid: string, registry: E
   return { ok: true, bag: withoutItem(bag, uid), wallet: copyWallet(wallet.gold + gold, wallet.materials), gold };
 }
 
+/** 批量出售按实例结算。任一件失效时保留原背包和钱包。 */
+export function sellItems(bag: TradeBag, wallet: Wallet, uids: readonly string[], registry: EquipmentRegistry): SellResult {
+  const fail = (reason: string): SellResult => ({ ok: false, reason, bag, wallet, gold: 0 });
+  const selected = new Set(uids);
+  if (!selected.size) return fail('请选择要出售的装备');
+  if (selected.size !== uids.length) return fail('装备重复，请重新选择');
+  let gold = 0;
+  const items = bag.items.filter(instance => {
+    if (!selected.has(instance.uid)) return true;
+    const def = registry.items.get(instance.itemId);
+    if (!def || !isEquipment(def) || equippedSlot(bag, instance.uid)) return true;
+    selected.delete(instance.uid);
+    gold += sellPrice(def);
+    return false;
+  });
+  if (selected.size) return fail('部分装备已不可出售，请重新选择');
+  return { ok: true, bag: { ...bag, items }, wallet: copyWallet(wallet.gold + gold, wallet.materials), gold };
+}
+
 // ———————————————————————— 购买 ————————————————————————
 
 /** 以买价（售价 × 4）买一件装备进背包；uid 由调用方给。金币不足 / 非装备 → 拒绝 */

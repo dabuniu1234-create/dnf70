@@ -2,10 +2,20 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createDungeonRun } from '../sim/dungeon-run';
 import { createMonsterAi } from '../sim/monster-ai';
-import { GHOST_FRAME, GHOST_TRAIN_ART, ghostArtFor, ghostFrameFor } from './ghost-train-art';
+import { GHOST_FRAME, VILLAGE_ART, GHOST_TRAIN_ART, PIRATE_ART, ghostArtFor, ghostFrameFor } from './ghost-train-art';
+
+it('海贼六房九种怪物均命中透明动作图集', () => {
+  const names = new Set(createDungeonRun('pirates-train').rooms.flatMap(r => r.spawns.map(s => s.name)));
+  expect(names.size).toBe(9);
+  expect(new Set(PIRATE_ART.map(a => a.name))).toEqual(names);
+  for (const name of names) {
+    const data = readFileSync('public/' + ghostArtFor('pirates-train', name)!.path);
+    expect([data.readUInt32BE(16), data.readUInt32BE(20), data[25]]).toEqual([1536, 960, 6]);
+  }
+});
 
 describe('幽灵列车怪物表现', () => {
-  it('三节车厢的刷怪计划都匹配独立透明图集，其他副本不使用', () => {
+  it('全程刷怪计划都匹配独立透明图集，其他副本不使用', () => {
     const names = new Set(createDungeonRun('ghost-train').rooms.flatMap(room => room.spawns.map(s => s.name)));
     expect(new Set(GHOST_TRAIN_ART.map(art => art.name))).toEqual(names);
     expect(new Set(GHOST_TRAIN_ART.map(art => art.key)).size).toBe(names.size);
@@ -42,4 +52,14 @@ describe('幽灵列车怪物表现', () => {
       expect(pose('dead')).toBe(11);
     }
   });
+});
+
+it('痛苦之村九个角色均提供四列三行透明图集', () => {
+  const names = new Set(createDungeonRun('painful-village').rooms.flatMap(r => r.spawns.map(s => s.name)));
+  expect(names.size).toBe(9);
+  expect(new Set(VILLAGE_ART.map(a => a.name))).toEqual(names);
+  for (const name of names) {
+    const data = readFileSync('public/' + ghostArtFor('painful-village', name)!.path);
+    expect([data.readUInt32BE(16), data.readUInt32BE(20), data[25]]).toEqual([1536, 960, 6]);
+  }
 });

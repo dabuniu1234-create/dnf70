@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import type { RoomExit } from '../../sim/dungeon-layout';
 
 const BASE = 'room-gate';
 const ARROW = 'room-gate-arrow';
@@ -15,16 +16,21 @@ export class RoomGate {
   private readonly arrow: Phaser.GameObjects.Image;
   private readonly light: Phaser.GameObjects.Graphics;
 
-  constructor(scene: Phaser.Scene, x: number) {
+  constructor(scene: Phaser.Scene, readonly exit: RoomExit) {
     const body = scene.add.image(0, 0, BASE).setDisplaySize(200, 248).setOrigin(.5, 201 / 248);
-    this.arrow = scene.add.image(0, 0, ARROW).setDisplaySize(200, 248).setOrigin(.5, 201 / 248);
+    // 围绕箭头本身的中心旋转，门框和底座始终直立。
+    this.arrow = scene.add.image(0, -96, ARROW).setDisplaySize(200, 248).setOrigin(.5, 105 / 248)
+      .setAngle(exit.direction === 'right' ? 0 : exit.direction === 'up' ? -90 : 90);
+    if (exit.target !== undefined && exit.color) this.arrow.setTintFill(exit.color);
     this.light = scene.add.graphics();
-    this.root = scene.add.container(x, 0, [body, this.light, this.arrow]).setScale(.69).setDepth(69);
+    this.root = scene.add.container(exit.x, 0, [body, this.light, this.arrow]).setScale(.69).setDepth(exit.y - 1);
   }
 
   sync(groundY: number, tick: number): void {
-    this.root.y = groundY + 84;
-    this.arrow.x = Math.sin(tick * .065) * 5;
+    this.root.y = groundY + this.exit.y;
+    const pulse = Math.sin(tick * .065) * 5;
+    if (this.exit.direction === 'right') this.arrow.x = pulse;
+    else this.arrow.y = (this.exit.direction === 'up' ? -96 : -114) + pulse;
     const g = this.light.clear();
     for (let ring = 0; ring < 2; ring++) {
       const y = -48 + ring * 28 + 3 * Math.sin(tick * .042 + ring);

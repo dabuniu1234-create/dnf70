@@ -24,7 +24,7 @@ import {
 import { resolveAppearance } from '../../data/appearance';
 import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { itemIconFor, materialIconFor } from '../../data/icons';
-import { BAG_PAGE_COUNT, BAG_PAGE_SIZE, ENHANCEABLE_SLOTS, SLOT_FAMILY, type EquipmentBag, type EquipSlot, type Rarity } from '../../sim/equipment';
+import { BAG_PAGE_COUNT, BAG_PAGE_SIZE, ENHANCEABLE_SLOTS, SLOT_FAMILY, type EquipmentBag, type EquipSlot } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
 import { computePanel } from '../../sim/stats/panel';
 import { LEVEL_CAP, type StatPanel } from '../../sim/stats/types';
@@ -32,6 +32,7 @@ import { button, el, isEscapeKey } from '../dom';
 import { renderHeroPreview, type HeroPreviewHandle } from '../hero-preview';
 import {
   buildInventoryView,
+  sortBagEquipment,
   compareItemWithEquipped,
   ELEMENT_LABELS,
   equipFromBagSafely,
@@ -601,16 +602,11 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
 
   function sortBagItems(): void {
-    const order: Readonly<Record<Rarity, number>> = { ss: 0, pink: 1, brave: 2, inherit: 3, purple: 4, blue: 5, white: 6 };
-    options.bag.state.items.sort((a, b) => {
-      const da = EQUIPMENT_REGISTRY.items.get(a.itemId);
-      const db = EQUIPMENT_REGISTRY.items.get(b.itemId);
-      const ra = order[da?.rarity ?? 'white'] ?? 9;
-      const rb = order[db?.rarity ?? 'white'] ?? 9;
-      if (ra !== rb) return ra - rb;
-      return (b.enhance || b.amplify) - (a.enhance || a.amplify);
-    });
-    notify('已按品级与强化等级整理物品栏');
+    sortBagEquipment(options.bag.state.items);
+    selectedUid = null;
+    pages.equip = 0;
+    options.onChange?.();
+    notify('已整理背包，同名装备已归组');
     renderBag();
   }
 

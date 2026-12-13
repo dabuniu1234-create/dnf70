@@ -11,6 +11,7 @@ import { button, el, isEscapeKey } from '../dom';
 import { actionKeys, keybindsHave, type Keybinds } from '../keys';
 import { buildMapWindowData, type CurrentRun, type MapWindowData } from '../map-window-data';
 import type { DungeonEntry } from '../flow-data';
+import { placeRoom } from '../room-layout';
 import { keyHintRow, mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 import type { PanelKeyMode } from './InventoryScreen';
 import '../panels.css';
@@ -62,11 +63,14 @@ export function showMapWindowScreen(options: MapWindowScreenOptions): MapWindowS
       box.appendChild(el('p', 'mapwin-current-sub', `${data.current.entry.subtitle} · ${data.current.entry.recommendedLevel > 1 ? `Lv ${data.current.entry.recommendedLevel}` : '不限等级'}`));
       const rooms = el('div', 'mapwin-rooms');
       rooms.appendChild(el('span', 'gamepanel-kicker', '房间'));
-      data.current.rooms.forEach((state, index) => {
+      const route = el('div', 'mapwin-route');
+      rooms.appendChild(route);
+      data.current.rooms.forEach((state, index, nodes) => {
         const room = el('span', `mapwin-room is-${state}`);
+        placeRoom(room, index, nodes.length, data.current?.entry.id);
         room.textContent = String(index + 1);
         room.setAttribute('aria-label', `房间 ${index + 1}：${state === 'done' ? '已完成' : state === 'current' ? '当前' : '未进入'}`);
-        rooms.appendChild(room);
+        route.appendChild(room);
       });
       rooms.appendChild(el('span', 'mapwin-progress', `${data.current.done} / ${data.current.total}`));
       box.appendChild(rooms);

@@ -1,7 +1,7 @@
 /**
  * 像素舞台：一个场景的整套装景（天空 / 远景 / 中景 / 地面 / 前景雾）。
  *
- * - 所有层都是屏幕固定（scrollFactor 0）的 TileSprite，用 tilePositionX 做视差：
+ * - 横向用 tilePositionX 做视差，纵向跟随镜头，保持地板与人物脚点一致：
  *   天空 0.03 · 远景 0.12 · 中景 0.4 · 地面 1.0 · 前景雾 1.25（+ 自漂移）；
  * - 纹理按主题 + 尺寸桶缓存在 TextureManager 里（场景重启 / 切副本不重画），只在首次生成；
  * - 地面后缘（y = 0）的屏幕 y 仍是 groundY，与 StageProjection 的 screenY = groundY + y − z 对齐。
@@ -9,6 +9,7 @@
  */
 
 import Phaser from 'phaser';
+import { toneDungeonPixels } from './dungeon-tone';
 import { DEFAULT_BOUNDS, ROOM } from '../../sim/player';
 import { hasStageArt, stageBackdropKey, stageFloorKey, TOWN_SKY_KEY } from '../assets';
 import { FLOOR_TEXTURE_HEIGHT, FLOOR_TILE_WIDTH, paintFloor } from './floor';
@@ -19,6 +20,7 @@ import { FAR_TILE_WIDTH, paintFar, paintSky, SKY_TILE_WIDTH } from './sky';
 import { getTheme, type StageTheme } from './themes';
 
 export interface StageSpec {
+  dungeon?: boolean;
   width: number;
   depth: number;
   wallHeight: number;
@@ -32,18 +34,21 @@ export const DEFAULT_STAGE: StageSpec = {
   bounds: DEFAULT_BOUNDS,
 };
 
+export const DUNGEON_STAGE: StageSpec = { ...DEFAULT_STAGE, dungeon: true };
+
 /** 视差系数 */
 export const PARALLAX = { sky: 0.03, far: 0.12, mid: 0.4, floor: 1, fog: 1.25 } as const;
 /** 层深度（实体 depth = round(y) ∈ 0..140，调试框 -500，飘字 10000） */
 export const STAGE_DEPTH = { sky: -1000, far: -990, mid: -980, floor: -970, floorFill: -975, fog: 300 } as const;
 
 /** 把帧缓冲上传成 Phaser 纹理（已存在则跳过） */
-function uploadTexture(scene: Phaser.Scene, key: string, px: Px): void {
+function uploadTexture(scene: Phaser.Scene, key: string, px: Px, tone?: 'background' | 'floor'): void {
   if (scene.textures.exists(key)) return;
   const texture = scene.textures.createCanvas(key, px.width, px.height);
   if (!texture) return;
   const image = new ImageData(px.width, px.height);
   image.data.set(px.data);
+  if (tone) toneDungeonPixels(image.data, px.width, tone === 'floor');
   texture.context.putImageData(image, 0, 0);
   texture.refresh();
 }
@@ -78,10 +83,16 @@ export class PixelStage {
   private readonly floor: Phaser.GameObjects.TileSprite;
   private readonly artBackdrop?: Phaser.GameObjects.TileSprite;
   private readonly artFloor?: Phaser.GameObjects.TileSprite;
+  private readonly tonedKeys: string[] = [];
+  private readonly toneGenerated: boolean;
   private readonly townSky?: Phaser.GameObjects.TileSprite;
   private readonly floorFill: Phaser.GameObjects.Rectangle;
   private readonly fog?: Phaser.GameObjects.TileSprite;
   private fogDrift = 0;
+  private backdropTravel = 0;
+  private floorTravel = 0;
+  private focusX = 0;
+  private cameraTravel = 0;
   private skyBucket = 0;
 
   constructor(
@@ -92,24 +103,28 @@ export class PixelStage {
     this.spec = spec;
     this.theme = getTheme(themeId);
     const theme = this.theme;
+    const bKey = stageBackdropKey(theme.id);
+    const fKey = stageFloorKey(theme.id);
+    const useArt = hasStageArt(theme.id) && scene.textures.exists(bKey) && scene.textures.exists(fKey);
+    this.toneGenerated = !!spec.dungeon && !useArt;
+    const tone = this.toneGenerated ? 'background' : undefined;
     this.skyBucket = skyBucket(this.computeGroundY(this.viewHeight));
-    uploadTexture(scene, this.skyKey(), this.paintSky(this.skyBucket));
-    uploadTexture(scene, this.farKey, this.paintFar());
-    uploadTexture(scene, this.midKey, this.paintMid());
-    uploadTexture(scene, this.floorKey, this.paintFloor());
+    uploadTexture(scene, this.skyKey(), this.paintSky(this.skyBucket), tone);
+    uploadTexture(scene, this.farKey, this.paintFar(), tone);
+    uploadTexture(scene, this.midKey, this.paintMid(), tone);
+    uploadTexture(scene, this.floorKey, this.paintFloor(), this.toneGenerated ? 'floor' : undefined);
     if (theme.fog) uploadTexture(scene, this.fogKey, this.paintFog());
 
-    const fixed = (key: string, depth: number): Phaser.GameObjects.TileSprite => scene.add.tileSprite(0, 0, 1, 1, key).setOrigin(0, 0).setScrollFactor(0).setDepth(depth);
+    const fixed = (key: string, depth: number): Phaser.GameObjects.TileSprite => scene.add.tileSprite(0, 0, 1, 1, key).setOrigin(0, 0).setScrollFactor(0, 1).setDepth(depth);
     this.sky = fixed(this.skyKey(), STAGE_DEPTH.sky);
     this.far = fixed(this.farKey, STAGE_DEPTH.far);
     this.mid = fixed(this.midKey, STAGE_DEPTH.mid);
     this.floor = fixed(this.floorKey, STAGE_DEPTH.floor);
 
-    const bKey = stageBackdropKey(theme.id);
-    const fKey = stageFloorKey(theme.id);
-    if (hasStageArt(theme.id) && scene.textures.exists(bKey) && scene.textures.exists(fKey)) {
-      this.artBackdrop = fixed(bKey, STAGE_DEPTH.mid + 2);
-      this.artFloor = fixed(fKey, STAGE_DEPTH.floor + 2);
+    if (useArt) {
+      this.artBackdrop = fixed(this.stageTexture(bKey, false), STAGE_DEPTH.mid + 2);
+      this.artFloor = fixed(this.stageTexture(fKey, true), STAGE_DEPTH.floor + 2);
+      if (theme.id === 'painful-village-cistern') this.artBackdrop.setTint(0xbaff78);
       if (theme.id === 'town' && scene.textures.exists(TOWN_SKY_KEY)) {
         this.townSky = fixed(TOWN_SKY_KEY, STAGE_DEPTH.mid + 1);
       }
@@ -118,10 +133,28 @@ export class PixelStage {
       this.floor.setVisible(false);
     }
 
-    this.floorFill = scene.add.rectangle(0, 0, 1, 1, theme.floor.apron, 1).setOrigin(0, 0).setScrollFactor(0).setDepth(STAGE_DEPTH.floorFill);
-    this.fog = theme.fog ? fixed(this.fogKey, STAGE_DEPTH.fog).setAlpha(theme.fog.alpha) : undefined;
+    this.floorFill = scene.add.rectangle(0, 0, 1, 1, theme.floor.apron, 1).setOrigin(0, 0).setScrollFactor(0, 1).setDepth(STAGE_DEPTH.floorFill);
+    this.fog = theme.fog ? fixed(this.fogKey, spec.dungeon ? STAGE_DEPTH.floor + 3 : STAGE_DEPTH.fog).setAlpha(theme.fog.alpha) : undefined;
     scene.cameras.main.setBackgroundColor(theme.sky.top);
     this.layout();
+  }
+
+  /** 只在进房时处理一次，保持原纹理可供选角等场景使用。 */
+  private stageTexture(key: string, floor: boolean): string {
+    if (!this.spec.dungeon) return key;
+    const textures = this.scene.textures;
+    const source = textures.get(key).getSourceImage();
+    const toned = 'battle:' + key;
+    const texture = textures.createCanvas(toned, source.width, source.height);
+    if (!texture) return key;
+    this.tonedKeys.push(toned);
+    const ctx = texture.context;
+    ctx.drawImage(source as CanvasImageSource, 0, 0);
+    const image = ctx.getImageData(0, 0, source.width, source.height);
+    toneDungeonPixels(image.data, source.width, floor);
+    ctx.putImageData(image, 0, 0);
+    texture.refresh();
+    return toned;
   }
 
   private get viewHeight(): number {
@@ -130,7 +163,8 @@ export class PixelStage {
 
   /** 地面后缘（y=0）在屏幕上的 y：地面带贴在视口下方，留出后墙高度；小视口也能放下整条地面带 */
   get groundY(): number {
-    return this.computeGroundY(this.viewHeight);
+    // 舞台只在 layout 时重新排版，镜头临时拉近时不移动地面。
+    return (this.artFloor ?? this.floor).y;
   }
 
   private computeGroundY(viewHeight: number): number {
@@ -140,17 +174,21 @@ export class PixelStage {
 
   // ---------- 纹理键 ----------
 
+  private get paletteKey(): string {
+    return this.toneGenerated ? 'battle:' + this.theme.id : this.theme.id;
+  }
+
   private skyKey(): string {
-    return `pxsky:${this.theme.id}:${this.skyBucket}`;
+    return `pxsky:${this.paletteKey}:${this.skyBucket}`;
   }
   private get farKey(): string {
-    return `pxfar:${this.theme.id}`;
+    return `pxfar:${this.paletteKey}`;
   }
   private get midKey(): string {
-    return `pxmid:${this.theme.id}`;
+    return `pxmid:${this.paletteKey}`;
   }
   private get floorKey(): string {
-    return `pxfloor:${this.theme.id}`;
+    return `pxfloor:${this.paletteKey}`;
   }
   private get fogKey(): string {
     return `pxfog:${this.theme.id}`;
@@ -192,26 +230,42 @@ export class PixelStage {
 
   // ---------- 布局与同步 ----------
 
+  purifyCistern(): void {
+    if (this.theme.id === 'painful-village-cistern') this.artBackdrop?.clearTint();
+  }
+
   /** 视口尺寸变化时重排（Phaser Scale.RESIZE） */
-  layout(): void {
+  layout(focusX = this.focusX): void {
+    this.focusX = focusX;
     const width = Math.ceil(this.scene.scale.width / this.scene.cameras.main.zoom);
+    this.cameraTravel = Math.max(0, this.spec.width - width, Math.ceil(focusX - width / 2));
     const height = this.viewHeight;
     const groundY = this.computeGroundY(height);
     const bucket = skyBucket(groundY);
     if (bucket !== this.skyBucket) {
       this.skyBucket = bucket;
-      uploadTexture(this.scene, this.skyKey(), this.paintSky(bucket));
+      uploadTexture(this.scene, this.skyKey(), this.paintSky(bucket), this.toneGenerated ? 'background' : undefined);
       this.sky.setTexture(this.skyKey());
     }
     this.sky.setSize(width, groundY).setPosition(0, 0);
     if (this.artBackdrop && this.artFloor) {
-      const backdropH = this.scene.textures.get(stageBackdropKey(this.theme.id)).getSourceImage().height;
-      const floorSrcH = this.scene.textures.get(stageFloorKey(this.theme.id)).getSourceImage().height;
+      const backdrop = this.scene.textures.get(stageBackdropKey(this.theme.id)).getSourceImage();
+      const floor = this.scene.textures.get(stageFloorKey(this.theme.id)).getSourceImage();
+      const floorSrcH = floor.height;
+      const train = /^((ghost|pirates)-train|painful-village)/.test(this.theme.id);
+      // 列车每间只有一幅全景。铺满可视区域，视差移动只使用画面两侧的余量。
+      // 领主镜头横移时，地板跟随人物，远景按视差移动，避免露出重复的贴图边缘。
+      const extra = focusX > 0 ? this.cameraTravel : 0;
+      const backdropScale = train ? Math.max((width + extra * .35) / backdrop.width, groundY / backdrop.height) : 1;
+      const backdropH = Math.ceil(backdrop.height * backdropScale);
+      const floorScale = train ? Math.max(1, (width + extra) / floor.width) : 1;
+      this.backdropTravel = Math.max(0, Math.floor(backdrop.width - width / backdropScale));
+      this.floorTravel = Math.max(0, Math.floor(floor.width - width / floorScale));
       const town = this.theme.id === 'town';
       const backdropTop = groundY - backdropH;
       const visibleFloor = Math.max(0, height - groundY);
-      const floorHeight = town ? visibleFloor : Math.min(visibleFloor, floorSrcH);
-      this.artBackdrop.setSize(width, backdropH).setPosition(0, backdropTop);
+      const floorHeight = town || train && !this.theme.id.startsWith('ghost-train') ? visibleFloor : Math.min(visibleFloor, floorSrcH);
+      this.artBackdrop.setTileScale(backdropScale, backdropH / backdrop.height).setSize(width, backdropH).setPosition(0, backdropTop);
       if (this.townSky) {
         const sourceHeight = this.scene.textures.get(TOWN_SKY_KEY).getSourceImage().height;
         const skyHeight = Math.max(backdropTop, sourceHeight);
@@ -222,7 +276,7 @@ export class PixelStage {
           .setVisible(backdropTop > 0);
       }
       this.artFloor
-        .setTileScale(1, Math.max(1, floorHeight / floorSrcH))
+        .setTileScale(floorScale, Math.max(1, floorHeight / floorSrcH))
         .setSize(width, floorHeight)
         .setPosition(0, groundY);
       const fillHeight = visibleFloor - floorHeight;
@@ -246,8 +300,16 @@ export class PixelStage {
     if (this.artBackdrop && this.artFloor) {
       const floorOffset = Math.round(scrollX * PARALLAX.floor);
       const backdropOffset = this.theme.id === 'town' ? floorOffset : Math.round(scrollX * 0.35);
-      this.artBackdrop.setTilePosition(backdropOffset, 0);
-      this.artFloor.setTilePosition(floorOffset, 0);
+      if (/^((ghost|pirates)-train|painful-village)/.test(this.theme.id)) {
+        const maxScroll = this.cameraTravel;
+        const progress = maxScroll ? Phaser.Math.Clamp(scrollX / maxScroll, 0, 1) : .5;
+        const pan = Math.min(this.backdropTravel, maxScroll * .35 / this.artBackdrop.tileScaleX);
+        this.artBackdrop.setTilePosition(Math.round(this.backdropTravel / 2 + (progress - .5) * pan), 0);
+        this.artFloor.setTilePosition(Math.min(this.floorTravel, Math.max(0, floorOffset / this.artFloor.tileScaleX)), 0);
+      } else {
+        this.artBackdrop.setTilePosition(backdropOffset, 0);
+        this.artFloor.setTilePosition(floorOffset, 0);
+      }
       this.townSky?.setTilePosition(backdropOffset, 0);
     } else {
       this.far.setTilePosition(Math.round(scrollX * PARALLAX.far), 0);
@@ -268,6 +330,8 @@ export class PixelStage {
     this.floor.destroy();
     this.artBackdrop?.destroy();
     this.artFloor?.destroy();
+    for (const key of this.tonedKeys) this.scene.textures.remove(key);
+    this.tonedKeys.length = 0;
     this.townSky?.destroy();
     this.floorFill.destroy();
     this.fog?.destroy();

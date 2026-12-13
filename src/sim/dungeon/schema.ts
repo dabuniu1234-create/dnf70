@@ -78,9 +78,9 @@ export interface AntiMagicFactor {
 
 export type RoomKind = 'normal' | 'elite' | 'boss' | 'event';
 
-export type DoorSide = 'left' | 'right';
+export type DoorSide = 'left' | 'right' | 'up' | 'down';
 
-/** 门：清空房间后开启；玩家走进门所在一侧的边缘即去往 to 房间 */
+/** 门：清空房间后开启；玩家走进对应的门区即去往 to 房间 */
 export interface DoorDef {
   readonly side: DoorSide;
   /** 目标房间下标 */

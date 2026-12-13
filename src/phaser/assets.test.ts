@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { createDungeonRun } from '../sim/dungeon-run';
 import { PREVIEW_DESIGNS } from '../data/characters/preview-designs';
 import {
   ROSTER_MOTION_ART_IDS,
@@ -22,6 +25,7 @@ import {
   stageBackdropPath,
   stageFloorPath,
   swordmasterFrameFor,
+  swordmasterPoseScale,
 } from './assets';
 import { stageThemesForDungeon, themeForDungeonRoom } from './pixel/themes';
 import { createEntity, type CombatEntity } from '../sim/core/entity';
@@ -36,6 +40,16 @@ function entity(partial: Partial<CombatEntity> = {}): CombatEntity {
 }
 
 describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () => {
+  it('技能动作按原图人体面积校准，切回待机和移动时恢复原倍率', () => {
+    const idleArea = 3164;
+    const bodyAreas = [2326, 2568, 2430, 2249, 1977, 1937, 2156, 1831, 2696, 2577];
+    bodyAreas.forEach((area, i) => {
+      const scale = swordmasterPoseScale(8 + i);
+      expect(Math.abs(area * scale ** 2 / idleArea - 1)).toBeLessThan(0.02);
+    });
+    for (let frame = 0; frame < 8; frame++) expect(swordmasterPoseScale(frame)).toBe(1);
+  });
+
   it('baseSkillId 正确剥离 @weapon 后缀', () => {
     expect(baseSkillId('sm_jianwu@light')).toBe('sm_jianwu');
     expect(baseSkillId('sm_badao@greatsword')).toBe('sm_badao');
@@ -129,17 +143,53 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     expect(hasRosterMotionArt('unknown')).toBe(false);
   });
 
-  it('幽灵列车 3 段车厢各自映射到独立的舞台主题与贴图路径', () => {
-    for (const id of ['ghost-train', 'ghost-train-2', 'ghost-train-3']) {
+  it('幽灵列车每间房预加载独立的背景和地面，车头只出现在最后', () => {
+    const stages = stageThemesForDungeon('ghost-train');
+    const rooms = createDungeonRun('ghost-train').rooms;
+    expect(stages).toHaveLength(rooms.length);
+    const textures = new Set<string>();
+    for (const [i, { id }] of stages.entries()) {
+      expect(themeForDungeonRoom('ghost-train', i).id).toBe(id);
       expect(hasStageArt(id)).toBe(true);
+      for (const path of [stageBackdropPath(id), stageFloorPath(id)]) {
+        const data = readFileSync('public/' + path);
+        textures.add(createHash('sha256').update(data).digest('hex'));
+      }
       expect(stageBackdropPath(id)).toBe(`./assets/stages/${id}/backdrop.png`);
       expect(stageFloorPath(id)).toBe(`./assets/stages/${id}/floor.png`);
     }
     expect(themeForDungeonRoom('ghost-train', 0).id).toBe('ghost-train');
     expect(themeForDungeonRoom('ghost-train', 1).id).toBe('ghost-train-2');
-    expect(themeForDungeonRoom('ghost-train', 2).id).toBe('ghost-train-3');
-    expect(stageThemesForDungeon('ghost-train').map((t) => t.id)).toEqual(['ghost-train', 'ghost-train-2', 'ghost-train-3']);
-    expect(themeForDungeonRoom('pirates-train', 1).id).toBe('pirates-train');
-    expect(stageThemesForDungeon('pirates-train').map((t) => t.id)).toEqual(['pirates-train']);
+    for (let i = 2; i < 6; i++) expect(themeForDungeonRoom('ghost-train', i).id).not.toBe('ghost-train-3');
+    expect(themeForDungeonRoom('ghost-train', 6).id).toBe('ghost-train-3');
+    expect(textures.size).toBe(rooms.length * 2);
   });
+
+  it('海贼列车六间均有独立背景和地面', () => {
+    const stages = stageThemesForDungeon('pirates-train');
+    expect(stages).toHaveLength(6);
+    const hashes = new Set<string>();
+    stages.forEach(({ id }, i) => {
+      expect(themeForDungeonRoom('pirates-train', i).id).toBe(id);
+      expect(hasStageArt(id)).toBe(true);
+      for (const path of [stageBackdropPath(id), stageFloorPath(id)]) {
+        hashes.add(createHash('sha256').update(readFileSync('public/' + path)).digest('hex'));
+      }
+    });
+    expect(hashes.size).toBe(12);
+  });
+});
+
+it('痛苦之村七间背景和地面独立，预载顺序与实战一致', () => {
+  const stages = stageThemesForDungeon('painful-village');
+  const hashes = new Set<string>();
+  expect(stages).toHaveLength(7);
+  stages.forEach(({ id }, index) => {
+    expect(themeForDungeonRoom('painful-village', index).id).toBe(id);
+    expect(hasStageArt(id)).toBe(true);
+    for (const path of [stageBackdropPath(id), stageFloorPath(id)]) {
+      hashes.add(createHash('sha256').update(readFileSync('public/' + path)).digest('hex'));
+    }
+  });
+  expect(hashes.size).toBe(14);
 });

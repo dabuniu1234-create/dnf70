@@ -20,13 +20,13 @@ export const WEAPON_TYPES: readonly WeaponType[] = ['light', 'katana', 'greatswo
 /** 太刀是剑魂的标志性武器，也是技能表「基础值」的口径（幻影剑舞 20 斩） */
 export const DEFAULT_WEAPON: WeaponType = 'katana';
 
-export const WEAPON_NAMES: Readonly<Record<WeaponType, string>> = {
+export const WEAPON_NAMES = {
   light: '光剑',
   katana: '太刀',
   greatsword: '巨剑',
   shortsword: '短剑',
   blunt: '钝器',
-};
+} as const satisfies Record<WeaponType, string>;
 
 /** 一期预设独立攻击（formulas.md §7「剑神」），固伤追加 = 独立倍率 × 该值 */
 export const SWORDMASTER_INDEPENDENT_ATK = 1200;

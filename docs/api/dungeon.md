@@ -47,7 +47,7 @@ MonsterDef(数据) ─┼─► new DungeonRun(options) ──start()──► �
 |---|---|
 | `id` / `name` / `kind` | `kind`: `normal` / `elite`（绿名房）/ `boss` / `event` |
 | `grid` | 小地图格子 `{col, row}`（只给表现层画，不参与规则） |
-| `doors` | `DoorDef[]`：`{side: 'left'|'right', to: 房间下标}`；清房后玩家在该侧边缘停留 `DOOR_DWELL_TICKS` 即传送 |
+| `doors` | `DoorDef[]` 支持 `left`、`right`、`up`、`down`，`to` 为目标房间下标。清房后迷雾消散，在对应门区停留 `DOOR_DWELL_TICKS` 即传送。上下门位于地图横向中点。 |
 | `waves` | `WaveDef[]`：`{spawns: SpawnDef[], delayTicks?}`；上一波死光（含假死再站起的）后 `delayTicks` 刷下一波 |
 | `hazard?` | 环境危害，目前只有 `{type:'fog', pushTicks, breathTicks, suffocateHpPctPerSec, startAfterTicks?}` |
 | `mechanic` / `telegraph` | 说明文字（UI / 文档用） |

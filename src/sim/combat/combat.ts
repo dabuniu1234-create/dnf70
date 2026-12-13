@@ -32,6 +32,7 @@ import {
 } from './weapon-effects';
 
 export interface Projectile {
+  readonly onEnd?: (pos: Readonly<Vec3>) => void;
   readonly id: number;
   readonly ownerId: number;
   readonly skillId: string;
@@ -361,7 +362,7 @@ export class CombatWorld {
       const buffResult = entity.buffs.tick(this.buffs);
       for (const def of buffResult.expired) this.events?.emit('buff:ended', { id: entity.id, buffId: def.id });
       for (const dot of buffResult.dots) {
-        entity.hp = Math.max(0, entity.hp - dot.damage);
+        this.loseHealth(entity, dot.damage);
         this.events?.emit('buff:tick', { id: entity.id, buffId: dot.def.id, damage: dot.damage, x: entity.pos.x, y: entity.pos.y, z: entity.pos.z + entity.body.z1 });
         if (entity.hp <= 0 && entity.state !== 'dead') this.kill(entity);
       }
@@ -496,7 +497,7 @@ export class CombatWorld {
           }
         }
       }
-      if (projectile.remainingTicks <= 0 || projectile.pos.z < 0 || !this.projectiles.includes(projectile)) {
+      if (projectile.remainingTicks <= 0 || projectile.pos.z < 0) {
         this.removeProjectile(projectile, false);
       }
     }
@@ -504,7 +505,9 @@ export class CombatWorld {
 
   private removeProjectile(projectile: Projectile, hit: boolean): void {
     const index = this.projectiles.indexOf(projectile);
-    if (index >= 0) this.projectiles.splice(index, 1);
+    if (index < 0) return;
+    this.projectiles.splice(index, 1);
+    projectile.onEnd?.(projectile.pos);
     this.events?.emit('projectile:end', { id: projectile.id, x: projectile.pos.x, y: projectile.pos.y, z: projectile.pos.z, hit });
   }
 
@@ -642,10 +645,11 @@ export class CombatWorld {
 
   // ---------- 武器特效辅助 ----------
 
-  spawnWeaponProjectile(req: WeaponProjectileRequest): void {
+  spawnWeaponProjectile(req: WeaponProjectileRequest, onEnd?: Projectile['onEnd']): void {
     const projectile: Projectile = {
       id: this.nextId++,
       ownerId: req.owner.id,
+      onEnd,
       skillId: req.skillId,
       hit: req.hit,
       mods: NO_MODIFIERS,
@@ -677,6 +681,22 @@ export class CombatWorld {
     this.events?.emit('weapon:proc', payload);
   }
 
+  /** 护盾先吸收伤害。阶段锁只持续到下一次首领逻辑步。 */
+  private loseHealth(target: CombatEntity, amount: number, attacker?: CombatEntity): number {
+    if (target.mirrorGuard && attacker && attacker !== target) {
+      const near = Math.abs(attacker.pos.x - target.pos.x) <= 105;
+      if (near !== (target.mirrorGuard === 'near')) return 0;
+    }
+    if (target.frontalGuard && attacker && (attacker.pos.x - target.pos.x) * target.facing > 0) {
+      amount = Math.ceil(amount / 2);
+    }
+    const absorbed = Math.min(target.barrier ?? 0, amount);
+    if (absorbed) target.barrier = (target.barrier ?? 0) - absorbed;
+    if (target.phaseFloor) amount = Math.min(amount, Math.max(0, target.hp - target.phaseFloor) + absorbed);
+    target.hp = Math.max(0, target.hp - (amount - absorbed));
+    return amount;
+  }
+
   dealWeaponProcDamage(
     attacker: CombatEntity,
     target: CombatEntity,
@@ -684,8 +704,7 @@ export class CombatWorld {
     options?: { launchHeight?: number; interruptTicks?: number; debuffId?: string },
   ): void {
     if (!isAlive(target) || damage <= 0) return;
-    const amount = Math.max(1, Math.round(damage));
-    target.hp = Math.max(0, target.hp - amount);
+    const amount = this.loseHealth(target, Math.max(1, Math.round(damage)), attacker);
     if (options?.debuffId) this.applyBuff(target, attacker, options.debuffId);
     if (options?.launchHeight && options.launchHeight > 0 && !target.superArmor) {
       target.vel.z = jumpVelocityFor(options.launchHeight, this.tuning.gravity);
@@ -756,7 +775,7 @@ export class CombatWorld {
 
     const targetEffects = target.buffs.aggregate(this.buffs);
     const counter = this.counterPredicate(target);
-    const damage = this.damageFn({
+    const roll = this.damageFn({
       attacker,
       target,
       skill,
@@ -769,7 +788,8 @@ export class CombatWorld {
       counter,
       rng: this.rng,
     });
-    target.hp = Math.max(0, target.hp - damage.amount);
+    const amount = this.loseHealth(target, roll.amount, attacker);
+    const damage = roll.amount === amount ? roll : { ...roll, amount };
     target.lastHitSkillId = skillId ?? undefined;
 
     const hitstopTicks = Math.max(0, Math.round((spec.hitstopTicks ?? this.defaultHitstopTicks()) * (1 + mods.hitstopPct / 100)));

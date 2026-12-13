@@ -351,6 +351,7 @@ describe('DungeonRun · 幽灵列车无头全程（自动试玩）', () => {
     const heals = collect<{ amount: number }>(events, 'boss:heal');
     const telegraphHits = collect<{ hits: number; needed: number }>(events, 'boss:telegraphHit');
     const roomClears = collect<{ index: number }>(events, 'room:clear');
+    const exits = collect<{ side: string }>(events, 'door:open');
     const revives = collect<{ monsterId: string }>(events, 'monster:revive');
     const summons = collect<{ monsterId: string }>(events, 'monster:summon');
 
@@ -370,8 +371,9 @@ describe('DungeonRun · 幽灵列车无头全程（自动试玩）', () => {
     console.log(`[ghost-train headless] ticks=${ticks} (${(ticks / 60).toFixed(0)}s) phase=${run.phase}`, JSON.stringify(result));
     expect(run.phase, `phase=${run.phase} room=${run.roomIndex} heroHp=${run.hero.hp}`).toBe('cleared');
     expect(result?.outcome).toBe('clear');
-    expect(result?.roomsCleared).toBe(5);
-    expect(roomClears.map((c) => c.index)).toEqual([0, 1, 2, 3, 4]);
+    expect(result?.roomsCleared).toBe(7);
+    expect(roomClears.map((c) => c.index)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(exits.map(e => e.side)).toEqual(['right', 'up', 'right', 'right', 'down', 'right']);
     expect(['SSS', 'SS', 'S', 'A', 'B', 'C']).toContain(result?.grade);
     // Boss 机制
     expect(phases.map((p) => p.phase)).toEqual([1]);

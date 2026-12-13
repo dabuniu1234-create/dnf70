@@ -68,7 +68,17 @@ export class LootView {
   private readonly entries: Entry[] = [];
   private readonly flashes = new Set<Phaser.GameObjects.Graphics>();
 
-  constructor(private readonly scene: Phaser.Scene) {}
+  private preview?: { id: number; close: () => void };
+
+  constructor(
+    private readonly scene: Phaser.Scene,
+    private readonly inspect: (itemId: string, x: number, y: number) => (() => void) | undefined,
+  ) {}
+
+  hidePreview(): void {
+    this.preview?.close();
+    this.preview = undefined;
+  }
 
   add(drop: GroundDrop): void {
     const scene = this.scene;
@@ -84,6 +94,18 @@ export class LootView {
     const width = equipment ? Math.max(label.width, size) : size + gap + label.width;
     const height = equipment ? label.height + gap + size : Math.max(size, label.height);
     const tag = scene.add.container().setSize(width, height).setDepth(540 + RARITY_ORDER.indexOf(drop.rarity));
+    const itemId = drop.itemId;
+    if (equipment && itemId) {
+      tag.setInteractive({ useHandCursor: true });
+      tag.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        if (!tag.visible || drop.collected) return;
+        this.hidePreview();
+        const rect = scene.scale.canvasBounds;
+        const close = this.inspect(itemId, rect.left + pointer.x * rect.width / scene.scale.width,
+          rect.top + pointer.y * rect.height / scene.scale.height);
+        if (close) this.preview = { id: drop.id, close };
+      });
+    }
     const iconX = equipment ? 0 : (size - width) / 2;
     const iconY = equipment ? (height - size) / 2 : 0;
     if (equipment && drop.rarity === 'pink') {
@@ -133,6 +155,7 @@ export class LootView {
   }
 
   pick(drop: GroundDrop, x: number, y: number): void {
+    if (this.preview?.id === drop.id) this.hidePreview();
     const i = this.entries.findIndex((entry) => entry.drop.id === drop.id);
     if (i < 0) return;
     const [entry] = this.entries.splice(i, 1);
@@ -150,6 +173,7 @@ export class LootView {
   }
 
   clear(): void {
+    this.hidePreview();
     for (const { tag, light } of this.entries) {
       tag.destroy();
       light?.destroy();

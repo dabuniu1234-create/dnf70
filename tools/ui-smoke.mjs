@@ -550,7 +550,7 @@ await step('战斗：HUD 内容', async () => {
   );
   check('HUD：14 格技能槽 + 键位角标', hud.slots === 14 && hud.keys.filter(Boolean).length === 14, hud.keys.join(' '));
   check('HUD：无 Boss 时 Boss 条隐藏；无连击时连击隐藏', hud.bossHidden && hud.comboHidden === true, JSON.stringify({ bossHidden: hud.bossHidden, comboHidden: hud.comboHidden }));
-  check('HUD：两排技能与两个药品，无左侧说明', hud.rows === 2 && hud.potions === 2 && !hud.hints, JSON.stringify(hud));
+  check('HUD：两排技能与六个药品格，无左侧说明', hud.rows === 2 && hud.potions === 6 && !hud.hints, JSON.stringify(hud));
   await shot('1280-06-game');
   await checkNoOverflow('战斗 HUD');
 });

@@ -1,3 +1,5 @@
+import { villageAttack } from './village-fx';
+import { pirateAttack } from './pirate-fx';
 /**
  * 战斗里的实体视图：英雄（像素小人 + 影子 + 动画 / 白闪）与木桩（像素木桩 + 白闪 / 倒下 / 头顶血条）。
  * 视图只读 CombatEntity；摆放通过 StageProjection（screenY = groundY + y - z，按 y 排序）。
@@ -57,6 +59,7 @@ export class DummyView {
   private readonly shadowPlaced: Placed;
   private readonly hpPlaced: Placed;
   private flashTicks = 0;
+  private swayTicks = 0;
   private flashing = false;
   fallen = false;
 
@@ -77,6 +80,7 @@ export class DummyView {
 
   hitFlash(): void {
     this.flashTicks = 3;
+    this.swayTicks = 12;
   }
 
   sync(casting: boolean): void {
@@ -102,10 +106,24 @@ export class DummyView {
     }
     if (this.flashTicks > 0) this.flashTicks--;
 
+    if (!this.fallen && this.swayTicks > 0) {
+      const t = (12 - --this.swayTicks) / 12;
+      this.body.setAngle(-entity.facing * 9 * Math.sin(t * Math.PI * 2) * (1 - t));
+    }
     if (entity.state === 'dead' && !this.fallen) {
       this.fallen = true;
       this.body.setAngle(90 * entity.facing * -1);
       this.hpBar.setVisible(false);
+      const scene = this.body.scene;
+      for (let i = 0; i < 10; i++) {
+        const straw = scene.add.rectangle(this.body.x, this.body.y - 26, 5, 1, i % 2 ? 0xffe098 : 0xcb7839)
+          .setDepth(this.body.depth + 1);
+        scene.tweens.add({
+          targets: straw, x: straw.x + (i - 4.5) * 8, y: this.body.y - 4 - (i % 3) * 15,
+          angle: i * 61, alpha: 0, duration: 360 + (i % 4) * 60,
+          onComplete: () => straw.destroy(),
+        });
+      }
     }
     void casting;
     this.drawHpBar();
@@ -139,6 +157,7 @@ export class MonsterView {
   private readonly windupRing: Phaser.GameObjects.Graphics;
   private readonly hpPlaced: Placed;
   private readonly namePlaced: Placed;
+  private readonly attackLayer?: Placed & { object: Phaser.GameObjects.Graphics };
   private readonly ringPlaced: Placed;
   private readonly scaleFactor: number;
   private readonly labelHeight: number;
@@ -163,7 +182,7 @@ export class MonsterView {
     this.hpBar = scene.add.graphics();
     const color = role === 'boss' ? '#ffd27a' : role === 'elite' ? '#c89cff' : '#e9edf3';
     this.nameText = scene.add
-      .text(0, 0, entity.name, {
+      .text(0, 0, role === 'elite' ? '精英·' + entity.name : entity.name, {
         resolution: scene.cameras.main.zoom,
         fontFamily: UI_FONT,
         fontSize: role === 'boss' ? '12px' : '11px',
@@ -179,17 +198,28 @@ export class MonsterView {
     this.ringPlaced = { object: this.windupRing, y: entity.pos.y, z: 0, depthOffset: -0.35 };
     this.hpPlaced = { object: this.hpBar, y: entity.pos.y, z: zTop, depthOffset: 0.75 };
     this.namePlaced = { object: this.nameText, y: entity.pos.y, z: zTop + 10, depthOffset: 0.8 };
+    if (art?.key.startsWith('pirates-train:') || art?.key.startsWith('painful-village:')) {
+      this.attackLayer = { object: scene.add.graphics(), y: entity.pos.y, z: 0, depthOffset: .5 };
+      projection.add(this.attackLayer);
+    }
     projection.add(this.ringPlaced);
     projection.add(this.hpPlaced);
     projection.add(this.namePlaced);
   }
 
-  sync(ai: MonsterAiState, corpseAlpha = 1): void {
+  sync(ai: MonsterAiState, corpseAlpha = 1, corpseAge = 0): void {
     const { isWindingUp } = ai;
     this.sprite.sync(this.entity, undefined, undefined, ai);
     const e = this.entity;
     const alive = e.state !== 'dead';
     const zTop = e.pos.z + this.labelHeight;
+    if (ai.village && e.mirrorGuard) {
+      this.nameText.setText(e.name + (e.mirrorGuard === 'near' ? ' · 近身' : ' · 远距')).setColor(e.mirrorGuard === 'near' ? '#85ffb7' : '#e2a2ff');
+    }
+    if (ai.village && e.name === '蚀风灾兽') {
+      const v = ai.village;
+      this.nameText.setText((v.wind > 0 ? '顺风 →' : '← 顺风') + '  瘟疫 ' + Math.floor(v.exposure / 30) + '/6');
+    }
     this.hpBar.x = e.pos.x;
     this.nameText.x = e.pos.x;
     this.windupRing.x = e.pos.x;
@@ -202,6 +232,12 @@ export class MonsterView {
     this.hpBar.setVisible(alive);
     this.nameText.setVisible(alive);
     this.windupRing.clear();
+    if (this.attackLayer) {
+      this.attackLayer.object.x = e.pos.x;
+      this.attackLayer.y = e.pos.y;
+      if (ai.village) villageAttack(this.attackLayer.object, this.windupRing, e, ai);
+      if (ai.pirate) pirateAttack(this.attackLayer.object, this.windupRing, e, ai, corpseAge);
+    }
     if (!alive) {
       this.sprite.body.setAlpha(.75 * corpseAlpha);
       this.sprite.shadow.setAlpha(corpseAlpha);
@@ -216,7 +252,12 @@ export class MonsterView {
     this.hpBar.fillStyle(barCol, 1).fillRect(-width / 2, -3, width * ratio, 4);
     if (e.superArmor) this.hpBar.lineStyle(1, 0xffd27a, 1).strokeRect(-width / 2 - 2, -5, width + 4, 8);
 
-    if (isWindingUp) {
+    if (e.barrier) {
+      this.hpBar.fillStyle(0x65efff).fillRect(-width / 2, -8, width * Math.min(1, e.barrier * 5 / e.maxHp), 3);
+      this.windupRing.lineStyle(2, 0x60f6ff, .88).strokeEllipse(0, -zTop / 2, zTop, zTop);
+      this.windupRing.fillStyle(0x19cfff, .18).fillEllipse(0, -zTop / 2, zTop, zTop);
+    }
+    if (!this.attackLayer && isWindingUp) {
       const rx = 38 * Math.min(1.4, this.scaleFactor);
       const ry = 14 * Math.min(1.4, this.scaleFactor);
       this.windupRing.lineStyle(2, 0xff3b52, 0.85).strokeEllipse(0, 0, rx * 2, ry * 2);
@@ -225,6 +266,10 @@ export class MonsterView {
   }
 
   destroy(): void {
+    if (this.attackLayer) {
+      this.projection.remove(this.attackLayer);
+      this.attackLayer.object.destroy();
+    }
     this.projection.remove(this.ringPlaced);
     this.projection.remove(this.hpPlaced);
     this.projection.remove(this.namePlaced);

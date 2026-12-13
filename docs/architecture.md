@@ -332,3 +332,13 @@ pnpm sim                                      # 只跑规则层测试（src/sim�
 - 渲染不做插值（`alpha` 已预留）；镜头只横向跟随，纵向固定地面带。
 - 没有音频；训练场只有木桩（不会动的怪由怪物任务加）；没有房间切换 / 波次。
 - 战斗：矩形攻击框、无空中受击保护、无格挡 / 受身规则（见 docs/api/combat.md §10）。
+
+### 海贼列车分支
+
+战斗场景沿用 `src/sim/dungeon-run.ts` 的房间计划。`pirate-route.ts` 定义六间的网格、主题和有向出口，选图、小地图与场景共享。`roomExits` 返回可用入口，`advanceDungeonRoom` 校验目标、记录已完成房间。支线返回后恢复主线掉落，不重复刷怪。完成集合、暂存掉落和半血阶段均只在当次挑战有效。
+
+`pirate-combat.ts` 管理海贼招式、首领半血与两条支线的联动。战斗世界统一处理阶段血量下限、正面减伤和护盾。Phaser 按 AI 的 tick 显示范围预警、动作帧和护盾。
+
+### 痛苦之村
+
+战斗场景读取 `src/sim/village-route.ts` 的七房路线，沿用分支回程和掉落暂存逻辑。副首领具有 boss 战斗阶级和掉落，只有房间标记 isBoss 时才进入通关结算。`src/sim/village-combat.ts` 按固定步推进招式、风向、瘟疫和支线效果，`src/phaser/combat-view/village-fx.ts` 读取同一组计时器绘制预警与攻击。

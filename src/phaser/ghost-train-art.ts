@@ -4,8 +4,8 @@ import type { MonsterAiState } from '../sim/monster-ai';
 // 四列三行，朝左。各帧脚点居中，漂浮怪的离地高度由表现层补足。
 export const GHOST_FRAME = { width: 384, height: 320, anchorY: 304, artHeight: 224 };
 
-function art(name: string, id: string, height: number, hover = 0) {
-  return { name, id, height, hover, key: 'ghost-train:' + id, path: './assets/monsters/ghost-train/' + id + '.png' };
+function art(name: string, id: string, height: number, hover = 0, dungeon = 'ghost-train') {
+  return { name, id, height, hover, key: dungeon + ':' + id, path: './assets/monsters/' + dungeon + '/' + id + '.png' };
 }
 
 export const GHOST_TRAIN_ART = [
@@ -19,20 +19,46 @@ export const GHOST_TRAIN_ART = [
   art('巨灵布鲁', 'colossus', 144, 5),
 ] as const;
 
+export const PIRATE_ART = [
+  art('黑鳞水手', 'crew-1', 76, 0, 'pirates-train'),
+  art('鱼人枪手', 'crew-2', 76, 0, 'pirates-train'),
+  art('火药寄居蟹', 'crew-3', 55, 0, 'pirates-train'),
+  art('铁盾鲨卫', 'crew-4', 81, 0, 'pirates-train'),
+  art('巨齿鳄', 'elite-1', 107, 0, 'pirates-train'),
+  art('银钩菲力', 'elite-2', 102, 0, 'pirates-train'),
+  art('珊瑚歌者', 'elite-3', 96, 9, 'pirates-train'),
+  art('赤鳞副船长', 'elite-4', 106, 0, 'pirates-train'),
+  art('黑鳞莫贝尼', '09-captain', 148, 0, 'pirates-train'),
+];
+
+export const VILLAGE_ART = [
+  art('感染民兵', 'militia', 86, 0, 'painful-village'),
+  art('疫病犬', 'hound', 72, 0, 'painful-village'),
+  art('染疫盗贼', 'thief', 80, 0, 'painful-village'),
+  art('黑水孢子', 'spore', 58, 0, 'painful-village'),
+  art('灰烬咒师', 'cultist', 101, 4, 'painful-village'),
+  art('刀疤鼠', 'rat', 114, 0, 'painful-village'),
+  art('裂镜公爵', 'duke', 112, 4, 'painful-village'),
+  art('送葬钟卫', 'bell', 151, 0, 'painful-village'),
+  art('蚀风灾兽', 'beast', 142, 0, 'painful-village'),
+];
 export type GhostArt = typeof GHOST_TRAIN_ART[number];
 export function ghostArtFor(dungeon: string, name: string) {
+  if (dungeon === 'painful-village') return VILLAGE_ART.find(spec => spec.name === name);
+  if (dungeon === 'pirates-train') return PIRATE_ART.find(spec => spec.name === name);
   return dungeon === 'ghost-train' ? GHOST_TRAIN_ART.find(spec => spec.name === name) : undefined;
 }
 
 /** 读 AI 的实际倒计时，命中帧从后摇开始算，受击优先中断动作。 */
 export function ghostFrameFor(
   entity: Pick<CombatEntity, 'state' | 'stateTicks' | 'hitstunTicks'>,
-  ai: Pick<MonsterAiState, 'windupTicks' | 'windupMaxTicks' | 'recoveryTicks'>,
+  ai: Pick<MonsterAiState, 'windupTicks' | 'windupMaxTicks' | 'recoveryTicks' | 'village'>,
 ): number {
   const { state, stateTicks } = entity;
   if (state === 'dead' || state === 'down') return 11;
   if (state === 'hit' || state === 'airborne' || entity.hitstunTicks > 0) return 10;
   if (ai.windupTicks > 0) return ai.windupTicks > ai.windupMaxTicks / 2 ? 6 : 7;
+  if (ai.village?.dash) return 8;
   if (ai.recoveryTicks > 0) return ai.recoveryTicks > 6 ? 8 : 9;
   if (state === 'move') return 2 + Math.floor(stateTicks / 7) % 4;
   return Math.floor(stateTicks / 22) % 2;

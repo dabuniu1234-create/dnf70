@@ -1,3 +1,5 @@
+import { VILLAGE_ROUTE } from '../../sim/village-route';
+import { PIRATE_ROUTE } from '../../sim/pirate-route';
 /**
  * 场景主题（每副本一套配色 + 结构参数）。
  *
@@ -94,7 +96,7 @@ export interface StageTheme {
   seed: number;
 }
 
-const T = (id: string, name: string, theme: Omit<StageTheme, 'id' | 'name'>): StageTheme => ({ id, name, ...theme });
+const T = (id: string, name: string, theme: Omit<StageTheme, 'id' | 'name'>): StageTheme => ({ ...theme, id, name });
 
 /** 训练场 · 修炼道场：暖灰木墙 + 障子纸窗 + 暖灯笼，木地板 */
 const TRAINING: StageTheme = T('training', '修炼道场', {
@@ -202,13 +204,37 @@ const MENU: StageTheme = T('menu', '标题 · 城门', {
   seed: 7007,
 });
 
+/** 按进房顺序排列；预加载与切房复用同一份主题表。 */
+export const TRAIN_STAGES: readonly StageTheme[] = [
+  GHOST_TRAIN,
+  GHOST_TRAIN_2,
+  T('ghost-train-battery', '幽灵列车 · 雷暴炮台', {
+    ...GHOST_TRAIN_3, sky: { top: 0x08131e, bottom: 0x183446 },
+    fog: { color: 0x5d91aa, alpha: 0.14, speed: 18 }, seed: 7043,
+  }),
+  T('ghost-train-salon', '幽灵列车 · 绯红客厢', {
+    ...GHOST_TRAIN_2, sky: { top: 0x140915, bottom: 0x28141a },
+    fog: { color: 0xb3826b, alpha: 0.09, speed: 6 }, seed: 7053,
+  }),
+  T('ghost-train-bridge', '幽灵列车 · 极光栈桥', {
+    ...GHOST_TRAIN, floor: GHOST_TRAIN_2.floor, sky: { top: 0x020e18, bottom: 0x17423a },
+    fog: { color: 0x4ea999, alpha: 0.18, speed: 20 }, seed: 7063,
+  }),
+  T('ghost-train-relay', '幽灵列车 · 星轨前舱', {
+    ...GHOST_TRAIN_3, sky: { top: 0x0e091e, bottom: 0x261135 },
+    fog: { color: 0x8763c4, alpha: 0.1, speed: 8 }, seed: 7073,
+  }),
+  GHOST_TRAIN_3,
+];
+
+export const VILLAGE_STAGES = VILLAGE_ROUTE.map(({ stage, name }) => ({ ...PAINFUL_VILLAGE, id: stage, name }));
+export const PIRATE_STAGES = PIRATE_ROUTE.map(({ stage, name }) => ({ ...PIRATES_TRAIN, id: stage, name }));
+
 const THEMES: Readonly<Record<string, StageTheme>> = {
   training: TRAINING,
-  'ghost-train': GHOST_TRAIN,
-  'ghost-train-2': GHOST_TRAIN_2,
-  'ghost-train-3': GHOST_TRAIN_3,
-  'pirates-train': PIRATES_TRAIN,
-  'painful-village': PAINFUL_VILLAGE,
+  ...Object.fromEntries(TRAIN_STAGES.map(theme => [theme.id, theme])),
+  ...Object.fromEntries(PIRATE_STAGES.map(theme => [theme.id, theme])),
+  ...Object.fromEntries(VILLAGE_STAGES.map(theme => [theme.id, theme])),
   'creeping-city': CREEPING_CITY,
   'goblin-kingdom': GOBLIN_KINGDOM,
   town: TOWN,
@@ -220,19 +246,19 @@ export function themeForDungeon(dungeonId: string | undefined): StageTheme {
   return (dungeonId && THEMES[dungeonId]) || TRAINING;
 }
 
-/** 地下城 id + 当前房间序号 → 对应场景主题（幽灵列车 3 段车厢独立主题） */
+/** 地下城 id + 当前房间序号 → 对应场景主题 */
 export function themeForDungeonRoom(dungeonId: string | undefined, roomIndex: number): StageTheme {
-  if (dungeonId === 'ghost-train') {
-    if (roomIndex <= 0) return GHOST_TRAIN;
-    if (roomIndex === 1) return GHOST_TRAIN_2;
-    return GHOST_TRAIN_3;
-  }
+  if (dungeonId === 'ghost-train') return TRAIN_STAGES[roomIndex] ?? GHOST_TRAIN;
+  if (dungeonId === 'pirates-train') return PIRATE_STAGES[roomIndex] ?? PIRATES_TRAIN;
+  if (dungeonId === 'painful-village') return VILLAGE_STAGES[roomIndex] ?? PAINFUL_VILLAGE;
   return themeForDungeon(dungeonId);
 }
 
 /** 地下城预加载所需全部舞台主题（单主题本只返回 1 项） */
 export function stageThemesForDungeon(dungeonId: string | undefined): readonly StageTheme[] {
-  if (dungeonId === 'ghost-train') return [GHOST_TRAIN, GHOST_TRAIN_2, GHOST_TRAIN_3];
+  if (dungeonId === 'ghost-train') return TRAIN_STAGES;
+  if (dungeonId === 'pirates-train') return PIRATE_STAGES;
+  if (dungeonId === 'painful-village') return VILLAGE_STAGES;
   return [themeForDungeon(dungeonId)];
 }
 

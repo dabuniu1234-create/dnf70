@@ -10,6 +10,8 @@ import { heroStatsFor } from '../../data/equipment';
 import { getNpcDialogue } from '../../data/npcs';
 import type { QuestState } from '../../data/quests';
 import { createDungeonRun } from '../../sim/dungeon-run';
+import { roomGrid } from '../../sim/dungeon-layout';
+import { placeRoom } from '../room-layout';
 import type { EquipmentBag } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
 import type { Rng } from '../../sim/rng';
@@ -28,8 +30,8 @@ import { createCloseCircleButton, mountScreen, type ScreenHandle, type ScreenMou
 const REGIONS: Record<string, [number, string]> = {
   training: [0, '枫林深处，钟声回荡在山间。道场的木桩会反复出现，适合练习连招、测试伤害。'],
   'ghost-train': [1, '月光照亮了废弃的海上站台，一列无人驾驶的列车缓缓进站。穿过幽魂聚集的车厢，突破列车长的封锁。'],
-  'pirates-train': [2, '黑鳞海贼趁落日登上了海上列车。从货舱甲板一路夺回动力室，赶在列车失控前抵达驾驶舱。'],
-  'painful-village': [3, '疫雾从列瑟芬的石缝中涌出，曾经的村民在废墟间游荡。穿过被鼠群占据的广场，寻找瘟疫的源头。'],
+  'pirates-train': [2, '直达驾驶舱迎战黑鳞莫贝尼，或先上瞭望台切断援军、下密舱解除潮盾。'],
+  'painful-village': [3, '穿过集市与磨坊，前往逆风祭坛。上行击败送葬钟卫可消除震波，下行净化水池可清除两侧毒水。'],
   'creeping-city': [4, '巨龙石像守着通往浮空城的长桥。穿越异次元裂隙，冲破献祭走廊里的傀儡阵，直抵混沌王座。'],
   'goblin-kingdom': [5, '层层木栅与林间哨塔拱卫着哥布林王国。突破营地前哨，穿过布满油罐的防线，挑战王座上的高格。'],
 };
@@ -38,6 +40,11 @@ function sceneArt(entry: DungeonEntry) {
   const frame = el('span', 'adventure-art');
   const index = REGIONS[entry.id]?.[0] ?? 0;
   frame.style.backgroundPosition = (index % 2 ? '99.6%' : '0.4%') + ' ' + [0.4, 48.3, 96.5][Math.floor(index / 2)] + '%';
+  if (entry.id === 'painful-village' || entry.id === 'pirates-train') {
+    frame.style.backgroundImage = entry.id === 'painful-village' ? 'url("./assets/stages/painful-village-market/backdrop.png")' : 'url("./assets/stages/pirates-train-winch/backdrop.png")';
+    frame.style.backgroundPosition = 'center';
+    frame.style.backgroundSize = 'cover';
+  }
   frame.setAttribute('aria-hidden', 'true');
   return frame;
 }
@@ -145,6 +152,7 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
   const topActions = el('nav', 'town-top');
   topActions.setAttribute('aria-label', '城镇快捷菜单');
   const actions: readonly { id: string; label: string; action: string; activate?: () => void; iconSrc: string }[] = [
+    { id: 'dungeon', label: '地下城', action: 'open-dungeons', activate: openDungeonList, iconSrc: './assets/ui/town-dungeon.svg' },
     { id: 'bag', label: '背包', action: 'open-inventory', activate: options.onOpenInventory, iconSrc: './assets/ui/town-bag.png' },
     { id: 'skills', label: '技能', action: 'open-skill-window', activate: options.onOpenSkillWindow, iconSrc: './assets/ui/town-skills.png' },
     { id: 'codex', label: '图鉴', action: 'open-codex', activate: options.onOpenCodex, iconSrc: './assets/ui/town-codex.svg' },
@@ -299,9 +307,11 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
       const rooms = training ? [{ name: entry.name, isBoss: false }] : createDungeonRun(entry.id).rooms;
       const map = el('ol', training ? 'adventure-map is-training' : 'adventure-map');
       map.setAttribute('aria-label', '地下城路线');
+      map.style.setProperty('--columns', String(roomGrid(rooms.length - 1, entry.id).col + 1));
       for (const [index, room] of rooms.entries()) {
         const node = el('li', 'adventure-room' + (room.isBoss ? ' is-boss' : index === 0 ? ' is-start' : ''));
         node.title = room.name;
+        placeRoom(node, index, rooms.length, entry.id);
         const tile = el('span', 'adventure-tile', training ? '➜' : '');
         tile.setAttribute('role', 'img');
         tile.setAttribute('aria-label', room.isBoss ? '首领房' : index === 0 ? '入口' : '普通房间');

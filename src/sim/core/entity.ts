@@ -63,6 +63,10 @@ export interface CombatEntity {
   vel: Vec3;
   facing: 1 | -1;
   onGround: boolean;
+  barrier?: number;
+  phaseFloor?: number;
+  frontalGuard?: boolean;
+  mirrorGuard?: 'near' | 'far';
   hp: number;
   maxHp: number;
   mp: number;

@@ -110,9 +110,9 @@ describe('恶灵迷雾 · 呼吸条与窒息', () => {
 });
 
 describe('恶灵迷雾 · 幽灵列车数据口径', () => {
-  it('五个房间都有雾；非 Boss 房 45~105s 推完（清房时长的硬倒计时），车头 25s 起雾、240s 推满（软狂暴）', () => {
+  it('全部房间都有雾；非 Boss 房 45~105s 推完（清房时长的硬倒计时），车头 25s 起雾、240s 推满（软狂暴）', () => {
     const S = 60;
-    expect(GHOST_TRAIN.rooms).toHaveLength(5);
+    expect(GHOST_TRAIN.rooms).toHaveLength(7);
     for (const room of GHOST_TRAIN.rooms) {
       expect(room.hazard?.type, room.id).toBe('fog');
       if (room.hazard?.type !== 'fog') continue;

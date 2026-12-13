@@ -6,7 +6,7 @@
 import { EQUIPMENT_REGISTRY } from '../data/equipment';
 import { itemIconFor, materialIconFor } from '../data/icons';
 import { enhanceIgnoreAtk } from '../sim/equipment/enhance';
-import { RARITY_LABELS, type EquipmentBag, type ItemInstance } from '../sim/equipment';
+import { createInstance, RARITY_LABELS, type EquipmentBag, type ItemInstance } from '../sim/equipment';
 import { el } from './dom';
 import { compareCandidateWithEquipped, formatNumber, itemViewOf, type ItemView } from './inventory-data';
 
@@ -31,8 +31,8 @@ export function hideItemTooltip(): void {
   activeTooltip = null;
 }
 
-function positionTooltip(tip: HTMLElement, anchor: HTMLElement): void {
-  const rect = anchor.getBoundingClientRect();
+function positionTooltip(tip: HTMLElement, anchor: Pick<DOMRect, 'left' | 'right' | 'top'>): void {
+  const rect = anchor;
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const tipRect = tip.getBoundingClientRect();
@@ -52,6 +52,31 @@ function positionTooltip(tip: HTMLElement, anchor: HTMLElement): void {
   tip.style.top = `${Math.round(top)}px`;
 }
 
+/** 战场上只创建临时预览，不写入背包。 */
+export function showDropDetails(bag: EquipmentBag, itemId: string, x: number, y: number): () => void {
+  const def = EQUIPMENT_REGISTRY.items.get(itemId);
+  if (def?.category !== 'equipment') return () => {};
+  hideItemTooltip();
+  const instance = createInstance(def, 'drop-preview:' + itemId);
+  const tip = el('div', 'dnf-tooltip drop-details');
+  tip.setAttribute('role', 'tooltip');
+  fillItemDetails(tip, { bag, instance, item: itemViewOf(instance), shopPreview: true });
+  document.body.appendChild(tip);
+  activeTooltip = tip;
+  positionTooltip(tip, { left: x, right: x, top: y });
+  const close = () => { if (activeTooltip === tip) hideItemTooltip(); };
+  const outside = (event: PointerEvent) => { if (!tip.contains(event.target as Node)) close(); };
+  window.addEventListener('pointerdown', outside, true);
+  window.addEventListener('keydown', close, true);
+  window.addEventListener('resize', close);
+  boundCleanup = () => {
+    window.removeEventListener('pointerdown', outside, true);
+    window.removeEventListener('keydown', close, true);
+    window.removeEventListener('resize', close);
+  };
+  return close;
+}
+
 export function showItemTooltip(opts: TooltipOptions): void {
   hideItemTooltip();
   const tip = el('div', 'dnf-tooltip');
@@ -59,11 +84,11 @@ export function showItemTooltip(opts: TooltipOptions): void {
   fillItemDetails(tip, opts);
   document.body.appendChild(tip);
   activeTooltip = tip;
-  positionTooltip(tip, opts.anchor);
+  positionTooltip(tip, opts.anchor.getBoundingClientRect());
 
   const onScrollOrResize = () => {
     if (!opts.anchor.isConnected) hideItemTooltip();
-    else if (activeTooltip) positionTooltip(activeTooltip, opts.anchor);
+    else if (activeTooltip) positionTooltip(activeTooltip, opts.anchor.getBoundingClientRect());
   };
   window.addEventListener('resize', onScrollOrResize, { passive: true });
   boundCleanup = () => window.removeEventListener('resize', onScrollOrResize);

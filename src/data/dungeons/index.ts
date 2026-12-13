@@ -84,7 +84,7 @@ const DUNGEONS: Record<DungeonId, DungeonDef> = {
     recommendedLevel: 68,
     fatigue: 6,
     rooms: [],
-    bossName: '黑色瘟疫狄瑞吉',
+    bossName: '蚀风灾兽',
     greybox: { floor: 0x2b2622, wall: 0x1a1512, accent: 0xd98c5f },
     stub: true,
     notes: 'dungeons.md §8（S15/S16/S40）。风向机制与房间流程待地下城成员填充。',
