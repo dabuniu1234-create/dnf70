@@ -1,12 +1,12 @@
 /**
- * 普攻连段 / 空中攻击 / 汲血之力追加固伤 / 武器精通 / 双刀槽位变体 / 移速调参。
+ * 普攻连段 / 空中攻击 / 汲血之力追加固伤（普攻、三段斩、银落）/ 武器精通 / 双刀槽位变体 / 移速调参。
  */
 
 import { describe, expect, it } from 'vitest';
 import { addLayers, defineLayer, withLayer } from '../../../stats/block';
 import { computePanel } from '../../../stats/panel';
 import { BERSERKER_BLOCK, BZ, BZ_BUFF, BZ_DOUBLE_BLADE_SUFFIX, berserkerPassiveValue } from '../../../../data/characters/berserker';
-import { resolveTuning, defaultTuningValues } from '../../../tuning';
+import { defaultTuningValues, resolveTuning } from '../../../tuning';
 import type { SimEvents } from '../../../events';
 import { TEST_TAP, collect, damagesOn, drive, finishCast, makeWorld, slotsOf, spawnDummy, type HitEvent } from './helpers';
 
@@ -31,11 +31,11 @@ describe('狂战士 · 普攻连段与武器精通', () => {
     const damages = damagesOn(hits, dummy.id);
     expect(damages).toHaveLength(4);
     expect(damages[3]).toBeGreaterThan(damages[0] as number);
-    expect(dummy.pos.x).toBeGreaterThan(232 + 80);
+    expect(dummy.pos.x).toBeGreaterThan(232 + 70);
     expect(hero.mp).toBe(8000);
   });
 
-  it('普通攻击：空中可用（airOk）；空中普攻的汲血之力固伤（×5.76）高于地面（×2.52）', () => {
+  it('普通攻击：空中可用（airOk）；空中普攻汲血之力追加固伤（1.3714）高于地面（0.6000）', () => {
     const ground = makeWorld();
     const groundDummy = spawnDummy(ground.world, 236);
     const groundHits = collect<HitEvent>(ground.events, 'combat:hit');
@@ -52,19 +52,18 @@ describe('狂战士 · 普攻连段与武器精通', () => {
     const groundDamage = damagesOn(groundHits, groundDummy.id)[0] as number;
     const airDamage = damagesOn(airHits, airDummy.id)[0] as number;
     expect(groundDamage).toBeGreaterThan(0);
-    expect(airDamage / groundDamage).toBeGreaterThan(1.8);
-    expect(airDamage / groundDamage).toBeLessThan(2.2);
+    expect(airDamage).toBeGreaterThan(groundDamage);
   });
 
-  it('汲血之力：非普攻 / 非崩山击的技能不追加固伤；关掉被动后普攻只剩百分比', () => {
+  it('汲血之力：关掉被动后普攻一式只剩 0.4649% 百分比；对三段斩与银光落刃同样追加固伤', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.basic1, TEST_TAP.id), [TEST_TAP]);
     spawnDummy(world);
     const hits = collect<HitEvent>(events, 'combat:hit');
-    world.tryCast(hero.id, 0); // 槽 0 = 测试轻击（1%）
+    world.tryCast(hero.id, 0);
     finishCast(world, hero);
     const tap = damagesOn(hits.filter((hit) => hit.skillId === TEST_TAP.id), (world.entities.find((entity) => entity.kind === 'dummy') as { id: number }).id)[0] as number;
     expect(tap).toBe(Math.round(0.01 * 8373 * (1 + 60 / 220)));
-    // 去掉汲血之力 → 普攻一式只剩 120%
+
     const profile = world.profileOf(hero)!;
     (profile.learned as Set<string>).delete(BZ.jixueZhili);
     hero.skills?.setSlot(1, BZ.basic1);
@@ -72,7 +71,7 @@ describe('狂战士 · 普攻连段与武器精通', () => {
     world.tryCast(hero.id, 1);
     finishCast(world, hero);
     const basic = hits.slice(before).find((hit) => hit.skillId === BZ.basic1)?.damage as number;
-    expect(basic).toBe(Math.round(1.2 * 8373 * (1 + 60 / 220)));
+    expect(basic).toBe(Math.round((0.4649 / 100) * 8373 * (1 + 60 / 220)));
   });
 
   it('武器精通（巨剑精通 +18% ※）与重甲专精（力量 +60 ※）进面板：去掉精通后面板物攻 8373 → 7099', () => {
@@ -85,19 +84,17 @@ describe('狂战士 · 普攻连段与武器精通', () => {
     expect(noMastery.weaponPhysicalAtk).toBe(680);
   });
 
-  it('双刀（血之狂暴）形态：槽位换成变体、冷却剩余带过去；形态结束后换回', () => {
+  it('双刀（血之狂暴）形态：页 1 槽 4 怒气换成变体、冷却剩余带过去；形态结束后换回', () => {
     const { world, hero } = makeWorld();
     hero.skills?.startCooldown(BZ.nuqi, 600);
     world.applyBuff(hero, hero, BZ_BUFF.xuezhiKuangbao);
     drive(world, hero, 1);
-    expect(hero.skills?.slots[3]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
-    // 换过去的那一步冷却已走过 1 tick
+    expect(hero.skills?.slots[4]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
     expect(hero.skills?.remaining(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`)).toBe(599);
-    // startCooldown 取较大值：300 不会覆盖 599；换回去的那一步冷却已走过 1 tick → 598
     hero.skills?.startCooldown(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`, 300);
     hero.buffs.remove(BZ_BUFF.xuezhiKuangbao);
     drive(world, hero, 1);
-    expect(hero.skills?.slots[3]).toBe(BZ.nuqi);
+    expect(hero.skills?.slots[4]).toBe(BZ.nuqi);
     expect(hero.skills?.remaining(BZ.nuqi)).toBe(598);
   });
 

@@ -159,72 +159,11 @@ export class DawnbreakFxController {
       return;
     }
     if (id.startsWith('bz_')) {
-      this.playBerserkerFx(id, x, y, sy, ground, depth, facing, front);
+      // 狂战士全部技能已由 BerserkerFxController 纯血红特效体系独立编排，不再叠加旧占位贴图
       return;
     }
     if (id.startsWith('as_')) {
       this.playAsuraFx(id, x, y, sy, ground, depth, facing, front);
-    }
-  }
-
-  private playBerserkerFx(id: string, x: number, _y: number, sy: number, ground: number, depth: number, facing: 1 | -1, front: number): void {
-    const crimson = 0xff4655;
-    if (id.startsWith('bz_basic_')) {
-      this.spawn('slash', front, sy, depth, { flipX: facing === -1, scale: 0.36, tint: crimson, dx: facing * 12, durationMs: 160 });
-      return;
-    }
-    if (id === 'bz_shizijian') {
-      this.after(60, () => this.spawn('crossx', x + facing * 64, sy, depth, { flipX: facing === -1, scale: 0.52, tint: crimson, durationMs: 240 }));
-      return;
-    }
-    if (id === 'bz_bengshan') {
-      this.after(140, () => {
-        this.spawn('bloodwave', x + facing * 72, ground, depth, { originY: 0.9, flipX: facing === -1, scale: 0.62, tint: 0xff626c, durationMs: 300 });
-        this.spawn('shock', x + facing * 72, ground, depth - 0.4, { scaleX: 0.78, scaleY: 0.32, tint: crimson, durationMs: 300 });
-      });
-      return;
-    }
-    if (id === 'bz_shihun_zhishou' || id === 'bz_miehun_zhishou') {
-      this.spawn('bloodhand', front + facing * 12, sy - 6, depth, { flipX: facing === -1, scale: id === 'bz_miehun_zhishou' ? 0.64 : 0.5, tint: crimson, dx: facing * 18, durationMs: 320 });
-      this.after(180, () => this.spawn('explosion', front + facing * 20, sy, depth + 0.1, { scale: 0.55, tint: 0xff6b52, durationMs: 260 }));
-      return;
-    }
-    if (id === 'bz_nuqi' || id === 'bz_xueqi_baofa') {
-      this.spawn('lava', x, ground, depth - 0.4, { scaleX: 0.85, scaleY: 0.36, tint: crimson, durationMs: 520 });
-      for (let i = 0; i < 3; i++) {
-        this.after(i * 110, () => {
-          this.spawn('bloodpillar', x + (i - 1) * 48, ground, depth, { originY: 0.95, scale: 0.62, tint: 0xff5a64, durationMs: 360 });
-        });
-      }
-      return;
-    }
-    if (id === 'bz_xuejian') {
-      this.after(90, () => {
-        this.spawn('bz_bloodsword', x + facing * 82, sy, depth, { flipX: facing === -1, scale: 0.72, tint: 0xff6677, dx: facing * 36, durationMs: 300 });
-      });
-      return;
-    }
-    if (id === 'bz_dabeng' || id === 'bz_yuxue_zhinu' || id === 'bz_mosha_xueyun') {
-      this.after(120, () => {
-        this.spawn('lava', front + facing * 30, ground, depth - 0.3, { scaleX: 0.98, scaleY: 0.42, tint: crimson, durationMs: 650 });
-        this.spawn('bloodpillar', front + facing * 30, ground, depth, { originY: 0.96, scale: 0.84, tint: 0xff4458, durationMs: 480 });
-        this.spawn('explosion', front + facing * 30, sy, depth + 0.2, { scale: 0.82, tint: 0xff8060, durationMs: 380 });
-      });
-      return;
-    }
-    if (id === 'bz_daxi') {
-      this.spawn('vortex', front + facing * 24, sy, depth, { flipX: facing === -1, scale: 0.72, tint: crimson, durationMs: 460 });
-      this.after(260, () => this.spawn('slashx', front + facing * 36, sy, depth + 0.1, { flipX: facing === -1, scale: 0.78, tint: 0xff707a, durationMs: 260 }));
-      return;
-    }
-    if (id === 'bz_moyu_xuesha' || id === 'bz_xuemo_shitian') {
-      this.spawn('bz_demon', x, ground - 26, depth, { originY: 0.88, flipX: facing === -1, scale: 0.88, tint: 0xff3b52, durationMs: 620 });
-      this.spawn('bloodpillar', x + facing * 64, ground, depth + 0.2, { originY: 0.95, scale: 0.9, tint: crimson, durationMs: 560 });
-      return;
-    }
-    if (id === 'bz_baozou' || id === 'bz_xuezhi_kuangbao' || id === 'bz_shixue' || id === 'bz_siwang_kangju') {
-      this.spawn('aura', x, ground, depth, { originY: 0.88, scale: 0.56, tint: crimson, durationMs: 440 });
-      this.spawn('shock', x, ground, depth - 0.2, { scaleX: 0.62, scaleY: 0.26, tint: 0xff707a, durationMs: 320 });
     }
   }
 

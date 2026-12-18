@@ -60,6 +60,8 @@ export class DummyView {
   private readonly hpPlaced: Placed;
   private flashTicks = 0;
   private swayTicks = 0;
+  private swayAmp = 9;
+  private shakeAmp = 2;
   private flashing = false;
   fallen = false;
 
@@ -78,14 +80,17 @@ export class DummyView {
     projection.add(this.hpPlaced);
   }
 
-  hitFlash(): void {
-    this.flashTicks = 3;
-    this.swayTicks = 12;
+  hitFlash(heavy = false): void {
+    this.flashTicks = heavy ? 4 : 3;
+    this.swayTicks = heavy ? 16 : 12;
+    this.swayAmp = heavy ? 14 : 9;
+    this.shakeAmp = heavy ? 4 : 2;
   }
 
   sync(casting: boolean): void {
     const entity = this.entity;
-    this.body.x = entity.pos.x;
+    const shakeX = this.swayTicks > 6 ? (this.swayTicks % 2 === 0 ? this.shakeAmp : -this.shakeAmp) : 0;
+    this.body.x = entity.pos.x + shakeX;
     this.shadow.x = entity.pos.x;
     this.hpBar.x = entity.pos.x;
     this.bodyPlaced.y = entity.pos.y;
@@ -107,8 +112,8 @@ export class DummyView {
     if (this.flashTicks > 0) this.flashTicks--;
 
     if (!this.fallen && this.swayTicks > 0) {
-      const t = (12 - --this.swayTicks) / 12;
-      this.body.setAngle(-entity.facing * 9 * Math.sin(t * Math.PI * 2) * (1 - t));
+      const t = (16 - --this.swayTicks) / 16;
+      this.body.setAngle(-entity.facing * this.swayAmp * Math.sin(t * Math.PI * 2) * (1 - t));
     }
     if (entity.state === 'dead' && !this.fallen) {
       this.fallen = true;
@@ -205,6 +210,10 @@ export class MonsterView {
     projection.add(this.ringPlaced);
     projection.add(this.hpPlaced);
     projection.add(this.namePlaced);
+  }
+
+  hitFlash(heavy = false): void {
+    this.sprite.hitFlash(heavy);
   }
 
   sync(ai: MonsterAiState, corpseAlpha = 1, corpseAge = 0): void {

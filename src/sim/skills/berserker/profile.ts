@@ -43,6 +43,19 @@ export interface BerserkerProfile {
   drainCounter: number;
   /** 上一步仍在施放的技能（用于在施放结束时触发 buffOnFinish / onCastFinished） */
   watchedCast: { skillId: string; chargedTicks: number; cast: ActiveCast } | null;
+  /** 血气之刃：本次施放是否已经触发必爆 */
+  xuejianExploded: boolean;
+  /** 最近一次血气之刃必爆坐标（测试与表现层读） */
+  lastXuejianExplosion: { tick: number; x: number; y: number } | null;
+  /** 魔狱血刹：一段已开、二段脱手砸剑待触发 */
+  moyuFinisherReady: boolean;
+  /** 魔狱血刹一段施放 tick（防止同帧误连点瞬发二段） */
+  moyuOpenTick: number;
+  /** 最近一次魔狱血刹二段脱手砸剑落点（测试与表现层读） */
+  lastMoyuFinisher: { tick: number; x: number; y: number } | null;
+  /** 嗜魂封魔斩（左 Ctrl 按住持续吸附模式）：true 时按住持续吸、松开或达最大时间立刻挥斩 */
+  daxiHoldControlled: boolean;
+  daxiHeld: boolean;
 }
 
 export interface BerserkerStats {
@@ -80,6 +93,13 @@ export function createProfile(): BerserkerProfile {
     stats: { lifestealHealed: 0, hpSpent: 0, hpDrained: 0 },
     drainCounter: 0,
     watchedCast: null,
+    xuejianExploded: false,
+    lastXuejianExplosion: null,
+    moyuFinisherReady: false,
+    moyuOpenTick: -999,
+    lastMoyuFinisher: null,
+    daxiHoldControlled: false,
+    daxiHeld: false,
   };
 }
 

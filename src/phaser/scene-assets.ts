@@ -3,7 +3,7 @@ import { GHOST_FRAME, GHOST_TRAIN_ART, PIRATE_ART, VILLAGE_ART } from './ghost-t
 import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
-  AURA_ART_IDS, AVATAR_ACC_KEYS, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
+  AURA_ART_IDS, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
   HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, GATE_BASE_KEY, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
@@ -37,6 +37,7 @@ export function queueStageArt(scene: Phaser.Scene, themeId: string): void {
 
 export function queueHeroArt(scene: Phaser.Scene, characterId: string, moving = false): void {
   if (characterId === 'swordmaster') queueSheet(scene, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH, SWORDMASTER_FRAME);
+  if (characterId === 'berserker') queueSheet(scene, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BERSERKER_FRAME);
   if (hasHeroIdleArt(characterId)) queueSheet(scene, heroIdleSheetKey(characterId), heroIdleSheetPath(characterId), HERO_IDLE_FRAME);
   if (moving && hasHeroMoveArt(characterId)) {
     queueSheet(scene, heroMoveSheetKey(characterId), heroMoveSheetPath(characterId), HERO_IDLE_FRAME);
@@ -98,6 +99,7 @@ export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: ()
   };
   const complete = (): void => {
     for (const key of [
+      BERSERKER_SHEET_KEY,
       ...HERO_IDLE_ART_IDS.map(heroIdleSheetKey),
       ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey),
       ...HERO_WALK_ART_IDS.filter((id) => id !== 'swordmaster').map(heroWalkSheetKey),

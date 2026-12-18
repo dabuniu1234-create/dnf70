@@ -9,8 +9,16 @@
  * 数据表在 src/data/characters/berserker.ts。
  */
 
-export { createBerserkerWorld, BerserkerCombatWorld, type BerserkerWorldOptions, type BerserkerSlotPage } from './world';
-export { createBerserkerDamage, conditionalDamagePct, jixueBonusK } from './damage';
+export {
+  createBerserkerWorld,
+  BerserkerCombatWorld,
+  BZ_TRIPLE_MAX_STAGES,
+  BZ_TRIPLE_CHAIN_WINDOW_TICKS,
+  type BerserkerWorldOptions,
+  type BerserkerSlotPage,
+  type BzTripleComboState,
+} from './world';
+export { createBerserkerDamage, conditionalDamagePct, jixueBonusFlat, jixueBonusK } from './damage';
 export {
   baseSkillId,
   berserkerDynamicParts,
@@ -30,4 +38,4 @@ export { applyBaozouRage, applyLifesteal, updatePassives } from './passives';
 export { applyStanceToSlots, drainDoubleBlade, syncDoubleBlade } from './stance';
 export { BEHAVIORS, behaviorOf, resolveHitSpec, type CastFinishedInfo, type HitContext, type SkillBehavior } from './behavior';
 // 默认键位（槽位页）与切页辅助：表现层 / 存档默认槽位从这里拿，不必再引数据表
-export { BERSERKER_SLOT_PAGES, BERSERKER_SLOTS, BERSERKER_SLOT_PAGE_ORDER, berserkerSlotPageSkillIds, nextBerserkerSlotPage } from '../../../data/characters/berserker';
+export { BERSERKER_OFF_PAGE_SKILL_IDS, BERSERKER_SLOT_PAGES, BERSERKER_SLOTS, BERSERKER_SLOT_PAGE_ORDER, berserkerSlotPageSkillIds, nextBerserkerSlotPage } from '../../../data/characters/berserker';

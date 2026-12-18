@@ -1,7 +1,7 @@
 /**
  * 血之狂暴（双刀）形态（纯规则层）：
  * - 施放 / 到期时把技能槽里的抓头 / 怒气 / 十字斩换成双刀变体（CD 更短、伤害 +26%，冷却剩余时间带过去）；
- * - 形态期间每秒消耗 ※ 0.5% 最大 HP，但永远不会把玩家耗死（下限 1 HP）。
+ * - 2026-12-18 重构规格 §1.1：取消双刀每秒自然掉血（hpDrainPctPerSecond = 0），仅保留主动血气技能消耗。
  */
 
 import type { CombatEntity } from '../../core/entity';
@@ -40,16 +40,17 @@ export function syncDoubleBlade(world: BerserkerCombatWorld, entity: CombatEntit
   return true;
 }
 
-/** 每步：双刀每秒耗血（不致死） */
+/** 每步：双刀自然耗血（重构规格 §1.1 已置 0，取消自然掉血；保留函数供兼容） */
 export function drainDoubleBlade(world: BerserkerCombatWorld, entity: CombatEntity, profile: BerserkerProfile): number {
-  if (!entity.buffs.has(BZ_BUFF.xuezhiKuangbao) || entity.state === 'dead') {
+  const pct = BERSERKER_NUMBERS.doubleBlade.hpDrainPctPerSecond;
+  if (pct <= 0 || !entity.buffs.has(BZ_BUFF.xuezhiKuangbao) || entity.state === 'dead') {
     profile.drainCounter = 0;
     return 0;
   }
   profile.drainCounter++;
   if (profile.drainCounter < 60) return 0;
   profile.drainCounter = 0;
-  const amount = Math.round((entity.maxHp * BERSERKER_NUMBERS.doubleBlade.hpDrainPctPerSecond) / 100);
+  const amount = Math.round((entity.maxHp * pct) / 100);
   const spent = world.spendHp(entity, amount);
   profile.stats.hpDrained += spent;
   return spent;

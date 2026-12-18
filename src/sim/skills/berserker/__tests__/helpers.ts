@@ -37,10 +37,17 @@ export const TEST_TAP: SkillDef = {
   range: { reach: 50, depth: 40, z0: 0, z1: 60 },
 };
 
-export function makeWorld(slots: readonly (string | null)[] = BERSERKER_SLOTS, extraSkills: readonly SkillDef[] = []) {
+export function makeWorld(slots: readonly (string | null)[] = BERSERKER_SLOTS, extraSkills: readonly SkillDef[] = [], persistentBuffs = false) {
   const events = createEventBus<SimEvents>();
   const skills = new Map<string, SkillDef>([...BERSERKER_ALL_SKILL_DEFS, ...extraSkills].map((def) => [def.id, def] as const));
-  const world: BerserkerCombatWorld = createBerserkerWorld({ tuning: resolveTuning(defaultTuningValues()), rng: createRng(7), events, skills, buffs: [] });
+  const world: BerserkerCombatWorld = createBerserkerWorld({
+    tuning: resolveTuning(defaultTuningValues()),
+    rng: createRng(7),
+    events,
+    skills,
+    buffs: [],
+    persistentBuffs,
+  });
   const hero = world.spawn({
     kind: 'player',
     name: BERSERKER_TRAINING.name,

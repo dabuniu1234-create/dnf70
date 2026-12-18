@@ -17,7 +17,7 @@
 ## 2. 目录与分层硬规则
 
 ```
-D:\DNF
+D:\nxdnf
 ├─ index.html              # 全屏容器 #game-root + DOM 覆盖层挂载点 #ui-root
 ├─ public/tuning.json      # OhMyGame Tune 面板读写的调参文件（用 fetch，不要 import）
 ├─ canvas/                 # OhMyGame 画布（documents/index.md = 主设计文档）

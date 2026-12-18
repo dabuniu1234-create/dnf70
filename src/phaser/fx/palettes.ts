@@ -62,6 +62,13 @@ export const FX_PALETTES = {
     outer: 0xff9f1c,
     glow: 0xfff3b0,
   },
+  /** 狂战士纯血红色系（berserker-rebalance-spec §4：全技能统一血红，不含白光/橙黄杂色） */
+  berserker: {
+    core: 0xff4d5a,
+    main: 0xd8202a,
+    outer: 0x8a0e16,
+    glow: 0xff2a38,
+  },
 } as const satisfies Record<string, FxColors>;
 
 export type FxPaletteName = keyof typeof FX_PALETTES;

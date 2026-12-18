@@ -31,6 +31,8 @@ import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
 import { LEVEL_CAP } from '../sim/stats/types';
 import { MAX_CHARACTERS, spendFatigue, type CharacterSave } from '../save';
+import { bgm } from './bgm';
+import type { BgmContext } from './bgm-config';
 import { el, getUiRoot } from './dom';
 import { DEFAULT_CHARACTER_ID, FLOW_SCENE, getDungeonEntry, launchFor, listDungeonEntries, MAX_FATIGUE, prepareClearRewards, scoreRun, TRAINING_ENTRY, type DungeonEntry, type FlowSceneKey, type GameLaunch } from './flow-data';
 import { createStarterBag, createEpic12Bag } from './inventory-data';
@@ -119,8 +121,8 @@ export interface GameSession {
   requestPause(): void;
   /** I / K / M / J：开 / 关背包、技能窗口、状态窗口、武器图鉴（战斗不暂停；再按一次或 Esc 关闭） */
   requestPanel(kind: GamePanelKind): void;
-  /** 关卡推进（副本框架用）：更新小地图与目标文案 */
-  setRoom(index: number, rooms: readonly RoomState[], objective?: string): void;
+  /** 关卡推进（副本框架用）：更新小地图与目标文案（isBoss 用于切换领主 BGM） */
+  setRoom(index: number, rooms: readonly RoomState[], objective?: string, isBoss?: boolean): void;
   /** 通关地下城 */
   requestClear(): void;
   dispose(): void;
@@ -153,6 +155,7 @@ class FlowController {
   private driver: SceneDriver | null = null;
   private screenHandle: ScreenHandle | null = null;
   private session: GameSession | null = null;
+  private isBossRoom = false;
   private host: GameHost | null = null;
   private townHandle: TownScreenHandle | null = null;
   private activeProfileId: string | null = null;
@@ -363,8 +366,14 @@ class FlowController {
 
   configuredSkillSlots(characterId: CharacterId): SkillSlots | undefined {
     if (this.careerTrial) return undefined;
-    const saved = this.save.progressOf(this.saveIdFor(characterId));
-    return saved && Object.keys(saved.skillLevels).length > 0 ? saved.slots : undefined;
+    const saveId = this.saveIdFor(characterId);
+    const saved = this.save.progressOf(saveId);
+    if (saved && Object.keys(saved.skillLevels).length > 0) return saved.slots;
+    // 若存在本机私有预设（public/personal-preset.local.json，.gitignore 排除，不影响协作者），未手动改过技能栏时自动启用
+    const classId = this.classFor(saveId);
+    const localSlots = this.localPresetFile?.presets[classId]?.slots;
+    if (localSlots && localSlots.some((s) => s !== null)) return localSlots;
+    return undefined;
   }
 
   /** 当前角色键位表（页面提示用；选角前 = 默认角色） */
@@ -494,8 +503,9 @@ class FlowController {
       this.panel = null;
       this.panelKind = null;
       delete this.root?.dataset.panel;
-      // 页面自己关掉自己（再按一次开关键 / 页内 Esc）：面板里改了背包 / 键位，同样立即写盘
+      // 页面自己关掉自己（再按一次开关键 / 页内 Esc / 右上角关闭按钮）：立即写盘并同步 BGM
       this.flushProgress();
+      this.syncBgm();
     };
     const common = { parent, keybinds, keyMode: options.keyMode, onClose } as const;
     if (kind === 'inventory') {
@@ -533,6 +543,8 @@ class FlowController {
         onSavePreset: () => this.savePersonalPreset(characterId, true),
         onRestorePreset: () => this.restorePersonalPreset(characterId),
         onImportPreset: () => this.importPersonalPresetFromPicker(characterId),
+        volume: this.save.data.settings.volume,
+        onVolumeChange: (v) => this.setBgmVolume(v),
         onBack: () => this.showTown(),
       });
     } else if (kind === 'skillPanel') {
@@ -580,6 +592,7 @@ class FlowController {
     }
     this.panelKind = kind;
     this.container().dataset.panel = kind;
+    this.syncBgm();
   }
 
   closePanel(): void {
@@ -590,6 +603,7 @@ class FlowController {
     panel?.dispose();
     // 面板里改了背包 / 键位：关面板即写盘（main-design §7.3）
     this.flushProgress();
+    this.syncBgm();
   }
 
   /** 再按一次开关键 = 关闭 */
@@ -626,6 +640,8 @@ class FlowController {
               characterId: profile?.id ?? 'new-character',
               characterName: profile?.name ?? '新角色默认键位',
               store: profile ? this.keybindStore : this.newRoleKeybinds,
+              volume: this.save.data.settings.volume,
+              onVolumeChange: (v) => this.setBgmVolume(v),
               onBack: () => this.showTitle('settings'),
             }));
           },
@@ -816,12 +832,14 @@ class FlowController {
           host.controls.toTown();
         } });
       },
-      setRoom: (index, next, objective) => {
+      setRoom: (index, next, objective, isBoss) => {
         rooms.length = 0;
         rooms.push(...next);
         session.roomIndex = index;
         if (objective) session.objective = objective;
+        if (typeof isBoss === 'boolean') this.isBossRoom = isBoss;
         if (this.panelKind === 'map') this.panel?.refresh?.();
+        this.syncBgm();
       },
       requestClear: () => {
         if (this.session !== session || tracker.stats.cleared) return;
@@ -842,6 +860,7 @@ class FlowController {
       },
     };
     this.session = session;
+    this.isBossRoom = false;
     this.setScreen('game');
     return session;
   }
@@ -919,6 +938,8 @@ class FlowController {
           onSavePreset: () => this.savePersonalPreset(characterId, true),
           onRestorePreset: () => this.restorePersonalPreset(characterId),
           onImportPreset: () => this.importPersonalPresetFromPicker(characterId),
+          volume: this.save.data.settings.volume,
+          onVolumeChange: (v) => this.setBgmVolume(v),
           onBack: () => this.showPauseMenu(session),
         }),
     );
@@ -1016,6 +1037,38 @@ class FlowController {
     this.flushProgress();
     this.state.screen = screen;
     this.container().dataset.screen = screen;
+    this.syncBgm();
+  }
+
+  setBgmVolume(volume: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.8));
+    bgm.setVolume(clamped);
+    this.save.patchSettings({ volume: clamped });
+  }
+
+  private syncBgm(): void {
+    const screen = this.state.screen;
+    if (screen === 'boot') return;
+    let base: BgmContext;
+    if (screen === 'town') {
+      base = { kind: 'town' };
+    } else if (screen === 'game' || screen === 'pause' || screen === 'result' || (screen === 'keybinds' && this.session)) {
+      const launch = this.session?.launch;
+      if (!launch || launch.mode === 'training') {
+        base = { kind: 'training' };
+      } else {
+        base = {
+          kind: 'dungeon',
+          dungeonId: launch.dungeonId,
+          dungeonName: launch.dungeonName,
+          isBoss: this.isBossRoom,
+        };
+      }
+    } else {
+      base = { kind: 'title' };
+    }
+    const ctx: BgmContext = this.panelKind === 'cashShop' ? { kind: 'shop', fallback: base } : base;
+    bgm.setContext(ctx);
   }
 
   private flushProgress(): void {

@@ -13,12 +13,16 @@ import { GHOST_FRAME, ghostFrameFor, type GhostArt } from '../ghost-train-art';
 import type { CombatEntity } from '../../sim/core/entity';
 import type { MoveGait } from '../../sim/locomotion';
 import {
+  BERSERKER_FRAME,
+  BERSERKER_SHEET_KEY,
   HERO_IDLE_FRAME,
   NPC_FRAME,
   SWORDMASTER_COSTUME_PAD,
   SWORDMASTER_FRAME,
   SWORDMASTER_SHEET_KEY,
   baseSkillId,
+  berserkerFrameFor,
+  berserkerIndexFor,
   hasHeroIdleArt,
   hasHeroMoveArt,
   hasHeroWalkArt,
@@ -90,6 +94,9 @@ export function poseFor(entity: CombatEntity, cast?: CastPose): { anim: ActorAni
       return entity.vel.z > 40 ? { anim: 'jump', frame: 0 } : { anim: 'fall', frame: 0 };
     case 'attack':
     case 'skill': {
+      if (cast?.skillId && baseSkillId(cast.skillId) === 'bz_backstep' && !entity.onGround) {
+        return entity.vel.z > 40 ? { anim: 'jump', frame: 0 } : { anim: 'fall', frame: 0 };
+      }
       if (cast) {
         if (cast.style === 'cast') return { anim: 'cast', frame: cast.phase === 'startup' ? 0 : 1 };
         if (cast.phase === 'startup') return { anim: 'attack', frame: 0 };
@@ -126,7 +133,12 @@ export class ActorSprite {
   private currentSheetFrame = 0;
   private lastAfterimageTick = -999;
   private readonly afterimages = new Set<Phaser.GameObjects.Image>();
+  /** 受击高频抖动与闪白计时（加强狂战士/全职业重击打击感） */
+  private hitFlashTicks = 0;
+  private hitShakeTicks = 0;
+  private hitShakeAmp = 3;
   private readonly sheetMode: boolean;
+  private readonly berserkerSheetMode: boolean;
   private readonly idleSheetKey?: string;
   private readonly walkSheetKey?: string;
   private readonly moveSheetKey?: string;
@@ -150,6 +162,7 @@ export class ActorSprite {
     this.library = library;
     this.skin = skin;
     this.sheetMode = skin.id === 'swordmaster' && scene.textures.exists(SWORDMASTER_SHEET_KEY);
+    this.berserkerSheetMode = skin.id === 'berserker' && scene.textures.exists(BERSERKER_SHEET_KEY);
     const npcId = skin.id.startsWith('npc:') ? skin.id.slice(4) : '';
     const npcKey = hasNpcArt(npcId) ? npcSheetKey(npcId) : '';
     const heroKey = hasHeroIdleArt(skin.id) ? heroIdleSheetKey(skin.id) : '';
@@ -186,6 +199,14 @@ export class ActorSprite {
         .setOrigin(0.5, SWORDMASTER_FRAME.anchorY / SWORDMASTER_FRAME.height)
         .setScale(this.baseScale);
       this.currentKey = SWORDMASTER_SHEET_KEY;
+    } else if (this.berserkerSheetMode) {
+      this.shadowScale = skin.scale * 1.28;
+      this.baseScale = skin.scale * BERSERKER_FRAME.scale;
+      this.body = scene.add
+        .image(0, 0, BERSERKER_SHEET_KEY, 0)
+        .setOrigin(0.5, BERSERKER_FRAME.anchorY / BERSERKER_FRAME.height)
+        .setScale(this.baseScale);
+      this.currentKey = BERSERKER_SHEET_KEY;
     } else if (idleSpec) {
       this.shadowScale = skin.scale * idleSpec.shadowFactor;
       this.baseScale = skin.scale * idleSpec.frame.scale;
@@ -238,6 +259,10 @@ export class ActorSprite {
       this.setSheetTextureAndFrame(SWORDMASTER_SHEET_KEY, next);
       return;
     }
+    if (this.berserkerSheetMode) {
+      this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerIndexFor(anim, frame));
+      return;
+    }
     if (this.idleSheetKey) {
       const next = mod(frame, 4);
       const targetKey =
@@ -280,8 +305,38 @@ export class ActorSprite {
     }
   }
 
+  /** 外部命中事件触发受击闪白与高频躯干抖动（heavy=true 用于重击/核爆） */
+  hitFlash(heavy = false): void {
+    this.hitFlashTicks = heavy ? 4 : 3;
+    this.hitShakeTicks = heavy ? 14 : 8;
+    this.hitShakeAmp = heavy ? 6 : 3;
+  }
+
   private spawnAfterimage(offsetX = 0, tint = 0x5ce1ff, alpha = 0.34, frame = this.currentSheetFrame): void {
-    if (!this.sheetMode || !this.scene.sys?.isActive()) return;
+    if (!this.scene.sys?.isActive()) return;
+    if (!this.sheetMode) {
+      const key = this.body.texture.key;
+      const ghost = this.scene.add
+        .image(this.body.x + offsetX, this.body.y, key, this.body.frame.name)
+        .setOrigin(this.body.originX, this.body.originY)
+        .setScale(this.body.scaleX, this.body.scaleY)
+        .setAngle(this.body.angle)
+        .setFlipX(this.body.flipX)
+        .setDepth(this.body.depth - 0.1)
+        .setTint(tint)
+        .setAlpha(alpha);
+      this.afterimages.add(ghost);
+      this.scene.tweens.add({
+        targets: ghost,
+        alpha: 0,
+        duration: 150,
+        onComplete: () => {
+          this.afterimages.delete(ghost);
+          if (ghost.scene) ghost.destroy();
+        },
+      });
+      return;
+    }
     const ghost = this.scene.add
       .image(this.body.x + offsetX, this.body.y, this.resolveSheetKey(SWORDMASTER_SHEET_KEY), frame)
       .setOrigin(this.body.originX, this.body.originY)
@@ -309,12 +364,17 @@ export class ActorSprite {
     if (entity.state === 'dead') return;
     const t = entity.stateTicks;
     const hasPoji = entity.buffs.has('sm_poji');
+    const hasBloodAura = entity.buffs.has('bz_baozou') || entity.buffs.has('bz_xuezhi_kuangbao');
+    const hasHuanxing = entity.buffs.has('bz_huanxing');
+    const isBerserkerSkill = (cast?.skillId ?? '').startsWith('bz_');
     const charging = (cast?.chargedTicks ?? 0) > 0;
 
     if (entity.superArmor) {
       const pulse = 0.48 + 0.22 * Math.sin(t * 0.35);
-      g.lineStyle(2, 0xff8c2a, pulse).strokeEllipse(0, -4, 52, 16);
-      g.lineStyle(1, 0xffe066, pulse * 0.9).strokeEllipse(0, -34, 44, 72);
+      const saOuter = isBerserkerSkill || hasBloodAura ? 0xd8202a : 0xff8c2a;
+      const saInner = isBerserkerSkill || hasBloodAura ? 0xff4d5a : 0xffe066;
+      g.lineStyle(2, saOuter, pulse).strokeEllipse(0, -4, 52, 16);
+      g.lineStyle(1, saInner, pulse * 0.9).strokeEllipse(0, -34, 44, 72);
     }
     if (hasPoji) {
       for (let i = 0; i < 3; i++) {
@@ -324,16 +384,31 @@ export class ActorSprite {
         g.fillStyle(i % 2 === 0 ? 0x9fe8ff : 0xffffff, (1 - phase) * 0.85).fillRect(px - 1, py - 2, 2, 4);
       }
     }
+    if (hasBloodAura) {
+      // 狂战士常驻血气微粒上升（纯血红 #D8202A / #FF4D5A）
+      const count = hasHuanxing ? 5 : 3;
+      for (let i = 0; i < count; i++) {
+        const phase = ((t * 2 + i * 9) % 30) / 30;
+        const px = Math.sin(t * 0.16 + i * 1.9) * 18;
+        const py = -6 - phase * 64 - visualZ * 0.1;
+        g.fillStyle(i % 2 === 0 ? 0xff4d5a : 0xd8202a, (1 - phase) * 0.85).fillRect(px - 1, py - 2, 3, 4);
+      }
+      if (hasHuanxing) {
+        const pulse = 0.36 + 0.2 * Math.sin(t * 0.28);
+        g.lineStyle(2, 0xd8202a, pulse).strokeEllipse(0, -4, 56, 18);
+      }
+    }
     if (charging) {
       const chargeR = 14 + ((cast?.chargedTicks ?? 0) % 10) * 1.4;
-      g.lineStyle(2, 0xffffff, 0.85).strokeCircle(entity.facing * 12, -32, chargeR * 0.55);
-      g.lineStyle(2, 0x5ce1ff, 0.65).strokeCircle(entity.facing * 12, -32, chargeR);
+      g.lineStyle(2, isBerserkerSkill ? 0xff4d5a : 0xffffff, 0.85).strokeCircle(entity.facing * 12, -32, chargeR * 0.55);
+      g.lineStyle(2, isBerserkerSkill ? 0xd8202a : 0x5ce1ff, 0.65).strokeCircle(entity.facing * 12, -32, chargeR);
     }
   }
 
   /** 每帧：位置 / 朝向 / 动画 / 动作微表现 / 残影 / 状态光效 / 白闪 / 无敌闪烁 */
   sync(entity: CombatEntity, cast?: CastPose, gait?: MoveGait, ai?: MonsterAiState): void {
-    const baseId = cast?.skillId ? baseSkillId(cast.skillId) : '';
+    const rawBaseId = cast?.skillId ? baseSkillId(cast.skillId) : '';
+    const baseId = rawBaseId.endsWith('_kb') ? rawBaseId.slice(0, -3) : rawBaseId;
     const f = cast?.frame ?? entity.stateTicks;
     const isActiveThrust =
       cast?.phase === 'active' &&
@@ -344,19 +419,46 @@ export class ActorSprite {
         baseId === 'sm_badao' ||
         baseId === 'sm_dabadao' ||
         baseId === 'sm_basic_3' ||
-        baseId === 'sm_basic_4');
+        baseId === 'sm_basic_4' ||
+        baseId === 'bz_triple' ||
+        baseId === 'bz_xuejian' ||
+        baseId === 'bz_xuemo_shitian' ||
+        baseId === 'bz_basic_3' ||
+        baseId === 'bz_basic_4');
     // 暴风式剑阵高速瞬移：角色本体在 16 把插地剑阵内折线瞬闪（42..154 帧，共 12 次大幅折线穿刺）
     const isBaofengBlink = baseId === 'sm_baofeng' && f >= 42 && f <= 154;
     const blinkStep = isBaofengBlink ? Math.floor((f - 42) / 9) : 0;
     const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 124 : 0;
     const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 32 : 0;
 
-    // 突进用前倾表达速度，不拉宽或压扁角色。
-    const lean = baseId === 'sm_triple' ? Math.max(0, Math.min(f / 8, 1, (44 - f) / 10)) : 0;
+    // 突进前倾 + 后跳空中后仰弧线 + 怪物高浮空受击后仰（强化大蹦拍地浮空 / 怒气顶浮打击感）
+    const lean =
+      baseId === 'sm_triple'
+        ? Math.max(0, Math.min(f / 8, 1, (44 - f) / 10))
+        : baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_xuemo_shitian'
+          ? 0.85
+          : baseId === 'bz_dabeng' && f >= 12 && f <= 20
+            ? 1.15
+            : baseId === 'bz_backstep' && f >= 1 && f <= 29
+              ? -1.05 * Math.sin((f / 29) * Math.PI)
+              : 0;
+    const airborneTilt = entity.state === 'airborne' && entity.pos.z > 6 ? -entity.facing * Math.min(20, 6 + entity.pos.z * 0.14) : 0;
 
-    const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX;
-    // 流星落滞空已由规则层 entity.pos.z（0 → 330 → 0）精确控制；暴风式终结瞬间跃起劈斩
-    const visualZOffset = baseId === 'sm_baofeng' && f >= 155 && f <= 168 ? 58 : 0;
+    // 受击高频水平抖动（顿帧重击肉感）
+    let shakeOffset = 0;
+    if (this.hitShakeTicks > 0) {
+      shakeOffset = (this.hitShakeTicks % 2 === 0 ? 1 : -1) * this.hitShakeAmp;
+      this.hitShakeTicks--;
+    }
+
+    const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX + shakeOffset;
+    // 狂战士大蹦（高弧跃起拍地）& 崩山击（前跃下砸）视觉抛物线；剑魂暴风式终结跃起
+    let visualZOffset = baseId === 'sm_baofeng' && f >= 155 && f <= 168 ? 58 : 0;
+    if (baseId === 'bz_dabeng' && f >= 1 && f <= 14) {
+      visualZOffset = Math.sin((f / 14) * Math.PI) * 80;
+    } else if (baseId === 'bz_bengshan' && f >= 1 && f <= 10) {
+      visualZOffset = Math.sin((f / 10) * Math.PI) * 36;
+    }
 
     this.body.x = entity.pos.x + visualXOffset;
     this.shadow.x = entity.pos.x + blinkX;
@@ -366,7 +468,7 @@ export class ActorSprite {
     this.auraPlaced.y = entity.pos.y + blinkY;
     this.auraPlaced.z = entity.pos.z + visualZOffset;
     this.shadowPlaced.y = entity.pos.y + blinkY;
-    this.body.setAngle(entity.facing * 12 * lean);
+    this.body.setAngle(airborneTilt !== 0 ? airborneTilt : entity.facing * 12 * lean);
 
     const totalZ = entity.pos.z + visualZOffset;
     const lift = Math.min(1, totalZ / 240);
@@ -422,6 +524,21 @@ export class ActorSprite {
           this.spawnAfterimage(0, tint, fastSkill ? 0.42 : 0.3);
         }
       }
+    } else if (this.berserkerSheetMode) {
+      this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerFrameFor(entity, cast, gait));
+      this.body.setScale(this.baseScale);
+      // 狂战士高速突进/爆发技能拖出浓烈血红残影；后跳滞空拖出轻暗红跃动残影
+      if (
+        (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng' || baseId === 'bz_xuemo_shitian') &&
+        f % 3 === 0 &&
+        f !== this.lastAfterimageTick
+      ) {
+        this.lastAfterimageTick = f;
+        this.spawnAfterimage(-entity.facing * 10, f % 6 === 0 ? 0xff4d5a : 0xd8202a, 0.48);
+      } else if (baseId === 'bz_backstep' && f >= 3 && f <= 26 && f % 5 === 0 && f !== this.lastAfterimageTick) {
+        this.lastAfterimageTick = f;
+        this.spawnAfterimage(entity.facing * 6, 0x8a0e16, 0.34);
+      }
     } else if (this.idleSheetKey) {
       if (entity.state === 'move') {
         if (gait === 'walk' && this.walkSheetKey) {
@@ -434,6 +551,18 @@ export class ActorSprite {
       } else {
         this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 14), 4));
       }
+      // 狂战士高速突进/爆发技能拖出纯血红残影；后跳滞空拖出轻暗红跃动残影
+      if (
+        (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng' || baseId === 'bz_xuemo_shitian') &&
+        f % 3 === 0 &&
+        f !== this.lastAfterimageTick
+      ) {
+        this.lastAfterimageTick = f;
+        this.spawnAfterimage(-entity.facing * 10, f % 6 === 0 ? 0xff4d5a : 0xd8202a, 0.45);
+      } else if (baseId === 'bz_backstep' && f >= 3 && f <= 26 && f % 5 === 0 && f !== this.lastAfterimageTick) {
+        this.lastAfterimageTick = f;
+        this.spawnAfterimage(entity.facing * 6, 0x8a0e16, 0.32);
+      }
     } else {
       const pose = poseFor(entity, cast);
       const anim = pose.anim === 'move' && gait === 'walk' ? 'walk' : pose.anim;
@@ -442,9 +571,12 @@ export class ActorSprite {
 
     this.drawStatusAura(entity, cast, visualZOffset);
     const isDragonRush = baseId === 'sm_menglong' && f >= 7 && f <= 52;
-    const flash = entity.state === 'hit' && entity.stateTicks <= 3;
+    const isBloodDemonRush = baseId === 'bz_xuemo_shitian' && f >= 10 && f <= 48;
+    const flash = (entity.state === 'hit' && entity.stateTicks <= 3) || this.hitFlashTicks > 0;
+    if (this.hitFlashTicks > 0) this.hitFlashTicks--;
     if (flash) this.body.setTintFill(0xffffff);
     else if (isDragonRush) this.body.setTint(0x88eeff);
+    else if (isBloodDemonRush) this.body.setTint(0xd8202a);
     else this.body.clearTint();
     const blinking = entity.invulnerableTicks > 0 && entity.state !== 'dead' && entity.state !== 'down';
     this.body.setAlpha(entity.state === 'dead' ? 0.75 : isDragonRush ? 0.45 : blinking ? (Math.floor(entity.invulnerableTicks / 4) % 2 ? 0.55 : 1) : 1);

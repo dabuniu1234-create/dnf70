@@ -1,5 +1,5 @@
 /**
- * BerserkerCombatWorld 接入：自动挂画像、buff 注册表合并、非狂战士回退默认公式、槽位页、进本 buff。
+ * BerserkerCombatWorld 接入：自动挂画像、默认永久常驻 Buff、非狂战士回退、双页切换、Boss 10,000 血公式核对。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -10,7 +10,6 @@ import { BERSERKER_ALL_SKILL_DEFS, BERSERKER_OPENING_BUFFS, BERSERKER_SLOT_PAGES
 import { BerserkerCombatWorld, createBerserkerWorld } from '../world';
 import { TEST_TAP, collect, damagesOn, drive, makeWorld, slotsOf, spawnDummy, type HitEvent } from './helpers';
 
-/** 非狂战士用的普通技能（id 不以 bz_ 开头） */
 const PLAIN: SkillDef = {
   id: 't_plain',
   name: '测试·普通攻击',
@@ -23,12 +22,19 @@ const PLAIN: SkillDef = {
 };
 
 describe('BerserkerCombatWorld · 接入', () => {
-  it('带 bz_ 技能槽的玩家出生即挂画像；狂战士 buff 自动并入注册表', () => {
-    const { world, hero } = makeWorld();
+  it('带 bz_ 技能槽的玩家出生即挂画像；默认 persistentBuffs=true 时进图自动永久常驻暴走/双刀/嗜血且不扣血', () => {
+    const { world, hero } = makeWorld(undefined, [], true);
     expect(world.profileOf(hero)).toBeDefined();
     expect(world.isBerserker(hero)).toBe(true);
-    for (const id of [BZ_BUFF.bleed, BZ_BUFF.baozou, BZ_BUFF.xuezhiKuangbao, BZ_BUFF.huanxing]) expect(world.buffs.has(id), id).toBe(true);
-    expect(hero.block).toBeDefined();
+    expect(hero.hp).toBe(hero.maxHp);
+    for (const id of [BZ_BUFF.baozou, BZ_BUFF.xuezhiKuangbao, BZ_BUFF.shixue]) {
+      expect(hero.buffs.has(id), id).toBe(true);
+      expect(hero.buffs.all().find((b) => b.defId === id)?.permanent).toBe(true);
+    }
+    // 双刀已自动切换页 1 中的十字斩 / 抓头 / 怒气为变体
+    expect(hero.skills?.slots[2]).toBe(`${BZ.shizijian}${BZ_DOUBLE_BLADE_SUFFIX}`);
+    expect(hero.skills?.slots[3]).toBe(`${BZ.shihunZhishou}${BZ_DOUBLE_BLADE_SUFFIX}`);
+    expect(hero.skills?.slots[4]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
   });
 
   it('非狂战士攻击者走默认伤害公式（物攻 1000 × 100% = 1000），不受狂战士公式影响', () => {
@@ -43,7 +49,7 @@ describe('BerserkerCombatWorld · 接入', () => {
     expect(bystander.hp).toBe(999_000);
   });
 
-  it('狂战士攻击者走狂战士公式：崩山击第 1 段 = 345.5% 面板 + (独立×6.22 + 汲血 2.52) 固伤，火属强 ×(1 + 60/220)', () => {
+  it('狂战士攻击者走 Boss 10,000 血口径公式：崩山击第 1 段 = 0.2613% 面板 + (4.7044 + 汲血 0.60) 固伤 × 火属强', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.bengshan), [TEST_TAP]);
     spawnDummy(world);
     const hits = collect<HitEvent>(events, 'combat:hit');
@@ -52,59 +58,59 @@ describe('BerserkerCombatWorld · 接入', () => {
     drive(world, hero, 12);
     const panel = 8373;
     const strMul = 1 + 2360 / 250;
-    const expected = Math.round((3.455 * panel + (6.22 + 2.52) * 1000 * 1.5 * strMul) * (1 + 60 / 220));
+    const expected = Math.round(((0.2613 / 100) * panel + (4.7044 + 0.6) * 1.5 * strMul) * (1 + 60 / 220));
     const mine = hits.filter((hit) => hit.skillId === BZ.bengshan);
     expect(mine).toHaveLength(1);
     expect(mine[0]?.damage).toBe(expected);
   });
 
-  it('切页：输出页 / 血气页逐格可装备；双刀形态下两页里的抓头 / 怒气 / 十字斩都换成变体，冷却剩余带过去', () => {
+  it('切页：血气页 / 觉醒页均保持 X 普攻与 Z 上挑；双刀变体与剩余冷却跨页同步', () => {
     const { world, hero } = makeWorld();
     expect(hero.skills?.slots).toEqual(BERSERKER_SLOT_PAGES.damage);
     world.setSlotPage(hero, 'blood');
     expect(hero.skills?.slots).toEqual(BERSERKER_SLOT_PAGES.blood);
-    // 两页的第 0 格、A–H、Z 完全相同（换页不改变已经记住的键）
-    expect(BERSERKER_SLOT_PAGES.blood.slice(0, 7)).toEqual(BERSERKER_SLOT_PAGES.damage.slice(0, 7));
-    expect(BERSERKER_SLOT_PAGES.blood[COMMAND_SLOT]).toBe(BERSERKER_SLOT_PAGES.damage[COMMAND_SLOT]);
-    // 血气页：抓头在第 11 格（T）；先让它带着冷却，验证换变体时冷却剩余带过去
+    expect(BERSERKER_SLOT_PAGES.blood[0]).toBe(BZ.basic1);
+    expect(BERSERKER_SLOT_PAGES.blood[COMMAND_SLOT]).toBe(BZ.uppercut);
+    expect(BERSERKER_SLOT_PAGES.damage[COMMAND_SLOT]).toBe(BZ.uppercut);
+    world.setSlotPage(hero, 'damage');
+    // 血气页：槽 3 = 抓头；带冷却后开启双刀，验证变体切换并带走剩余冷却
     hero.skills?.startCooldown(BZ.shihunZhishou, 100);
     world.applyBuff(hero, hero, BZ_BUFF.xuezhiKuangbao);
     drive(world, hero, 1);
     const variant = `${BZ.shihunZhishou}${BZ_DOUBLE_BLADE_SUFFIX}`;
     expect(hero.skills?.slots[2]).toBe(`${BZ.shizijian}${BZ_DOUBLE_BLADE_SUFFIX}`);
-    expect(hero.skills?.slots[3]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
-    expect(hero.skills?.slots[7]).toBe(BZ.baozou);
-    expect(hero.skills?.slots[11]).toBe(variant);
+    expect(hero.skills?.slots[3]).toBe(variant);
+    expect(hero.skills?.slots[4]).toBe(`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`);
     expect(hero.skills?.remaining(variant)).toBe(99);
+    world.setSlotPage(hero, 'blood');
+    expect(hero.skills?.slots[1]).toBe(BZ.triple);
+    expect(hero.skills?.slots[7]).toBe(BZ.moyuXuesha);
+    expect(hero.skills?.slots[COMMAND_SLOT]).toBe(BZ.uppercut);
     world.setSlotPage(hero, 'damage');
-    // 输出页：抓头在第 7 格（Q）；变体随页带过去，其余输出技不变
-    expect(hero.skills?.slots[7]).toBe(variant);
-    expect(hero.skills?.slots[8]).toBe(BZ.miehunZhishou);
-    expect(hero.skills?.slots[1]).toBe(BZ.bengshan);
-    expect(hero.skills?.slots[13]).toBe(BZ.moyuXuesha);
-    // 换页那一步冷却还没走：基础 id 与变体 id 的冷却表一直同步在走，带过去仍是 99
+    expect(hero.skills?.slots[3]).toBe(variant);
     expect(hero.skills?.remaining(variant)).toBe(99);
     drive(world, hero, 1);
     expect(hero.skills?.remaining(variant)).toBe(98);
   });
 
-  it('进本自动施放 暴走 → 血之狂暴 → 嗜血：三个 buff 生效、扣 3% + 12% HP、进冷却、槽位切到双刀变体', () => {
-    const { world, hero } = makeWorld();
-    world.applyOpeningBuffs(hero);
+  it('applyOpeningBuffs（兼容旧入口）与 applyPermanentOpeningBuffs（永久常驻不扣血）均正常生效', () => {
+    const manual = makeWorld();
+    manual.world.applyOpeningBuffs(manual.hero);
     expect(BERSERKER_OPENING_BUFFS).toEqual([BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue]);
-    expect(hero.buffs.has(BZ_BUFF.baozou)).toBe(true);
-    expect(hero.buffs.has(BZ_BUFF.xuezhiKuangbao)).toBe(true);
-    expect(hero.buffs.has(BZ_BUFF.shixue)).toBe(true);
-    expect(hero.hp).toBe(26000 - Math.round(26000 * 0.03) - Math.round(26000 * 0.12));
-    expect(hero.skills?.remaining(BZ.baozou)).toBe(40 * 60);
-    expect(hero.skills?.remaining(BZ.shixue)).toBe(40 * 60);
-    expect(hero.skills?.slots[2]).toBe(`${BZ.shizijian}${BZ_DOUBLE_BLADE_SUFFIX}`);
+    expect(manual.hero.hp).toBe(26000 - Math.round(26000 * 0.03) - Math.round(26000 * 0.12));
+    expect(manual.hero.skills?.slots[2]).toBe(`${BZ.shizijian}${BZ_DOUBLE_BLADE_SUFFIX}`);
+
+    const perm = makeWorld();
+    perm.world.applyPermanentOpeningBuffs(perm.hero);
+    expect(perm.hero.hp).toBe(26000);
+    expect(perm.hero.buffs.all().every((b) => b.permanent)).toBe(true);
   });
 
   it('createBerserkerWorld：与 CombatWorld 同参，不传 buffs 也能用（狂战士 buff 自带）', () => {
     const world = createBerserkerWorld({ tuning: resolveTuning(defaultTuningValues()), rng: createRng(1), skills: new Map(BERSERKER_ALL_SKILL_DEFS.map((def) => [def.id, def] as const)) });
     expect(world).toBeInstanceOf(BerserkerCombatWorld);
     expect(world.buffs.has(BZ_BUFF.bleed)).toBe(true);
+    expect(world.buffs.has(BZ_BUFF.block)).toBe(true);
     expect(damagesOn([], 0)).toEqual([]);
   });
 });

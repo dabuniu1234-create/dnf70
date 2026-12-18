@@ -1,6 +1,8 @@
 /**
- * 灭魂之手（60EX）· 行为：吸取 独立×5.61 × 5（对出血 ×8.41）→ 喷发 独立×28.03 × 3，末段击飞。
- * 力量 +330（10s）由 BERSERKER_CAST_RULES.buffOnFinish 处理。
+ * 灭魂之手（60EX）· 行为：
+ * - 与抓头同口径：无论是否抓到敌人动作均完整执行 + 1s 无敌（SkillDef.invulnerableTicks = 60）；
+ * - 吸取 5 段（1.8897，对出血 2.8328）→ 喷发 3 段（9.4416），末段强击飞浮空；
+ * - 力量 +330（10s）由 BERSERKER_CAST_RULES.buffOnFinish 施加。
  */
 
 import { BERSERKER_NUMBERS, BZ } from '../../../../data/characters/berserker';
@@ -9,17 +11,20 @@ import { isBleeding } from '../profile';
 
 export const miehunZhishou: SkillBehavior = {
   skillId: BZ.miehunZhishou,
-  hitSpecAt(n: number, { target, spec }: HitContext) {
+  hitSpecAt(_n: number, { target, spec, castHitIndex }: HitContext) {
     const k = BERSERKER_NUMBERS.miehun;
-    if (n < k.absorbHits) return { ...spec, damageFlat: isBleeding(target) ? k.absorbFlatVsBleed : k.absorbFlat };
-    const last = n === k.absorbHits + k.burstHits - 1;
+    if (castHitIndex < k.absorbHits) return { ...spec, damageFlat: isBleeding(target) ? k.absorbFlatVsBleed : k.absorbFlat };
+    const last = castHitIndex >= k.absorbHits + k.burstHits - 1;
     return {
       ...spec,
       damageFlat: k.burstFlat,
       grabTicks: 0,
-      hitstopTicks: last ? 6 : 2,
-      hitstunTicks: last ? 24 : 20,
+      hitstopTicks: last ? 7 : 3,
+      hitstunTicks: last ? 26 : 20,
+      launchHeight: last ? 75 : 30,
       knockbackDistance: last ? 120 : 0,
+      knockdownTicks: last ? 40 : 0,
+      superArmorBreak: last ? 100 : 60,
     };
   },
 };

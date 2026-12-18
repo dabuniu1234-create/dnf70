@@ -68,7 +68,8 @@ import { BOSS_INTRO_TICKS, bossIntroScrollX } from '../combat-view/boss-intro';
 import { atRoomExit, roomExits, roomIsEmpty } from '../../sim/dungeon-layout';
 import { LootView, lootCaption, queueLootIcons } from '../combat-view/loot';
 import type { Keybinds } from '../../sim/keybinds';
-import { createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
+import { BERSERKER_SLOT_PAGE_ORDER, createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
+import { BZ } from '../../data/characters/berserker';
 import {
   createSwordmasterWorld,
   physicalCritBonus,
@@ -150,6 +151,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private swordmaster?: SwordmasterCombatWorld;
   /** 狂战士专用世界（其它角色为 undefined；自动激活重甲/巨剑/血气唤醒/鲜血之忆/汲血之力/双刀变体与增伤公式） */
   private berserker?: BerserkerCombatWorld;
+  /** 狂战士当前技能页下标（0 = 血气页 / 1 = 觉醒页） */
+  private berserkerPageIndex = 0;
+  /** 狂战士手搓指令与左 Ctrl 按住持续大吸状态（keydown 登记，simStep 落规则层） */
+  private bzLastDownPressMs = -10_000;
+  private bzLastUpPressMs = -10_000;
+  private bzPrevUpPressMs = -10_000;
+  private bzPendingCmdSkill?: string;
+  private bzCtrlHeld = false;
+  private bzCtrlJustPressed = false;
   /** 待落到规则世界的切页 / 换武器请求（keydown 只登记，simStep 执行） */
   private pendingLoadoutIndex?: number;
   private pendingWeapon?: WeaponType;
@@ -296,8 +306,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.heroView = new HeroView(this, this.actors, this.skin, this.projection, this.hero);
     this.heroAppearance = new HeroAppearanceOverlay(this, this.heroView.actorSprite, this.projection, this.hero.pos);
     this.effects = new CombatEffects(this, () => this.room?.groundY ?? 0, this.simEvents, {
-      onHit: (targetId) => {
-        this.dummies.get(targetId)?.hitFlash();
+      onHit: (targetId, heavy) => {
+        this.dummies.get(targetId)?.hitFlash(heavy);
+        this.monsters.get(targetId)?.view.hitFlash(heavy);
       },
       onDied: (id, kind) => {
         if (kind === 'dummy') {
@@ -422,6 +433,18 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       }
       if (frame.pressed.has('recover')) swordmaster.recover(this.hero);
     }
+    const berserker = this.berserker;
+    if (berserker) {
+      if (this.pendingLoadoutIndex !== undefined) {
+        const page = BERSERKER_SLOT_PAGE_ORDER[this.pendingLoadoutIndex % BERSERKER_SLOT_PAGE_ORDER.length];
+        if (page) {
+          this.berserkerPageIndex = this.pendingLoadoutIndex % BERSERKER_SLOT_PAGE_ORDER.length;
+          berserker.setSlotPage(this.hero, page);
+        }
+        this.pendingLoadoutIndex = undefined;
+      }
+      if (frame.pressed.has('recover')) berserker.recover(this.hero);
+    }
     // t13：背包 / 技能窗口 / 状态窗口 / 武器图鉴（I / K / M / J）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
     const panelAction = PANEL_ACTIONS.find((action) => frame.pressed.has(action));
     if (panelAction) {
@@ -457,6 +480,21 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     }
     if (!this.dungeonRun?.cleared) {
       if (this.swordmaster) this.swordmaster.setInputDirection(frame.moveX, frame.moveY);
+      if (this.berserker) {
+        this.berserker.setInputDirection(frame.moveX, frame.moveY);
+        // 左 Ctrl 按住持续释放嗜魂封魔斩（大吸）：按下起手吸附，松手或达最大时长立刻挥斩
+        if (this.bzCtrlJustPressed) {
+          this.bzCtrlJustPressed = false;
+          this.berserker.startHoldDaxi(this.hero.id);
+        }
+        this.berserker.setDaxiHoldActive(this.hero.id, this.bzCtrlHeld);
+        // 手搓指令（↓+Space 魔狱血刹一段/二段砸地、↑↑+Space 死亡抗拒）
+        if (this.bzPendingCmdSkill) {
+          const cmdSkill = this.bzPendingCmdSkill;
+          this.bzPendingCmdSkill = undefined;
+          this.berserker.tryCastSkillId(this.hero.id, cmdSkill);
+        }
+      }
       const inDungeon = this.dungeonRun !== null && flow.currentScreen === 'game' && flow.currentPanel === null;
       const curCast = this.world.casts.get(this.hero.id);
 
@@ -488,7 +526,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         const activeCast = this.world.casts.get(this.hero.id);
         const canStartFresh = canAct(this.hero) && !activeCast && (this.hero.skills?.isReady(slotSkillId) ?? false);
         const canChainSmTriple = baseId === 'sm_triple' && (this.swordmaster?.canChainTripleNow(this.hero.id) ?? false);
-        if (canStartFresh || canChainSmTriple) {
+        const canChainBzTriple = baseId === 'bz_triple' && (this.berserker?.canChainTripleNow(this.hero.id) ?? false);
+        if (canStartFresh || canChainSmTriple || canChainBzTriple) {
           this.world.tryCast(this.hero.id, slot);
         }
       }
@@ -518,9 +557,16 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   // ---------- 剑魂：技能页 / 武器 ----------
 
-  /** Tab / Shift+Tab 切技能页、F1–F5 换武器（只在战斗画面且角色是剑魂时接管这些键；返回是否已处理） */
+  /** Tab / Shift+Tab 切技能页（剑魂与狂战士共用）、F1–F5 剑魂换武器 */
   private handleSwordmasterKey(event: KeyboardEvent): boolean {
-    if (!this.swordmaster || flow.currentScreen !== 'game' || !this.hero) return false;
+    if (flow.currentScreen !== 'game' || !this.hero) return false;
+    if (this.berserker && event.code === 'Tab') {
+      event.preventDefault();
+      const count = BERSERKER_SLOT_PAGE_ORDER.length;
+      this.pendingLoadoutIndex = (this.berserkerPageIndex + (event.shiftKey ? count - 1 : 1)) % count;
+      return true;
+    }
+    if (!this.swordmaster) return false;
     const count = SWORDMASTER_LOADOUTS.length;
     if (event.code === 'Tab') {
       event.preventDefault();
@@ -541,6 +587,19 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   /** 当前技能页 / 武器（HUD 说明行与试玩桥快照共用） */
   private loadoutState(): { id: string; index: number; count: number; name: string; weapon: string; weaponName: string } | null {
+    if (this.berserker && this.hero) {
+      const count = BERSERKER_SLOT_PAGE_ORDER.length;
+      const index = this.berserkerPageIndex % count;
+      const pageId = BERSERKER_SLOT_PAGE_ORDER[index] ?? 'damage';
+      return {
+        id: `bz_page_${pageId}`,
+        index,
+        count,
+        name: index === 0 ? '血气页' : '觉醒页',
+        weapon: 'greatsword',
+        weaponName: '巨剑',
+      };
+    }
     const swordmaster = this.swordmaster;
     if (!swordmaster || !this.hero) return null;
     const count = SWORDMASTER_LOADOUTS.length;
@@ -579,7 +638,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     for (const drop of this.groundDrops) this.lootView.add(drop);
     if (!run.completed.has(run.roomIndex)) this.spawnGroup(plan.spawns);
     const obj = plan.isBoss ? '击败领主：' + plan.name : '清空房间：' + plan.name;
-    this.session?.setRoom(run.roomIndex, roomStatesOf(run), obj);
+    this.session?.setRoom(run.roomIndex, roomStatesOf(run), obj, plan.isBoss);
   }
 
   private spawnGroup(spawns: readonly MonsterSpawnSpec[], clone = false): void {
@@ -823,10 +882,44 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
           return;
         }
         if (!this.bossIntro && this.handleSwordmasterKey(event)) return;
+        // 狂战士专属手搓与左 Ctrl 持续大吸（战斗画面且无弹窗时接管；倒地按 Space 保留给受身蹲伏）
+        if (!this.bossIntro && this.berserker && flow.currentScreen === 'game' && !flow.currentPanel) {
+          const now = performance.now();
+          if (!event.repeat && event.code === 'ArrowDown') this.bzLastDownPressMs = now;
+          if (!event.repeat && event.code === 'ArrowUp') {
+            this.bzPrevUpPressMs = this.bzLastUpPressMs;
+            this.bzLastUpPressMs = now;
+          }
+          if (event.code === 'ControlLeft') {
+            event.preventDefault();
+            if (!event.repeat) {
+              this.bzCtrlHeld = true;
+              this.bzCtrlJustPressed = true;
+            }
+            return;
+          }
+          if (!event.repeat && event.code === 'Space' && this.hero.state !== 'down') {
+            // ↑↑ + Space：死亡抗拒
+            if (now - this.bzPrevUpPressMs <= 480 && now - this.bzLastUpPressMs <= 480) {
+              event.preventDefault();
+              this.bzPendingCmdSkill = BZ.siwangKangju;
+              this.bzPrevUpPressMs = -10_000;
+              return;
+            }
+            // ↓ + Space：魔狱血刹（首次背巨剑，再次砸地喷发暗红熔岩）
+            const downActive = this.keys.held.has('down') || now - this.bzLastDownPressMs <= 380;
+            if (downActive) {
+              event.preventDefault();
+              this.bzPendingCmdSkill = BZ.moyuXuesha;
+              return;
+            }
+          }
+        }
         // 按当前角色的键位表分发（改键后立即生效；规则层只认动作名）
         pressCode(this.keys, event.code, this.keybinds);
       };
       const onKeyUp = (event: KeyboardEvent): void => {
+        if (event.code === 'ControlLeft') this.bzCtrlHeld = false;
         releaseCode(this.keys, event.code);
       };
       keyboard.on('keydown', onKeyDown);
@@ -839,6 +932,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const onBlur = (): void => {
       releaseAll(this.keys);
       resetGaitTracker(this.heroGait);
+      this.bzCtrlHeld = false;
     };
     this.game.events.on(Phaser.Core.Events.BLUR, onBlur);
     this.cleanups.push(() => {
@@ -861,11 +955,12 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     );
   }
 
-  /** 调试：施放有效帧时画出攻击框（白色半透明） */
+  /** 调试：仅在显式开启攻击框调试（?debugBoxes=1）时画出攻击框，正常战斗隐藏以避免出现白色小方框 */
   private drawDebugBoxes(): void {
     const g = this.debugBoxes;
     if (!g || !this.room) return;
     g.clear();
+    if (typeof window === 'undefined' || !new URLSearchParams(window.location.search).has('debugBoxes')) return;
     const gy = this.room.groundY;
     for (const cast of this.world.casts.values()) {
       const info = phaseAt(cast.def.frame, cast.frame, cast.hits);
@@ -1064,6 +1159,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.projection = undefined;
     this.swordmaster = undefined;
     this.berserker = undefined;
+    this.berserkerPageIndex = 0;
+    this.bzCtrlHeld = false;
+    this.bzCtrlJustPressed = false;
+    this.bzPendingCmdSkill = undefined;
     setPlaytestTarget(null);
   }
 

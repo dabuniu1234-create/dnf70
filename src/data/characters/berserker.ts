@@ -1,20 +1,20 @@
 /**
  * 狂战士（狱血魔神 → 帝血弑天）· 角色数据表。
  *
- * 数值唯一依据：docs/design/70/characters/berserker.md（S02 = 163《狂战士85版本刷图百科全书》，高）。
- * 一期口径（berserker.md §5）：P0 / P1 技能全部按「满级」列开放；MP 消耗、CD 标 ※ 的为设计值；
- * 帧数据（起手 / 有效 / 收招 / 取消点，60Hz tick）原版无公开帧表，全部为 ※ 设计值。
- *
- * 固伤记法：SkillDef.damageFlat = 「独立 × k」中的 k × 1000（1000 独立基准面板）。
- *   真实固伤面板由规则层按 独立攻击 / 1000 缩放，再乘 (1 + 力量 / 250)（formulas.md §2.2）。
- *   百分比部分用 damagePercent，面板物攻由规则层按 武器物攻 × (1 + 力量 / 250) 现算（buff 力量实时生效）。
+ * 数值唯一依据：
+ *   - 原始 85 参考：docs/design/70/characters/berserker.md（S02 = 163《狂战士85版本刷图百科全书》，高）
+ *   - 2026-12-18 重构规格：docs/design/70/berserker-rebalance-spec.md
+ *     ① 暴走 / 血之狂暴（双刀）/ 嗜血 进图永久常驻，取消双刀每秒自然掉血；
+ *     ② 纳入鬼剑士核心共通技（上挑 / 三段斩 / 银光落刃 + 页外后跳 / 格挡），固定 Z 上挑 / X 普攻 / C 跳跃；
+ *     ③ Boss 10,000 血 40% 定标（无 Buff 满血 0 增幅、暴击 0，17 项输出合计 = 4,000 伤害 = 40.00%）；
+ *     ④ 血剑无条件必爆、抓头/灭魂无论是否抓人完整执行 + 1s 无敌、大蹦前跳 1 身位 + 落地期间无敌 + 拍地高浮空、重击打击感量化。
  *
  * 本文件是纯数据：不得 import phaser，也不得访问浏览器 API（有测试守护）。
- * 行为（HP 消耗 / 吸血 / 血气唤醒 / 按技能分段伤害）在 src/sim/skills/berserker/**。
+ * 行为（HP 消耗 / 吸血 / 血气唤醒 / 血剑必爆 / 魔狱二段脱手 / 大吸提前斩 / 分段伤害）在 src/sim/skills/berserker/**。
  * 1 秒 = 60 tick。
  */
 
-import { SLOT_COUNT, type HitSpec, type SkillDef, type SkillSlots } from '../../sim/combat/skills';
+import { COMMAND_SLOT, SLOT_COUNT, type HitSpec, type SkillDef, type SkillSlots } from '../../sim/combat/skills';
 import type { BuffDef } from '../../sim/core/buffs';
 import { addLayers, defineLayer, withLayer } from '../../sim/stats/block';
 import { entityStatsFromBlock } from '../../sim/stats/panel';
@@ -24,19 +24,23 @@ import type { CharacterBaseStats, CharacterDef } from './index';
 import { GRADUATION_BLOCKS, GRADUATION_TEMPLATES } from '../panels';
 
 const S = 60;
-/** 独立 × k → damageFlat（k × 1000，1000 独立基准） */
-const fx = (k: number): number => Math.round(k * 1000);
 
 // ---------------------------------------------------------------------------
-// id 常量（存档 / UI / 规则层都引用；永不改）
+// id 常量（存档 / UI / 规则层都引用；既有 id 永不改）
 // ---------------------------------------------------------------------------
 
 export const BZ = {
-  // 普攻
+  // 普攻（双刀四式）
   basic1: 'bz_basic_1',
   basic2: 'bz_basic_2',
   basic3: 'bz_basic_3',
   basic4: 'bz_basic_4',
+  // 鬼剑士共通主动（入技能页：Z 上挑 / 觉醒页 三段斩 & 银光落刃；页外：后跳 / 格挡）
+  uppercut: 'bz_uppercut',
+  triple: 'bz_triple',
+  silver: 'bz_silver',
+  backstep: 'bz_backstep',
+  block: 'bz_block',
   // 被动
   xueqiWangsheng: 'bz_xueqi_wangsheng',
   xueqiHuanxing: 'bz_xueqi_huanxing',
@@ -44,7 +48,9 @@ export const BZ = {
   jixueZhili: 'bz_jixue_zhili',
   zhongjia: 'bz_zhongjia',
   juxueJingtong: 'bz_juxue_jingtong',
-  // 通用 / 转职主动
+  physcrit: 'bz_physcrit',
+  crouch: 'bz_crouch',
+  // 职业主动
   bengshan: 'bz_bengshan',
   shizijian: 'bz_shizijian',
   xuezhiKuangbao: 'bz_xuezhi_kuangbao',
@@ -56,7 +62,7 @@ export const BZ = {
   daxi: 'bz_daxi',
   xuejian: 'bz_xuejian',
   dabeng: 'bz_dabeng',
-  // 觉醒
+  // 觉醒 / EX
   moyuXuesha: 'bz_moyu_xuesha',
   miehunZhishou: 'bz_miehun_zhishou',
   xueqiBaofa: 'bz_xueqi_baofa',
@@ -73,6 +79,7 @@ export const BZ_BUFF = {
   bleedYuxue: 'bz_bleed_yuxue',
   bleedSpecial: 'bz_bleed_special',
   stun: 'bz_stun',
+  block: 'bz_block',
   xuezhiKuangbao: 'bz_xuezhi_kuangbao',
   siwangKangju: 'bz_siwang_kangju',
   baozou: 'bz_baozou',
@@ -86,19 +93,14 @@ export const BZ_BUFF = {
 } as const;
 
 // ---------------------------------------------------------------------------
-// 面板（formulas.md §7「一期预设面板 · 帝血弑天」，※ 设计值）：模板与分层属性源在 src/data/panels.ts，
-// 这里只引用；常驻被动（重甲专精 / 巨剑精通）叠加成的 block 见文件末尾 BERSERKER_BLOCK。
+// 面板（formulas.md §7「一期预设面板 · 帝血弑天」，※ 设计值）
 // ---------------------------------------------------------------------------
 
-/**
- * 1 级裸属性（成长种子）：与 src/data/panels.ts 的 SEEDS.berserker 保持一致（角色数据不另写一套 HP / 四维）；
- * 70 级基准见 src/data/panels.ts GRADUATION_STATS.berserker 与 src/sim/stats/growth.ts（formulas-impl.md）。
- * 注：不能从注册表 index 反向读取（index 导入本文件，会形成循环引用）。
- */
+/** 1 级裸属性（成长种子）：与 src/data/panels.ts 的 SEEDS.berserker 一致 */
 export const BERSERKER_BASE_STATS: CharacterBaseStats = { hp: 1250, mp: 380, strength: 78, intellect: 35, vitality: 68, spirit: 40 };
 
 // ---------------------------------------------------------------------------
-// 被动（SkillDef 只描述主动；被动是数据 + 规则层 passives）
+// 被动（SkillDef 只描述主动；被动是数据 + 规则层 passives / damage）
 // ---------------------------------------------------------------------------
 
 export interface BerserkerPassiveDef {
@@ -119,7 +121,7 @@ export const BERSERKER_PASSIVES: readonly BerserkerPassiveDef[] = [
     learnLv: 15,
     maxLv: 1,
     spPerLv: 20,
-    source: 'S02 模板（待确认）',
+    source: 'S02 模板（待确认）；重构规格 §1.3：崩山击炸开血气冲击波并附加出血、十字斩末段出血',
     values: { bleedSkills: [BZ.bengshan, BZ.shizijian] },
   },
   {
@@ -130,7 +132,6 @@ export const BERSERKER_PASSIVES: readonly BerserkerPassiveDef[] = [
     spPerLv: 20,
     source: 'S02 血气唤醒 LV20（高）',
     values: {
-      /** 启动血量 %（非 EX；EX 为 60） */
       thresholdHpPct: 40,
       strMin: 220,
       strMax: 551,
@@ -155,15 +156,17 @@ export const BERSERKER_PASSIVES: readonly BerserkerPassiveDef[] = [
     learnLv: 75,
     maxLv: 4,
     spPerLv: 80,
-    source: 'S02/S31 汲血之力 LV4（高）',
+    source: 'S02/S31 汲血之力 LV4 + 重构规格 §2.2（Boss 10,000 血缩放固伤口径）',
     values: {
       /** 非双刀 / 双刀 吸血 %（按伤害比例回 HP） */
       lifestealPct: 26,
       lifestealDoubleBladePct: 53,
-      /** 追加固伤（独立 × k）：崩山击 / 地面普攻（前冲 X）/ 空中普攻（跳 X、空中连斩） */
-      bonusBengshan: 2.52,
-      bonusBasicGround: 2.52,
-      bonusBasicAir: 5.76,
+      /** Boss 10,000 血口径追加固伤基准（damageFlat，直接叠加到 HitSpec.damageFlat） */
+      bonusBengshanFlat: 0.6,
+      bonusBasicGroundFlat: 0.6,
+      bonusBasicAirFlat: 1.3714,
+      bonusTripleFlat: 0.4874,
+      bonusSilverFlat: 1.2185,
     },
   },
   {
@@ -184,13 +187,31 @@ export const BERSERKER_PASSIVES: readonly BerserkerPassiveDef[] = [
     source: '鬼剑士通用精通，berserker.md 未列数值 ※ 设计值',
     values: { weaponAtkPct: 18, hitAdd: 3 },
   },
+  {
+    id: BZ.physcrit,
+    name: '物理暴击',
+    learnLv: 1,
+    maxLv: 10,
+    spPerLv: 20,
+    source: '鬼剑士共通被动 cb_physcrit（每级 +1% 物理暴击，重构规格 §1.3）',
+    values: { critPctPerLv: 1, presetCritPct: 10 },
+  },
+  {
+    id: BZ.crouch,
+    name: '受身蹲伏',
+    learnLv: 1,
+    maxLv: 1,
+    spPerLv: 10,
+    source: '鬼剑士共通被动 cb_crouch（倒地按 Space 立即起身并获得 60 tick 无敌）',
+    values: { invulnTicks: 60 },
+  },
 ];
 
 // ---------------------------------------------------------------------------
 // buff / debuff（注册表由 createBerserkerWorld 合并进世界）
 // ---------------------------------------------------------------------------
 
-/** BuffDef 表达不了的 berserker 专属属性（按层相加）：力量 / 命中 / 吸血 / 形态标记 */
+/** BuffDef 表达不了的 berserker 专属属性（按层相加）：力量 / 命中 / 物攻 / 吸血 / 形态标记 */
 export interface BerserkerBuffExtra {
   readonly strAdd?: number;
   readonly atkAdd?: number;
@@ -221,8 +242,8 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     stackMode: 'refresh',
     effects: {},
     dotIntervalTicks: 30,
-    dotDamage: 2532,
-    source: 'S02 出血 Lv95 5s（出血攻击 2532）※ 每 0.5s 一跳',
+    dotDamage: 15,
+    source: '重构规格 §2.3：出血 5s 每 0.5s 一跳 15（原 85 口径 2532，同步折算至 Boss 10,000 血）',
   },
   {
     id: BZ_BUFF.bleedYuxue,
@@ -232,8 +253,8 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     stackMode: 'refresh',
     effects: {},
     dotIntervalTicks: 30,
-    dotDamage: 1106,
-    source: 'S02 浴血之怒 出血 100% 3s（最小出血 6637 → 6 跳 ※）',
+    dotDamage: 12,
+    source: '重构规格 §2.3：浴血出血 3s 每 0.5s 一跳 12（原 85 口径 1106，同步折算至 Boss 10,000 血）',
   },
   {
     id: BZ_BUFF.bleedSpecial,
@@ -243,8 +264,8 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     stackMode: 'refresh',
     effects: {},
     dotIntervalTicks: 30,
-    dotDamage: 2570,
-    source: 'S02 魔狱血刹 特殊出血 2570 ※ 每 0.5s 一跳、持续 3s',
+    dotDamage: 20,
+    source: '重构规格 §2.3：魔狱血刹特殊出血 3s 每 0.5s 一跳 20（原 85 口径 2570，同步折算至 Boss 10,000 血）',
   },
   {
     id: BZ_BUFF.stun,
@@ -256,13 +277,22 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     source: 'S02 血魔·弑天 眩晕 2s',
   },
   {
+    id: BZ_BUFF.block,
+    name: '格挡',
+    durationTicks: Math.round(0.5 * S),
+    maxStacks: 1,
+    stackMode: 'refresh',
+    effects: { defensePct: 90 },
+    source: '鬼剑士共通 cb_block：0.5s 格挡窗减伤 90%',
+  },
+  {
     id: BZ_BUFF.xuezhiKuangbao,
     name: '血之狂暴（双刀）',
     durationTicks: 60 * S,
     maxStacks: 1,
     stackMode: 'refresh',
     effects: {},
-    source: 'S02 血之狂暴（持续 ※ 60s；每秒耗血 ※ 0.5% 见 BERSERKER_NUMBERS）',
+    source: '重构规格 §1.1：进图永久常驻，取消每秒自然掉血；双刀普攻 + 吸血 53% + 抓头/怒气/十字变体',
   },
   {
     id: BZ_BUFF.siwangKangju,
@@ -271,7 +301,7 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     maxStacks: 1,
     stackMode: 'refresh',
     effects: { defensePct: 37 },
-    source: 'S02 死亡抗拒 物防 +8382（按 Lv70 攻击方 8382/(8382+14000) ≈ 37% 减伤 ※）；持续 35s ※ > CD',
+    source: 'S02 死亡抗拒 物防 +8382（≈ 37% 减伤 ※）；持续 35s ※ > CD',
   },
   {
     id: BZ_BUFF.baozou,
@@ -280,7 +310,7 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     maxStacks: 1,
     stackMode: 'refresh',
     effects: { speedPct: 20 },
-    source: 'S02 暴走 力量 +758 / 攻移速 +20% / 持续 40s ※',
+    source: 'S02 暴走 力量 +758 / 攻移速 +20%（重构规格 §1.1 进图永久常驻）',
   },
   {
     id: BZ_BUFF.baozouRage,
@@ -298,7 +328,7 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     maxStacks: 1,
     stackMode: 'refresh',
     effects: {},
-    source: 'S02 嗜血 持续 30s；对出血目标增幅见 BERSERKER_NUMBERS.shixue',
+    source: 'S02 嗜血（重构规格 §1.1 进图永久常驻；对出血目标增幅见 BERSERKER_NUMBERS.shixue）',
   },
   {
     id: BZ_BUFF.shixueCharged,
@@ -334,7 +364,7 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     maxStacks: 1,
     stackMode: 'refresh',
     effects: { speedPct: 17.2 },
-    source: 'S02 魔狱血刹 吸收时间 65s / 双速 +17.2% / 特殊出血 2570',
+    source: '重构规格 §3.1：65s 血气剑域（双速 +17.2% / 普攻特殊出血），再次按键脱手砸剑爆炸',
   },
   {
     id: BZ_BUFF.huanxing,
@@ -372,7 +402,7 @@ export interface CastRule {
   readonly healOnCast?: number;
   /** 施放动作结束后上的 buff（抓头系力量） */
   readonly buffOnFinish?: string;
-  /** 施放期间特定帧触发的事件（大蹦落地无敌） */
+  /** 施放期间特定帧触发的落地无敌（崩山击短无敌 / 大蹦落地释放期间持续无敌） */
   readonly landingFrame?: number;
   readonly landingInvulnerableTicks?: number;
   /** 普攻段数可按住追加（十字斩：缺省 2 段，按住追加第 3 段） */
@@ -384,84 +414,125 @@ export const BERSERKER_CAST_RULES: Readonly<Record<string, CastRule>> = {
   [BZ.siwangKangju]: { maxHpPctToCast: 25, healOnCast: 8292 },
   [BZ.shihunZhishou]: { buffOnFinish: BZ_BUFF.shihunStr },
   [BZ.shixue]: { hpCost: { pct: 12, chargedExtraPct: 5 } },
+  [BZ.bengshan]: { landingFrame: 10, landingInvulnerableTicks: 10 },
   [BZ.xuejian]: { hpCost: { flat: 1061 } },
-  [BZ.dabeng]: { hpCost: { flat: 1790 }, landingFrame: 14, landingInvulnerableTicks: 20 },
+  // 大蹦：第 14 帧落地拍地板，随后 1 秒岩浆喷发期间人物保持拍地姿态至站起身全程无敌（72 tick 覆盖至第 82 帧站起收招完毕）
+  [BZ.dabeng]: { hpCost: { flat: 1790 }, landingFrame: 14, landingInvulnerableTicks: 72 },
   [BZ.miehunZhishou]: { buffOnFinish: BZ_BUFF.miehunStr },
   [BZ.yuxueZhinu]: { hpCost: { pct: 10, floorHpPct: 10, allowPartial: true } },
   [BZ.shizijian]: { hitsByDefault: 2 },
 };
 
-/** 按命中序号（每个目标独立计数，从 0 起）覆盖 HitSpec 的静态表；缺项用技能默认 hit */
+/** 按命中序号覆盖 HitSpec 的静态表（Boss 10,000 血精确口径 + §3.2 打击感参数）；缺项用技能默认 hit */
 export const BERSERKER_HIT_TABLES: Readonly<Record<string, readonly (Partial<HitSpec> | undefined)[]>> = {
-  // 怒气爆发：首段爆发 独立×6.14，之后每段多段 独立×8.2（技能默认 hit，表项缺省）
-  [BZ.nuqi]: [{ damageFlat: fx(6.14) }],
-  // 十字斩：474% / (782% + 独立×1.8) / (879% + 独立×2.2)；第 3 段附加出血（血气旺盛）
-  [BZ.shizijian]: [{ damagePercent: 474, damageType: 'physical' }, { damagePercent: 782, damageFlat: fx(1.8), damageType: 'fixed' }, { damagePercent: 879, damageFlat: fx(2.2), damageType: 'fixed', debuffId: BZ_BUFF.bleed }],
-  // 血气之刃：刺击 2 段（独立×5.99 / 段）+ 爆炸 独立×64.43
-  [BZ.xuejian]: [{ damageFlat: fx(5.99) }, { damageFlat: fx(5.99) }, { damageFlat: fx(64.43), hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 120 }],
-  // 崩山裂地斩：第 0 段 = 锤击 442% + 冲击波 独立×30.94；之后每段岩浆 独立×21.66（6 次）
-  [BZ.dabeng]: [undefined, ...Array.from({ length: 6 }, () => ({ damagePercent: 0, damageFlat: fx(21.66), hitstopTicks: 2, hitstunTicks: 12, knockbackDistance: 10 }))],
-  // 魔狱血刹：捶地 独立×12.59 × 20 段 → 多段 独立×9.43 → 爆炸 独立×47.21
-  [BZ.moyuXuesha]: [...Array.from({ length: 20 }, () => ({ damageFlat: fx(12.59) })), { damageFlat: fx(9.43) }, { damageFlat: fx(47.21), hitstopTicks: 10, hitstunTicks: 30, knockbackDistance: 100 }],
-  // 魔煞血陨：血球多段 独立×16.82（12 次，压制 = 持续硬直）→ 爆炸三段 60.56 / 67.29 / 87.48
-  [BZ.moshaXueyun]: [
-    ...Array.from({ length: 12 }, () => ({ damageFlat: fx(16.82), hitstunTicks: 16 })),
-    { damageFlat: fx(60.56), hitstopTicks: 6 },
-    { damageFlat: fx(67.29), hitstopTicks: 6 },
-    { damageFlat: fx(87.48), hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 120, knockdownTicks: 40 },
+  // 崩山击：第 0 段砸地重锤 + 第 1 段狂战士特色血气炸开（微浮空击倒、强顿帧、出血）
+  [BZ.bengshan]: [
+    { damagePercent: 0.2613, damageFlat: 4.7044, hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 15, superArmorBreak: 40, debuffId: BZ_BUFF.bleed },
+    { damagePercent: 0.2613, damageFlat: 4.7044, hitstopTicks: 7, hitstunTicks: 22, launchHeight: 55, knockbackDistance: 35, knockdownTicks: 35, superArmorBreak: 60, debuffId: BZ_BUFF.bleed },
   ],
-  // 血魔·弑天：突进 独立×23.07 × 5 段（突进段拖拽敌人）→ 血气爆炸 独立×149.97 → 血球 独立×7.69 + 眩晕 2s
+  // 怒气爆发：1 秒 15 次高频喷发；首段 3.1680（温和起浮 48，绝不顶飞出技能最高点），后续 14 段 2.0366（零顿帧防卡顿）
+  [BZ.nuqi]: [{ damageFlat: 3.168, hitstopTicks: 3, hitstunTicks: 16, launchHeight: 48, knockbackDistance: 6, superArmorBreak: 60 }],
+  // 十字斩：0.3747% / (0.6181% + 1.4228) / (0.6948% + 1.7390)；第 3 段击退 + 出血
+  [BZ.shizijian]: [
+    { damagePercent: 0.3747, damageFlat: 0, damageType: 'physical', hitstopTicks: 2, hitstunTicks: 14, knockbackDistance: 12 },
+    { damagePercent: 0.6181, damageFlat: 1.4228, damageType: 'fixed', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 18 },
+    { damagePercent: 0.6948, damageFlat: 1.739, damageType: 'fixed', hitstopTicks: 5, hitstunTicks: 22, knockbackDistance: 50, debuffId: BZ_BUFF.bleed },
+  ],
+  // 血气之刃：刺击 2 段低击退锁人（2.8656 × 2）；必爆由 skills/xuejian.ts 在终点/二次按键生成瞬爆区域（30.8236）
+  [BZ.xuejian]: [
+    { damageFlat: 2.8656, hitstopTicks: 3, hitstunTicks: 18, knockbackDistance: 15 },
+    { damageFlat: 2.8656, hitstopTicks: 3, hitstunTicks: 18, knockbackDistance: 15 },
+  ],
+  // 崩山裂地斩：第 0 段拍地锤击 + 血红冲击波（高浮空 105 + 低击退 25 锁在岩浆区）；随后 1 秒内 12 段血红岩浆柱高频喷发（每段 3.1523，零顿帧防卡顿）
+  [BZ.dabeng]: [
+    undefined,
+    ...Array.from({ length: 12 }, () => ({
+      damagePercent: 0,
+      damageFlat: 3.1523,
+      hitstopTicks: 0,
+      hitstunTicks: 16,
+      launchHeight: 42,
+      knockbackDistance: 4,
+      knockdownTicks: 35,
+      superArmorBreak: 50,
+    })),
+  ],
+  // 魔煞血陨：血球多段 1.7195（12 次高频压制，零顿帧防卡顿）→ 爆炸三段 6.1910 / 6.8791 / 8.9431
+  [BZ.moshaXueyun]: [
+    ...Array.from({ length: 12 }, () => ({ damageFlat: 1.7195, hitstopTicks: 0, hitstunTicks: 16, knockbackDistance: 0 })),
+    { damageFlat: 6.191, hitstopTicks: 2, hitstunTicks: 20, launchHeight: 48, knockbackDistance: 16 },
+    { damageFlat: 6.8791, hitstopTicks: 3, hitstunTicks: 22, launchHeight: 64, knockbackDistance: 32 },
+    { damageFlat: 8.9431, hitstopTicks: 5, hitstunTicks: 26, launchHeight: 82, knockbackDistance: 100, knockdownTicks: 45, superArmorBreak: 160 },
+  ],
+  // 血魔·弑天：突进拖拽 5 段（4.6335 × 5）→ 血气大爆炸（30.1205，强浮空 115）→ 眩晕血球（1.5445，眩晕 2s）
   [BZ.xuemoShitian]: [
-    ...Array.from({ length: 5 }, () => ({ damageFlat: fx(23.07), grabTicks: 12 })),
-    { damageFlat: fx(149.97), hitstopTicks: 10, hitstunTicks: 24, knockbackDistance: 60 },
-    { damageFlat: fx(7.69), debuffId: BZ_BUFF.stun, hitstunTicks: 120, knockbackDistance: 120, knockdownTicks: 30 },
+    ...Array.from({ length: 5 }, () => ({ damageFlat: 4.6335, grabTicks: 12, hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 })),
+    { damageFlat: 30.1205, hitstopTicks: 12, hitstunTicks: 30, launchHeight: 115, knockbackDistance: 80, superArmorBreak: 200 },
+    { damageFlat: 1.5445, debuffId: BZ_BUFF.stun, hitstopTicks: 6, hitstunTicks: 120, knockbackDistance: 120, knockdownTicks: 40 },
   ],
 };
 
-/** 动态规则数值（需要目标状态 / 场上实体数才能算出的部分） */
+/** 动态规则数值（Boss 10,000 血口径） */
 export const BERSERKER_NUMBERS = {
   /** 固伤基准独立 */
   fixedBase: 1000,
   /** 嗜血：对出血目标增幅 %（技能 id → %） */
   shixue: { vsBleed: { [BZ.nuqi]: 15.2, [BZ.dabeng]: 26.8, [BZ.xuejian]: 37 } as Readonly<Record<string, number>>, daxiMaxAbsorb: 6 },
-  /** 噬魂之手：抓取 独立×6.89（对出血 ×8.27）+ 喷发 独立×9.85 */
-  shihun: { grabFlat: fx(6.89), grabFlatVsBleed: fx(8.27), burstFlat: fx(9.85) },
-  /** 灭魂之手：吸取 独立×5.61 × 5（对出血 ×8.41）+ 喷发 独立×28.03 × 3 */
-  miehun: { absorbFlat: fx(5.61), absorbFlatVsBleed: fx(8.41), burstFlat: fx(28.03), absorbHits: 5, burstHits: 3 },
-  /** 嗜魂封魔斩：斩击 3869%（吸取 0）~ 11379%（吸取 8；嗜血后只需 6）；吸取段每段 ※ 100% */
-  daxi: { basePct: 3869, maxPct: 11379, maxAbsorb: 8, absorbPct: 100, absorbHits: 5 },
-  /** 血气爆发：爆发 独立×6.31 每 0.25s，末段冲击波 独立×28.39；有嗜血 5s（20 段），无嗜血 ※ 2s（8 段） */
-  xueqiBaofa: { pulseFlat: fx(6.31), finalFlat: fx(28.39), pulsesWithShixue: 20, pulsesWithoutShixue: 8 },
+  /** 噬魂之手：抓取 6.5197（对出血 7.8256）+ 喷发 9.3207 */
+  shihun: { grabFlat: 6.5197, grabFlatVsBleed: 7.8256, burstFlat: 9.3207 },
+  /** 灭魂之手：吸取 1.8897 × 5（对出血 2.8328）+ 喷发 9.4416 × 3 */
+  miehun: { absorbFlat: 1.8897, absorbFlatVsBleed: 2.8328, burstFlat: 9.4416, absorbHits: 5, burstHits: 3 },
+  /** 嗜魂封魔斩：吸附 5 段每段 0.1030%；斩击 3.9869%（0 吸）~ 11.7257%（满吸） */
+  daxi: { basePct: 3.9869, maxPct: 11.7257, maxAbsorb: 8, absorbPct: 0.103, absorbHits: 5 },
+  /** 血气之刃：必爆区域伤害 30.8236（无论是否碰到目标均触发） */
+  xuejian: {
+    explodeFlat: 30.8236,
+    explodeRadius: 130,
+    explodeOffset: 60,
+    /** 第 2 段刺击完成后自动引爆的帧（startup 5 + hitInterval 6 + active 3 = 14） */
+    autoExplodeFrame: 14,
+  },
+  /** 血气爆发（70EX）：统一完整 20 段喷发 1.8402 + 第 21 段终结冲击波 8.2796 */
+  xueqiBaofa: { pulseFlat: 1.8402, finalFlat: 8.2796, totalPulses: 21 },
+  /** 魔狱血刹（一觉）：一段开域冲击 10.2354 + 二段脱手砸剑 8 段穿刺 2.5588 + 终结血爆 20.4707 */
+  moyu: {
+    specialBleedBuffId: BZ_BUFF.bleedSpecial,
+    openFlat: 10.2354,
+    finisherPierceFlat: 2.5588,
+    finisherPierceHits: 8,
+    finisherExplodeFlat: 20.4707,
+    finisherRadius: 185,
+    finisherOffset: 90,
+    finisherIntervalTicks: 5,
+  },
   /** 浴血之怒：对出血目标 +15%；HP 每降 1% 攻击 +1.5% */
   yuxue: { vsBleedPct: 15, pctPerHpLost: 1.5 },
-  /** 血之狂暴（双刀）：每秒耗血 ※ 0.5% 最大 HP；抓头 / 怒气 / 十字斩 CD −2.6s / −3.8s / −1.3s，伤害 +26% */
+  /** 血之狂暴（双刀）：取消自然掉血（0）；小技能快节奏循环（抓头 3.5s / 十字斩 3.5s / 怒气 8.0s）且伤害 +26% */
   doubleBlade: {
-    hpDrainPctPerSecond: 0.5,
+    hpDrainPctPerSecond: 0,
     damagePct: 26,
     variants: {
-      [BZ.shihunZhishou]: { cooldownTicks: Math.round((6 - 2.6) * S) },
-      [BZ.nuqi]: { cooldownTicks: Math.round((15 - 3.8) * S) },
-      [BZ.shizijian]: { cooldownTicks: Math.round((6 - 1.3) * S) },
+      [BZ.shihunZhishou]: { cooldownTicks: Math.round(3.5 * S) },
+      [BZ.nuqi]: { cooldownTicks: Math.round(8.0 * S) },
+      [BZ.shizijian]: { cooldownTicks: Math.round(3.5 * S) },
     } as Readonly<Record<string, { cooldownTicks: number }>>,
   },
   /** 汲血之力：吸血按伤害比例回 HP；单次回复不超过最大 HP 的 ※ 2% */
   jixue: { healCapPctMaxHp: 2 },
   /** 暴走：被击时叠怒气 */
   baozou: { rageBuffId: BZ_BUFF.baozouRage },
-  /** 魔狱血刹：形态期间普攻附加特殊出血 */
-  moyu: { specialBleedBuffId: BZ_BUFF.bleedSpecial },
   /** 只有区域判定、不做近战窗口判定的技能（浴血之怒 / 魔煞血陨在远处指定地点爆炸） */
   areaOnly: [BZ.yuxueZhinu, BZ.moshaXueyun] as readonly string[],
 } as const;
 
 // ---------------------------------------------------------------------------
-// 技能表
+// 技能表（Boss 10,000 血口径 + 端游动作与打击感）
 // ---------------------------------------------------------------------------
 
 const bleed: Pick<HitSpec, 'debuffId'> = { debuffId: BZ_BUFF.bleed };
 
 export const BERSERKER_SKILLS: readonly SkillDef[] = [
-  // —— 普攻：鬼剑士四段（※ 无来源；每段小步前冲 16 / 24px；汲血之力追加固伤由伤害函数按是否空中加算） ——
+  // —— 双刀普攻四式（总占比 1.20% = 120 伤害；汲血之力地面每段追加 flat 0.6000，空中 1.3714） ——
   {
     id: BZ.basic1,
     name: '普通攻击·一式',
@@ -470,11 +541,12 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 0,
     mpCost: 0,
     dash: { distance: 16, frames: 4 },
-    hit: { damagePercent: 120, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 12 },
-    range: { reach: 50, depth: 40, z0: 0, z1: 64 },
+    scaleWithAspd: true,
+    hit: { damagePercent: 0.4649, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 8 },
+    range: { reach: 58, depth: 44, z0: 0, z1: 64, offset: -12 },
     comboNext: BZ.basic2,
     airOk: true,
-    source: '鬼剑士普攻 ※ 120%（帧数据 ※）',
+    source: '重构规格 §2.2 双刀普攻·一式（0.4649% + 汲血 0.6000，攻速挂钩）',
   },
   {
     id: BZ.basic2,
@@ -484,11 +556,12 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 0,
     mpCost: 0,
     dash: { distance: 16, frames: 4 },
-    hit: { damagePercent: 130, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 12 },
-    range: { reach: 50, depth: 40, z0: 0, z1: 64 },
+    scaleWithAspd: true,
+    hit: { damagePercent: 0.5036, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 8 },
+    range: { reach: 58, depth: 44, z0: 0, z1: 64, offset: -12 },
     comboNext: BZ.basic3,
     airOk: true,
-    source: '鬼剑士普攻 ※ 130%（帧数据 ※）',
+    source: '重构规格 §2.2 双刀普攻·二式（0.5036% + 汲血 0.6000，攻速挂钩）',
   },
   {
     id: BZ.basic3,
@@ -498,11 +571,12 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 0,
     mpCost: 0,
     dash: { distance: 16, frames: 4 },
-    hit: { damagePercent: 140, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 16 },
-    range: { reach: 56, depth: 40, z0: 0, z1: 64 },
+    scaleWithAspd: true,
+    hit: { damagePercent: 0.5424, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 12 },
+    range: { reach: 62, depth: 44, z0: 0, z1: 64, offset: -12 },
     comboNext: BZ.basic4,
     airOk: true,
-    source: '鬼剑士普攻 ※ 140%（帧数据 ※）',
+    source: '重构规格 §2.2 双刀普攻·三式（0.5424% + 汲血 0.6000，攻速挂钩）',
   },
   {
     id: BZ.basic4,
@@ -511,68 +585,132 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     frame: { startup: 7, active: 4, recovery: 16, cancelFrom: 14, cancelInto: ['skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
-    hit: { damagePercent: 200, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 70 },
-    range: { reach: 60, depth: 44, z0: 0, z1: 70 },
+    scaleWithAspd: true,
+    hit: { damagePercent: 0.7748, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 70 },
+    range: { reach: 68, depth: 46, z0: 0, z1: 70, offset: -12 },
     airOk: true,
-    source: '鬼剑士普攻 ※ 200%（帧数据 ※）',
+    source: '重构规格 §2.2 双刀普攻·四式（0.7748% + 汲血 0.6000，攻速挂钩）',
   },
 
-  // —— 崩山击：CD 4s※，MP 20；LV38 691% + 独立×12.44（斩击 / 冲击波两段均分 ※）；出血 136.8%（必中）；范围 387~581px ——
+  // —— 鬼剑士共通主动（Z 上挑 / 觉醒页 三段斩 & 银光落刃 / 页外 后跳 & 格挡） ——
+  {
+    id: BZ.uppercut,
+    name: '上挑',
+    type: 'melee',
+    frame: { startup: 5, active: 3, recovery: 14, cancelFrom: 10, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 2 * S,
+    mpCost: 15,
+    superArmorTicks: 8,
+    hit: { damagePercent: 0.7976, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 22, knockbackDistance: 20, launchHeight: 95, knockdownTicks: 40 },
+    range: { reach: 58, depth: 44, z0: 0, z1: 84 },
+    source: '重构规格 §2.2 鬼剑士共通 上挑（文档 cb_uppercut，Z 键，起手短霸体 + 高浮空 95）',
+  },
+  {
+    id: BZ.triple,
+    name: '三段斩',
+    type: 'dash',
+    frame: { startup: 4, active: 3, recovery: 10, hits: 1, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 4 * S,
+    mpCost: 20,
+    dash: { distance: 125, frames: 14 },
+    scaleWithAspd: true,
+    hit: { damagePercent: 0.3646, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 20 },
+    range: { reach: 104, depth: 56, z0: 0, z1: 68, offset: -36 },
+    source: '重构规格 §2.2 鬼剑士共通 三段斩（狂战士严格上限 3 段前冲，支持方向键转向/按住连发，3×[0.3646%+汲血0.4874]，CD 4s）',
+  },
+  {
+    id: BZ.silver,
+    name: '银光落刃',
+    type: 'melee',
+    frame: { startup: 7, active: 3, recovery: 12, cancelFrom: 12, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 4 * S,
+    mpCost: 25,
+    hit: { damagePercent: 0.7976, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 45, launchHeight: 60, knockdownTicks: 30 },
+    range: { reach: 96, depth: 76, z0: 0, z1: 80, offset: -20 },
+    airOk: true,
+    source: '重构规格 §2.2 鬼剑士共通 银光落刃（文档 cb_silver，0.7976% + 汲血 1.2185，CD 4s 空中可用）',
+  },
+  {
+    id: BZ.backstep,
+    name: '后跳',
+    type: 'dash',
+    frame: { startup: 2, active: 27, recovery: 11, cancelFrom: 32, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 0,
+    mpCost: 0,
+    dash: { distance: -90, frames: 28 },
+    invulnerableTicks: 20,
+    source: '重构规格 §1.2 鬼剑士共通 后跳（真实抛物线向后蹦 1.5 身位 = 90px，约 0.67s 演出，起跳无敌 0.33s）',
+  },
+  {
+    id: BZ.block,
+    name: '格挡',
+    type: 'buff',
+    frame: { startup: 1, active: 1, recovery: 6 },
+    cooldownTicks: 2 * S,
+    mpCost: 10,
+    selfBuffId: BZ_BUFF.block,
+    source: '重构规格 §1.2 鬼剑士共通 格挡（文档 cb_block，0.5s 减伤 90%）',
+  },
+
+  // —— 崩山击：CD 3s 高频循环，起跳/砸地短霸体无脑猛砸 + 落地狂战士特色大范围血气炸开（1.10% = 110 伤害） ——
   {
     id: BZ.bengshan,
     name: '崩山击',
     type: 'dash',
-    frame: { startup: 10, active: 4, recovery: 12, hits: 2, hitInterval: 6, cancelFrom: 16, cancelInto: ['skill', 'jump'] },
-    cooldownTicks: 4 * S,
+    frame: { startup: 10, active: 4, recovery: 12, hits: 2, hitInterval: 6, cancelFrom: 18, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 3 * S,
     mpCost: 20,
     dash: { distance: 40, frames: 10 },
-    hit: { damagePercent: 345.5, damageFlat: fx(6.22), damageType: 'fixed', hitstopTicks: 5, hitstunTicks: 16, knockbackDistance: 40, ...bleed },
-    // 小跳斩落：判定框略向身后偏移，贴脸的敌人不会被跳过
-    range: { reach: 120, depth: 120, z0: 0, z1: 80, offset: -40 },
-    source: 'S02 崩山击 LV38 691% + 独立×12.44（两段均分 ※；帧数据 / 位移 ※）',
+    superArmorTicks: 18,
+    hit: { damagePercent: 0.2613, damageFlat: 4.7044, damageType: 'fixed', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 20, superArmorBreak: 60, ...bleed },
+    // 落地血气旺盛大范围血红冲击波：向身后略偏移确保贴脸目标必中
+    range: { reach: 165, depth: 135, z0: 0, z1: 86, offset: -55 },
+    source: '重构规格 §2.2/§3.1 崩山击（CD 3s，霸体跳砸炸开血气，2×[0.2613%+4.7044+汲血0.60]，出血 + 倒地）',
   },
 
-  // —— 十字斩：CD 6s※，MP 25；LV36 474% + (782% + ×1.8) + (879% + ×2.2)；按住追加第三下 ——
+  // —— 十字斩：基础 CD 5s（双刀 3.5s），3 段连斩，按住追加第 3 段大横斩 + 出血（1.00% = 100 伤害） ——
   {
     id: BZ.shizijian,
     name: '十字斩',
     type: 'multi',
-    frame: { startup: 6, active: 3, recovery: 14, hits: 3, hitInterval: 6, cancelFrom: 14, cancelInto: ['skill', 'jump'] },
-    cooldownTicks: 6 * S,
+    frame: { startup: 6, active: 3, recovery: 14, hits: 3, hitInterval: 6, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 5 * S,
     mpCost: 25,
-    hit: { damagePercent: 474, damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 24 },
-    range: { reach: 70, depth: 50, z0: 0, z1: 70 },
-    source: 'S02 十字斩 LV36（帧数据 ※；按住追加第三下）',
+    hit: { damagePercent: 0.3747, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 12 },
+    range: { reach: 76, depth: 54, z0: 0, z1: 72 },
+    source: '重构规格 §2.2 十字斩（CD 5s/双刀 3.5s，3 段总 100 伤害，按住追加第 3 下出血）',
   },
 
-  // —— 噬魂之手（抓头）：CD 6s※，MP 30；抓取 ×6.89（对出血 ×8.27）+ 喷发 ×9.85；力量 +379 10s ——
+  // —— 噬魂之手（抓头）：释放即进冷却且固定 CD 3.5s，无论是否抓到均完整执行动作 + 1 秒无敌（1.30% = 130 伤害） ——
   {
     id: BZ.shihunZhishou,
     name: '噬魂之手',
     type: 'grab',
-    frame: { startup: 5, active: 2, recovery: 16, hits: 2, hitInterval: 12, cancelFrom: 12 },
-    cooldownTicks: 6 * S,
+    frame: { startup: 5, active: 3, recovery: 20, hits: 2, hitInterval: 18, cancelFrom: 34, cancelInto: ['skill', 'jump'] },
+    cooldownTicks: Math.round(3.5 * S),
     mpCost: 30,
-    hit: { damageFlat: fx(6.89), damageType: 'fixed', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 0, grabTicks: 36 },
-    range: { reach: 60, depth: 44, z0: 0, z1: 80 },
-    source: 'S02 噬魂之手 LV31（帧数据 ※）',
+    superArmorTicks: 60,
+    invulnerableTicks: 60,
+    hit: { damageFlat: 6.5197, damageType: 'fixed', hitstopTicks: 5, hitstunTicks: 22, knockbackDistance: 0, grabTicks: 36, superArmorBreak: 80 },
+    range: { reach: 82, depth: 54, z0: 0, z1: 84 },
+    source: '重构规格 §2.2/§3.1 噬魂之手（释放即进冷却、固定 CD 3.5s，无论是否抓到均完整执行 + 1s 无敌，总 130 伤害 + 力量 379）',
   },
 
-  // —— 怒气爆发：CD 15s※，MP 40；爆发 ×6.14 + 多段 ×8.2（内圈最多 8 段）；以自身为中心 ——
+  // —— 怒气爆发：基础 CD 10s（双刀 8.0s），释放后 1 秒高速喷发 15 次（每 4 帧 1 段），温和浮空不顶飞（2.60% = 260 伤害） ——
   {
     id: BZ.nuqi,
     name: '怒气爆发',
     type: 'area',
-    frame: { startup: 8, active: 2, recovery: 20, cancelFrom: 14 },
-    cooldownTicks: 15 * S,
+    frame: { startup: 8, active: 2, recovery: 18, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 10 * S,
     mpCost: 40,
-    area: { radius: 150, ticks: 4 * S, hitInterval: 30, z0: 0, z1: 120 },
-    hit: { damageFlat: fx(8.2), damageType: 'fixed', hitstopTicks: 4, hitstunTicks: 16, knockbackDistance: 20, superArmorBreak: 40 },
+    area: { radius: 165, ticks: 60, hitInterval: 4, z0: 0, z1: 150 },
+    hit: { damageFlat: 2.0366, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 14, launchHeight: 0, knockbackDistance: 2, superArmorBreak: 40 },
     superArmorTicks: 30,
-    source: 'S02 怒气爆发 LV28（帧数据 / 半径 ※）',
+    source: '重构规格 §2.2/§3.2 怒气爆发（1 秒高速喷发 15 次：首段 3.1680 温和浮空 48 + 14×2.0366 零顿帧高频喷发，总 260 伤害）',
   },
 
-  // —— 嗜魂封魔斩（大吸）：CD 20s※，MP 60；斩击 3869%~11379%（随吸取数）；出血 57.2% Lv95 5s；霸体强控 5s ——
+  // —— 嗜魂封魔斩（大吸）：霸体向心强吸 5 段 + 血红大横斩，支持提前斩出（2.40% = 240 伤害） ——
   {
     id: BZ.daxi,
     name: '嗜魂封魔斩',
@@ -580,44 +718,55 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     frame: { startup: 10, active: 3, recovery: 20, hits: 6, hitInterval: 50, cancelFrom: 298, cancelInto: ['jump'] },
     cooldownTicks: 20 * S,
     mpCost: 60,
-    hit: { damagePercent: 100, damageType: 'physical', hitstopTicks: 0, hitstunTicks: 10, knockbackDistance: 0, grabTicks: 60, superArmorBreak: 60, ...bleed },
-    range: { reach: 170, depth: 130, z0: 0, z1: 120 },
+    hit: { damagePercent: 0.103, damageType: 'physical', hitstopTicks: 2, hitstunTicks: 14, knockbackDistance: 0, grabTicks: 60, superArmorBreak: 80, ...bleed },
+    range: { reach: 180, depth: 136, z0: 0, z1: 120 },
     superArmorTicks: 330,
-    source: 'S02 嗜魂封魔斩 LV26（吸取段 ※ 100%；帧数据 ※）',
+    source: '重构规格 §2.2/§3.1 嗜魂封魔斩（5×0.1030% 吸附聚怪 + 3.9869%~11.7257% 斩击，支持提前斩出）',
   },
 
-  // —— 血气之刃（血剑）：CD 15s※，MP 50；刺击 ×5.99 × 2 + 爆炸 ×64.43；HP 消耗 1061；前半程霸体 ——
+  // —— 血气之刃（血剑）：前冲 1 身位刺击 2 段 + 无论是否命中均必然爆炸（3.00% = 300 伤害） ——
   {
     id: BZ.xuejian,
     name: '血气之刃',
     type: 'multi',
-    frame: { startup: 6, active: 3, recovery: 16, hits: 3, hitInterval: 8, cancelFrom: 14, cancelInto: ['skill', 'jump'] },
+    frame: { startup: 5, active: 3, recovery: 18, hits: 2, hitInterval: 6, cancelFrom: 22, cancelInto: ['skill', 'jump'] },
     cooldownTicks: 15 * S,
     mpCost: 50,
+    dash: { distance: 60, frames: 12 },
     superArmorTicks: 24,
-    hit: { damageFlat: fx(5.99), damageType: 'fixed', hitstopTicks: 4, hitstunTicks: 16, knockbackDistance: 20 },
-    range: { reach: 80, depth: 60, z0: 0, z1: 90 },
-    source: 'S02 血气之刃 LV23（帧数据 ※）',
+    hit: { damageFlat: 2.8656, damageType: 'fixed', hitstopTicks: 4, hitstunTicks: 18, knockbackDistance: 15 },
+    range: { reach: 96, depth: 62, z0: 0, z1: 90, offset: -36 },
+    source: '重构规格 §2.2/§3.1 血气之刃（刺击 2×2.8656 + 无条件必爆 30.8236，总 300 伤害）',
   },
 
-  // —— 崩山裂地斩（大蹦）：CD 40s，MP 80；锤击 442% + 冲击波 ×30.94 + 岩浆 ×21.66 × 6；HP 消耗 1790；起跳霸体、落地无敌 ——
+  // —— 崩山裂地斩（大蹦）：前跳 1 个身位(60px) + 拍地高浮空 + 保持拍地姿态 1 秒高速喷完 12 波岩浆柱再站起身（落地至起身全程无敌，3.90% = 390 伤害） ——
   {
     id: BZ.dabeng,
     name: '崩山裂地斩',
     type: 'dash',
-    frame: { startup: 14, active: 4, recovery: 24, cancelFrom: 20, cancelInto: ['jump'] },
-    cooldownTicks: 40 * S,
+    frame: { startup: 14, active: 4, recovery: 64, cancelFrom: 76, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 35 * S,
     mpCost: 80,
-    dash: { distance: 150, frames: 14 },
-    superArmorTicks: 42,
-    hit: { damagePercent: 442, damageFlat: fx(30.94), damageType: 'fixed', hitstopTicks: 8, hitstunTicks: 24, knockbackDistance: 60 },
-    // 落点锤击：判定框略向身后偏移，起跳前贴身的敌人也在锤击范围内
-    range: { reach: 130, depth: 130, z0: 0, z1: 100, offset: -50 },
-    area: { radius: 200, ticks: 3 * S, hitInterval: 30, z0: 0, z1: 60 },
-    source: 'S02 崩山裂地斩 LV21（帧数据 / 岩浆半径 ※）',
+    dash: { distance: 60, frames: 14 },
+    superArmorTicks: 82,
+    hit: {
+      damagePercent: 0.1287,
+      damageFlat: 9.0058,
+      damageType: 'fixed',
+      hitstopTicks: 6,
+      hitstunTicks: 26,
+      launchHeight: 105,
+      knockbackDistance: 25,
+      knockdownTicks: 45,
+      superArmorBreak: 160,
+    },
+    // 前跳 60px 后覆盖起跳贴身与落点前方，确保近身与前方敌人都吃到拍地板高浮空
+    range: { reach: 160, depth: 140, z0: 0, z1: 110, offset: -55 },
+    area: { radius: 210, ticks: 60, hitInterval: 5, z0: 0, z1: 155 },
+    source: '重构规格 §2.2/§3.1 崩山裂地斩（前跳 60px / 拍地后 1 秒高频喷发 12 波岩浆再站起身 / 落地至起身全程无敌，总 390 伤害）',
   },
 
-  // —— Buff 主动 ——
+  // —— Buff / 生存主动（暴走/双刀/嗜血改为常驻页外；死亡抗拒留血气页 8 槽） ——
   {
     id: BZ.xuezhiKuangbao,
     name: '血之狂暴',
@@ -626,7 +775,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 5 * S,
     mpCost: 40,
     selfBuffId: BZ_BUFF.xuezhiKuangbao,
-    source: 'S02 血之狂暴 LV23（CD / 持续 / 耗血 ※）',
+    source: '重构规格 §1.1 血之狂暴（进图永久常驻，取消每秒自然掉血）',
   },
   {
     id: BZ.siwangKangju,
@@ -636,7 +785,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 30 * S,
     mpCost: 30,
     selfBuffId: BZ_BUFF.siwangKangju,
-    source: 'S02 死亡抗拒 LV20（CD ※）',
+    source: 'S02 死亡抗拒 LV20（HP ≤ 25% 回 8292 + 37% 减伤 35s）',
   },
   {
     id: BZ.baozou,
@@ -646,7 +795,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 40 * S,
     mpCost: 50,
     selfBuffId: BZ_BUFF.baozou,
-    source: 'S02 暴走 LV27（持续 40s ※）',
+    source: '重构规格 §1.1 暴走（力量 +758 / 双速 +20%，进图永久常驻）',
   },
   {
     id: BZ.shixue,
@@ -657,86 +806,103 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     mpCost: 50,
     selfBuffId: BZ_BUFF.shixue,
     charge: { maxTicks: 60, damageBonusPctPerTick: 0 },
-    source: 'S02 嗜血 LV17（蓄力 1s ※）',
+    source: '重构规格 §1.1 嗜血（对出血增幅，进图永久常驻）',
   },
 
-  // —— 觉醒 ——
+  // —— 觉醒 / EX ——
+  // 魔狱血刹（一觉）：一段开 65s 血气剑域 + 开域冲击（10.2354）；再次按键脱手砸剑 8 段穿刺 + 终结血爆（总 4.20% = 420 伤害）
   {
     id: BZ.moyuXuesha,
     name: '魔狱血刹',
     type: 'buff',
-    frame: { startup: 10, active: 2, recovery: 24, hits: 22, hitInterval: 5, cancelFrom: 20, cancelInto: ['jump'] },
-    cooldownTicks: 140 * S,
+    frame: { startup: 10, active: 3, recovery: 16, hits: 1, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 120 * S,
     mpCost: 200,
     selfBuffId: BZ_BUFF.moyuXuesha,
-    superArmorTicks: 160,
-    hit: { damageFlat: fx(12.59), damageType: 'fixed', hitstopTicks: 1, hitstunTicks: 10, knockbackDistance: 0 },
-    range: { reach: 100, depth: 80, z0: 0, z1: 100 },
-    source: 'S02 魔狱血刹 LV8（CD ※；演出简化：开形态 + 捶地 22 段同一次施放）',
+    superArmorTicks: 30,
+    hit: { damageFlat: 10.2354, damageType: 'fixed', hitstopTicks: 4, hitstunTicks: 20, launchHeight: 55, knockbackDistance: 20, superArmorBreak: 100 },
+    range: { reach: 150, depth: 110, z0: 0, z1: 110, offset: -35 },
+    source: '重构规格 §2.2/§3.1 魔狱血刹（一段开 65s 血域 + 冲击 10.2354；二段脱手砸剑 8×2.5588 + 20.4707，总 420 伤害）',
   },
+  // 灭魂之手（60EX）：无论是否抓到均完整执行 + 1s 无敌（3.10% = 310 伤害）
   {
     id: BZ.miehunZhishou,
     name: '灭魂之手',
     type: 'grab',
-    frame: { startup: 5, active: 2, recovery: 18, hits: 8, hitInterval: 7, cancelFrom: 12 },
-    cooldownTicks: 20 * S,
+    frame: { startup: 5, active: 2, recovery: 18, hits: 8, hitInterval: 7, cancelFrom: 58, cancelInto: ['skill', 'jump'] },
+    cooldownTicks: 18 * S,
     mpCost: 60,
-    hit: { damageFlat: fx(5.61), damageType: 'fixed', hitstopTicks: 2, hitstunTicks: 20, knockbackDistance: 0, grabTicks: 40 },
-    range: { reach: 60, depth: 44, z0: 0, z1: 90 },
-    source: 'S02 灭魂之手 LV14（吸取 5 段 + 喷发 3 段；帧数据 ※）',
+    superArmorTicks: 60,
+    invulnerableTicks: 60,
+    hit: { damageFlat: 1.8897, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 20, knockbackDistance: 0, grabTicks: 40, superArmorBreak: 80 },
+    range: { reach: 88, depth: 60, z0: 0, z1: 94 },
+    source: '重构规格 §2.2/§3.1 灭魂之手（吸取 5×1.8897 + 喷发 3×9.4416，完整执行 + 1s 无敌，总 310 伤害）',
   },
+  // 血气爆发（70EX，大怒气）：1 秒 4 次持续 5 秒（20 段喷发）+ 第 21 段终结冲击波，温和浮空不顶飞（3.70% = 370 伤害）
   {
     id: BZ.xueqiBaofa,
     name: '血气爆发',
     type: 'area',
-    frame: { startup: 8, active: 2, recovery: 20, cancelFrom: 14 },
-    cooldownTicks: 30 * S,
+    frame: { startup: 8, active: 2, recovery: 18, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 25 * S,
     mpCost: 80,
-    area: { radius: 170, ticks: 5 * S, hitInterval: 15, z0: 0, z1: 120 },
-    hit: { damageFlat: fx(6.31), damageType: 'fixed', hitstopTicks: 2, hitstunTicks: 14, knockbackDistance: 0 },
+    area: { radius: 195, ticks: 21 * 15, hitInterval: 15, z0: 0, z1: 165 },
+    hit: { damageFlat: 1.8402, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 18, launchHeight: 0, knockbackDistance: 2 },
     superArmorTicks: 30,
-    source: 'S02 血气爆发 LV8（CD ※；无嗜血 2s ※）',
+    source: '重构规格 §2.2 血气爆发（1 秒 4 次持续 5 秒：20×1.8402 温和托浮 + 8.2796 终结冲击波，总 370 伤害）',
   },
+  // 浴血之怒（75 二觉）：以自身为中心全屏级超范围单段血气核爆（半径 460px，原版 3.3 倍，满血扣 10% 后精准 310 = 3.10%）
   {
     id: BZ.yuxueZhinu,
     name: '浴血之怒',
     type: 'area',
-    frame: { startup: 10, active: 2, recovery: 18 },
-    cooldownTicks: 20 * S,
+    frame: { startup: 10, active: 2, recovery: 18, cancelFrom: 20, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 25 * S,
     mpCost: 100,
-    range: { reach: 800, depth: 240, z0: 0, z1: 120 },
-    area: { radius: 130, ticks: 1, hitInterval: 1, z0: 0, z1: 120 },
-    hit: { damageFlat: fx(83.6), damageType: 'fixed', hitstopTicks: 10, hitstunTicks: 30, knockbackDistance: 80, knockdownTicks: 30, debuffId: BZ_BUFF.bleedYuxue },
-    source: 'S02/S31 浴血之怒 LV6（攻击距离 400px ※；帧数据 ※）',
+    area: { radius: 460, ticks: 1, hitInterval: 1, z0: 0, z1: 220, followCaster: true, hitOncePerTarget: true },
+    hit: {
+      damageFlat: 32.8463,
+      damageType: 'fixed',
+      hitstopTicks: 6,
+      hitstunTicks: 28,
+      launchHeight: 92,
+      knockbackDistance: 80,
+      knockdownTicks: 45,
+      superArmorBreak: 160,
+      debuffId: BZ_BUFF.bleedYuxue,
+    },
+    superArmorTicks: 28,
+    source: '重构规格 §2.2 浴血之怒（全屏级自身中心半径 460px 单段血气核爆，满血扣 10% 后精准 310 伤害，出血 +15%，失血每 1% +1.5%）',
   },
+  // 魔煞血陨（80 二觉）：高空召唤巨型血陨砸落前方 240px → 1.25 秒高频 12 段压制 + 三段递进陨爆（基础 3.50% = 350 伤害，蓄力 +45%）
   {
     id: BZ.moshaXueyun,
     name: '魔煞血陨',
     type: 'area',
-    frame: { startup: 8, active: 2, recovery: 20 },
-    cooldownTicks: 45 * S,
+    frame: { startup: 8, active: 2, recovery: 18, cancelFrom: 18, cancelInto: ['attack', 'skill', 'jump'] },
+    cooldownTicks: 40 * S,
     mpCost: 150,
-    range: { reach: 480, depth: 300, z0: 0, z1: 140 },
-    area: { radius: 170, ticks: 225, hitInterval: 15, z0: 0, z1: 140 },
+    range: { reach: 480, depth: 300, z0: 0, z1: 150 },
+    area: { radius: 190, ticks: 75, hitInterval: 5, z0: 0, z1: 150 },
     charge: { maxTicks: 90, damageBonusPctPerTick: 0.5 },
     superArmorTicks: 100,
-    hit: { damageFlat: fx(16.82), damageType: 'fixed', hitstopTicks: 2, hitstunTicks: 16, knockbackDistance: 0 },
-    source: 'S02/S31 魔煞血陨 LV3（蓄力 +45% ※ / 血球 12 段 ※；压制 = 持续硬直）',
+    hit: { damageFlat: 1.7195, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 16, knockbackDistance: 0 },
+    source: '重构规格 §2.2 魔煞血陨（高空血陨砸地 12×1.7195 高频压制 + 6.1910/6.8791/8.9431，总 350 伤害，蓄力 +45%）',
   },
+  // 血魔·弑天（85 二觉）：化身血魔突进 320px 拖拽 5 段 + 血气大爆炸 + 眩晕血球（基础 4.50% = 450 伤害，蓄力 +10%）
   {
     id: BZ.xuemoShitian,
     name: '血魔·弑天',
     type: 'dash',
     frame: { startup: 10, active: 2, recovery: 26, hits: 7, hitInterval: 9, cancelFrom: 20, cancelInto: ['jump'] },
-    cooldownTicks: 180 * S,
+    cooldownTicks: 150 * S,
     mpCost: 300,
     dash: { distance: 320, frames: 30 },
     charge: { maxTicks: 90, damageBonusPctPerTick: 10 / 90 },
     superArmorTicks: 110,
-    hit: { damageFlat: fx(23.07), damageType: 'fixed', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 20 },
-    // 突进段拖拽敌人：判定框同时覆盖身后 74px（刚穿过的敌人）与身前 106px
-    range: { reach: 180, depth: 60, z0: 0, z1: 100, offset: -90 },
-    source: 'S02/S31 血魔·弑天 LV1（蓄力 1.5s +10%；帧数据 ※）',
+    hit: { damageFlat: 4.6335, damageType: 'fixed', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 },
+    range: { reach: 180, depth: 66, z0: 0, z1: 100, offset: -90 },
+    source: '重构规格 §2.2 血魔·弑天（5×4.6335 + 30.1205 + 1.5445，总 450 伤害，蓄力 +10%）',
   },
 ];
 
@@ -752,8 +918,13 @@ export const BERSERKER_DOUBLE_BLADE_SKILLS: readonly SkillDef[] = (Object.entrie
 
 export const BERSERKER_ALL_SKILL_DEFS: readonly SkillDef[] = [...BERSERKER_SKILLS, ...BERSERKER_DOUBLE_BLADE_SKILLS];
 
-/** 学习等级 / SP / 一期优先级（技能面板与存档用；berserker.md §2 / §3） */
+/** 学习等级 / SP / 一期优先级（技能面板与存档用；22 个主动 = 5 共通 + 17 职业/觉醒） */
 export const BERSERKER_SKILL_META: Readonly<Record<string, { learnLv: number; maxLv: number; sp: number; priority: 'P0' | 'P1' | 'P2' }>> = {
+  [BZ.uppercut]: { learnLv: 1, maxLv: 10, sp: 15, priority: 'P0' },
+  [BZ.triple]: { learnLv: 5, maxLv: 20, sp: 15, priority: 'P0' },
+  [BZ.silver]: { learnLv: 10, maxLv: 20, sp: 20, priority: 'P1' },
+  [BZ.backstep]: { learnLv: 1, maxLv: 1, sp: 0, priority: 'P0' },
+  [BZ.block]: { learnLv: 15, maxLv: 10, sp: 15, priority: 'P1' },
   [BZ.bengshan]: { learnLv: 10, maxLv: 38, sp: 20, priority: 'P0' },
   [BZ.shizijian]: { learnLv: 15, maxLv: 36, sp: 25, priority: 'P1' },
   [BZ.xuezhiKuangbao]: { learnLv: 20, maxLv: 23, sp: 30, priority: 'P0' },
@@ -765,38 +936,42 @@ export const BERSERKER_SKILL_META: Readonly<Record<string, { learnLv: number; ma
   [BZ.daxi]: { learnLv: 35, maxLv: 26, sp: 35, priority: 'P0' },
   [BZ.xuejian]: { learnLv: 40, maxLv: 23, sp: 40, priority: 'P0' },
   [BZ.dabeng]: { learnLv: 45, maxLv: 21, sp: 50, priority: 'P0' },
-  [BZ.moyuXuesha]: { learnLv: 50, maxLv: 8, sp: 100, priority: 'P1' },
+  [BZ.moyuXuesha]: { learnLv: 50, maxLv: 8, sp: 100, priority: 'P0' },
   [BZ.miehunZhishou]: { learnLv: 60, maxLv: 14, sp: 60, priority: 'P0' },
-  [BZ.xueqiBaofa]: { learnLv: 70, maxLv: 8, sp: 70, priority: 'P1' },
+  [BZ.xueqiBaofa]: { learnLv: 70, maxLv: 8, sp: 70, priority: 'P0' },
   [BZ.yuxueZhinu]: { learnLv: 75, maxLv: 6, sp: 80, priority: 'P0' },
   [BZ.moshaXueyun]: { learnLv: 80, maxLv: 3, sp: 100, priority: 'P0' },
   [BZ.xuemoShitian]: { learnLv: 85, maxLv: 1, sp: 500, priority: 'P0' },
 };
 
 // ---------------------------------------------------------------------------
-// 默认键位（槽位页）。14 格 = [普攻 X, 快捷栏 1 = 1 2 3 4 5 6, 快捷栏 2 = 7 8 9 0 - =, 指令槽 Z]
-// （工程默认键位 = src/sim/combat/skills.ts 的 SLOT_KEYS，2026-12-08 由 A S D F G H / Q W E R T Y 切成数字栏，键位可改、槽位不变）。
-// berserker.md 没有「默认键位」列，下面是 ※ 设计值（依据与备选见 berserker.md §6.2）：
-//   · 17 个主动 = 13 个输出技 + 4 个 buff；13 格正好放满输出技 → 默认「输出页」一页打完全部输出技能；
-//   · 两页的第 0 格与第 1–6 格（键 1–6）、第 13 格（Z）完全相同（肌肉记忆不变）；第 7–12 格（键 7 8 9 0 - =）输出页放
-//     觉醒大技能，血气页换成 4 个 buff + 两个抓取；
-//   · 同一行按冷却由短到长排；Z（指令槽）放 CD 最长的觉醒技之一、最少按的魔狱血刹。
-// 全部主动技能至少在一页出现、页内不重复、13 格填满（测试守护）；切页键位由表现层绑定。
+// 默认键位（重构规格 §5：鬼剑士固定 Z 上挑 / X 普攻 / C 跳跃；两页各 8 格清爽排版）
 // ---------------------------------------------------------------------------
 
-/** 一页必须是 SLOT_COUNT 格且第 0 格是普攻（定义期校验：手填 14 项时错位会立刻抛错，而不是静默换键） */
-function slotPage(...rest: readonly (string | null)[]): SkillSlots {
-  if (rest.length !== SLOT_COUNT) throw new Error(`berserker: 技能页应为 ${SLOT_COUNT} 格，实际 ${rest.length}`);
-  if (rest[0] !== BZ.basic1) throw new Error('berserker: 技能页第 0 格必须是普通攻击');
-  return rest;
+/** 构造 14 格槽位页：槽 0 = 普攻 X，槽 1..8 = 本页 8 技能，槽 9..12 = null，槽 13(Z) = 上挑 */
+function slotPage(...skills: readonly (string | null)[]): SkillSlots {
+  const slots: (string | null)[] = new Array<string | null>(SLOT_COUNT).fill(null);
+  slots[0] = BZ.basic1;
+  for (let i = 0; i < skills.length; i++) {
+    if (i + 1 >= COMMAND_SLOT) throw new Error(`berserker: 快捷栏技能过多（最多 ${COMMAND_SLOT - 1} 个）`);
+    slots[i + 1] = skills[i] ?? null;
+  }
+  slots[COMMAND_SLOT] = BZ.uppercut;
+  return slots;
 }
 
+/**
+ * 双页槽位（保持键名 damage / blood 兼容外部引用）：
+ *   - damage（「血气页」默认）：X 普攻 / 1 崩山击 / 2 十字斩 / 3 噬魂之手 / 4 怒气爆发 / 5 血气之刃 / 6 嗜魂封魔斩 / 7 崩山裂地斩 / 8 死亡抗拒 / Z 上挑
+ *   - blood（「觉醒页」）：X 普攻 / 1 三段斩 / 2 银光落刃 / 3 灭魂之手 / 4 血气爆发 / 5 浴血之怒 / 6 魔煞血陨 / 7 魔狱血刹 / 8 血魔·弑天 / Z 上挑
+ */
 export const BERSERKER_SLOT_PAGES: Readonly<Record<'damage' | 'blood', SkillSlots>> = {
-  /** 输出页（默认）：1 崩山击 / 2 十字斩 / 3 怒气爆发 / 4 血气之刃 / 5 崩山裂地斩 / 6 嗜魂封魔斩 / 7 噬魂之手 / 8 灭魂之手 / 9 血气爆发 / 0 浴血之怒 / - 魔煞血陨 / = 血魔·弑天 / Z 魔狱血刹 */
-  damage: slotPage(BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, BZ.shihunZhishou, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.xuemoShitian, BZ.moyuXuesha),
-  /** 血气页：键 1–6、Z 同输出页；7 暴走 / 8 血之狂暴 / 9 嗜血 / 0 死亡抗拒 / - 噬魂之手 / = 灭魂之手 */
-  blood: slotPage(BZ.basic1, BZ.bengshan, BZ.shizijian, BZ.nuqi, BZ.xuejian, BZ.dabeng, BZ.daxi, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue, BZ.siwangKangju, BZ.shihunZhishou, BZ.miehunZhishou, BZ.moyuXuesha),
+  damage: slotPage(BZ.bengshan, BZ.shizijian, BZ.shihunZhishou, BZ.nuqi, BZ.xuejian, BZ.daxi, BZ.dabeng, BZ.siwangKangju),
+  blood: slotPage(BZ.triple, BZ.silver, BZ.miehunZhishou, BZ.xueqiBaofa, BZ.yuxueZhinu, BZ.moshaXueyun, BZ.moyuXuesha, BZ.xuemoShitian),
 };
+
+/** 不在技能页但保留在注册表中的页外功能技与常驻 Buff（对标 SWORDMASTER_OFF_PAGE_SKILL_IDS） */
+export const BERSERKER_OFF_PAGE_SKILL_IDS: readonly string[] = [BZ.backstep, BZ.block, BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue];
 
 /** 切到下一页（循环），给表现层的切页键用 */
 export const BERSERKER_SLOT_PAGE_ORDER: readonly (keyof typeof BERSERKER_SLOT_PAGES)[] = ['damage', 'blood'];
@@ -815,11 +990,11 @@ export function berserkerSlotPageSkillIds(): string[] {
 export const BERSERKER_SLOTS: SkillSlots = BERSERKER_SLOT_PAGES.damage;
 export const BERSERKER_BASIC = BZ.basic1;
 
-/** 进本自动施放的 buff（berserker.md §5：暴走 → 血之狂暴 → 嗜血，可关闭） */
+/** 进本自动常驻的三大核心 Buff（重构规格 §1.1：暴走 / 血之狂暴 / 嗜血） */
 export const BERSERKER_OPENING_BUFFS: readonly string[] = [BZ.baozou, BZ.xuezhiKuangbao, BZ.shixue];
 
 // ---------------------------------------------------------------------------
-// 角色条目（供注册表 index.ts 的 berserker 条目替换；id 不改）
+// 角色条目（id 不改）
 // ---------------------------------------------------------------------------
 
 export interface BerserkerDef extends Omit<CharacterDef, 'stub' | 'baseStats'> {
@@ -848,17 +1023,17 @@ export const BERSERKER: BerserkerDef = {
   awakening2Name: '帝血弑天',
   weapons: ['巨剑', '太刀', '钝器'],
   armorType: '重甲',
-  greybox: { body: 0xe5484d, dark: 0x7a2326, accent: 0xffb3b5 },
+  greybox: { body: 0xd8202a, dark: 0x1f0507, accent: 0xff4d5a },
   baseStats: BERSERKER_BASE_STATS,
   skillIds: BERSERKER_SKILL_IDS,
   stub: false,
   panel70: GRADUATION_TEMPLATES.berserker,
   passiveIds: BERSERKER_PASSIVES.map((passive) => passive.id),
-  notes: '数值与技能按 docs/design/70/characters/berserker.md 实现（S02，高）；帧数据 / MP / 标 ※ 的 CD 为设计值。行为见 src/sim/skills/berserker。',
+  notes: '数值与机制按 docs/design/70/berserker-rebalance-spec.md 实现（Boss 10,000 血 40% 定标、常驻 Buff、纯血红色系、Z 上挑 / X 普攻 / C 跳跃）。',
 };
 
 // ---------------------------------------------------------------------------
-// 训练场配置（表现层用它生成英雄）：毕业模板 block + 常驻被动层
+// 训练场配置：毕业模板 block + 常驻被动层
 // ---------------------------------------------------------------------------
 
 /** 被动数值读取（一期全部按满级） */
@@ -880,6 +1055,6 @@ export const BERSERKER_BLOCK: StatBlock = withLayer(GRADUATION_BLOCKS.berserker,
 export const BERSERKER_TRAINING = {
   name: '狂战士（灰盒·训练场）',
   slots: BERSERKER_SLOTS,
-  /** 实体出生属性（含 block）：面板物攻 = round(680×1.18) × (1 + 2360/250) ≈ 8373；HP 26000 / MP 8000；物暴 35%；属强 火 60 */
+  /** 实体出生属性（含 block）：面板物攻 = round(680×1.18) × (1 + 2360/250) = 8373；HP 26000 / MP 8000；物暴 35%；属强 火 60 */
   stats: entityStatsFromBlock(BERSERKER_BLOCK),
 } as const;

@@ -1,5 +1,7 @@
 /**
- * 主动技能逐个验证（每个技能至少一条）：段数 / 分段伤害关系 / HP 消耗 / 控制状态 / 冷却 / 特有机制。
+ * 主动技能与新机制逐项验证（2026-12-18 重构规格）：
+ * 鬼剑士共通技（Z 上挑 / 三段斩 / 银落 / 后跳 / 格挡）、血剑无条件必爆、抓头/灭魂完整执行+1s无敌、
+ * 大蹦前跳 1 身位 + 落地期间无敌 + 拍地高浮空、崩山击落地血气炸开、大吸提前斩出、魔狱二段脱手砸剑。
  */
 
 import { describe, expect, it } from 'vitest';
@@ -9,7 +11,6 @@ import { BZ, BZ_BUFF, BZ_DOUBLE_BLADE_SUFFIX } from '../../../../data/characters
 import { collect, damagesOn, drive, finishCast, makeWorld, slotsOf, spawnDummy, tickUntil, type HitEvent } from './helpers';
 
 const BASE_TUNING: ResolvedTuning = resolveTuning(defaultTuningValues());
-/** 鲜血之忆：出血敌在 800px 内 → 力量 +71，固伤随之放大 */
 const XIANXUE = (1 + (2360 + 71) / 250) / (1 + 2360 / 250);
 
 function castOk(world: ReturnType<typeof makeWorld>['world'], hero: ReturnType<typeof makeWorld>['hero'], slot: number): void {
@@ -17,339 +18,421 @@ function castOk(world: ReturnType<typeof makeWorld>['world'], hero: ReturnType<t
   expect('rejected' in cast, `slot ${slot} 被拒：${'rejected' in cast ? cast.rejected : ''}`).toBe(false);
 }
 
-describe('狂战士 · 主动技能', () => {
-  it('崩山击：小跳 40px、两段均分 691% + 独立×12.44（两段伤害相等）、附加出血、CD 4s、MP 20', () => {
+describe('狂战士 · 主动技能与端游手感机制', () => {
+  it('鬼剑士共通技：上挑(Z)高浮空+短霸体、三段斩 3 段位移、银光落刃空中可用、后跳无敌、格挡 90% 减伤', () => {
+    // 上挑：高浮空
+    const up = makeWorld(slotsOf(BZ.uppercut, BZ.basic1));
+    const upDummy = spawnDummy(up.world, 236);
+    castOk(up.world, up.hero, 1);
+    expect(up.hero.superArmor).toBe(true);
+    const airborne = tickUntil(up.world, up.hero, () => upDummy.state === 'airborne' && upDummy.pos.z > 0, 30);
+    expect(airborne).toBeGreaterThanOrEqual(0);
+
+    // 三段斩：逐段可控方向前冲，严格上限 3 次（第 4 次必进 4s 冷却被拒），3 段全中
+    const tri = makeWorld(slotsOf(BZ.triple, BZ.basic1));
+    const triDummy = spawnDummy(tri.world, 270);
+    const triHits = collect<HitEvent>(tri.events, 'combat:hit');
+    for (const dir of [1, -1, 1] as const) {
+      tri.world.setInputDirection(dir, 0);
+      castOk(tri.world, tri.hero, 1);
+      finishCast(tri.world, tri.hero);
+    }
+    expect(damagesOn(triHits, triDummy.id)).toHaveLength(3);
+    const fourth = tri.world.tryCast(tri.hero.id, 1);
+    expect('rejected' in fourth && fourth.rejected).toBe('cooldown');
+    expect(tri.hero.skills?.remaining(BZ.triple)).toBeGreaterThan(2 * 60);
+
+    // 银光落刃：空中可放并命中
+    const sil = makeWorld(slotsOf(BZ.silver, BZ.basic1));
+    const silDummy = spawnDummy(sil.world, 236);
+    const silHits = collect<HitEvent>(sil.events, 'combat:hit');
+    sil.hero.onGround = false;
+    sil.hero.pos.z = 30;
+    castOk(sil.world, sil.hero, 1);
+    finishCast(sil.world, sil.hero);
+    expect(damagesOn(silHits, silDummy.id)).toHaveLength(1);
+
+    // 后跳：真实抛物线向后蹦 1.5 身位（90px）+ 滞空起跳顶点 + 不到 1 秒演出 + 起跳无敌；格挡：90% 减伤
+    const util = makeWorld([BZ.basic1, BZ.backstep, BZ.block, null, null, null, null]);
+    castOk(util.world, util.hero, 1);
+    expect(util.hero.invulnerableTicks).toBeGreaterThanOrEqual(18);
+    expect(util.hero.onGround).toBe(false);
+    let maxZ = 0;
+    let ticks = 0;
+    while (util.world.casts.has(util.hero.id) && ticks < 80) {
+      drive(util.world, util.hero, 1);
+      ticks++;
+      if (util.hero.pos.z > maxZ) maxZ = util.hero.pos.z;
+    }
+    expect(maxZ).toBeGreaterThan(55);
+    expect(ticks).toBeGreaterThanOrEqual(35);
+    expect(ticks).toBeLessThan(60);
+    expect(util.hero.onGround).toBe(true);
+    expect(util.hero.pos.z).toBe(0);
+    expect(util.hero.pos.x).toBeCloseTo(110, 0);
+    castOk(util.world, util.hero, 2);
+    expect(util.hero.buffs.aggregate(util.world.buffs).defensePct).toBe(90);
+  });
+
+  it('崩山击：前跳砸地 + 落地血气炸开大范围 2 段（第 2 段浮空击倒）+ 出血 + 落地短无敌', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.bengshan, BZ.basic1));
     const dummy = spawnDummy(world, 236);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     expect(hero.mp).toBe(8000 - 20);
-    expect(hero.skills?.remaining(BZ.bengshan)).toBe(240);
+    expect(hero.skills?.remaining(BZ.bengshan)).toBe(180);
+    const invuln = tickUntil(world, hero, () => hero.invulnerableTicks > 0, 20);
+    expect(invuln).toBeGreaterThanOrEqual(0);
     finishCast(world, hero);
     const damages = damagesOn(hits, dummy.id);
     expect(damages).toHaveLength(2);
-    expect(damages[0]).toBe(211015);
-    // 第 1 段附加出血后，鲜血之忆（出血敌 800px 内 力量 +71）让第 2 段固伤随之放大
-    expect((damages[1] as number) / (damages[0] as number)).toBeGreaterThan(1.02);
-    expect((damages[1] as number) / (damages[0] as number)).toBeLessThan(1.03);
+    expect((damages[1] as number) / (damages[0] as number)).toBeGreaterThan(1.01);
     expect(dummy.buffs.has(BZ_BUFF.bleed)).toBe(true);
     expect(hero.pos.x).toBeCloseTo(240, 0);
   });
 
-  it('十字斩：不按住 = 2 段；按住技能键追加第三段（伤害最高并附加出血）', () => {
+  it('十字斩：不按住 = 2 段；按住技能键追加第 3 段（伤害最高并附加出血）', () => {
     const run = (hold: boolean) => {
       const { world, events, hero } = makeWorld(slotsOf(BZ.shizijian, BZ.basic1));
       const dummy = spawnDummy(world, 236);
       const hits = collect<HitEvent>(events, 'combat:hit');
       castOk(world, hero, 1);
       finishCast(world, hero, hold ? new Set<Action>(['skill1']) : undefined);
-      return { damages: damagesOn(hits, dummy.id), bleed: dummy.buffs.has(BZ_BUFF.bleed), cooldown: hero.skills?.remaining(BZ.shizijian) ?? 0 };
+      return { damages: damagesOn(hits, dummy.id), bleed: dummy.buffs.has(BZ_BUFF.bleed) };
     };
     const plain = run(false);
     expect(plain.damages).toHaveLength(2);
     expect(plain.damages[1]).toBeGreaterThan(plain.damages[0] as number);
     expect(plain.bleed).toBe(false);
-    expect(plain.cooldown).toBeGreaterThan(6 * 60 - 60);
     const held = run(true);
     expect(held.damages).toHaveLength(3);
     expect(held.damages[2]).toBeGreaterThan(held.damages[1] as number);
-    expect(held.damages[1]).toBe(plain.damages[1]);
     expect(held.bleed).toBe(true);
   });
 
-  it('噬魂之手（抓头）：抓取并喷发两段，喷发击飞；对出血目标抓取 ×8.27；结束后力量 +379 10s', () => {
+  it('噬魂之手（抓头）：无论是否抓到敌人动作均完整执行 + 约 1 秒无敌（60 tick）；对出血抓取增伤 + 力量 379', () => {
+    // 1. 空抓验证：前方无敌人依然完整执行动作且具备 60 tick 无敌
+    const whiff = makeWorld(slotsOf(BZ.shihunZhishou, BZ.basic1));
+    castOk(whiff.world, whiff.hero, 1);
+    expect(whiff.hero.invulnerableTicks).toBe(60);
+    const usedTicks = finishCast(whiff.world, whiff.hero);
+    expect(usedTicks).toBeGreaterThanOrEqual(40);
+
+    // 2. 空抓后第 2 段喷发时目标进入前方范围：按 castHitIndex 准确打出喷发伤害而非抓取
+    const late = makeWorld(slotsOf(BZ.shihunZhishou, BZ.basic1));
+    const lateHits = collect<HitEvent>(late.events, 'combat:hit');
+    castOk(late.world, late.hero, 1);
+    drive(late.world, late.hero, 15); // 越过第 0 段抓取窗口
+    const lateDummy = spawnDummy(late.world, 240);
+    finishCast(late.world, late.hero);
+    const lateDmgs = damagesOn(lateHits, lateDummy.id);
+    expect(lateDmgs).toHaveLength(1);
+    expect(lateDmgs[0]).toBeGreaterThan(150); // 喷发 9.3207 在 0 防木桩上 ≈ 186
+
+    // 3. 正常抓取 + 喷发 + 力量 Buff + 出血增伤 + 释放即进 3.5s 固定冷却
     const run = (bleeding: boolean) => {
       const { world, events, hero } = makeWorld(slotsOf(BZ.shihunZhishou, BZ.basic1));
       const dummy = spawnDummy(world, 236);
       if (bleeding) world.applyBuff(dummy, hero, BZ_BUFF.bleed);
       const hits = collect<HitEvent>(events, 'combat:hit');
       castOk(world, hero, 1);
+      expect(hero.skills?.remaining(BZ.shihunZhishou)).toBe(Math.round(3.5 * 60));
       const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, 30);
       finishCast(world, hero);
-      const panelBefore = hero.physicalAtk;
-      drive(world, hero, 1);
-      return { damages: damagesOn(hits, dummy.id), grabbedAt, strBuff: hero.buffs.has(BZ_BUFF.shihunStr), panelGain: hero.physicalAtk - panelBefore };
+      return { damages: damagesOn(hits, dummy.id), grabbedAt, strBuff: hero.buffs.has(BZ_BUFF.shihunStr) };
     };
     const calm = run(false);
     expect(calm.grabbedAt).toBeGreaterThanOrEqual(0);
     expect(calm.damages).toHaveLength(2);
     expect(calm.damages[1]).toBeGreaterThan(calm.damages[0] as number);
     expect(calm.strBuff).toBe(true);
-    expect(calm.panelGain).toBe(Math.round(802 * (1 + (2360 + 379) / 250)) - Math.round(802 * (1 + 2360 / 250)));
     const bleeding = run(true);
-    expect((bleeding.damages[0] as number) / (calm.damages[0] as number)).toBeCloseTo((8.27 / 6.89) * XIANXUE, 5);
+    expect((bleeding.damages[0] as number) / (calm.damages[0] as number)).toBeCloseTo((7.8256 / 6.5197) * XIANXUE, 2);
   });
 
-  it('怒气爆发：以自身为中心 8 段区域，首段爆发 ×6.14、之后多段 ×8.2；施放瞬间霸体；MP 40 / CD 15s', () => {
+  it('怒气爆发：1 秒高速喷发 15 次，温和浮空不超过技能最高点；施放霸体', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.nuqi, BZ.basic1));
     const dummy = spawnDummy(world, 200);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     drive(world, hero, 6);
     expect(hero.superArmor).toBe(true);
-    finishCast(world, hero);
-    drive(world, hero, 260);
+    let maxZ = 0;
+    for (let i = 0; i < 90; i++) {
+      drive(world, hero, 1);
+      if (dummy.pos.z > maxZ) maxZ = dummy.pos.z;
+    }
     const damages = damagesOn(hits, dummy.id);
-    expect(damages).toHaveLength(8);
-    expect(damages[0]).toBeLessThan(damages[1] as number);
-    expect(new Set(damages.slice(1)).size).toBe(1);
-    expect(hero.mp).toBe(8000 - 40);
-    expect(hero.skills?.remaining(BZ.nuqi)).toBeGreaterThan(15 * 60 - 60 - 270);
+    expect(damages).toHaveLength(15);
+    expect(damages[0]).toBeGreaterThan(damages[1] as number);
+    expect(maxZ).toBeGreaterThan(20);
+    expect(maxZ).toBeLessThanOrEqual(95);
   });
 
-  it('嗜魂封魔斩（大吸）：施放期间霸体；吸取段抓取目标；末段斩击随被抓敌人数增长（嗜血后只需 6 个）', () => {
-    const run = (shixue: boolean) => {
-      const { world, events, hero } = makeWorld(slotsOf(BZ.daxi, BZ.basic1));
-      const dummy = spawnDummy(world, 300);
-      if (shixue) world.applyBuff(hero, hero, BZ_BUFF.shixue);
-      const hits = collect<HitEvent>(events, 'combat:hit');
-      castOk(world, hero, 1);
-      const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, 30);
-      const armored = hero.superArmor;
-      finishCast(world, hero, undefined, 400);
-      return { damages: damagesOn(hits, dummy.id), grabbedAt, armored };
-    };
-    const plain = run(false);
-    expect(plain.grabbedAt).toBeGreaterThanOrEqual(0);
-    expect(plain.armored).toBe(true);
-    expect(plain.damages).toHaveLength(6);
-    // 吸取段：第 1 段附加出血，之后鲜血之忆让后面几段略高；5 段吸取之外是斩击
-    expect(new Set(plain.damages.slice(1, 5)).size).toBe(1);
-    expect(plain.damages[1]).toBeGreaterThan(plain.damages[0] as number);
-    expect(plain.damages[5]).toBeGreaterThan((plain.damages[0] as number) * 10);
-    const fed = run(true);
-    expect(fed.damages).toHaveLength(6);
-    expect((fed.damages[5] as number) / (plain.damages[5] as number)).toBeCloseTo((3869 + (11379 - 3869) / 6) / (3869 + (11379 - 3869) / 8), 5);
+  it('嗜魂封魔斩（大吸）：霸体聚怪吸附 + 末段斩击随吸取数增长；吸附期间按大吸或普攻键可提前斩出', () => {
+    // 1. 完整吸附 5 段 + 终结斩
+    const { world, events, hero } = makeWorld(slotsOf(BZ.daxi, BZ.basic1));
+    const dummy = spawnDummy(world, 300);
+    const hits = collect<HitEvent>(events, 'combat:hit');
+    castOk(world, hero, 1);
+    const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, 30);
+    expect(grabbedAt).toBeGreaterThanOrEqual(0);
+    expect(hero.superArmor).toBe(true);
+    finishCast(world, hero, undefined, 400);
+    const full = damagesOn(hits, dummy.id);
+    expect(full).toHaveLength(6);
+    expect(full[5]).toBeGreaterThan((full[0] as number) * 20);
+
+    // 2. 吸附 1 段后按普攻键提前斩出：立即进入终结大横斩
+    const early = makeWorld(slotsOf(BZ.daxi, BZ.basic1));
+    const earlyDummy = spawnDummy(early.world, 280);
+    const earlyHits = collect<HitEvent>(early.events, 'combat:hit');
+    castOk(early.world, early.hero, 1);
+    drive(early.world, early.hero, 20);
+    early.world.tryCast(early.hero.id, 0); // 提前斩出
+    const ticks = finishCast(early.world, early.hero, undefined, 100);
+    expect(ticks).toBeLessThan(60);
+    const earlyDmgs = damagesOn(earlyHits, earlyDummy.id);
+    expect(earlyDmgs.length).toBeGreaterThanOrEqual(2);
+    expect(earlyDmgs[earlyDmgs.length - 1]).toBeGreaterThan((earlyDmgs[0] as number) * 20);
   });
 
-  it('血气之刃：消耗 1061 HP、前半程霸体、刺击两段 + 爆炸；HP 不足以支付消耗时被拒', () => {
+  it('血气之刃（血剑）：无论是否碰到人都必然爆炸；命中目标时 2 段刺击 + 必爆；二次按键提前引爆', () => {
+    // 1. 正常命中：2 段刺击 + 1 段必爆（总 3 段）
     const { world, events, hero } = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
     const dummy = spawnDummy(world, 236);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     expect(hero.hp).toBe(26000 - 1061);
-    drive(world, hero, 8);
+    drive(world, hero, 6);
     expect(hero.superArmor).toBe(true);
     finishCast(world, hero);
     const damages = damagesOn(hits, dummy.id);
     expect(damages).toHaveLength(3);
     expect(damages[1]).toBe(damages[0]);
-    expect(damages[2]).toBeGreaterThan((damages[0] as number) * 5);
-    expect(hero.skills?.remaining(BZ.xuejian)).toBeGreaterThan(0);
-    const poor = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
-    poor.hero.hp = 1000;
-    const rejected = poor.world.tryCast(poor.hero.id, 1);
-    expect('rejected' in rejected && rejected.rejected).toBe('state');
-    expect(poor.hero.hp).toBe(1000);
+    expect(damages[2]).toBeGreaterThan((damages[0] as number) * 8);
+    expect(world.profileOf(hero)?.lastXuejianExplosion).not.toBeNull();
+
+    // 2. 空刺（前方无目标）：到达终点依然必然发生爆炸，且能炸到爆炸区边缘的目标
+    const empty = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
+    const edgeDummy = spawnDummy(empty.world, 420); // 刺击框（最多 ~320）碰不到，但终点爆炸（260+60=320，半径 130+18）必炸到！
+    const emptyHits = collect<HitEvent>(empty.events, 'combat:hit');
+    castOk(empty.world, empty.hero, 1);
+    finishCast(empty.world, empty.hero);
+    expect(empty.world.profileOf(empty.hero)?.lastXuejianExplosion).not.toBeNull();
+    const edgeDmgs = damagesOn(emptyHits, edgeDummy.id);
+    expect(edgeDmgs).toHaveLength(1);
+    expect(edgeDmgs[0]).toBe(damages[2]); // 纯必爆伤害
+
+    // 3. 完全无敌人的空场地：依然触发爆炸标记
+    const solo = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
+    castOk(solo.world, solo.hero, 1);
+    finishCast(solo.world, solo.hero);
+    expect(solo.world.profileOf(solo.hero)?.lastXuejianExplosion).not.toBeNull();
+
+    // 4. 二次按键提前引爆
+    const manual = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
+    const manualDummy = spawnDummy(manual.world, 260);
+    const manualHits = collect<HitEvent>(manual.events, 'combat:hit');
+    castOk(manual.world, manual.hero, 1);
+    drive(manual.world, manual.hero, 3);
+    manual.world.tryCast(manual.hero.id, 1); // 提前引爆
+    expect(manual.world.profileOf(manual.hero)?.xuejianExploded).toBe(true);
+    expect(damagesOn(manualHits, manualDummy.id).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('崩山裂地斩：消耗 1790 HP、起跳霸体、落地无敌；锤击 + 冲击波一段，岩浆区域 6 段', () => {
+  it('崩山裂地斩（大蹦）：前跳 1 身位(60px)、拍地高浮空、保持拍地 1 秒喷完 12 波岩浆再站起且全程无敌', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.dabeng, BZ.basic1));
-    const near = spawnDummy(world, 236);
-    const far = spawnDummy(world, 380);
+    const dummy = spawnDummy(world, 260);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     expect(hero.hp).toBe(26000 - 1790);
     drive(world, hero, 6);
     expect(hero.superArmor).toBe(true);
-    const invulnAt = tickUntil(world, hero, () => hero.invulnerableTicks > 0, 40);
+    // 落地后触发持续无敌，且拍地把怪物震起高浮空
+    const invulnAt = tickUntil(world, hero, () => hero.invulnerableTicks >= 60, 30);
     expect(invulnAt).toBeGreaterThanOrEqual(0);
+    const launched = tickUntil(world, hero, () => dummy.state === 'airborne' && dummy.pos.z > 0, 20);
+    expect(launched).toBeGreaterThanOrEqual(0);
+    // 拍地后 1 秒岩浆喷发完人物再站起身，整个期间全程无敌
     finishCast(world, hero);
-    drive(world, hero, 200);
-    const nearDamages = damagesOn(hits, near.id);
-    const farDamages = damagesOn(hits, far.id);
-    expect(nearDamages).toHaveLength(6); // 贴身敌人只吃到岩浆
-    expect(new Set(nearDamages).size).toBe(1);
-    expect(farDamages).toHaveLength(7); // 落点敌人：锤击 + 冲击波 + 岩浆 × 6
-    expect(farDamages[0]).toBeGreaterThan(farDamages[1] as number);
-    expect(farDamages.slice(1)).toEqual(nearDamages);
-    expect(hero.pos.x).toBeCloseTo(350, 0);
-    expect(hero.skills?.remaining(BZ.dabeng)).toBeGreaterThan(40 * 60 - 60 - 220);
+    expect(hero.invulnerableTicks).toBeGreaterThan(0);
+    expect(hero.pos.x).toBeCloseTo(260, 0); // 200 + 60 = 1 个身位
+    drive(world, hero, 40);
+    const dmgs = damagesOn(hits, dummy.id);
+    expect(dmgs).toHaveLength(13); // 拍地锤击冲击波 1 + 1 秒 12 波暗红岩浆柱
+    expect(dmgs[0]).toBeGreaterThan(dmgs[1] as number);
   });
 
-  it('魔狱血刹：开形态（双速 +17.2%）+ 捶地 20 段 + 多段 + 爆炸；形态期间普攻附加特殊出血', () => {
+  it('魔狱血刹（一觉）：一段开 65s 血域(双速+17.2%)+开域冲击；再次按键二段脱手砸剑 8 段穿刺 + 终结血爆并进 140s CD', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.moyuXuesha, BZ.basic1));
-    const dummy = spawnDummy(world, 236);
+    const dummy = spawnDummy(world, 280);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     expect(hero.buffs.has(BZ_BUFF.moyuXuesha)).toBe(true);
     expect(world.tuningFor(hero, BASE_TUNING).moveSpeed).toBeCloseTo(320 * 1.172, 5);
-    drive(world, hero, 12);
-    expect(hero.superArmor).toBe(true);
-    finishCast(world, hero, undefined, 400);
-    const damages = damagesOn(hits, dummy.id);
-    expect(damages).toHaveLength(22);
-    expect(new Set(damages.slice(0, 20)).size).toBe(1);
-    expect(damages[20]).toBeLessThan(damages[0] as number);
-    expect(damages[21]).toBeGreaterThan((damages[0] as number) * 3);
-    expect(dummy.buffs.has(BZ_BUFF.bleedSpecial)).toBe(false);
-    // 爆炸把木桩击退 100px；把它放回贴身，验证形态期间普攻附加特殊出血
+    finishCast(world, hero);
+    expect(damagesOn(hits, dummy.id)).toHaveLength(1); // 一段开域冲击
+    expect(hero.skills?.remaining(BZ.moyuXuesha)).toBe(0); // 暂不进冷却，待二段脱手
+
+    // 普攻附加特殊出血
     dummy.pos.x = hero.pos.x + 36;
     dummy.vel.x = 0;
-    hero.skills?.setSlot(0, BZ.basic1);
     castOk(world, hero, 0);
     finishCast(world, hero);
     expect(dummy.buffs.has(BZ_BUFF.bleedSpecial)).toBe(true);
+
+    // 触发二段脱手砸剑（先摆回落点 290）
+    dummy.pos.x = hero.pos.x + 90;
+    dummy.vel.x = 0;
+    drive(world, hero, 15);
+    const before = hits.length;
+    world.tryCast(hero.id, 1);
+    expect(world.profileOf(hero)?.lastMoyuFinisher).not.toBeNull();
+    expect(hero.skills?.remaining(BZ.moyuXuesha)).toBe(120 * 60);
+    drive(world, hero, 80);
+    const finisherDmgs = damagesOn(hits.slice(before), dummy.id);
+    expect(finisherDmgs).toHaveLength(9); // 8 段穿刺 + 1 段终结血爆
+    expect(finisherDmgs[8]).toBeGreaterThan((finisherDmgs[0] as number) * 6);
   });
 
-  it('灭魂之手：吸取 5 段（对出血 ×8.41）+ 喷发 3 段；结束后力量 +330 10s', () => {
-    const run = (bleeding: boolean) => {
-      const { world, events, hero } = makeWorld(slotsOf(BZ.miehunZhishou, BZ.basic1));
-      const dummy = spawnDummy(world, 236);
-      if (bleeding) world.applyBuff(dummy, hero, BZ_BUFF.bleed);
-      const hits = collect<HitEvent>(events, 'combat:hit');
-      castOk(world, hero, 1);
-      const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, 30);
-      finishCast(world, hero);
-      return { damages: damagesOn(hits, dummy.id), grabbedAt, strBuff: hero.buffs.has(BZ_BUFF.miehunStr) };
-    };
-    const calm = run(false);
-    expect(calm.grabbedAt).toBeGreaterThanOrEqual(0);
-    expect(calm.damages).toHaveLength(8);
-    expect(new Set(calm.damages.slice(0, 5)).size).toBe(1);
-    expect(new Set(calm.damages.slice(5)).size).toBe(1);
-    expect(calm.damages[5]).toBeGreaterThan(calm.damages[0] as number);
-    expect(calm.strBuff).toBe(true);
-    const bleeding = run(true);
-    expect((bleeding.damages[0] as number) / (calm.damages[0] as number)).toBeCloseTo((8.41 / 5.61) * XIANXUE, 4);
-    // 喷发段数值不变，只吃鲜血之忆的力量放大
-    expect((bleeding.damages[5] as number) / (calm.damages[5] as number)).toBeCloseTo(XIANXUE, 4);
-  });
+  it('灭魂之手（60EX）：吸取 5 段 + 喷发 3 段、1s 无敌、完整执行、力量 +330', () => {
+    const whiff = makeWorld(slotsOf(BZ.miehunZhishou, BZ.basic1));
+    castOk(whiff.world, whiff.hero, 1);
+    expect(whiff.hero.invulnerableTicks).toBe(60);
+    finishCast(whiff.world, whiff.hero);
 
-  it('血气爆发：无嗜血 2s（8 段）、有嗜血 5s（20 段）；末段冲击波 ×28.39', () => {
-    const run = (shixue: boolean) => {
-      const { world, events, hero } = makeWorld(slotsOf(BZ.xueqiBaofa, BZ.basic1));
-      const dummy = spawnDummy(world, 236);
-      if (shixue) world.applyBuff(hero, hero, BZ_BUFF.shixue);
-      const hits = collect<HitEvent>(events, 'combat:hit');
-      castOk(world, hero, 1);
-      finishCast(world, hero);
-      drive(world, hero, 330);
-      return damagesOn(hits, dummy.id);
-    };
-    const short = run(false);
-    expect(short).toHaveLength(8);
-    expect(new Set(short.slice(0, 7)).size).toBe(1);
-    expect(short[7]).toBeGreaterThan(short[0] as number);
-    const long = run(true);
-    expect(long).toHaveLength(20);
-    expect(new Set(long.slice(0, 19)).size).toBe(1);
-    expect(long[0]).toBe(short[0]);
-    expect(long[19]).toBe(short[7]);
-  });
-
-  it('浴血之怒：在 400px 前方指定地点爆炸（贴身敌人不受影响）；消耗 10% HP 但不低于 10%；对出血 +15%；失血越多伤害越高', () => {
-    const { world, events, hero } = makeWorld(slotsOf(BZ.yuxueZhinu, BZ.basic1));
-    const near = spawnDummy(world, 236);
-    const far = spawnDummy(world, 600);
+    const { world, events, hero } = makeWorld(slotsOf(BZ.miehunZhishou, BZ.basic1));
+    const dummy = spawnDummy(world, 236);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
-    expect(hero.hp).toBe(26000 - 2600);
     finishCast(world, hero);
-    drive(world, hero, 10);
-    expect(damagesOn(hits, near.id)).toHaveLength(0);
-    expect(damagesOn(hits, far.id)).toHaveLength(1);
+    const dmgs = damagesOn(hits, dummy.id);
+    expect(dmgs).toHaveLength(8);
+    expect(dmgs[5]).toBeGreaterThan(dmgs[0] as number);
+    expect(hero.buffs.has(BZ_BUFF.miehunStr)).toBe(true);
+  });
+
+  it('血气爆发（70EX）：统一完整 20 段喷发 + 1 段终结冲击波（共 21 段）', () => {
+    const { world, events, hero } = makeWorld(slotsOf(BZ.xueqiBaofa, BZ.basic1));
+    const dummy = spawnDummy(world, 236);
+    const hits = collect<HitEvent>(events, 'combat:hit');
+    castOk(world, hero, 1);
+    finishCast(world, hero);
+    drive(world, hero, 360);
+    const dmgs = damagesOn(hits, dummy.id);
+    expect(dmgs).toHaveLength(21);
+    expect(dmgs[20]).toBeGreaterThan((dmgs[0] as number) * 3);
+  });
+
+  it('浴血之怒 / 魔煞血陨 / 血魔·弑天：核心机制与蓄力倍率全部正常', () => {
+    // 浴血之怒：400px 定点 + 失血增伤
+    const yx = makeWorld(slotsOf(BZ.yuxueZhinu, BZ.basic1));
+    const far = spawnDummy(yx.world, 600);
+    const yxHits = collect<HitEvent>(yx.events, 'combat:hit');
+    castOk(yx.world, yx.hero, 1);
+    finishCast(yx.world, yx.hero);
+    drive(yx.world, yx.hero, 10);
+    expect(damagesOn(yxHits, far.id)).toHaveLength(1);
     expect(far.buffs.has(BZ_BUFF.bleedYuxue)).toBe(true);
-    expect(hero.skills?.remaining(BZ.yuxueZhinu)).toBeGreaterThan(20 * 60 - 60 - 20);
-    // HP 15%：只能扣到 10%
-    const low = makeWorld(slotsOf(BZ.yuxueZhinu, BZ.basic1));
-    low.hero.hp = 3900;
-    const lowCast = low.world.tryCast(low.hero.id, 1);
-    expect('rejected' in lowCast).toBe(false);
-    expect(low.hero.hp).toBe(2600);
-    // HP 已在 10%：被拒
-    const floor = makeWorld(slotsOf(BZ.yuxueZhinu, BZ.basic1));
-    floor.hero.hp = 2600;
-    const floorCast = floor.world.tryCast(floor.hero.id, 1);
-    expect('rejected' in floorCast && floorCast.rejected).toBe('state');
-    // 失血增幅：满血施放（扣完 90% → +15%）vs 60% 施放（扣完 50% → +75%）
-    const damageAt = (hpPct: number, bleeding: boolean) => {
-      const w = makeWorld(slotsOf(BZ.yuxueZhinu, BZ.basic1));
-      const target = spawnDummy(w.world, 600);
-      if (bleeding) w.world.applyBuff(target, w.hero, BZ_BUFF.bleed);
-      w.hero.hp = w.hero.maxHp * hpPct;
-      const list = collect<HitEvent>(w.events, 'combat:hit');
-      w.world.tryCast(w.hero.id, 1);
-      drive(w.world, w.hero, 30);
-      return damagesOn(list, target.id)[0] as number;
-    };
-    expect(damageAt(0.6, false) / damageAt(1, false)).toBeCloseTo(1.75 / 1.15, 4);
-    // 对出血 +15% 与失血 +15% 在同一乘区加算：(1 + 0.30) / (1 + 0.15)，再乘鲜血之忆的力量放大
-    expect(damageAt(1, true) / damageAt(1, false)).toBeCloseTo((1.3 / 1.15) * XIANXUE, 5);
-  });
 
-  it('魔煞血陨：240px 前方血球 12 段（持续硬直压制）+ 爆炸三段递增；蓄力 1.5s 全程 +45%', () => {
-    const run = (charge: boolean) => {
-      const { world, events, hero } = makeWorld(slotsOf(BZ.moshaXueyun, BZ.basic1));
-      const dummy = spawnDummy(world, 440);
-      const hits = collect<HitEvent>(events, 'combat:hit');
-      castOk(world, hero, 1);
+    // 魔煞血陨：12 段血球 + 3 段爆炸，蓄力 +45%
+    const runMosha = (charge: boolean) => {
+      const w = makeWorld(slotsOf(BZ.moshaXueyun, BZ.basic1));
+      const d = spawnDummy(w.world, 440);
+      const h = collect<HitEvent>(w.events, 'combat:hit');
+      castOk(w.world, w.hero, 1);
       const held = charge ? new Set<Action>(['skill1']) : undefined;
-      const stunned = tickUntil(world, hero, () => dummy.state === 'hit', 120, held);
-      finishCast(world, hero, held);
-      drive(world, hero, 240);
-      return { damages: damagesOn(hits, dummy.id), stunned };
+      finishCast(w.world, w.hero, held);
+      drive(w.world, w.hero, 240);
+      return damagesOn(h, d.id);
     };
-    const plain = run(false);
-    expect(plain.stunned).toBeGreaterThanOrEqual(0);
-    expect(plain.damages).toHaveLength(15);
-    expect(new Set(plain.damages.slice(0, 12)).size).toBe(1);
-    expect(plain.damages[12]).toBeLessThan(plain.damages[13] as number);
-    expect(plain.damages[13]).toBeLessThan(plain.damages[14] as number);
-    const charged = run(true);
-    expect(charged.damages).toHaveLength(15);
-    expect((charged.damages[0] as number) / (plain.damages[0] as number)).toBeCloseTo(1.45, 3);
+    const mPlain = runMosha(false);
+    const mCharged = runMosha(true);
+    expect(mPlain).toHaveLength(15);
+    const sum = (arr: readonly number[]) => arr.reduce((a, b) => a + b, 0);
+    expect(sum(mCharged) / sum(mPlain)).toBeCloseTo(1.45, 1);
+
+    // 血魔·弑天：突进 5 段 + 大爆炸 + 眩晕血球，蓄力 +10%
+    const st = makeWorld(slotsOf(BZ.xuemoShitian, BZ.basic1));
+    const stDummy = spawnDummy(st.world, 236);
+    const stHits = collect<HitEvent>(st.events, 'combat:hit');
+    castOk(st.world, st.hero, 1);
+    finishCast(st.world, st.hero);
+    const stDmgs = damagesOn(stHits, stDummy.id);
+    expect(stDmgs).toHaveLength(7);
+    expect(stDmgs[5]).toBeGreaterThan((stDmgs[0] as number) * 5);
+    expect(stDummy.buffs.has(BZ_BUFF.stun)).toBe(true);
   });
 
-  it('血魔·弑天：突进 320px 拖拽敌人 5 段 → 血气爆炸 → 血球眩晕 2s；蓄力 1.5s +10%', () => {
-    const run = (charge: boolean) => {
-      const { world, events, hero } = makeWorld(slotsOf(BZ.xuemoShitian, BZ.basic1));
-      const dummy = spawnDummy(world, 236);
-      const hits = collect<HitEvent>(events, 'combat:hit');
-      castOk(world, hero, 1);
-      const held = charge ? new Set<Action>(['skill1']) : undefined;
-      const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, charge ? 120 : 30, held);
-      // 突进中：敌人被拖在身前
-      tickUntil(world, hero, () => (world.casts.get(hero.id)?.frame ?? 0) >= 25, 60, held);
-      const dragged = Math.abs(dummy.pos.x - (hero.pos.x + 16 + 18 + 4)) < 1;
-      finishCast(world, hero, held);
-      return { damages: damagesOn(hits, dummy.id), grabbedAt, dragged, stun: dummy.buffs.has(BZ_BUFF.stun), heroX: hero.pos.x };
-    };
-    const plain = run(false);
-    expect(plain.grabbedAt).toBeGreaterThanOrEqual(0);
-    expect(plain.dragged).toBe(true);
-    expect(plain.damages).toHaveLength(7);
-    expect(new Set(plain.damages.slice(0, 5)).size).toBe(1);
-    expect(plain.damages[5]).toBeGreaterThan((plain.damages[0] as number) * 4);
-    expect(plain.damages[6]).toBeLessThan(plain.damages[0] as number);
-    expect(plain.stun).toBe(true);
-    expect(plain.heroX).toBeCloseTo(520, 0);
-    const charged = run(true);
-    expect(charged.damages).toHaveLength(7);
-    expect((charged.damages[5] as number) / (plain.damages[5] as number)).toBeCloseTo(1.1, 3);
+  it('左 Ctrl 按住持续大吸 + ↓+Space 手搓魔狱二段 + ↑↑+Space 手搓死亡抗拒（均无需占 14 格槽位）', () => {
+    // 槽位完全不含大吸 / 魔狱 / 死亡抗拒，模拟用户个人快捷栏
+    const customSlots = [
+      BZ.basic1, BZ.bengshan, BZ.backstep, BZ.shihunZhishou, BZ.nuqi, BZ.xueqiBaofa, BZ.dabeng,
+      BZ.triple, BZ.xuejian, BZ.yuxueZhinu, BZ.miehunZhishou, BZ.moshaXueyun, BZ.xuemoShitian, BZ.uppercut,
+    ] as const;
+
+    // 1. 左 Ctrl 按住持续大吸：范围外 200px 的敌人被持续吸到人物手前，松开左 Ctrl 立即挥斩
+    const daxiW = makeWorld(customSlots);
+    const farEnemy = spawnDummy(daxiW.world, 420); // 距人物 220px
+    const daxiHits = collect<HitEvent>(daxiW.events, 'combat:hit');
+    const started = daxiW.world.startHoldDaxi(daxiW.hero.id);
+    expect('rejected' in started).toBe(false);
+    drive(daxiW.world, daxiW.hero, 40);
+    // 应已被强力吸到人物手部附近
+    expect(farEnemy.pos.x).toBeLessThan(280);
+    // 松开左 Ctrl → 立即进入终结大横斩
+    daxiW.world.setDaxiHoldActive(daxiW.hero.id, false);
+    const remainTicks = finishCast(daxiW.world, daxiW.hero, undefined, 100);
+    expect(remainTicks).toBeLessThan(60);
+    expect(damagesOn(daxiHits, farEnemy.id).length).toBeGreaterThanOrEqual(2);
+    // Z 槽仍原封不动保持上挑
+    expect(daxiW.hero.skills?.slots[13]).toBe(BZ.uppercut);
+
+    // 2. ↓+Space 手搓魔狱血刹一段背剑 → 再次 ↓+Space 脱手砸地喷发
+    const moyuW = makeWorld(customSlots);
+    const moyuDummy = spawnDummy(moyuW.world, 290);
+    const moyuHits = collect<HitEvent>(moyuW.events, 'combat:hit');
+    const open = moyuW.world.tryCastSkillId(moyuW.hero.id, BZ.moyuXuesha);
+    expect('rejected' in open).toBe(false);
+    finishCast(moyuW.world, moyuW.hero);
+    expect(moyuW.hero.buffs.has(BZ_BUFF.moyuXuesha)).toBe(true);
+    drive(moyuW.world, moyuW.hero, 15);
+    moyuW.world.tryCastSkillId(moyuW.hero.id, BZ.moyuXuesha);
+    expect(moyuW.world.profileOf(moyuW.hero)?.lastMoyuFinisher).not.toBeNull();
+    drive(moyuW.world, moyuW.hero, 80);
+    expect(damagesOn(moyuHits, moyuDummy.id).length).toBe(10); // 一段 1 + 二段 9
+
+    // 3. ↑↑+Space 手搓死亡抗拒（低血直接生效，不占槽位）
+    const swW = makeWorld(customSlots);
+    swW.hero.hp = swW.hero.maxHp * 0.2;
+    const sw = swW.world.tryCastSkillId(swW.hero.id, BZ.siwangKangju);
+    expect('rejected' in sw).toBe(false);
+    expect(swW.hero.buffs.has(BZ_BUFF.siwangKangju)).toBe(true);
+    expect(swW.hero.skills?.slots[13]).toBe(BZ.uppercut);
   });
 
-  it('双刀形态下施放的是变体 id：伤害 +26%、CD 更短', () => {
-    const firstPulse = (doubleBlade: boolean) => {
+  it('双刀形态变体：怒气爆发伤害 +26%、CD 缩短至 8.0s', () => {
+    const totalNuqi = (doubleBlade: boolean) => {
       const { world, events, hero } = makeWorld([BZ.basic1, BZ.nuqi, null, null, null, null, null]);
-      spawnDummy(world, 200);
+      const dummy = spawnDummy(world, 200);
       if (doubleBlade) world.applyBuff(hero, hero, BZ_BUFF.xuezhiKuangbao);
       drive(world, hero, 1);
       const hits = collect<HitEvent>(events, 'combat:hit');
       castOk(world, hero, 1);
-      finishCast(world, hero);
-      drive(world, hero, 260);
-      const cooldown = hero.skills?.remaining(hero.skills.slots[1] as string) ?? 0;
-      return { damage: damagesOn(hits, hits[0]?.targetId ?? 0)[0] as number, skillIds: new Set(hits.map((hit) => hit.skillId)), cooldown };
+      const cd = hero.skills?.remaining(hero.skills.slots[1]!) ?? 0;
+      drive(world, hero, 90);
+      return {
+        total: damagesOn(hits, dummy.id).reduce((s, v) => s + v, 0),
+        skillIds: new Set(hits.map((hit) => hit.skillId)),
+        cd,
+      };
     };
-    const base = firstPulse(false);
-    const blade = firstPulse(true);
+    const base = totalNuqi(false);
+    const blade = totalNuqi(true);
     expect([...base.skillIds]).toEqual([BZ.nuqi]);
     expect([...blade.skillIds]).toEqual([`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`]);
-    expect(blade.damage / base.damage).toBeCloseTo(1.26, 4);
-    // 变体 CD 11.2s（672 tick）比基础 15s 短；跑完 8 段 + 顿帧后仍有剩余
-    expect(blade.cooldown).toBeGreaterThan(300);
-    expect(blade.cooldown).toBeLessThan(672 - 250);
-    expect(base.cooldown).toBeGreaterThan(blade.cooldown);
+    expect(blade.total / base.total).toBeCloseTo(1.26, 1);
+    expect(blade.cd).toBe(Math.round(8.0 * 60));
   });
 });

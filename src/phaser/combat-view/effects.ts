@@ -15,6 +15,9 @@ import { SLOT_KEYS } from '../../sim/combat/skills';
 import { baseSkillId, combatFxKey, smFxKey } from '../assets';
 import { SM } from '../../sim/skills/swordmaster/common';
 import type { SwordmasterCombatWorld } from '../../sim/skills/swordmaster/world';
+import type { BerserkerCombatWorld } from '../../sim/skills/berserker/world';
+import { BZ_BUFF } from '../../data/characters/berserker';
+import { BerserkerFxController, shakeTierForBerserkerSkill } from '../fx/berserker-fx';
 import { DawnbreakFxController } from '../fx/dawnbreak-fx';
 import { FxTextureLibrary } from '../fx/library';
 import { FX_PALETTES, paletteForWeapon } from '../fx/palettes';
@@ -28,11 +31,11 @@ interface AreaSpriteEntry {
   ry: number;
   runes: number;
   spokes: number;
-  palette: typeof FX_PALETTES.kazan | typeof FX_PALETTES.lightsabre | typeof FX_PALETTES.swordmaster;
+  palette: typeof FX_PALETTES.kazan | typeof FX_PALETTES.lightsabre | typeof FX_PALETTES.swordmaster | typeof FX_PALETTES.berserker;
 }
 
 export interface EffectHooks {
-  onHit(targetId: number): void;
+  onHit(targetId: number, heavy?: boolean): void;
   onDied(id: number, kind: string): void;
   weaponOf?(entityId: number): string | undefined;
 }
@@ -50,8 +53,12 @@ export class CombatEffects {
   private lastWanjianFinisherId = 0;
   /** 已播放过的最近一次天降流星剑事件 id（防重播、防漏播） */
   private lastWanjianMeteorId = 0;
+  /** 已播放过的狂战士血剑必爆 / 魔狱二段砸剑 tick（按 casterId 防重播） */
+  private readonly lastXuejianTick = new Map<number, number>();
+  private readonly lastMoyuFinisherTick = new Map<number, number>();
   private readonly lib: FxTextureLibrary;
   private readonly swordFx: SwordmasterFxController;
+  private readonly berserkerFx: BerserkerFxController;
   private readonly dbFx: DawnbreakFxController;
 
   constructor(
@@ -62,13 +69,21 @@ export class CombatEffects {
   ) {
     this.lib = new FxTextureLibrary(scene);
     this.swordFx = new SwordmasterFxController(scene, groundY);
+    this.berserkerFx = new BerserkerFxController(scene, groundY);
     this.dbFx = new DawnbreakFxController(scene, groundY);
 
     this.unsub.push(
       events.on('combat:hit', (hit) => {
-        hooks.onHit(hit.targetId);
+        const skillId = hit.skillId ?? undefined;
+        const isBz = Boolean(skillId && baseSkillId(skillId).startsWith('bz_'));
+        const heavy = hit.crit || (isBz && shakeTierForBerserkerSkill(skillId) >= 3);
+        hooks.onHit(hit.targetId, heavy);
         this.damageText(hit);
         const facing: 1 | -1 = hit.attackerId <= hit.targetId ? 1 : -1;
+        if (isBz) {
+          this.berserkerFx.playBloodHit(hit.x, hit.y, hit.z, facing, hit.crit, skillId);
+          return;
+        }
         this.swordFx.playHitSpark(hit.x, hit.y, hit.z, hit.crit, hooks.weaponOf?.(hit.attackerId));
         if (hit.element) {
           this.swordFx.playElementHitOrb(hit.x, hit.y, hit.z, hit.element);
@@ -177,9 +192,16 @@ export class CombatEffects {
     this.unsub.push(
       events.on('area:spawn', (spawn) => {
         const base = baseSkillId(spawn.skillId);
-        // 破空拔刀斩使用专属 2.5D 透视椭圆拔刀外扩环（swordmaster-fx.ts），不叠加静态符文法阵
-        if (base === 'sm_dabadao') return;
-        const palette = base === 'sm_kazan' ? FX_PALETTES.kazan : base === 'sm_liuxing' ? FX_PALETTES.lightsabre : FX_PALETTES.swordmaster;
+        // 破空拔刀斩与狂战士全技能均使用专属 GPU 预热编排，不叠加通用 CPU 法阵（杜绝首次施放卡顿）
+        if (base === 'sm_dabadao' || base.startsWith('bz_')) return;
+        const isBz = base.startsWith('bz_');
+        const palette = isBz
+          ? FX_PALETTES.berserker
+          : base === 'sm_kazan'
+            ? FX_PALETTES.kazan
+            : base === 'sm_liuxing'
+              ? FX_PALETTES.lightsabre
+              : FX_PALETTES.swordmaster;
         const rx = Math.max(48, Math.round(spawn.radius * 0.85));
         const ry = Math.max(20, Math.round(rx * 0.4));
         const runes = base === 'sm_kazan' ? 8 : 12;
@@ -212,12 +234,17 @@ export class CombatEffects {
     );
   }
 
-  /** 起手瞬间（skill:cast）通知剑魂与 Dawnbreak 特效层，并对各职业核心 Buff 弹出立绘插画 */
+  /** 起手瞬间（skill:cast）通知剑魂、狂战士与 Dawnbreak 特效层，并对核心 Buff / 觉醒弹出立绘插画 */
   playSkillCast(skillId: string, x: number, y: number, z: number, facing: 1 | -1, weapon?: string, _reach = 64): void {
-    this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
-    this.dbFx.playSkillStart(skillId, x, y, z, facing);
     const base = baseSkillId(skillId);
-    switch (base) {
+    const bzBase = base.endsWith('_kb') ? base.slice(0, -3) : base;
+    if (bzBase.startsWith('bz_')) {
+      this.berserkerFx.playCastStart(skillId, x, y, z, facing);
+    } else {
+      this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
+      this.dbFx.playSkillStart(skillId, x, y, z, facing);
+    }
+    switch (bzBase) {
       case 'sm_kazan':
         this.playBuffCutin('swordmaster', '刀魂之卡赞');
         break;
@@ -229,6 +256,12 @@ export class CombatEffects {
         break;
       case 'bz_shixue':
         this.playBuffCutin('berserker', '嗜血');
+        break;
+      case 'bz_moyu_xuesha':
+        this.playBuffCutin('berserker', '魔狱血刹', 'center');
+        break;
+      case 'bz_xuemo_shitian':
+        this.playBuffCutin('berserker', '血魔·弑天', 'center');
         break;
       case 'as_mark':
         this.playBuffCutin('asura', '波动刻印');
@@ -302,6 +335,7 @@ export class CombatEffects {
     const gy = this.groundY();
 
     const smWorld = world as Partial<SwordmasterCombatWorld>;
+    const bzWorld = world as Partial<BerserkerCombatWorld>;
     for (const [casterId, cast] of world.casts) {
       const caster = world.get(casterId);
       if (!caster) continue;
@@ -310,30 +344,40 @@ export class CombatEffects {
       const prevFrame = prev && prev.castKey === castKey ? prev.frame : 0;
       if (cast.frame <= prevFrame) continue;
       this.lastCastState.set(casterId, { castKey, frame: cast.frame });
+      const isBzSkill = baseSkillId(cast.skillId).startsWith('bz_');
       const ml = smWorld.menglongStateOf?.(casterId);
       const menglongFinal = !!ml && ml.stage >= ml.maxStages;
       const tripleStage = smWorld.tripleStateOf?.(casterId)?.stage ?? 1;
       for (let f = prevFrame + 1; f <= cast.frame; f++) {
-        this.swordFx.playCastFrame(
-          cast.skillId,
-          f,
-          caster.pos.x,
-          caster.pos.y,
-          caster.pos.z,
-          caster.facing,
-          this.hooks.weaponOf?.(casterId),
-          cast.def.range?.reach ?? 64,
-          menglongFinal,
-          tripleStage,
-        );
+        if (isBzSkill) {
+          this.berserkerFx.playCastFrame(cast.skillId, f, caster.pos.x, caster.pos.y, caster.pos.z, caster.facing);
+        } else {
+          this.swordFx.playCastFrame(
+            cast.skillId,
+            f,
+            caster.pos.x,
+            caster.pos.y,
+            caster.pos.z,
+            caster.facing,
+            this.hooks.weaponOf?.(casterId),
+            cast.def.range?.reach ?? 64,
+            menglongFinal,
+            tripleStage,
+          );
+        }
       }
     }
 
-    // 同步剑魂常驻视觉（万剑归宗背后悬浮仙剑翼 + 流星落 2.1s 滞空期地面实时锁定准星）
+    // 同步猛龙断空斩场上的巨型银白色追踪龙卷风
+    if (smWorld.menglongTornadoes) {
+      this.swordFx.syncTornadoes(smWorld.menglongTornadoes, world.tick);
+    }
+
+    // 同步剑魂与狂战士常驻视觉（万剑仙剑翼 / 流星落准星 / 魔狱血刹背后悬浮巨剑 + 血剑必爆 & 魔狱二段砸剑）
     for (const entity of world.entities) {
       if (entity.kind !== 'player') continue;
       const cast = world.casts.get(entity.id);
-      const isLiuxingAir = !!cast && baseSkillId(cast.skillId) === SM.liuxing && cast.frame >= 6 && cast.frame <= 152;
+      const isLiuxingAir = !!cast && baseSkillId(cast.skillId) === SM.liuxing && cast.frame >= 4 && cast.frame <= 145;
       this.swordFx.syncPersistentVisuals(
         entity.id,
         entity.pos.x,
@@ -344,6 +388,30 @@ export class CombatEffects {
         entity.buffs.has(SM.wanjianAura),
         isLiuxingAir,
       );
+      this.berserkerFx.syncPersistentVisuals(
+        entity.id,
+        entity.pos.x,
+        entity.pos.y,
+        entity.pos.z,
+        entity.facing,
+        world.tick,
+        entity.buffs.has(BZ_BUFF.moyuXuesha),
+      );
+      const bzProfile = bzWorld.profileOf?.(entity);
+      if (bzProfile?.lastXuejianExplosion) {
+        const exp = bzProfile.lastXuejianExplosion;
+        if (this.lastXuejianTick.get(entity.id) !== exp.tick) {
+          this.lastXuejianTick.set(entity.id, exp.tick);
+          this.berserkerFx.playXuejianExplosion(exp.x, exp.y, entity.facing);
+        }
+      }
+      if (bzProfile?.lastMoyuFinisher) {
+        const fin = bzProfile.lastMoyuFinisher;
+        if (this.lastMoyuFinisherTick.get(entity.id) !== fin.tick) {
+          this.lastMoyuFinisherTick.set(entity.id, fin.tick);
+          this.berserkerFx.playMoyuFinisher(fin.x, fin.y, entity.facing);
+        }
+      }
     }
 
     // 万剑归宗 30s 背剑浮游态：规则层高概率（75%）触发的天降流星剑穿插攻击
@@ -432,7 +500,10 @@ export class CombatEffects {
     for (const unsubscribe of this.unsub) unsubscribe();
     this.unsub.length = 0;
     this.lastCastState.clear();
+    this.lastXuejianTick.clear();
+    this.lastMoyuFinisherTick.clear();
     this.swordFx.destroy();
+    this.berserkerFx.destroy();
     this.dbFx.destroy();
     for (const img of this.projectiles.values()) {
       if (img.scene) img.destroy();

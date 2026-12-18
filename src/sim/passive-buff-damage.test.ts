@@ -98,14 +98,16 @@ describe('三职业被动与永久 Buff 真实增伤与无限持续校验', () =
       name: '无Buff狂战',
       pos: { x: 100, y: 70 },
       stats: baseStats,
-      skills: new SkillRuntime(['bz_basic_1', 'bz_nuqi', 'bz_zhuatou', 'bz_shizizhan']),
+      skills: new SkillRuntime(['bz_basic_1', 'bz_nuqi', 'bz_shihun_zhishou', 'bz_shizijian']),
     });
+    // 清空进图默认自动附带的常驻 Buff 以测试裸面板基准（与剑魂同口径）
+    bareHero.buffs.clear();
     const buffedHero = world.spawn({
       kind: 'player',
       name: '全开狂战',
       pos: { x: 100, y: 70 },
       stats: baseStats,
-      skills: new SkillRuntime(['bz_basic_1', 'bz_nuqi', 'bz_zhuatou', 'bz_shizizhan']),
+      skills: new SkillRuntime(['bz_basic_1', 'bz_nuqi', 'bz_shihun_zhishou', 'bz_shizijian']),
     });
     world.applyPermanentOpeningBuffs(buffedHero);
 

@@ -1,6 +1,8 @@
 /**
- * 噬魂之手（抓头）· 行为：抓取 独立×6.89（对出血目标 ×8.27）→ 喷发 独立×9.85（击飞）。
- * 力量 +379（10s）由 BERSERKER_CAST_RULES.buffOnFinish 在抓取命中后统一处理。
+ * 噬魂之手（抓头）· 行为：
+ * - 无论是否抓到敌人，动作均完整执行（按 castHitIndex 区分第 0 段抓取与第 1 段喷发），并具备约 1 秒无敌（SkillDef.invulnerableTicks = 60）；
+ * - 抓取 6.5197（对出血目标 7.8256）→ 喷发 9.3207（高顿帧 + 浮空击飞）；
+ * - 力量 +379（10s）由 BERSERKER_CAST_RULES.buffOnFinish 在命中后统一施加。
  */
 
 import { BERSERKER_NUMBERS, BZ } from '../../../../data/characters/berserker';
@@ -9,9 +11,19 @@ import { isBleeding } from '../profile';
 
 export const shihunZhishou: SkillBehavior = {
   skillId: BZ.shihunZhishou,
-  hitSpecAt(n: number, { target, spec }: HitContext) {
+  hitSpecAt(_n: number, { target, spec, castHitIndex }: HitContext) {
     const k = BERSERKER_NUMBERS.shihun;
-    if (n === 0) return { ...spec, damageFlat: isBleeding(target) ? k.grabFlatVsBleed : k.grabFlat };
-    return { ...spec, damageFlat: k.burstFlat, grabTicks: 0, knockbackDistance: 120, hitstunTicks: 24 };
+    if (castHitIndex === 0) return { ...spec, damageFlat: isBleeding(target) ? k.grabFlatVsBleed : k.grabFlat };
+    return {
+      ...spec,
+      damageFlat: k.burstFlat,
+      grabTicks: 0,
+      hitstopTicks: 6,
+      hitstunTicks: 24,
+      launchHeight: 60,
+      knockbackDistance: 110,
+      knockdownTicks: 40,
+      superArmorBreak: 100,
+    };
   },
 };
