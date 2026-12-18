@@ -70,11 +70,12 @@ export const SM_BADAO: SkillDef = {
   frame: { startup: 9, active: 2, recovery: 12, hits: BADAO_HITS, hitInterval: 4, cancelFrom: 18, cancelInto: ['jump'] },
   cooldownTicks: sec(15),
   mpCost: 50,
+  superArmorTicks: 24,
   charge: { maxTicks: 40, damageBonusPctPerTick: 1.5 },
   hit: { damagePercent: perHit(scaledPercent(BADAO_PERCENT), BADAO_HITS), damageType: 'physical', hitstopTicks: 6, hitstunTicks: 24, knockbackDistance: 140 },
-  // 360° 银白水墨环形满月刀幕：前后环绕大范围清场
-  range: { offset: -110, reach: 260, depth: 150, z0: 0, z1: 95 },
-  source: 'S01 拔刀斩 LV26 1542%（0.5s 居合双段斩：主斩 1028% + 返手追击 514%；重构规格 §2 由 3874% 缩放；※ 蓄力 +1.5%/tick）',
+  // 端游经典小圆圈拔刀范围（+50%）：以角色为中心对称覆盖 420px 宽 × 200px 全走廊纵深
+  range: { offset: -210, reach: 420, depth: 200, z0: 0, z1: 95 },
+  source: 'S01 拔刀斩 LV26 1542%（0.5s 居合双段斩，全程霸体防打断：主斩 1028% + 返手追击 514%；重构规格 §2 由 3874% 缩放；※ 蓄力 +1.5%/tick）',
 };
 
 /** 拔刀斩分段：主斩 1028%（短硬直留人）→ 返手追击 514%（大击退重顿帧） */
@@ -89,10 +90,17 @@ export const SM_BADAO_PHASES: readonly Partial<HitSpec>[] = [
  * - 第 1 / 2 段结束后开启 1 秒（60 tick）等待窗，期间再次按键可结合方向键转向发出下一段；
  * - 1 秒内未继续释放则自动进入 20s 冷却；第 3 段为巨龙升龙浮空终结并进冷却。
  */
-export const MENGLONG_STAGE_PERCENTS = [450, 550, 609] as const;
-export const MENGLONG_SHORTSWORD_STAGE_PERCENTS = [450, 550, 550, 595] as const;
-export const MENGLONG_DASH_PERCENT = 450;
-export const MENGLONG_FINISH_PERCENT = 609;
+export const MENGLONG_STAGE_PERCENTS = [355, 435, 489] as const;
+export const MENGLONG_SHORTSWORD_STAGE_PERCENTS = [355, 435, 435, 475] as const;
+/** 猛龙每段生成的巨型白色追踪龙卷风：宽度 +50%，移速/攻速翻倍（持续 150 tick / 每 15 tick 1 跳，共 10 跳） */
+export const MENGLONG_TORNADO_TICK_PERCENT = 16;
+export const MENGLONG_TORNADO_LIFETIME_TICKS = 150;
+export const MENGLONG_TORNADO_HIT_INTERVAL = 15;
+export const MENGLONG_TORNADO_RADIUS = 192;
+export const MENGLONG_TORNADO_PULL_RADIUS = 262;
+export const MENGLONG_TORNADO_SPEED = 330;
+export const MENGLONG_DASH_PERCENT = 355;
+export const MENGLONG_FINISH_PERCENT = 489;
 export const MENGLONG_DASH_HITS = 2;
 export const MENGLONG_MAX_STAGES = 3;
 export const MENGLONG_SHORTSWORD_STAGES = 4;
@@ -114,7 +122,7 @@ export const SM_MENGLONG: SkillDef = {
   hit: {
     damagePercent: scaledPercent(MENGLONG_STAGE_PERCENTS[0]),
     damageType: 'physical',
-    hitstopTicks: 4,
+    hitstopTicks: 2,
     hitstunTicks: 18,
     knockbackDistance: MENGLONG_DASH_KNOCKBACK,
   },

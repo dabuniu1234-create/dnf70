@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import type { Element, StatBlock } from '../../../stats/types';
 import { withWeaponElement } from '../../../stats/block';
 import { entityStatsFromBlock } from '../../../stats/panel';
+import { NO_MODIFIERS } from '../../../combat/skills';
 import { getSwordmasterSkill } from '../index';
 import { PRESET_BLOCK, collect, drive, driveUntil, makeRig, slotsWith, spawnDummy, spawnToughDummy, type HitEvent } from './harness';
 
@@ -56,30 +57,50 @@ describe('阶段 C · 剑魂 4 技能重做与属性攻击专项验收', () => {
     expect(rigTurn.hero.skills?.remaining('sm_triple')).toBeGreaterThan(260);
   });
 
-  it('2. 破空拔刀斩：2.5D 透视椭圆外扩（无直线投射物；X 轴 380px 命中，Y 轴 135px 不中，体现扁椭圆）', () => {
-    const def = getSwordmasterSkill('sm_dabadao')!;
-    expect(def.type).toBe('area');
-    expect(def.projectile).toBeUndefined();
-    expect(def.area?.depthRatio).toBeGreaterThan(0);
-    expect(def.area?.depthRatio).toBeLessThan(0.5);
-    expect(def.area?.hitOncePerTarget).toBe(true);
+  it('2. 大小拔刀：起手全程霸体防打断 + 破空拔刀斩大圆圈自然扩散全屏（左右远端与走廊全纵深均命中）', () => {
+    const badaoDef = getSwordmasterSkill('sm_badao')!;
+    const dabadaoDef = getSwordmasterSkill('sm_dabadao')!;
+    expect(badaoDef.superArmorTicks).toBeGreaterThanOrEqual(23);
+    expect(dabadaoDef.superArmorTicks).toBeGreaterThanOrEqual(43);
+    expect(dabadaoDef.type).toBe('area');
+    expect(dabadaoDef.projectile).toBeUndefined();
+    expect(dabadaoDef.area?.radius).toBeGreaterThanOrEqual(700);
+    expect(dabadaoDef.area?.hitOncePerTarget).toBe(true);
 
+    // 验证小拔刀起手及按住蓄力 20 帧期间全程霸体（即使遭到怪物受击也绝不被打断）
+    const badaoRig = makeRig({ slots: slotsWith('sm_badao') });
+    const mob = badaoRig.world.spawn({ kind: 'enemy', name: '突袭怪', team: 'enemy', pos: { x: badaoRig.hero.pos.x + 30, y: 70 }, stats: { hp: 5000, maxHp: 5000 } });
+    badaoRig.world.tryCast(badaoRig.hero.id, 6);
+    expect(badaoRig.hero.superArmor).toBe(true);
+    // 蓄力 12 帧期间持续被怪物打中，霸体不得蒸发、施放不得被打断
+    for (let i = 0; i < 12; i++) {
+      badaoRig.world.step(1 / 60, new Set(['skill6']));
+      expect(badaoRig.hero.superArmor).toBe(true);
+      if (i === 5) {
+        badaoRig.world.applyHit(mob, badaoRig.hero, { damagePercent: 50, damageType: 'physical', hitstunTicks: 20, knockbackDistance: 40 }, null, NO_MODIFIERS, 0, 0, -1);
+      }
+      expect(badaoRig.world.casts.get(badaoRig.hero.id)?.skillId).toBe('sm_badao');
+    }
+    expect(badaoDef.range?.reach).toBeGreaterThanOrEqual(420); // 小拔刀范围 +50%
+
+    // 验证大拔刀起手霸体且自然扩散覆盖全屏左右与走廊全纵深
     const rig = makeRig({ slots: slotsWith('sm_dabadao') });
-    rig.hero.pos.x = 600;
+    rig.hero.pos.x = 700;
     rig.hero.pos.y = 0;
-    const farLeft = spawnDummy(rig.world, 220, 0); // X 轴左侧 -380px（在 440px 椭圆长轴内）
-    const farRight = spawnDummy(rig.world, 980, 0); // X 轴右侧 +380px（在 440px 椭圆长轴内）
-    const outY = spawnDummy(rig.world, 600, 135); // Y 轴偏移 +135px（超出 440 * 0.26 = 114.4px 短轴，且仍在 ROOM.depth=140 内）
+    const farLeft = spawnDummy(rig.world, 40, 0); // X 轴左侧 -660px（全屏左端）
+    const farRight = spawnDummy(rig.world, 1360, 0); // X 轴右侧 +660px（全屏右端）
+    const deepY = spawnDummy(rig.world, 700, 135); // 走廊最前排 Y=135px（全屏纵深覆盖）
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
 
     rig.world.tryCast(rig.hero.id, 6);
+    expect(rig.hero.superArmor).toBe(true);
     drive(rig.world, rig.hero, 90);
 
     expect(rig.world.projectiles.length).toBe(0);
     const hitIds = hits.map((h) => h.targetId);
     expect(hitIds.filter((id) => id === farLeft.id)).toHaveLength(1);
     expect(hitIds.filter((id) => id === farRight.id)).toHaveLength(1);
-    expect(hitIds).not.toContain(outY.id);
+    expect(hitIds.filter((id) => id === deepY.id)).toHaveLength(1);
   });
 
   it('3. 破军升龙击：CD 3 秒小技能，前冲霸体约地图 1/5（~300px），顶推非霸体目标 3 段全中并浮空', () => {
@@ -113,7 +134,9 @@ describe('阶段 C · 剑魂 4 技能重做与属性攻击专项验收', () => {
     expect(rig.hero.superArmor).toBe(true);
     drive(rig.world, rig.hero, 28);
     expect(rig.hero.pos.x - 300).toBeGreaterThanOrEqual(420); // 半屏 ~480px
-    expect(hits.length).toBe(1);
+    // 冲刺命中 1 次 + 第 10 帧自动生成巨型白色追踪龙卷风（持续聚怪与风刃杀伤）
+    expect(hits.filter((h) => h.skillId === 'sm_menglong').length).toBe(1);
+    expect(rig.world.menglongTornadoes.length).toBe(1);
     // 穿透怪物不推飞：怪物位置几乎不变且英雄已经穿到怪物右侧
     expect(rig.hero.pos.x).toBeGreaterThan(dummy.pos.x + 150);
 
@@ -233,10 +256,10 @@ describe('阶段 C · 剑魂 4 技能重做与属性攻击专项验收', () => {
   it('7. 万剑归宗二段脱手：释放幻影剑舞期间按万剑归宗，立即吊起怪物触发万剑诀且绝不打断剑舞', () => {
     const rig = makeRig({ slots: ['sm_basic_1', 'sm_jianwu', 'sm_wanjian', null, null, null, null] });
     const dummy = spawnToughDummy(rig.world, rig.hero.pos.x + 48);
-    // 先放一段万剑归宗开启 30s 背剑浮游态
+    // 先放一段万剑归宗开启 30s 背剑浮游态（等待一段结束且木桩倒地起身无敌结束后再测剑舞脱手）
     expect('rejected' in rig.world.tryCast(rig.hero.id, 2)).toBe(false);
     expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(true);
-    drive(rig.world, rig.hero, 180);
+    drive(rig.world, rig.hero, 220);
 
     // 开始释放幻影剑舞（slot 1）
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
@@ -251,7 +274,7 @@ describe('阶段 C · 剑魂 4 技能重做与属性攻击专项验收', () => {
     expect(rig.hero.buffs.has('sm_wanjian_aura')).toBe(false);
     expect(rig.world.casts.get(rig.hero.id)?.skillId).toBe('sm_jianwu'); // 幻影剑舞未被中断
 
-    drive(rig.world, rig.hero, 220);
+    drive(rig.world, rig.hero, 280);
     const jianwuHits = hits.filter((h) => h.skillId === 'sm_jianwu');
     expect(jianwuHits.length).toBe(20); // 幻影剑舞 20 斩完整打满
   });

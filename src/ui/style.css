@@ -3288,3 +3288,84 @@ kbd {
   content: ''; position: absolute; inset: 18% 24%; background: #ffd06d;
   clip-path: polygon(42% 0,58% 0,60% 10%,80% 23%,86% 62%,100% 78%,100% 84%,62% 84%,55% 100%,45% 100%,38% 84%,0 84%,0 78%,14% 62%,20% 23%,40% 10%);
 }
+
+/* ==================== BGM 悬浮胶囊与设置音量条 ==================== */
+.bgm-pill {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(260px, calc(100vw - 24px));
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(220, 188, 120, 0.35);
+  background: rgba(14, 18, 26, 0.72);
+  color: #f3e4c3;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+  backdrop-filter: blur(4px);
+  transition: opacity 160ms ease, background 160ms ease, border-color 160ms ease;
+  opacity: 0.82;
+}
+.bgm-pill:hover {
+  opacity: 1;
+  background: rgba(20, 26, 38, 0.9);
+  border-color: rgba(240, 206, 134, 0.7);
+}
+.bgm-pill.is-muted {
+  color: #9ba5b8;
+  border-color: rgba(155, 165, 184, 0.3);
+}
+.bgm-pill.is-hidden {
+  display: none;
+}
+.bgm-pill-icon {
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
+}
+.bgm-pill-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bgm-setting-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+.bgm-setting-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e9edf3;
+  white-space: nowrap;
+}
+.bgm-setting-slider {
+  flex: 1;
+  accent-color: #d9a757;
+  cursor: pointer;
+}
+.bgm-setting-value {
+  width: 38px;
+  text-align: right;
+  font-size: 12px;
+  color: #d5dbe6;
+  font-variant-numeric: tabular-nums;
+}
+.bgm-setting-mute {
+  padding: 4px 10px;
+  font-size: 12px;
+}

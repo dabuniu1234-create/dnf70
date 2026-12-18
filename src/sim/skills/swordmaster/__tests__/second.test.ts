@@ -75,10 +75,10 @@ describe('万剑归宗', () => {
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.mp).toBe(9000 - 300);
     expect(rig.hero.skills?.remaining('sm_wanjian')).toBe(10800);
-    drive(rig.world, rig.hero, 20);
+    drive(rig.world, rig.hero, 10);
     expect(hits.length).toBe(1);
     expect(dummy.grabbedById).toBe(rig.hero.id);
-    drive(rig.world, rig.hero, 180);
+    drive(rig.world, rig.hero, 120);
     expect(hits.length).toBe(10);
     expect(hits.map((hit) => hit.damage)).toEqual([...Array.from({ length: 3 }, () => pct(143)), ...Array.from({ length: 6 }, () => pct(215)), pct(858)]);
     // 终结段浮空并释放抓取
@@ -128,17 +128,22 @@ describe('万剑归宗', () => {
     expect(hits.filter((h) => h.targetId === dummy.id).length).toBeGreaterThan(6);
   });
 
-  it('流星落冲天滞空 z=330，按住方向键可移动地面锁定落点，末段直坠回 z=0', () => {
+  it('流星落极速飞天 z=175 定身悬停（空中按 X 普攻绝不打断掉落），末段极速落回 z=0', () => {
     const rig = makeRig({ slots: slotsWith('sm_liuxing') });
     const startX = rig.hero.pos.x;
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 20);
-    expect(rig.hero.pos.z).toBe(330);
-    // 滞空期按住右方向键移动地面锁定准星
-    drive(rig.world, rig.hero, 24, new Set(['right']));
-    expect(rig.hero.pos.x).toBeGreaterThan(startX + 40);
-    // 末段直坠落地（约 162 tick 落地）
-    drive(rig.world, rig.hero, 150);
+    drive(rig.world, rig.hero, 14);
+    expect(rig.hero.pos.z).toBe(175);
+    expect(rig.hero.pos.x).toBe(startX);
+    // 空中悬停期间连续按 X 普攻（槽位 0）绝不可打断流星落或让人物掉下来
+    for (let i = 0; i < 6; i++) {
+      const attempt = rig.world.tryCast(rig.hero.id, 0);
+      expect('rejected' in attempt).toBe(true);
+      drive(rig.world, rig.hero, 10);
+      expect(rig.hero.pos.z).toBe(175);
+    }
+    // 末段极速落回地面（约 146 tick 落地）
+    drive(rig.world, rig.hero, 100);
     expect(rig.hero.pos.z).toBe(0);
     expect(rig.hero.onGround).toBe(true);
   });

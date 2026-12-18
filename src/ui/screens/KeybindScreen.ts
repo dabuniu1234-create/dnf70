@@ -9,6 +9,7 @@
 
 import { ACTION_LABELS, type Action } from '../../sim/input';
 import { isKeyCode } from '../../sim/keybinds';
+import { bgm } from '../bgm';
 import { button, el, isEscapeKey } from '../dom';
 import type { KeybindStore } from '../keybind-store';
 import { actionKeys, KEYBIND_GROUPS, keyLabel } from '../keys';
@@ -21,6 +22,8 @@ export interface KeybindScreenOptions extends ScreenOptions {
   onSavePreset?: () => string;
   onRestorePreset?: () => string;
   onImportPreset?: () => Promise<string>;
+  volume?: number;
+  onVolumeChange?: (volume: number) => void;
   onBack: () => void;
 }
 
@@ -31,9 +34,40 @@ export function showKeybindScreen(options: KeybindScreenOptions): ScreenHandle {
 
   const head = el('div', 'screen-head');
   head.appendChild(el('p', 'menu-kicker', `键盘设置 · ${options.characterName}`));
-  head.appendChild(el('h2', 'screen-title', '按键绑定'));
-  head.appendChild(el('p', 'screen-sub', '点击动作后按下新键即改绑；新键已被占用时与对方交换。Esc 固定为取消 / 返回。键位按角色保存，重启后仍生效。'));
+  head.appendChild(el('h2', 'screen-title', '系统与按键设置'));
+  head.appendChild(el('p', 'screen-sub', '点击动作后按下新键即改绑；新键已被占用时与对方交换。Esc 固定为取消 / 返回。'));
   panel.appendChild(head);
+
+  const bgmBar = el('div', 'bgm-setting-row');
+  const initialVol = options.volume ?? bgm.getVolume();
+  const volLabel = el('span', 'bgm-setting-label', '背景音乐');
+  const volRange = document.createElement('input');
+  volRange.type = 'range';
+  volRange.className = 'bgm-setting-slider';
+  volRange.min = '0';
+  volRange.max = '100';
+  volRange.step = '5';
+  volRange.value = String(Math.round(initialVol * 100));
+  const volValue = el('span', 'bgm-setting-value', `${volRange.value}%`);
+  const muteBtn = button(bgm.isMuted() ? '取消静音' : '静音', 'btn btn-ghost bgm-setting-mute');
+  muteBtn.type = 'button';
+  volRange.addEventListener('input', () => {
+    const pct = Number(volRange.value);
+    volValue.textContent = `${pct}%`;
+    const next = pct / 100;
+    if (options.onVolumeChange) options.onVolumeChange(next);
+    else bgm.setVolume(next);
+    if (next > 0 && bgm.isMuted()) {
+      bgm.setMuted(false);
+      muteBtn.textContent = '静音';
+    }
+  });
+  muteBtn.addEventListener('click', () => {
+    const muted = bgm.toggleMute();
+    muteBtn.textContent = muted ? '取消静音' : '静音';
+  });
+  bgmBar.append(volLabel, volRange, volValue, muteBtn);
+  panel.appendChild(bgmBar);
 
   const notice = el('div', 'keybind-notice', '');
   notice.setAttribute('role', 'status');

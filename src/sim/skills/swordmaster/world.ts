@@ -28,6 +28,12 @@ import {
   MENGLONG_CHAIN_WINDOW_TICKS,
   MENGLONG_MAX_STAGES,
   MENGLONG_SHORTSWORD_STAGES,
+  MENGLONG_TORNADO_HIT_INTERVAL,
+  MENGLONG_TORNADO_LIFETIME_TICKS,
+  MENGLONG_TORNADO_PULL_RADIUS,
+  MENGLONG_TORNADO_RADIUS,
+  MENGLONG_TORNADO_SPEED,
+  MENGLONG_TORNADO_TICK_PERCENT,
   SM_BADAO_PHASES,
   SM_MENGLONG_PHASES,
   SM_MENGLONG_SHORTSWORD_PHASES,
@@ -110,6 +116,20 @@ export interface MenglongComboState {
   dirY: -1 | 0 | 1;
   /** 是否仍在执行当前段冲刺 */
   dashing: boolean;
+  /** 本段冲刺是否已释放对应的巨型白色追踪龙卷风 */
+  tornadoSpawned?: boolean;
+}
+
+/** 猛龙断空斩每段生成的巨型白色追踪龙卷风（自动追怪 + 小范围聚怪 + 持续多段切割伤害） */
+export interface MenglongTornado {
+  readonly id: number;
+  readonly casterId: number;
+  x: number;
+  y: number;
+  facing: 1 | -1;
+  elapsedTicks: number;
+  readonly maxTicks: number;
+  hitCooldown: number;
 }
 
 /** 五段斩逐段可控方向连放状态（支持副本按住连发 + 每段按方向键实时转向/斜冲，超时或满 5 段进 5s CD） */
@@ -218,6 +238,9 @@ export class SwordmasterCombatWorld extends CombatWorld {
   lastWanjianFinisher: { id: number; tick: number; casterId: number; targetId: number | null; x: number; y: number; facing: 1 | -1 } | null = null;
   /** 猛龙断空斩三段手动连放状态（按施放者 id） */
   readonly menglongCombos = new Map<number, MenglongComboState>();
+  /** 猛龙断空斩当前场上的巨型白色追踪龙卷风（供规则推进与表现层同步渲染） */
+  readonly menglongTornadoes: MenglongTornado[] = [];
+  private tornadoSeq = 1;
   /** 五段斩逐段可控方向连放状态（按施放者 id） */
   readonly tripleCombos = new Map<number, TripleComboState>();
   /** 破军升龙击前冲霸体肩撞期间被顶推在身前的目标集合（按施放者 id） */
@@ -305,7 +328,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
     const slotSkillId = caster?.skills?.slots[slot] ?? null;
     const curCastForWanjian = this.casts.get(casterId);
     const isJustStartedWanjian =
-      !!curCastForWanjian && baseSkillIdOf(curCastForWanjian.skillId) === SM.wanjian && curCastForWanjian.frame < 16;
+      !!curCastForWanjian && baseSkillIdOf(curCastForWanjian.skillId) === SM.wanjian && curCastForWanjian.frame < 8;
     if (
       caster &&
       slotSkillId &&
@@ -339,6 +362,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
           existing.windowTicks = 0;
           existing.dirY = dirY;
           existing.dashing = true;
+          existing.tornadoSpawned = false;
           // 强制状态回到可施放再借用基类建新段（不重复扣 MP）
           const savedMp = caster.mp;
           caster.state = caster.onGround ? 'idle' : 'jump';
@@ -418,6 +442,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
           windowTicks: 0,
           dirY: this.inputDir.y,
           dashing: true,
+          tornadoSpawned: false,
         });
       } else if (base === SM.triple) {
         const fullCd = caster.skills?.remaining(attempt.skillId) ?? attempt.def.cooldownTicks;
@@ -526,7 +551,10 @@ export class SwordmasterCombatWorld extends CombatWorld {
       entity.vel.y = 0;
       return;
     }
-    if (cast && baseSkillIdOf(cast.skillId) === SM.liuxing && cast.frame >= 1 && cast.frame <= 164) {
+    if (cast && baseSkillIdOf(cast.skillId) === SM.liuxing && cast.frame >= 0 && cast.frame <= 146) {
+      entity.vel.x = 0;
+      entity.vel.y = 0;
+      entity.vel.z = 0;
       return;
     }
     const fin = this.activeWanjianFinisher;
@@ -566,6 +594,11 @@ export class SwordmasterCombatWorld extends CombatWorld {
       const isDashingNow = !!curCast && baseSkillIdOf(curCast.skillId) === SM.menglong;
       if (isDashingNow) {
         combo.dashing = true;
+        // 每段猛龙突进中段（第 6 帧）卷起一道巨大的银白色追踪龙卷风（自动跟踪怪物 + 小范围聚怪 + 持续风刃伤害）
+        if (!combo.tornadoSpawned && curCast.frame >= 6) {
+          combo.tornadoSpawned = true;
+          this.spawnMenglongTornado(caster);
+        }
         if (curCast.def.dash && curCast.frame <= curCast.def.dash.frames) {
           caster.vel.y = combo.dirY * 180;
         } else {
@@ -575,6 +608,10 @@ export class SwordmasterCombatWorld extends CombatWorld {
       }
       if (combo.dashing) {
         combo.dashing = false;
+        if (!combo.tornadoSpawned) {
+          combo.tornadoSpawned = true;
+          this.spawnMenglongTornado(caster);
+        }
         caster.vel.y = 0;
         if (combo.stage >= combo.maxStages) {
           this.menglongCombos.delete(casterId);
@@ -653,6 +690,9 @@ export class SwordmasterCombatWorld extends CombatWorld {
       }
     }
 
+    // 推进猛龙巨型白色追踪龙卷风（自动追怪 + 小范围聚怪 + 持续多段切割伤）
+    this.stepMenglongTornadoes(dt);
+
     // 推进万剑诀二段「悬空吊起控制 → 万剑穿心 9 段狂轰 → 终结大爆炸」状态机
     this.stepWanjianFinisher();
 
@@ -710,35 +750,37 @@ export class SwordmasterCombatWorld extends CombatWorld {
         }
       }
 
-      // 2. 极·神剑术（流星落）：纵身冲天滞空（z=330，持续 2.1s），方向键从容拖动锁定落点，末段化作陨星直坠砸地
+      // 2. 极·神剑术（流星落）：极速拔地起飞（0..10 帧）→ 高空双手托天悬停压制控场（11..136 帧，不飘移不掉落）→ 极速瞬落回地（137..146 帧）
       if (base === SM.liuxing) {
-        if (cast.frame <= 16) {
-          const t = cast.frame / 16;
-          caster.pos.z = Math.round(330 * (1 - (1 - t) * (1 - t)));
+        caster.vel.x = 0;
+        caster.vel.y = 0;
+        caster.vel.z = 0;
+        if (cast.frame <= 10) {
+          const t = cast.frame / 10;
+          caster.pos.z = Math.round(175 * (1 - (1 - t) * (1 - t)));
           caster.onGround = false;
-          caster.vel.z = 0;
-        } else if (cast.frame <= 150) {
-          caster.pos.z = 330;
+        } else if (cast.frame <= 136) {
+          caster.pos.z = 175;
           caster.onGround = false;
-          caster.vel.z = 0;
-          const moveX = (held?.has('right') ? 1 : 0) - (held?.has('left') ? 1 : 0);
-          const moveY = (held?.has('down') ? 1 : 0) - (held?.has('up') ? 1 : 0);
-          if (moveX !== 0) {
-            caster.facing = moveX > 0 ? 1 : -1;
-            caster.pos.x = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + moveX * 265 * dt));
+          // 剑雨期间将覆盖圈内的非霸体目标轻柔拉向剑雨中心并持续压制硬直，体现控场打击感
+          if (cast.frame % 4 === 0) {
+            for (const target of this.entities) {
+              if (target.team === caster.team || !isAlive(target) || target.superArmor) continue;
+              const dx = caster.pos.x - target.pos.x;
+              const dy = caster.pos.y - target.pos.y;
+              if (Math.abs(dx) <= 340 && Math.abs(dy) <= 180) {
+                target.pos.x += dx * 0.04;
+                target.pos.y += dy * 0.05;
+              }
+            }
           }
-          if (moveY !== 0) {
-            caster.pos.y = Math.max(DEFAULT_BOUNDS.minY, Math.min(DEFAULT_BOUNDS.maxY, caster.pos.y + moveY * 120 * dt));
-          }
-        } else if (cast.frame <= 162) {
-          const t = (cast.frame - 150) / 12;
-          caster.pos.z = Math.max(0, Math.round(330 * (1 - t * t)));
+        } else if (cast.frame <= 146) {
+          const t = (cast.frame - 136) / 10;
+          caster.pos.z = Math.max(0, Math.round(175 * (1 - t * t)));
           caster.onGround = caster.pos.z === 0;
-          caster.vel.z = 0;
         } else {
           caster.pos.z = 0;
           caster.onGround = true;
-          caster.vel.z = 0;
         }
       }
     }
@@ -753,6 +795,102 @@ export class SwordmasterCombatWorld extends CombatWorld {
       const cast = this.casts.get(casterId);
       if (!cast || baseSkillIdOf(cast.skillId) !== SM.zhanlong) {
         this.zhanlongCarried.delete(casterId);
+      }
+    }
+  }
+
+  /** 在猛龙突进路径上卷起一道巨型银白色追踪龙卷风（最多同屏 4 道） */
+  private spawnMenglongTornado(caster: CombatEntity): void {
+    if (this.menglongTornadoes.length >= 4) {
+      this.menglongTornadoes.shift();
+    }
+    this.menglongTornadoes.push({
+      id: this.tornadoSeq++,
+      casterId: caster.id,
+      x: Math.max(DEFAULT_BOUNDS.minX + 30, Math.min(DEFAULT_BOUNDS.maxX - 30, caster.pos.x + caster.facing * 24)),
+      y: Math.max(DEFAULT_BOUNDS.minY, Math.min(DEFAULT_BOUNDS.maxY, caster.pos.y)),
+      facing: caster.facing,
+      elapsedTicks: 0,
+      maxTicks: MENGLONG_TORNADO_LIFETIME_TICKS,
+      hitCooldown: 6,
+    });
+  }
+
+  /** 推进场上所有猛龙追踪龙卷风：自动追向最近怪物 + 小范围柔和聚怪 + 定时切割伤 */
+  private stepMenglongTornadoes(dt: number): void {
+    for (let i = this.menglongTornadoes.length - 1; i >= 0; i--) {
+      const t = this.menglongTornadoes[i]!;
+      t.elapsedTicks++;
+      if (t.elapsedTicks >= t.maxTicks) {
+        this.menglongTornadoes.splice(i, 1);
+        continue;
+      }
+      const caster = this.get(t.casterId);
+      if (!caster || !isAlive(caster)) {
+        this.menglongTornadoes.splice(i, 1);
+        continue;
+      }
+
+      // 1) 自动搜寻 640px 内最近存活目标并高速追踪移动
+      let nearest: CombatEntity | null = null;
+      let bestDistSq = 640 * 640;
+      for (const e of this.entities) {
+        if (e.team === caster.team || !isAlive(e)) continue;
+        const dx = e.pos.x - t.x;
+        const dy = e.pos.y - t.y;
+        const d2 = dx * dx + dy * dy * 2.2;
+        if (d2 < bestDistSq) {
+          bestDistSq = d2;
+          nearest = e;
+        }
+      }
+      if (nearest) {
+        const dx = nearest.pos.x - t.x;
+        const dy = nearest.pos.y - t.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 14) {
+          const stepX = (dx / dist) * MENGLONG_TORNADO_SPEED * dt;
+          const stepY = (dy / dist) * (MENGLONG_TORNADO_SPEED * 0.65) * dt;
+          t.x = Math.max(DEFAULT_BOUNDS.minX + 20, Math.min(DEFAULT_BOUNDS.maxX - 20, t.x + stepX));
+          t.y = Math.max(DEFAULT_BOUNDS.minY, Math.min(DEFAULT_BOUNDS.maxY, t.y + stepY));
+          t.facing = dx >= 0 ? 1 : -1;
+        }
+      } else {
+        t.x = Math.max(DEFAULT_BOUNDS.minX + 20, Math.min(DEFAULT_BOUNDS.maxX - 20, t.x + t.facing * 130 * dt));
+      }
+
+      // 2) 宽范围柔和聚怪：把风眼周围非霸体敌人轻拉向风眼中心
+      for (const target of this.entities) {
+        if (target.team === caster.team || !isAlive(target) || target.superArmor) continue;
+        const dx = t.x - target.pos.x;
+        const dy = t.y - target.pos.y;
+        if (Math.abs(dx) <= MENGLONG_TORNADO_PULL_RADIUS && Math.abs(dy) <= 125) {
+          target.pos.x += dx * 0.085;
+          target.pos.y += dy * 0.1;
+        }
+      }
+
+      // 3) 高频持续风刃切割伤害（每 15 tick 一次，攻速翻倍）
+      t.hitCooldown--;
+      if (t.hitCooldown <= 0) {
+        t.hitCooldown = MENGLONG_TORNADO_HIT_INTERVAL;
+        const spec: HitSpec = {
+          damagePercent: scaledPercent(MENGLONG_TORNADO_TICK_PERCENT),
+          damageType: 'physical',
+          hitstopTicks: 0,
+          hitstunTicks: 10,
+          knockbackDistance: 0,
+        };
+        for (const target of this.entities) {
+          if (target.team === caster.team || !isAlive(target)) continue;
+          if (
+            Math.abs(target.pos.x - t.x) <= MENGLONG_TORNADO_RADIUS &&
+            Math.abs(target.pos.y - t.y) <= 115 &&
+            target.pos.z <= 170
+          ) {
+            this.applyHit(caster, target, spec, null, NO_MODIFIERS, 0, 0, t.facing);
+          }
+        }
       }
     }
   }

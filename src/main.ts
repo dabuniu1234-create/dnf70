@@ -1,3 +1,5 @@
+import { bgm, installBgmBridge } from './ui/bgm';
+import { mountBgmWidget } from './ui/bgm-widget';
 import { flow } from './ui/flow';
 import { hideLoading } from './ui/loading';
 import Phaser from 'phaser';
@@ -21,6 +23,10 @@ async function boot(): Promise<void> {
   const tuning = await loadTuning();
   installTuningBridge(tuning);
   installPlaytestBridge();
+  installBgmBridge();
+  bgm.setVolume(flow.save.data.settings.volume);
+  void bgm.loadConfig();
+  mountBgmWidget(uiRoot);
   // 开发期测试补给：?devgrant=<数量> / ?devplus=<等级>，或控制台 __DNF70_DEV__.grant / maxGear（生产构建里这个分支被整段摇掉）
   if (import.meta.env.DEV) installDevTools({ grant: (amount) => flow.devGrantWallet(amount), maxGear: (level) => flow.devMaxGear(level) });
 

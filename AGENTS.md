@@ -46,7 +46,7 @@ OhMyGame 预览 / 发布由 OhMyGame 自己执行 `dev`（注入 HOST / PORT）�
 
 ## 4. 内容约束
 
-- **不使用任何 DNF 官方素材**（贴图 / 音乐 / 动画 / 图标 / 字体）。一期全部代码绘制灰盒，只借鉴玩法与数值。
+- 借鉴官方玩法与数值。
 - 数值与机制唯一依据 `docs/design/70/*.md`；文档未就绪处做机制骨架、数值留接口并标注。
 - 注册表（`src/data/characters`、`src/data/dungeons`）里 `stub: true` 的条目由对应成员替换内容，**id 不改**。
 

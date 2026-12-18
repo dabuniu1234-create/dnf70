@@ -147,7 +147,7 @@ const LEARN_LV_SM: Readonly<Record<string, number>> = {
   sm_dabadao: 60,
   sm_liuxing: 60,
   sm_zhanlong: 70,
-  sm_pokong: 70,
+  sm_shenkong: 65,
   sm_wanjian: 70,
 };
 

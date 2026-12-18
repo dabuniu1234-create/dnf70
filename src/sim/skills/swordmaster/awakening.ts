@@ -83,7 +83,7 @@ export const SM_ZHANLONG_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(ZHANLONG_LAUNCH_PERCENT), debuffId: undefined, launchHeight: 120, knockdownTicks: 45, hitstunTicks: 20, knockbackDistance: 60 },
 ];
 
-/** 破空拔刀斩（大拔刀）：拔刀斩巨型放大版，拔刀后自动呈 2.5D 透视椭圆向外扩张（1178% + 独立×7.66，蓄力 +57%） */
+/** 破空拔刀斩（大拔刀）：端游大圆圈居合拔刀，拔刀后自然扩散全屏（1178% + 独立×7.66，全程霸体，蓄力 +57%） */
 export const DABADAO_PERCENT = 1178;
 export const DABADAO_SWORD_QI_INDEPENDENT = 7.66;
 export const SM_DABADAO: SkillDef = {
@@ -93,12 +93,12 @@ export const SM_DABADAO: SkillDef = {
   frame: { startup: 15, active: 4, recovery: 24, cancelFrom: 26, cancelInto: ['jump'] },
   cooldownTicks: sec(50),
   mpCost: 120,
-  superArmorTicks: 28,
+  superArmorTicks: 46,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
-  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 10, hitstunTicks: 24, knockbackDistance: 130 },
-  // 2.5D 透视椭圆外扩剑气环：以角色为中心由 150px 自动外扩至 440px（纵深压缩 0.26 贴合 2.5D 走廊透视），每目标扫中结算 1 次
-  area: { startRadius: 150, radius: 440, depthRatio: 0.26, ticks: 26, hitInterval: 2, z0: 0, z1: 120, followCaster: false, hitOncePerTarget: true },
-  source: 'S01 破空拔刀斩 LV8 1178% + 独立×7.66，蓄力 +57%（拔刀斩放大版，拔刀后自动 2.5D 椭圆外扩覆盖全场）',
+  hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 24, knockbackDistance: 130 },
+  // 端游大拔刀大圆圈自然扩散全屏：由 160px 连续扩散至 720px（左右 1440px 全屏 + 纵深 252px 覆盖整条走廊），每目标扫中结算 1 次
+  area: { startRadius: 160, radius: 720, depthRatio: 0.35, ticks: 32, hitInterval: 2, z0: 0, z1: 120, followCaster: false, hitOncePerTarget: true },
+  source: 'S01 破空拔刀斩 LV8 1178% + 独立×7.66，全程霸体，蓄力 +57%（端游大圆圈拔刀自然扩散全屏）',
 };
 
 export const SWORDMASTER_AWAKEN_SKILLS: readonly SkillDef[] = [SM_BAOFENG, SM_ZHANLONG, SM_DABADAO];

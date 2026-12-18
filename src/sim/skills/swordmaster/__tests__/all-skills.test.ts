@@ -56,7 +56,7 @@ const DOC: Record<string, DocRow> = {
   sm_poji: { name: '破极兵刃', cd: 1800, mp: 60, total: 0, hits: 0 },
   sm_pojun: { name: '破军升龙击', cd: 180, mp: 40, total: 230 * 2 + 346, hits: 3 },
   sm_badao: { name: '拔刀斩', cd: 900, mp: 50, total: 1542, hits: 2 },
-  sm_menglong: { name: '猛龙断空斩', cd: 1200, mp: 60, total: 450 + 550 + 609, hits: 3 },
+  sm_menglong: { name: '猛龙断空斩', cd: 1200, mp: 60, total: 355 + 435 + 489, hits: 3 },
   sm_jianwu: { name: '幻影剑舞', cd: 2700, mp: 100, total: 85 * 20, hits: 20 },
   sm_baofeng: { name: '极·鬼剑术（暴风式）', cd: 8700, mp: 200, total: 272 * 2 + 181 * 8 + 1088, hits: 11 },
   sm_zhanlong: { name: '破军斩龙击', cd: 1800, mp: 80, total: 410 + 616 + 1026, hits: 3 },
@@ -136,7 +136,7 @@ describe('剑魂 · 全技能表驱动校验（重构规格 §2）', () => {
       expect(def.cooldownTicks).toBe(row.cd);
       expect(def.mpCost).toBe(row.mp);
       expect(def.name).toBe(row.name);
-      const landed = hits.filter((hit) => dummyIds.has(hit.targetId));
+      const landed = hits.filter((hit) => dummyIds.has(hit.targetId) && (id !== 'sm_menglong' || hit.skillId === 'sm_menglong'));
       expect(landed.length).toBe(row.hits);
       if (row.hits > 0) {
         const total = landed.reduce((sum, hit) => sum + hit.damage, 0);
@@ -205,10 +205,10 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     expect(hasWeaponVariant('sm_lx_ci', 'blunt')).toBe(false);
   });
 
-  it('武器变体数值与规格 §2 同步：短剑猛龙 4 段 2145%、短剑剑气 187、钝器冲击波 915', () => {
+  it('武器变体数值与规格 §2 同步：短剑猛龙 4 段冲刺 + 追踪龙卷风、短剑剑气 187、钝器冲击波 915', () => {
     const menglong = getSwordmasterSkill('sm_menglong@shortsword')!;
     expect(menglong.frame.hits).toBe(1);
-    expect(menglong.hit!.damagePercent).toBeCloseTo(450 * BOSS_HP_SCALE, 4);
+    expect(menglong.hit!.damagePercent).toBeCloseTo(355 * BOSS_HP_SCALE, 4);
     expect(getSwordmasterSkill('sm_jianwu@shortsword')?.hit?.damagePercent).toBeCloseTo(187 * BOSS_HP_SCALE, 4);
     expect(getSwordmasterSkill('sm_jianwu@blunt')?.hit?.damagePercent).toBeCloseTo(915 * BOSS_HP_SCALE, 3);
     expect(getSwordmasterSkill('sm_jianwu@light')?.frame.hits).toBe(24);

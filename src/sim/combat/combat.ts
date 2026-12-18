@@ -378,7 +378,10 @@ export class CombatWorld {
         }
       }
       const effects = entity.buffs.aggregate(this.buffs);
-      entity.superArmor = entity.superArmorBase || effects.superArmor;
+      // 保留正在施放（含蓄力 frame === 0）且带有 superArmorTicks 技能的霸体，防止蓄力瞬间丢霸体或怪物同帧穿霸体打断
+      const activeCast = this.casts.get(entity.id);
+      const castSuperArmor = Boolean(activeCast?.def.superArmorTicks && activeCast.frame <= activeCast.def.superArmorTicks);
+      entity.superArmor = entity.superArmorBase || effects.superArmor || castSuperArmor;
       if (entity.state === 'dead') continue;
 
       if (entity.hitstunTicks > 0) {
@@ -545,7 +548,10 @@ export class CombatWorld {
           const registered = area.hitRegistered.get(target.id);
           if (area.hitOncePerTarget && registered && registered.size > 0) continue;
           if (registered?.has(area.hitIndex)) continue;
-          const outcome = this.applyHit(owner, target, area.hit, skill, area.mods, area.chargeBonusPct, area.hitIndex, owner.facing);
+          // 扩散型单次命中区域（如全屏大拔刀）仅在首个命中波次触发顿帧，避免横扫 15 怪时反复冻结整屏造成明显卡顿
+          const alreadyTriggeredHitstop = area.hitOncePerTarget && area.hitRegistered.size > 0 && (area.hit.hitstopTicks ?? 0) > 0;
+          const hitSpec = alreadyTriggeredHitstop ? { ...area.hit, hitstopTicks: 0 } : area.hit;
+          const outcome = this.applyHit(owner, target, hitSpec, skill, area.mods, area.chargeBonusPct, area.hitIndex, owner.facing);
           if (outcome.missed || outcome.skipped) continue;
           if (!registered) area.hitRegistered.set(target.id, new Set([area.hitIndex]));
           else registered.add(area.hitIndex);

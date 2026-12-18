@@ -62,37 +62,42 @@ describe('拔刀斩', () => {
 });
 
 describe('猛龙断空斩', () => {
-  it('三段手动可控方向霸体穿怪：450% → 转向 550% → 转向 609% 浮空（总 1609%）', () => {
+  it('三段手动可控方向霸体穿怪 + 每段自动生成巨型白色追踪龙卷风（冲刺 355% / 435% / 489% + 龙卷风持续聚怪杀伤）', () => {
     const rig = makeRig({ slots: slotsWith('sm_menglong') });
     rig.hero.pos.x = 300;
     const dummy = spawnToughDummy(rig.world, 500);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
+    const dashHits = () => hits.filter((h) => h.skillId === 'sm_menglong');
     // 第 1 段向右穿怪
     rig.world.setInputDirection(1, 0);
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.superArmor).toBe(true);
-    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(0); // 1s 连段窗内未进正式 CD
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(0);
     drive(rig.world, rig.hero, 30);
-    expect(rig.hero.pos.x).toBeGreaterThan(700); // 单段约 480px 半屏穿透
-    expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(pct(450));
+    expect(rig.hero.pos.x).toBeGreaterThan(700);
+    expect(dashHits().length).toBe(1);
+    expect(dashHits()[0]?.damage).toBe(pct(355));
+    expect(rig.world.menglongTornadoes.length).toBe(1);
 
     // 1 秒等待窗内按左方向键发动第 2 段折返穿怪
     rig.world.setInputDirection(-1, 0);
     expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
     drive(rig.world, rig.hero, 30);
     expect(rig.hero.pos.x).toBeLessThan(360);
-    expect(hits.length).toBe(2);
-    expect(hits[1]?.damage).toBe(pct(550));
+    expect(dashHits().length).toBe(2);
+    expect(dashHits()[1]?.damage).toBe(pct(435));
+    expect(rig.world.menglongTornadoes.length).toBe(2);
 
-    // 第 3 段向右终结穿怪并浮空，同时进入 20s CD
+    // 第 3 段向右终结穿怪并浮空，同时进入 20s CD，场上共 3 道追踪龙卷风
     rig.world.setInputDirection(1, 0);
     expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
     expect(rig.hero.skills?.remaining('sm_menglong')).toBe(1200);
-    expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 40)).toBe(true);
-    expect(hits.map((hit) => hit.damage)).toEqual([pct(450), pct(550), pct(609)]);
-    expect(hits[2]?.targetState).toBe('airborne');
+    expect(driveUntil(rig.world, rig.hero, () => dashHits().length >= 3, 40)).toBe(true);
+    drive(rig.world, rig.hero, 6);
+    expect(dashHits().map((hit) => hit.damage)).toEqual([pct(355), pct(435), pct(489)]);
+    expect(dashHits()[2]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
+    expect(rig.world.menglongTornadoes.length).toBe(3);
   });
 
   it('单段释放后 1 秒内未继续按则自动进入 20s 冷却', () => {
@@ -117,7 +122,7 @@ describe('猛龙断空斩', () => {
         rig.world.tryCast(rig.hero.id, 6);
         drive(rig.world, rig.hero, 32);
       }
-      return hits.map((hit) => hit.damage);
+      return hits.filter((hit) => hit.skillId === 'sm_menglong').map((hit) => hit.damage);
     };
     const withPassive = run(4);
     const without = run(0);
