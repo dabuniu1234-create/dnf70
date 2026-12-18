@@ -5,6 +5,11 @@ import { ARMOR_TYPES, WEAPON_TYPES, type SlotFamily } from '../sim/equipment/typ
 import { BASE_PROFESSION_LIST } from './characters/base-professions';
 import { PROFESSIONS } from './characters/careers';
 import { itemIconFor, professionIconFor } from './icons';
+import { equipmentFrame, EQUIPMENT_ART_BASE } from './icons';
+import { ALL_ITEMS } from './equipment/catalog';
+import { codexItemId, WEAPON_CODEX } from './equipment/codex';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const PUBLIC_DIR = join(__dirname, '..', '..', 'public');
 const ARMOR_SLOTS: readonly SlotFamily[] = ['shoulder', 'top', 'bottom', 'belt', 'shoes'];
@@ -16,6 +21,25 @@ function resolvePublicAssetPath(iconUrl: string): string {
 }
 
 describe('装备图标映射（icons.ts）', () => {
+  it('所有具名装备和套装有独立图标，图鉴和掉落使用相同装备 ID', () => {
+    const hashes = new Set<string>();
+    const frames = new Set<number>();
+    for (const item of ALL_ITEMS.filter(i => i.category === 'equipment')) {
+      const path = join(PUBLIC_DIR, itemIconFor(item));
+      expect(existsSync(path), item.name).toBe(true);
+      if (!item.setId && /^(练习|\d+\s*级)/.test(item.name)) continue;
+      const hash = createHash('sha256').update(readFileSync(path)).digest('hex');
+      expect(hashes.has(hash), item.name).toBe(false);
+      hashes.add(hash);
+      const index = equipmentFrame(item.id);
+      expect(index, item.name).toBeDefined();
+      frames.add(index!);
+    }
+    expect(frames.size).toBe(hashes.size);
+    expect(Math.max(...frames)).toBe(frames.size - 1);
+    expect(existsSync(join(PUBLIC_DIR, EQUIPMENT_ART_BASE, 'atlas.webp'))).toBe(true);
+    for (const weapon of WEAPON_CODEX) expect(equipmentFrame(codexItemId(weapon.id)), weapon.name).toBeDefined();
+  });
   it('全部 25 种武器类型均映射到唯一的 .webp 文件且文件存在', () => {
     expect(WEAPON_TYPES).toHaveLength(25);
     const seen = new Set<string>();

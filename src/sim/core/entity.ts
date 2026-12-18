@@ -6,6 +6,7 @@
  * - 受击框 body 以脚底为原点：横向半宽 hw、纵深半深 hd、高度区间 [z0, z1]。
  */
 
+import type { RelicId } from '../combat/relic-effects';
 import type { EntityState, EntityKind } from '../events';
 import { box3, type Box3 } from '../hitbox';
 import type { SkillRuntime } from '../combat/skills';
@@ -82,6 +83,7 @@ export interface CombatEntity {
   readonly weaponAmplify: number;
   /** 穿戴武器 id（来自装备栏 Loadout.weapon.itemId；武器特效引擎按此查表触发特殊效果） */
   weaponId?: string;
+  relics?: readonly RelicId[];
   state: EntityState;
   /** 已处于当前状态的 tick 数 */
   stateTicks: number;
@@ -121,6 +123,7 @@ export interface EntitySpawn {
   superArmorHits?: number;
   /** 穿戴武器 id（如 'codex_tianji_qiankun' / 'ss_guangyan' / 'wp_tulu'） */
   weaponId?: string;
+  relics?: readonly RelicId[];
 }
 
 export const DEFAULT_BODY: BodySize = { hw: 16, hd: 8, z0: 0, z1: 56 };
@@ -154,6 +157,7 @@ export function createEntity(id: number, spawn: EntitySpawn): CombatEntity {
     block: stats.block,
     weaponAmplify,
     weaponId: spawn.weaponId,
+    relics: spawn.relics,
     state: 'idle',
     stateTicks: 0,
     hitstunTicks: 0,

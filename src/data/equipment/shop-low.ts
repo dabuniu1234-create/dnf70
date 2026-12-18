@@ -1,7 +1,7 @@
 /**
  * 蓝白装备商店清单 · 数据表（docs/design/npc-dialogue-spec.md §2.1「购买装备」：所有 NPC 通用）。
  *
- * 清单 = 本目录现有数据里 rarity blue / white、level 55–60 的装备（60 级蓝防具 15 件 / 蓝首饰 3 件 / 蓝辅助 1 件）
+ * 清单包含 10–60 级成长散件，以及原有 55–60 级蓝白装备。
  * + 6 件 ※ 占位（SHOP_LOW_STUBS）：现有数据没有蓝 / 白武器、也没有任何白装，
  *   补鬼剑士 5 类 60 级蓝武器 + 55 级白上衣；数值为 ※ 设计值（stub: true，待原版数据替换；id 永不改）。
  * 价格不在表里：买价 = buyPrice(def) = 售价 × 4（src/sim/equipment/trade.ts）。
@@ -16,6 +16,7 @@ import { MATERIALS } from './materials';
 import { OTHERVERSE_ITEMS } from './sets-otherverse';
 import { WEAPONS } from './weapons';
 import { standardWeaponLayer } from './weapon-curve';
+import { PROGRESSION_ITEMS } from './progression';
 
 const DESIGN = 'npc-dialogue-spec §2.1 蓝白商店 ※ 占位';
 
@@ -104,7 +105,7 @@ export const SHOP_LOW_STUBS: readonly ItemDef[] = [
   },
 ];
 
-/** 蓝白装备商店陈列清单（按部位 → 等级 → id 排序）；每件都在 EQUIPMENT_REGISTRY 里（同一对象引用） */
+/** 装备商店陈列清单（按部位 → 等级 → id 排序）；每件都在 EQUIPMENT_REGISTRY 里（同一对象引用） */
 export const SHOP_LOW_EQUIPMENT: readonly ItemDef[] = Object.freeze(
-  sortShopEquipment([...MATERIALS, ...WEAPONS, ...ARMOR_ITEMS, ...OTHERVERSE_ITEMS, ...SHOP_LOW_STUBS].filter(isShopLowEquipment)),
+  sortShopEquipment([...MATERIALS, ...WEAPONS, ...ARMOR_ITEMS, ...OTHERVERSE_ITEMS, ...SHOP_LOW_STUBS, ...PROGRESSION_ITEMS].filter(isShopLowEquipment)),
 );

@@ -8,7 +8,7 @@
 import type { CombatEntity } from '../sim/core/entity';
 import type { ActorAnim } from './pixel/actor';
 import type { CastPose } from './pixel/actor-view';
-import { VILLAGE_STAGES, PIRATE_STAGES, TRAIN_STAGES } from './pixel/themes';
+import { CITY_STAGES, KINGDOM_STAGES, VILLAGE_STAGES, PIRATE_STAGES, TRAIN_STAGES } from './pixel/themes';
 
 export { ROSTER_MOTION_ART_IDS, hasRosterMotionArt } from '../data/characters/preview-designs';
 
@@ -248,7 +248,7 @@ function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
 }
 
 /** 已生成高精无缝视差图层的舞台主题 ID */
-export const ART_STAGE_THEMES = ['training', ...VILLAGE_STAGES.map(theme => theme.id), ...PIRATE_STAGES.map(theme => theme.id), ...TRAIN_STAGES.map(theme => theme.id), 'town'] as const;
+export const ART_STAGE_THEMES = ['training', ...CITY_STAGES.map(t => t.id), ...KINGDOM_STAGES.map(t => t.id), ...VILLAGE_STAGES.map(theme => theme.id), ...PIRATE_STAGES.map(theme => theme.id), ...TRAIN_STAGES.map(theme => theme.id), 'town'] as const;
 export const TOWN_SKY_KEY = 'artstage:sky:town';
 export const TOWN_SKY_PATH = './assets/stages/town/sky.png';
 export const GATE_BASE_KEY = 'artstage:gate-base:town';

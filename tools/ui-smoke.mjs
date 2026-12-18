@@ -440,7 +440,7 @@ await step('城镇：J 武器图鉴（页签 / 键盘选择 / 详情 / 右上入
       tabs: [...document.querySelectorAll('.codex-tab')].map((t) => t.getAttribute('data-type')),
       active: document.querySelector('.codex-tab.is-active')?.getAttribute('data-type'),
       items: [...document.querySelectorAll('.codex-item')].map((i) => i.dataset.codexId + ':' + i.dataset.rarity),
-      icon: document.querySelector('.codex-item .codex-icon-img')?.getAttribute('src')?.slice(0, 22),
+      icon: document.querySelector('.codex-item .codex-icon-img')?.getAttribute('src'),
       iconSize: [document.querySelector('.codex-item .codex-icon-img')?.width, document.querySelector('.codex-item .codex-icon-img')?.height],
       borderColor: item ? getComputedStyle(item).borderColor : '',
       detailId: document.querySelector('.codex-card')?.dataset.codexDetail,
@@ -451,7 +451,7 @@ await step('城镇：J 武器图鉴（页签 / 键盘选择 / 详情 / 右上入
       special: document.querySelector('.codex-special-text')?.textContent,
       facts: [...document.querySelectorAll('.codex-facts > div')].map((d) => d.querySelector('dt').textContent + '=' + d.querySelector('dd').textContent),
       source: document.querySelector('.codex-source')?.textContent,
-      art: document.querySelector('.codex-art-img')?.getAttribute('src')?.slice(0, 22),
+      art: document.querySelector('.codex-art-img')?.getAttribute('src'),
       artSize: [document.querySelector('.codex-art-img')?.width, document.querySelector('.codex-art-img')?.height],
       stub: document.querySelector('.codex-stub-badge')?.textContent,
     };
@@ -460,12 +460,12 @@ await step('城镇：J 武器图鉴（页签 / 键盘选择 / 详情 / 右上入
   const orange = /255,\s*154,\s*46/;
   check(
     '图鉴：5 页签（默认太刀）+ 列表（64×64 图标 + 名称 + 等级 + 粉 / SS 品级色边框）',
-    codex.tabs.join(',') === '太刀,光剑,巨剑,短剑,钝器' && codex.active === '太刀' && codex.items.length >= 2 && codex.items[0].startsWith('codex_tulu:ss') && codex.icon === 'data:image/png;base64,' && codex.iconSize.join('x') === '64x64' && orange.test(codex.borderColor),
+    codex.tabs.join(',') === '太刀,光剑,巨剑,短剑,钝器' && codex.active === '太刀' && codex.items.length >= 2 && codex.items[0].startsWith('codex_tulu:ss') && codex.icon === './assets/icons/equipment/wp_tulu.webp' && codex.iconSize.join('x') === '64x64' && orange.test(codex.borderColor),
     JSON.stringify(codex),
   );
   check(
     '图鉴详情：128×128 大图 / 名称（品级色）/ 等级·类型·品级 / 物攻·魔攻·属性 / 特殊属性 / 附加属性·外观 / 来源与置信度 / 占位角标',
-    codex.detailId === 'codex_tulu' && codex.name === '屠戮之刃' && orange.test(codex.nameColor) && codex.meta.includes('Lv 55') && codex.meta.includes('太刀') && codex.meta.includes('史诗') && codex.atk.join(',').includes('物理攻击力=624') && codex.atk.join(',').includes('魔法攻击力=579') && codex.atk.join(',').includes('属性攻击=无') && codex.special.includes('30%') && codex.facts.length === 2 && codex.facts[0].startsWith('附加属性=') && codex.facts[1].startsWith('外观=') && codex.source.includes('来源') && codex.source.includes('置信度') && codex.art === 'data:image/png;base64,' && codex.artSize.join('x') === '128x128' && codex.stub === '占位数据',
+    codex.detailId === 'codex_tulu' && codex.name === '屠戮之刃' && orange.test(codex.nameColor) && codex.meta.includes('Lv 55') && codex.meta.includes('太刀') && codex.meta.includes('史诗') && codex.atk.join(',').includes('物理攻击力=624') && codex.atk.join(',').includes('魔法攻击力=579') && codex.atk.join(',').includes('属性攻击=无') && codex.special.includes('30%') && codex.facts.length === 2 && codex.facts[0].startsWith('附加属性=') && codex.facts[1].startsWith('外观=') && codex.source.includes('来源') && codex.source.includes('置信度') && codex.art === './assets/icons/equipment/wp_tulu.webp' && codex.artSize.join('x') === '128x128' && codex.stub === '占位数据',
     JSON.stringify(codex),
   );
   await settle();

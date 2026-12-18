@@ -10,6 +10,7 @@
  * - buildLoadout()：按 { slot: itemId | { itemId, amplify, redStat, enchantId } } 新建一套 Loadout（uid 按序号）。
  */
 
+import { RELIC_ITEMS } from './relics';
 import { computeLoadout, applyLoadout, createInstance, createRegistry, EQUIP_SLOTS, type EquipmentRegistry, type EquipSlot, type ItemInstance, type Loadout, type LoadoutDeps, type LoadoutResult } from '../../sim/equipment';
 import { ARMOR_ITEMS, ARMOR_SETS } from './armor';
 import { CODEX_WEAPON_ITEMS } from './codex';
@@ -20,8 +21,9 @@ import { OTHERVERSE_ITEMS, OTHERVERSE_SETS } from './sets-otherverse';
 import { SHOP_LOW_STUBS } from './shop-low';
 import { EMBLEMS, MAGIC_JEWELRY } from './specialty';
 import { WEAPONS } from './weapons';
+import { PROGRESSION_ITEMS } from './progression';
 
-export const ALL_ITEMS = Object.freeze([...MATERIALS, ...WEAPONS, ...CODEX_WEAPON_ITEMS, ...ARMOR_ITEMS, ...OTHERVERSE_ITEMS, ...SHOP_LOW_STUBS, ...EPIC65_ITEMS, ...EMBLEMS, ...MAGIC_JEWELRY]);
+export const ALL_ITEMS = Object.freeze([...MATERIALS, ...WEAPONS, ...CODEX_WEAPON_ITEMS, ...ARMOR_ITEMS, ...OTHERVERSE_ITEMS, ...SHOP_LOW_STUBS, ...EPIC65_ITEMS, ...EMBLEMS, ...MAGIC_JEWELRY, ...PROGRESSION_ITEMS, ...RELIC_ITEMS]);
 export const ALL_SETS = Object.freeze([...ARMOR_SETS, ...OTHERVERSE_SETS, ...EPIC65_SETS]);
 
 /** 装备注册表（只读；规则层函数都接它） */

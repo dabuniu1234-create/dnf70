@@ -1,6 +1,7 @@
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
 import { EMBLEMS } from '../../data/equipment/specialty';
 import { itemIconFor, materialIconFor } from '../../data/icons';
+import { setEquipmentEdge } from '../equipment-edge';
 import {
   buyItem, buyPrice, ENCHANT_CARD_PRICE, canEnchant, DEFAULT_BAG_CAPACITY, disassembleItem, disassembleYield, MATERIAL_WUSE, SLOT_LABELS,
   type EquipmentBag, type ItemDef,
@@ -187,7 +188,9 @@ export function renderNpcService(root: HTMLElement, service: Service, bag: Equip
     const item = el('div', 'service-item');
     const identity = el('div');
     identity.append(title(def), el('div', 'service-meta', 'LV' + def.level + ' ' + entry.view.slotLabel + (equipped ? ' · 已穿戴' : ' · 背包')));
-    item.append(art(def), identity);
+    const icon = art(def);
+    setEquipmentEdge(icon, instance.amplify || instance.enhance);
+    item.append(icon, identity);
     detail.append(item);
     if (!enchanting) {
       const amount = disassembleYield(def);
@@ -269,6 +272,7 @@ export function renderNpcService(root: HTMLElement, service: Service, bag: Equip
       cell.append(art(entry.def));
       if (entry.equipped) cell.append(el('span', 'service-worn', '穿'));
       const level = entry.instance.amplify || entry.instance.enhance;
+      setEquipmentEdge(cell, level);
       if (level) cell.append(el('span', 'service-plus', '+' + level));
       if (entry.view.enchantName) cell.title += ' · ' + entry.view.enchantName;
       addCell(cell, () => showItem(entry, filter));

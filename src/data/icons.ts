@@ -8,6 +8,14 @@
 
 import { ARMOR_TYPE_KEY, SLOT_FAMILY, type ArmorType, type EquipSlot, type SlotFamily, type WeaponType } from '../sim/equipment/types';
 
+import equipmentFrames from './equipment-icon-ids.json';
+
+export const EQUIPMENT_ART_BASE = './assets/icons/equipment/';
+const frames = new Map(equipmentFrames.map((id, i) => [id, i]));
+export function equipmentFrame(id?: string) {
+  return id ? frames.get(id) : undefined;
+}
+
 const SKILL_ICON_BASE = './assets/icons/skills/';
 const ITEM_ICON_BASE = './assets/icons/items/';
 const CLASS_ICON_BASE = './assets/icons/classes/';
@@ -238,9 +246,6 @@ const SLOT_ARMOR_SUFFIX: Readonly<Partial<Record<SlotFamily, string>>> = Object.
   shoes: 'shoes',
 });
 
-const EPIC_TOP_ICONS = ['item_ep_top_borodin.webp', 'item_ep_top_earthsoul.webp', 'item_ep_top_gurad.webp', 'item_ep_top_hes.webp'] as const;
-const EPIC_BELT_ICONS = ['item_ep_belt_bandit.webp', 'item_ep_belt_earthsoul.webp', 'item_ep_belt_gurad.webp', 'item_ep_belt_monica.webp'] as const;
-
 const MATERIAL_ICON_FILES: Readonly<Record<string, string>> = Object.freeze({
   mat_wuse: 'item_crystal_white.webp',
   mat_luyan: 'item_crystal_red.webp',
@@ -283,6 +288,7 @@ export function materialIconFor(id: string): string {
 }
 
 export function itemIconFor(item: ItemIconQuery): string {
+  if (equipmentFrame(item.id) !== undefined) return EQUIPMENT_ART_BASE + item.id + '.webp';
   if (item.id?.startsWith('badge_')) return ITEM_ICON_BASE + item.id + '.svg';
   if (item.category === 'material' || (!item.slot && item.id)) {
     if (item.id && MATERIAL_ICON_FILES[item.id]) return materialIconFor(item.id);
@@ -301,14 +307,6 @@ export function itemIconFor(item: ItemIconQuery): string {
 
   const armorPart = family ? SLOT_ARMOR_SUFFIX[family] : undefined;
   if (armorPart) {
-    if ((item.rarity === 'ss' || item.rarity === 'brave') && family === 'top') {
-      const idx = Math.abs((item.id ?? '').length) % EPIC_TOP_ICONS.length;
-      return ITEM_ICON_BASE + EPIC_TOP_ICONS[idx]!;
-    }
-    if ((item.rarity === 'ss' || item.rarity === 'brave') && family === 'belt') {
-      const idx = Math.abs((item.id ?? '').length) % EPIC_BELT_ICONS.length;
-      return ITEM_ICON_BASE + EPIC_BELT_ICONS[idx]!;
-    }
     const matKey = (item.armorType && ARMOR_TYPE_KEY[item.armorType]) || 'light';
     return `${ITEM_ICON_BASE}item_a_${matKey}_${armorPart}.webp`;
   }

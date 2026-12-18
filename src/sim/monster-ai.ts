@@ -1,3 +1,4 @@
+import { stepRift, type RiftState } from './rift-combat';
 import { stepVillage, type VillageState } from './village-combat';
 import { JAVELIN, THROW_HEIGHT, pirateMove, pirateRange, pirateHit, stepRush, type PirateState } from './pirate-combat';
 /**
@@ -17,6 +18,7 @@ import { NO_MODIFIERS } from './combat/skills';
 export type MonsterRole = 'mob' | 'elite' | 'boss';
 
 export interface MonsterAiState {
+  rift?: RiftState;
   village?: VillageState;
   pirate?: PirateState;
   readonly role: MonsterRole;
@@ -73,6 +75,7 @@ export function stepMonsterAi(
   ai: MonsterAiState,
   _dt: number,
 ): MonsterStepResult {
+  if (ai.rift) return stepRift(world, monster, target, ai);
   if (ai.village) return stepVillage(world, monster, target, ai);
   if (!isAlive(monster) || !isAlive(target)) {
     if (ai.pirate) ai.pirate.dash = 0;

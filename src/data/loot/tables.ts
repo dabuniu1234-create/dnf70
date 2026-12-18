@@ -110,7 +110,7 @@ export const LOOT_TABLE_REGISTRY: ReadonlyMap<string, LootTable> = new Map(LOOT_
 // ---------------------------------------------------------------------------
 
 /** 掉落用的物品目录：全部装备模板（不含材料） */
-export const LOOT_CATALOG: LootCatalog = Object.freeze(ALL_ITEMS.filter((def) => def.category === 'equipment'));
+export const LOOT_CATALOG: LootCatalog = Object.freeze(ALL_ITEMS.filter((def) => def.category === 'equipment' && !def.bossDungeon));
 
 /** 各品级在目录里的件数（测试守护用：掉落表引用到的品级必须有货） */
 export function lootPoolSizes(): Record<Rarity, number> {

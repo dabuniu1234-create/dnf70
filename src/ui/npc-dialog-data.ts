@@ -116,7 +116,7 @@ export interface NpcActionDef {
 export const NPC_ACTION_DEFS: Readonly<Record<NpcAction, NpcActionDef>> = Object.freeze({
   close: { title: '离开', note: '关闭对话框。' },
   sell: { title: '出售装备', note: '选中背包装备查看售价（品级基础价 × 等级系数）；确认后金币 +售价、物品从背包移除。身上穿着的装备请先脱下。' },
-  buy: { title: '购买装备', note: '蓝白装备商店：60 级蓝装 / 55–60 白装，按部位分组；买价 = 售价 × 4，购买后放入背包。' },
+  buy: { title: '购买装备', note: '按等级和部位挑选 10～60 级装备，购买后放入背包。' },
   amplify: {
     title: '装备增幅',
     note: `克伦特：只有红字装备可以增幅（无视防御攻击力与强化同表）。成功率固定 ${AMPLIFY_SUCCESS_RATE}%，冲 +7 及以下失败不掉级，冲 +8 起失败只降 1 级（最低跌回 +6），永不破碎、永不归 0；武器增幅提升伤害（+1~+${AMPLIFY_LOW_MAX} 每级 ×${AMPLIFY_LOW_STEP}，+${AMPLIFY_LOW_MAX + 1}~+${AMPLIFY_MID_MAX} 每级 ×${AMPLIFY_MID_STEP.toFixed(2)}，+${AMPLIFY_MID_MAX + 1}~+${AMPLIFY_HIGH_MAX} 每级 ×${AMPLIFY_HIGH_STEP}，+${AMPLIFY_HIGH_MAX + 1}~+${AMPLIFY_MAX} 每级 ×${AMPLIFY_TOP_STEP.toFixed(2)}），其他部位只加防御；材料与金币先扣，失败不退。`,

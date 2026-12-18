@@ -1,9 +1,11 @@
 import type Phaser from 'phaser';
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
-import { itemIconFor, POTION_ICONS } from '../../data/icons';
+import { equipmentFrame, EQUIPMENT_ART_BASE, itemIconFor, POTION_ICONS } from '../../data/icons';
+
 import type { GroundDrop } from '../../sim/loot';
 import { RARITY_ORDER, type Rarity } from '../../sim/equipment';
 
+const atlas = EQUIPMENT_ART_BASE + 'atlas.webp';
 const colors: Record<Rarity, string> = {
   white: '#f3f6ff', blue: '#6bbaff', purple: '#cd93ff', inherit: '#7bf3dc',
   brave: '#ff7373', pink: '#ff89d6', ss: '#ffdf53',
@@ -19,9 +21,10 @@ export function lootCaption(drop: GroundDrop) {
 }
 
 export function queueLootIcons(scene: Phaser.Scene): void {
+  if (!scene.textures.exists(atlas)) scene.load.spritesheet(atlas, atlas, { frameWidth: 64, frameHeight: 64 });
   const files = new Set<string>([POTION_ICONS.hp, POTION_ICONS.mp, POTION_ICONS.gold]);
   for (const item of EQUIPMENT_REGISTRY.items.values()) {
-    if (item.slot !== 'title' && !item.id.startsWith('badge_')) files.add(itemIconFor(item));
+    if (equipmentFrame(item.id) === undefined) files.add(itemIconFor(item));
   }
   for (const url of files) {
     if (!scene.textures.exists(url)) scene.load.image(url, url);
@@ -115,8 +118,9 @@ export class LootView {
       }
       tag.add(aura);
     }
-    const key = texture(drop);
-    if (scene.textures.exists(key)) tag.add(scene.add.image(iconX, iconY, key).setDisplaySize(size, size));
+    const frame = equipmentFrame(itemId);
+    const key = frame === undefined ? texture(drop) : atlas;
+    if (scene.textures.exists(key)) tag.add(scene.add.image(iconX, iconY, key, frame).setDisplaySize(size, size));
     tag.add(label.setPosition(equipment ? 0 : (size + gap) / 2, equipment ? (label.height - height) / 2 : 0));
     this.entries.push({ drop, tag, light: epic(drop) ? beam(scene) : undefined });
     this.entries.sort((a, b) => b.tag.depth - a.tag.depth);

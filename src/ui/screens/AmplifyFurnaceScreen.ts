@@ -1,5 +1,6 @@
 /** 青铜机关炉。装备、材料和增幅结果均由 EquipmentBag 提供。 */
 import { itemIconFor } from '../../data/icons';
+import { setEquipmentEdge } from '../equipment-edge';
 import { resourceIcon } from '../resource-amount';
 import { AMPLIFY_MAX, MATERIAL_MAODUN, amplifyFailureRule, type EquipmentBag } from '../../sim/equipment';
 import type { Rarity } from '../../sim/equipment';
@@ -243,6 +244,7 @@ export function showAmplifyFurnaceScreen(options: AmplifyFurnaceOptions): Amplif
       }
     }
 
+    setEquipmentEdge(mouth, entry?.instance.amplify ?? 0);
     if (!entry) {
       infoName.textContent = '没有可增幅的装备';
       infoMeta.textContent = '给装备赋予红字后，即可进行增幅。';

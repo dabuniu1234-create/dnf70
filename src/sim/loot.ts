@@ -73,6 +73,8 @@ export function rollMonsterDrops(
   y: number,
   registry: EquipmentRegistry,
   nextId: () => number,
+  characterLevel = 70,
+  bossDungeon?: string,
 ): GroundDrop[] {
   const out: GroundDrop[] = [];
   const spawnDrop = (
@@ -147,8 +149,18 @@ export function rollMonsterDrops(
   }
 
   // 4. 装备 & 武器图谱随机掉落（单次最多同时掉落 3 件，三连爆为低几率）
-  const allEquip = [...registry.items.values()].filter((it) => it.category === 'equipment' && it.slot !== 'title');
-  if (allEquip.length > 0) {
+  // 成长阶段掉落当前十级档可穿的装备。高等级保留原图鉴池，不混入低级散件。
+  const tier = Math.min(60, Math.floor(characterLevel / 10) * 10);
+  const exclusive: ItemDef[] = [];
+  const allEquip = [...registry.items.values()].filter((it) => {
+    if (it.category !== 'equipment' || it.slot === 'title' || it.level > characterLevel) return false;
+    if (it.bossDungeon) {
+      if (role === 'boss' && it.bossDungeon === bossDungeon) exclusive.push(it);
+      return false;
+    }
+    return tier < 60 ? it.level >= tier : !it.progression || it.level >= tier;
+  });
+  if (allEquip.length || exclusive.length) {
     const weaponCodexPool = allEquip.filter(isWeaponCodexDrop);
     const desiredRarities: ReadonlySet<Rarity> =
       role === 'boss'
@@ -170,6 +182,7 @@ export function rollMonsterDrops(
 
       const preferCodex = weaponCodexPool.length > 0 && rng.chance(codexWeights[slotIdx] ?? 0.7);
       const chosen =
+        (slotIdx === 0 && exclusive.length && (!allEquip.length || rng.chance(0.3)) ? pickUnique(rng, exclusive, pickedIds) : undefined) ??
         (preferCodex ? pickUnique(rng, weaponCodexPool, pickedIds) : undefined) ??
         pickUnique(rng, fallbackPool, pickedIds) ??
         pickUnique(rng, allEquip, pickedIds);

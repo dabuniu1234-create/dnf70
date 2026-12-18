@@ -32,15 +32,19 @@ const REGIONS: Record<string, [number, string]> = {
   'ghost-train': [1, '月光照亮了废弃的海上站台，一列无人驾驶的列车缓缓进站。穿过幽魂聚集的车厢，突破列车长的封锁。'],
   'pirates-train': [2, '直达驾驶舱迎战黑鳞莫贝尼，或先上瞭望台切断援军、下密舱解除潮盾。'],
   'painful-village': [3, '穿过集市与磨坊，前往逆风祭坛。上行击败送葬钟卫可消除震波，下行净化水池可清除两侧毒水。'],
-  'creeping-city': [4, '巨龙石像守着通往浮空城的长桥。穿越异次元裂隙，冲破献祭走廊里的傀儡阵，直抵混沌王座。'],
-  'goblin-kingdom': [5, '层层木栅与林间哨塔拱卫着哥布林王国。突破营地前哨，穿过布满油罐的防线，挑战王座上的高格。'],
+  'creeping-city': [4, '循金光找出蜥蜴真身，十秒内封印三位骑士。混沌王座上，贝里斯克将在半血时召来龙卫与晶雨。'],
+  'goblin-kingdom': [5, '击败十名守军喂饱巨花，优先斩杀树之召唤者。冲入雷鼓王庭，打断高格的治疗之舞。'],
 };
 
 function sceneArt(entry: DungeonEntry) {
   const frame = el('span', 'adventure-art');
   const index = REGIONS[entry.id]?.[0] ?? 0;
   frame.style.backgroundPosition = (index % 2 ? '99.6%' : '0.4%') + ' ' + [0.4, 48.3, 96.5][Math.floor(index / 2)] + '%';
-  if (entry.id === 'painful-village' || entry.id === 'pirates-train') {
+  if (entry.id === 'creeping-city' || entry.id === 'goblin-kingdom') {
+    frame.style.backgroundImage = 'url("./assets/stages/' + entry.id + '/backdrop.png")';
+    frame.style.backgroundPosition = 'center';
+    frame.style.backgroundSize = 'cover';
+  } else if (entry.id === 'painful-village' || entry.id === 'pirates-train') {
     frame.style.backgroundImage = entry.id === 'painful-village' ? 'url("./assets/stages/painful-village-market/backdrop.png")' : 'url("./assets/stages/pirates-train-winch/backdrop.png")';
     frame.style.backgroundPosition = 'center';
     frame.style.backgroundSize = 'cover';

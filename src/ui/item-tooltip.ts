@@ -5,6 +5,7 @@
 
 import { EQUIPMENT_REGISTRY } from '../data/equipment';
 import { itemIconFor, materialIconFor } from '../data/icons';
+import { setEquipmentEdge } from './equipment-edge';
 import { enhanceIgnoreAtk } from '../sim/equipment/enhance';
 import { createInstance, RARITY_LABELS, type EquipmentBag, type ItemInstance } from '../sim/equipment';
 import { el } from './dom';
@@ -120,6 +121,7 @@ export function fillItemDetails(tip: HTMLElement, opts: Omit<TooltipOptions, 'an
     const head = el('div', 'dnf-tip-head');
     const iconWrap = el('div', 'dnf-tip-icon-wrap');
     iconWrap.dataset.rarity = item.rarity;
+    setEquipmentEdge(iconWrap, item.amplify || item.enhance);
     const img = el('img', 'dnf-tip-icon');
     img.src = itemIconFor({ id: item.itemId, slot: item.slot, weaponType: def?.weaponType, armorType: def?.armorType, rarity: item.rarity });
     img.alt = '';

@@ -345,7 +345,7 @@ describe('蓝白装备商店（清单规则 + 数据表 src/data/equipment/shop-
     expect(compareShopEquipment(real('ar_white55_top'), real('ar_blue60_heavy_top'))).toBeLessThan(0); // 同部位 55 < 60
   });
 
-  it('清单：全部为蓝 / 白 55–60 装备且已按部位排好；每件都在 EQUIPMENT_REGISTRY 里（同一对象）；含 6 件 ※ 占位（stub）', () => {
+  it('清单：成长散件和原有蓝白装备按部位排好，每件均来自注册表', () => {
     expect(SHOP_LOW_EQUIPMENT.length).toBeGreaterThanOrEqual(6);
     for (const item of SHOP_LOW_EQUIPMENT) {
       expect(isShopLowEquipment(item), item.id).toBe(true);
@@ -354,7 +354,7 @@ describe('蓝白装备商店（清单规则 + 数据表 src/data/equipment/shop-
     for (let i = 1; i < SHOP_LOW_EQUIPMENT.length; i++) expect(compareShopEquipment(SHOP_LOW_EQUIPMENT[i - 1]!, SHOP_LOW_EQUIPMENT[i]!), SHOP_LOW_EQUIPMENT[i]!.id).toBeLessThanOrEqual(0);
     const ids = SHOP_LOW_EQUIPMENT.map((d) => d.id);
     expect(ids).toEqual(expect.arrayContaining(['wp_blue60_lightsaber', 'wp_blue60_shortsword', 'wp_blue60_katana', 'wp_blue60_greatsword', 'wp_blue60_club', 'ar_white55_top', 'ar_blue60_heavy_top', 'acc_blue60_necklace', 'sup_blue60']));
-    expect(ids[0]).toBe('wp_blue60_club'); // 武器排最前，同部位按 id
+    expect(SHOP_LOW_EQUIPMENT[0]).toMatchObject({ slot: 'weapon', level: 10 });
     expect(SHOP_LOW_EQUIPMENT.filter((d) => d.slot === 'weapon').every((d) => d.weaponType !== undefined)).toBe(true);
     // 占位：6 件、全部 stub 且已在表里
     expect(SHOP_LOW_STUBS).toHaveLength(6);

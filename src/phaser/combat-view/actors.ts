@@ -1,3 +1,4 @@
+import { riftAttack } from './rift-fx';
 import { villageAttack } from './village-fx';
 import { pirateAttack } from './pirate-fx';
 /**
@@ -198,7 +199,7 @@ export class MonsterView {
     this.ringPlaced = { object: this.windupRing, y: entity.pos.y, z: 0, depthOffset: -0.35 };
     this.hpPlaced = { object: this.hpBar, y: entity.pos.y, z: zTop, depthOffset: 0.75 };
     this.namePlaced = { object: this.nameText, y: entity.pos.y, z: zTop + 10, depthOffset: 0.8 };
-    if (art?.key.startsWith('pirates-train:') || art?.key.startsWith('painful-village:')) {
+    if (art && !art.key.startsWith('ghost-train:')) {
       this.attackLayer = { object: scene.add.graphics(), y: entity.pos.y, z: 0, depthOffset: .5 };
       projection.add(this.attackLayer);
     }
@@ -235,6 +236,12 @@ export class MonsterView {
     if (this.attackLayer) {
       this.attackLayer.object.x = e.pos.x;
       this.attackLayer.y = e.pos.y;
+      if (ai.rift) {
+        const v = ai.rift;
+        const label = v.move === 'dance' && ai.isWindingUp ? '打断治疗' : v.label;
+        this.nameText.setText(e.name + (label ? ' · ' + label : '')).setColor(label || ai.role === 'boss' ? '#ffda77' : ai.role === 'elite' && e.name !== '蜥蜴之魂' ? '#c89cff' : '#e9edf3');
+        riftAttack(this.attackLayer.object, this.windupRing, e, ai);
+      }
       if (ai.village) villageAttack(this.attackLayer.object, this.windupRing, e, ai);
       if (ai.pirate) pirateAttack(this.attackLayer.object, this.windupRing, e, ai, corpseAge);
     }
