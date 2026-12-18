@@ -471,7 +471,11 @@ class FlowController {
 
   /** 解析指定角色当前的统一外观（装备品级 / 武器装扮 / 强化流光 / 时装 / 光环 / 宠物） */
   appearanceFor(characterId: CharacterId = this.state.characterId): ResolvedAppearance {
-    return resolveAppearance(characterId, this.bagFor(characterId), this.wardrobeFor(characterId), undefined, undefined, this.activeModelIdFor(characterId));
+    // 主城与战斗跟随实际装备；武器装扮只在装扮页和商城试穿时覆盖。
+    return resolveAppearance(
+      characterId, this.bagFor(characterId), this.wardrobeFor(characterId),
+      undefined, { weaponCosmetic: null }, this.activeModelIdFor(characterId),
+    );
   }
 
   /** 当前开着的面板（null = 没开） */

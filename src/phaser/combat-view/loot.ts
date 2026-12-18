@@ -5,7 +5,8 @@ import { equipmentFrame, EQUIPMENT_ART_BASE, itemIconFor, POTION_ICONS } from '.
 import type { GroundDrop } from '../../sim/loot';
 import { RARITY_ORDER, type Rarity } from '../../sim/equipment';
 
-const atlas = EQUIPMENT_ART_BASE + 'atlas.webp';
+export const equipmentAtlas = EQUIPMENT_ART_BASE + 'atlas.webp';
+const atlas = equipmentAtlas;
 const colors: Record<Rarity, string> = {
   white: '#f3f6ff', blue: '#6bbaff', purple: '#cd93ff', inherit: '#7bf3dc',
   brave: '#ff7373', pink: '#ff89d6', ss: '#ffdf53',

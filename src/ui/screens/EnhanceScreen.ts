@@ -333,7 +333,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     art.alt = def.name;
     const icon = itemIconFor(def);
     art.src = key ? weaponArtPath(key) : icon;
-    art.classList.toggle('is-blade', !!key);
+    art.classList.toggle('is-blade', !!key && !key.startsWith('item:'));
     art.onerror = () => { art.onerror = null; art.classList.remove('is-blade'); art.src = icon; };
     slot.append(art, el('b', '', '+' + selected.enhance));
     setEquipmentEdge(slot, selected.enhance);

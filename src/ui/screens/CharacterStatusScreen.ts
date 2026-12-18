@@ -302,7 +302,12 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
 
   function renderStageVisual(stage: HTMLElement): void {
-    const appearance = resolveAppearance(options.characterId, options.bag, options.wardrobe, undefined, undefined, options.modelId);
+    // 角色页与装备栏对照；仅覆盖预览，保留装扮页和场景的实际穿戴状态。
+    const appearance = resolveAppearance(
+      options.characterId, options.bag, options.wardrobe, undefined,
+      activePaperTab === 'character' ? { weaponCosmetic: null } : undefined,
+      options.modelId,
+    );
     previewHandle = renderHeroPreview({
       characterId: options.characterId,
       modelId: options.modelId,

@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
 import { CITY_ART, KINGDOM_ART, GHOST_FRAME, GHOST_TRAIN_ART, PIRATE_ART, VILLAGE_ART } from './ghost-train-art';
 import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
+import { equipmentAtlas } from './combat-view/loot';
+import { itemIconFor } from '../data/icons';
+import { WEAPON_STEM_BY_TYPE } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
   AURA_ART_IDS, AVATAR_ACC_KEYS, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
@@ -80,6 +83,12 @@ export function queueTownArt(scene: Phaser.Scene, characterId: string): void {
   queueImage(scene, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH);
   queueHeroArt(scene, characterId, true);
   queueAppearanceArt(scene);
+  // 战斗通过 queueLootIcons 加载相同的装备图集和通用武器。
+  if (!scene.textures.exists(equipmentAtlas)) scene.load.spritesheet(equipmentAtlas, equipmentAtlas, { frameWidth: 64, frameHeight: 64 });
+  for (const weaponType of Object.keys(WEAPON_STEM_BY_TYPE) as (keyof typeof WEAPON_STEM_BY_TYPE)[]) {
+    const url = itemIconFor({ slot: 'weapon', weaponType });
+    queueImage(scene, url, url);
+  }
   for (const npc of TOWN_NPC_ART_IDS) queueSheet(scene, npcSheetKey(npc), npcSheetPath(npc), NPC_FRAME);
 }
 
