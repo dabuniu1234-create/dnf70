@@ -15,7 +15,11 @@
  */
 
 import { RARITY_LABELS } from '../../sim/equipment/types';
-import { WEAPON_CODEX_STUB, WEAPON_CODEX_TABS, codexByType, type WeaponCodexEntry, type WeaponElement, type WeaponRarity } from '../../data/equipment/codex';
+import { WEAPON_CODEX_STUB, WEAPON_CODEX_TABS, codexByType as baseByType, type WeaponCodexEntry, type WeaponElement, type WeaponRarity } from '../../data/equipment/codex';
+import { RELIC_CODEX } from '../../data/equipment/relics';
+
+const codexByType = (type: WeaponCodexEntry['type']) =>
+  [...baseByType(type), ...RELIC_CODEX.filter(entry => entry.type === type)];
 import { DEFAULT_KEYMAP } from '../../sim/input';
 import { actionForCode, type Keybinds } from '../../sim/keybinds';
 import { el, isEscapeKey } from '../dom';
@@ -71,9 +75,9 @@ export function showWeaponCodexScreen(options: WeaponCodexScreenOptions): Weapon
   // —— 头部：标题 + 键位提示 ——
   const head = el('div', 'gamepanel-head codex-head');
   const headLeft = el('div', 'codex-head-left');
-  headLeft.appendChild(el('p', 'gamepanel-kicker', '鬼剑士 · 55–70 级 · 粉 / 史诗 · 只读'));
+  headLeft.appendChild(el('p', 'gamepanel-kicker', '鬼剑士 · 20–70 级 · 粉 / 史诗 · 只读'));
   const titleRow = el('div', 'codex-title-row');
-  titleRow.appendChild(el('h2', 'gamepanel-title', '武器图鉴 · 55–70 级'));
+  titleRow.appendChild(el('h2', 'gamepanel-title', '武器图鉴 · 20–70 级'));
   if (WEAPON_CODEX_STUB) {
     const stub = el('span', 'codex-stub-badge', '占位数据');
     stub.title = '条目为占位，待 weapons-55-70.md 落地后替换';

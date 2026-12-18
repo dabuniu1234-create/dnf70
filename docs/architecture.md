@@ -342,3 +342,11 @@ pnpm sim                                      # 只跑规则层测试（src/sim�
 ### 痛苦之村
 
 战斗场景读取 `src/sim/village-route.ts` 的七房路线，沿用分支回程和掉落暂存逻辑。副首领具有 boss 战斗阶级和掉落，只有房间标记 isBoss 时才进入通关结算。`src/sim/village-combat.ts` 按固定步推进招式、风向、瘟疫和支线效果，`src/phaser/combat-view/village-fx.ts` 读取同一组计时器绘制预警与攻击。
+
+### 蠕动之城与哥布林王国
+
+两座异界地下城使用与痛苦之村相同的实战入口 `createDungeonRun`。`src/sim/otherworld.ts` 提供房名、场景后缀和编队，`dungeon-run.ts` 分配站位，`dungeon-layout.ts` 统一计算曲折路线与出口。每张图有五间战斗房和一个领主房。
+
+`src/sim/rift-combat.ts` 每步先处理房间联动，再推进个体行动。按单人模式调整了组队机制。白鳞枪卫在其他龙人倒下后解除锁血，人偶师依次解锁，真身存活时幻象免伤，三位骑士在 1 HP 封印十秒，全员封印即解除锁血。巨花和工坊以击败守军计数，分别需要十名与七名。技能表暂无无色消耗字段，使用冷却至少 600 tick 的技能触发感应。召唤物同场最多四个，不重复计入掉落。
+
+贝里斯克与高格分别在 50% 和 60% 血量切换阶段。弹体使用战斗世界的三轴投射物，`rift-fx.ts` 绘制出手和预警，`effects.ts` 共享飞行和命中特效。运行 `python tools/render-rift-stages.py` 和 `python tools/render-rift-sprites.py` 可用 Pillow 重新绘制场景及 4×3 透明图集。游戏直接读取生成的 PNG。

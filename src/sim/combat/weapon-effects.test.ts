@@ -88,6 +88,25 @@ function ctxFor(
   };
 }
 
+it('具名装备独立增伤，触发中毒后激活试剂，范围外不受影响', () => {
+  const { world } = makeWorld(undefined, FIXED_RNG(0));
+  const a = world.spawn({kind:'player',name:'hero',pos:{x:100,y:50},relics:['relic_plague_charm','relic_tide_coat'],
+    stats:{hp:1000,maxHp:1000,block:makeBlock()}});
+  const mob = (x:number) => world.spawn({kind:'enemy',name:'mob',pos:{x,y:50},stats:{hp:100000,maxHp:100000,defense:5000}});
+  const t = mob(140), far = mob(300);
+  const skill = makeSkill('sm_basic_1');
+  const ctx = ctxFor(world,a.id,t.id,skill);
+  expect(resolveWeaponDamageBonus(ctx).skillDamagePct).toBe(8);
+  expect(resolveWeaponDamageBonus(ctxFor(world,a.id,far.id,skill)).skillDamagePct).toBe(0);
+  a.weaponId = 'relic_plague_blade';
+  const before = defaultDamage(ctx);
+  world.applyHit(a,t,BASIC_HIT,skill,NO_MODIFIERS,0,0);
+  expect(t.buffs.has('wpn_poison')).toBe(true);
+  expect(far.hp).toBe(far.maxHp);
+  expect(resolveWeaponDamageBonus(ctx).skillDamagePct).toBe(23);
+  expect(defaultDamage(ctx).amount).toBeGreaterThan(before.amount);
+});
+
 describe('weapon-effects · 72 把鬼剑士粉/史诗武器特效全覆盖与实测', () => {
   it('WEAPON_CODEX 全部 72 把武器及 7 个 weapons.ts 别名 + wp_liefeng 全部映射', () => {
     expect(WEAPON_CODEX.length).toBe(72);

@@ -9,7 +9,8 @@
  * - 测试或宿主可以用 registerWeaponIconRenderer() 直接注入渲染器（优先于文件加载）。
  */
 
-import type { WeaponCodexEntry, WeaponIconSpec } from '../data/equipment/codex';
+import { codexItemId, type WeaponCodexEntry, type WeaponIconSpec } from '../data/equipment/codex';
+import { equipmentFrame, itemIconFor } from '../data/icons';
 
 /** 契约的两档尺寸：64 = 列表，128 = 详情 */
 export type WeaponIconSize = 64 | 128;
@@ -77,6 +78,8 @@ export function loadWeaponIconRenderer(): Promise<WeaponIconRenderer | null> {
  * 同步返回（占位先上），渲染器就绪后 onWeaponIconRendererReady 的订阅方重取即可。
  */
 export function weaponIconURL(entry: WeaponCodexEntry, size: WeaponIconSize): string {
+  const id = codexItemId(entry.id);
+  if (equipmentFrame(id) !== undefined) return itemIconFor({ id });
   void loadWeaponIconRenderer();
   const current = renderer;
   const key = `${current ? 'icon' : 'fallback'}|${size}|${entry.id}`;

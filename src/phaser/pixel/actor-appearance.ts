@@ -8,6 +8,9 @@
 import Phaser from 'phaser';
 import type { MoveGait } from '../../sim/locomotion';
 import { drawWeaponOnCanvas2D } from '../../render/held-weapon';
+import { equipmentAtlas } from '../combat-view/loot';
+import { equipmentFrame, itemIconFor } from '../../data/icons';
+import { weaponArtItem } from '../../data/appearance';
 import {
   heroAnchorFor,
   shouldOverlayWeaponArt,
@@ -171,12 +174,15 @@ export function getOrCreateCostumeSheet(
 
   const outCtx = outCanvas.getContext('2d');
   if (outCtx && bladeSpans.length > 0 && appearance.weaponArtKey) {
-    const wKey = weaponArtKey(appearance.weaponArtKey);
+    const item = weaponArtItem(appearance.weaponArtKey);
+    const index = equipmentFrame(item?.id);
+    const wKey = index !== undefined ? equipmentAtlas : item ? itemIconFor(item) : weaponArtKey(appearance.weaponArtKey);
     if (scene.textures.exists(wKey)) {
       const wSrc = scene.textures.get(wKey).getSourceImage() as HTMLImageElement | HTMLCanvasElement | undefined;
       if (wSrc) {
-        const wW = (wSrc as HTMLImageElement).naturalWidth || wSrc.width;
-        const wH = (wSrc as HTMLImageElement).naturalHeight || wSrc.height;
+        const frame = scene.textures.get(wKey).get(index);
+        const wW = frame.cutWidth;
+        const wH = frame.cutHeight;
         const typeScale = (appearance.weaponType ? WEAPON_TYPE_SCALE[appearance.weaponType] : undefined) ?? 1;
         const enhStyle = enhanceGlowStyle(Math.max(appearance.weaponEnhance, appearance.weaponAmplify));
         for (const entry of bladeSpans) {
@@ -200,6 +206,7 @@ export function getOrCreateCostumeSheet(
             },
             typeScale,
             enhStyle,
+            item ? { x: frame.cutX, y: frame.cutY } : undefined,
           );
           outCtx.restore();
         }

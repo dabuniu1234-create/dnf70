@@ -65,7 +65,7 @@ const option = (label: string, kind: NpcOptionKind, hint?: string): NpcOption =>
 // ———————————————————————— 通用选项（§2.1，所有 NPC 都有） ————————————————————————
 
 const SELL: NpcOption = option('出售装备', 'sell', '白 / 蓝 / 紫 / 粉 / SS 按品级计价');
-const BUY: NpcOption = option('购买装备', 'buy', '蓝白装备商店：60 级蓝装 / 55–60 白装');
+const BUY: NpcOption = option('购买装备', 'buy', '挑选 10～60 级装备和进阶武器');
 const LEAVE: NpcOption = option('离开', 'leave');
 const GENERIC: readonly NpcOption[] = Object.freeze([SELL, BUY, LEAVE]);
 

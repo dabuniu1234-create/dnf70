@@ -7,9 +7,11 @@
  * - 剧情对白支持「下一页 ▶」与「跳过 Esc」，末页展示任务目标、带图标的任务奖励与「接受任务 / 完成任务」。
  */
 
+import { RELIC_SHOP } from '../../data/equipment/relics';
 import type { CharacterId } from '../../data/characters';
 import { EQUIPMENT_REGISTRY, SHOP_LOW_EQUIPMENT } from '../../data/equipment';
 import { itemIconFor } from '../../data/icons';
+import { setEquipmentEdge } from '../equipment-edge';
 import type { NpcDialogue } from '../../data/npcs';
 import {
   acceptQuest,
@@ -165,6 +167,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
   const facilityLabel = townFacilityLabel(npc);
   const inShop = () => view.kind === 'list' && (view.panel === 'buy' || view.panel === 'sell');
   const filters = { buy: '全部', sell: '全部' };
+  let shopTier = Math.max(10, Math.min(60, Math.floor(bag.characterLevel / 10) * 10));
   const sale = new Set<string>();
   let reviewing = false;
   const shopScroll = { buy: 0, sell: 0 };
@@ -262,7 +265,8 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       case 'assignRed':
         return ofItems(listAssignRed(bag));
       case 'buy':
-        return SHOP_LOW_EQUIPMENT.map((def) => ({ kind: 'def', def }));
+        return (shopTier === 0 ? RELIC_SHOP : [...RELIC_SHOP, ...SHOP_LOW_EQUIPMENT].filter(def => def.level >= shopTier && def.level < shopTier + 10))
+          .map((def) => ({ kind: 'def', def }));
     }
   };
 
@@ -284,6 +288,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
 
   function makeIconBox(def: ItemDef, enhance = 0, amplify = 0): HTMLElement {
     const box = el('span', 'npcdlg-row-icon inv-rarity');
+    setEquipmentEdge(box, enhance || amplify);
     box.dataset.rarity = def.rarity;
     const img = el('img');
     img.src = itemIconFor({ id: def.id, category: def.category, slot: def.slot, weaponType: def.weaponType, armorType: def.armorType, rarity: def.rarity });
@@ -983,6 +988,26 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       const items = all.filter(row => filters[side] === '全部' || category(row) === filters[side]);
       const bar = el('div', 'trade-bar');
       bar.appendChild(el('strong', '', side === 'buy' ? '商店' : '背包'));
+      if (side === 'buy') {
+        const levels = el('select', 'trade-level');
+        levels.setAttribute('aria-label', '商品等级');
+        levels.add(new Option('具名珍品', '0', false, shopTier === 0));
+        for (const level of [10,20,30,40,50,60]) {
+          const label = level === 60 ? 'LV60' : 'LV' + level + '–' + (level + 5);
+          levels.add(new Option(label, String(level), false, level === shopTier));
+        }
+        levels.onchange = () => {
+          shopTier = Number(levels.value);
+          if (filters.buy === '特殊' && shopTier < 60) filters.buy = '全部';
+          shopScroll.buy = 0;
+          reviewing = false;
+          notice = '';
+          view = { kind:'list', panel:'buy', index:0 };
+          renderShop();
+          bodyRoot.querySelector<HTMLSelectElement>('.trade-level')?.focus({preventScroll:true});
+        };
+        bar.appendChild(levels);
+      }
       const tabs = el('div', 'trade-tabs');
       for (const label of ['全部', '武器', '防具', '首饰', '特殊']) {
         if (side === 'buy' && label !== '全部' && !all.some(row => category(row) === label)) continue;
@@ -1017,6 +1042,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         cell.classList.toggle('is-selected', index === activeIndex);
         cell.dataset.index = String(index);
         cell.appendChild(makeIconBox(def, entry?.view.enhance, entry?.view.amplify));
+        if (!entry) cell.appendChild(el('span', 'trade-level-label', 'Lv' + def.level));
         if (!entry) cell.addEventListener('click', () => {
           reviewing = false;
           listEl?.querySelector('.is-selected')?.classList.remove('is-selected');

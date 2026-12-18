@@ -1,3 +1,4 @@
+import { cityRooms, kingdomRooms } from './otherworld';
 import { VILLAGE_ROUTE, BELL } from './village-route';
 /**
  * 多房间地下城关卡推进（纯规则层，零浏览器/Phaser 依赖）。
@@ -268,73 +269,31 @@ const DUNGEON_PLANS: Readonly<Record<string, readonly DungeonRoomPlan[]>> = {
   'painful-village': VILLAGE_ROUTE.map(({ name, next }, i) => ({
     name, isBoss: !next.length, isSubBoss: i === BELL, spawns: villagePacks[i]!,
   })),
-  'creeping-city': [
-    {
-      name: '异界入口 · 蜥蜴守卫',
-      isBoss: false,
-      spawns: buildNormalRoomSpawns([
-        { name: '龙人战士', hp: 2200, palette: PALETTES.void, attackDamage: 105 },
-        { name: '龙人巫师', hp: 2100, palette: PALETTES.void, attackDamage: 108 },
-        { name: '异界斥候', hp: 2150, palette: PALETTES.void, attackDamage: 102 },
-      ]),
-    },
-    {
-      name: '献祭走廊 · 傀儡阵',
-      isBoss: false,
-      spawns: buildNormalRoomSpawns(
-        [
-          { name: '异界傀儡', hp: 2450, palette: PALETTES.void, attackDamage: 112 },
-          { name: '龙人巫师', hp: 2350, palette: PALETTES.void, attackDamage: 115 },
-        ],
-        { name: '伪装者卡米尔', hp: 8200, palette: PALETTES.bossVoid, attackDamage: 290 },
-      ),
-    },
-    {
-      name: '混沌王座 · 贝里斯克',
-      isBoss: true,
-      spawns: buildBossRoomSpawns(
-        [
-          { name: '混沌祭司', hp: 3100, palette: PALETTES.void, attackDamage: 130 },
-          { name: '暗黑蜥蜴卫', hp: 3000, palette: PALETTES.void, attackDamage: 126 },
-        ],
-        { name: '贝里斯克', hp: 17_500, palette: PALETTES.bossCrimson, attackDamage: 510 },
-      ),
-    },
-  ],
-  'goblin-kingdom': [
-    {
-      name: '哥布林营地 · 前哨警卫',
-      isBoss: false,
-      spawns: buildNormalRoomSpawns([
-        { name: '哥布林士兵', hp: 1950, palette: PALETTES.goblin, attackDamage: 92 },
-        { name: '哥布林投掷手', hp: 1900, palette: PALETTES.goblin, attackDamage: 96 },
-        { name: '哥布林工兵', hp: 2050, palette: PALETTES.goblin, attackDamage: 100 },
-      ]),
-    },
-    {
-      name: '油罐陷阱区 · 守护队长',
-      isBoss: false,
-      spawns: buildNormalRoomSpawns(
-        [
-          { name: '疯狂哥布林', hp: 2300, palette: PALETTES.goblin, attackDamage: 108 },
-          { name: '哥布林投掷手', hp: 2150, palette: PALETTES.goblin, attackDamage: 104 },
-        ],
-        { name: '哥布林守卫队长', hp: 7600, palette: PALETTES.pirate, attackDamage: 270 },
-      ),
-    },
-    {
-      name: '王座大厅 · 哥布林王高格',
-      isBoss: true,
-      spawns: buildBossRoomSpawns(
-        [
-          { name: '近卫哥布林', hp: 2950, palette: PALETTES.goblin, attackDamage: 122 },
-          { name: '王座炮手', hp: 2800, palette: PALETTES.pirate, attackDamage: 125 },
-        ],
-        { name: '哥布林王高格', hp: 17_000, palette: PALETTES.bossCrimson, attackDamage: 500 },
-      ),
-    },
-  ],
+  'creeping-city': otherworldRooms(cityRooms),
+  'goblin-kingdom': otherworldRooms(kingdomRooms),
 };
+
+// 单人版沿用普通房 15 敌、王座 4 护卫的编队。精英错开纵深。
+function otherworldRooms(rooms: typeof cityRooms | typeof kingdomRooms): DungeonRoomPlan[] {
+  const city = rooms === cityRooms;
+  const palette = city ? PALETTES.void : PALETTES.goblin;
+  return rooms.map(([name, , crew, leaders], index) => {
+    const isBoss = index === rooms.length - 1;
+    if (isBoss) return { name, isBoss, spawns: buildBossRoomSpawns(
+      crew.map(name => ({ name, hp: 3050, palette, attackDamage: 125 })),
+      { name: leaders[0]!, hp: city ? 17500 : 17000, palette: PALETTES.bossVoid, attackDamage: city ? 510 : 500 },
+    ) };
+    const slots = [10, 6, 8, 13];
+    const spawns = PACK_15_SLOTS.map(([x,y], i) => {
+      const leader = leaders[slots.indexOf(i)];
+      if (leader) return elite(leader, x,y, leaders.length > 1 ? 4900 : 8200, palette, 260);
+      const kind = city && index === 2 ? (i < 8 ? 0 : 1)
+        : !city && index === 0 ? (i < 4 ? 2 : i % 2) : i % crew.length;
+      return mob(crew[kind]!, x,y,city ? 2250 : 2050,palette,108);
+    });
+    return { name, isBoss, spawns };
+  });
+}
 
 export function createDungeonRun(dungeonId: string): DungeonRunState {
   const rooms = DUNGEON_PLANS[dungeonId] ?? DUNGEON_PLANS['ghost-train']!;

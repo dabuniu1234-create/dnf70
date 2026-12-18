@@ -1,6 +1,9 @@
 import Phaser from 'phaser';
-import { GHOST_FRAME, GHOST_TRAIN_ART, PIRATE_ART, VILLAGE_ART } from './ghost-train-art';
+import { CITY_ART, KINGDOM_ART, GHOST_FRAME, GHOST_TRAIN_ART, PIRATE_ART, VILLAGE_ART } from './ghost-train-art';
 import { WEAPON_ART_KEYS, weaponArtPath } from '../data/appearance';
+import { equipmentAtlas } from './combat-view/loot';
+import { itemIconFor } from '../data/icons';
+import { WEAPON_STEM_BY_TYPE } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
   AURA_ART_IDS, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
@@ -19,7 +22,7 @@ function queueImage(scene: Phaser.Scene, key: string, path: string): void {
 }
 
 export function queueDungeonMonsters(scene: Phaser.Scene, dungeonId: string): void {
-  const art = dungeonId === 'painful-village' ? VILLAGE_ART : dungeonId === 'pirates-train' ? PIRATE_ART : dungeonId === 'ghost-train' ? GHOST_TRAIN_ART : [];
+  const art = dungeonId === 'creeping-city' ? CITY_ART : dungeonId === 'goblin-kingdom' ? KINGDOM_ART : dungeonId === 'painful-village' ? VILLAGE_ART : dungeonId === 'pirates-train' ? PIRATE_ART : dungeonId === 'ghost-train' ? GHOST_TRAIN_ART : [];
   for (const spec of art) queueSheet(scene, spec.key, spec.path, GHOST_FRAME);
 }
 
@@ -81,6 +84,12 @@ export function queueTownArt(scene: Phaser.Scene, characterId: string): void {
   queueImage(scene, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH);
   queueHeroArt(scene, characterId, true);
   queueAppearanceArt(scene);
+  // 战斗通过 queueLootIcons 加载相同的装备图集和通用武器。
+  if (!scene.textures.exists(equipmentAtlas)) scene.load.spritesheet(equipmentAtlas, equipmentAtlas, { frameWidth: 64, frameHeight: 64 });
+  for (const weaponType of Object.keys(WEAPON_STEM_BY_TYPE) as (keyof typeof WEAPON_STEM_BY_TYPE)[]) {
+    const url = itemIconFor({ slot: 'weapon', weaponType });
+    queueImage(scene, url, url);
+  }
   for (const npc of TOWN_NPC_ART_IDS) queueSheet(scene, npcSheetKey(npc), npcSheetPath(npc), NPC_FRAME);
 }
 

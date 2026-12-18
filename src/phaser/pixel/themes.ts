@@ -1,3 +1,4 @@
+import { CITY, KINGDOM, cityRooms, kingdomRooms } from '../../sim/otherworld';
 import { VILLAGE_ROUTE } from '../../sim/village-route';
 import { PIRATE_ROUTE } from '../../sim/pirate-route';
 /**
@@ -230,13 +231,15 @@ export const TRAIN_STAGES: readonly StageTheme[] = [
 export const VILLAGE_STAGES = VILLAGE_ROUTE.map(({ stage, name }) => ({ ...PAINFUL_VILLAGE, id: stage, name }));
 export const PIRATE_STAGES = PIRATE_ROUTE.map(({ stage, name }) => ({ ...PIRATES_TRAIN, id: stage, name }));
 
+export const CITY_STAGES = cityRooms.map(([name,id],i) => ({ ...CREEPING_CITY, id: i ? CITY+'-'+id : CITY, name }));
+export const KINGDOM_STAGES = kingdomRooms.map(([name,id],i) => ({ ...GOBLIN_KINGDOM, id: i ? KINGDOM+'-'+id : KINGDOM, name }));
+
 const THEMES: Readonly<Record<string, StageTheme>> = {
   training: TRAINING,
   ...Object.fromEntries(TRAIN_STAGES.map(theme => [theme.id, theme])),
   ...Object.fromEntries(PIRATE_STAGES.map(theme => [theme.id, theme])),
   ...Object.fromEntries(VILLAGE_STAGES.map(theme => [theme.id, theme])),
-  'creeping-city': CREEPING_CITY,
-  'goblin-kingdom': GOBLIN_KINGDOM,
+  ...Object.fromEntries([...CITY_STAGES,...KINGDOM_STAGES].map(theme => [theme.id, theme])),
   town: TOWN,
   menu: MENU,
 };
@@ -251,6 +254,8 @@ export function themeForDungeonRoom(dungeonId: string | undefined, roomIndex: nu
   if (dungeonId === 'ghost-train') return TRAIN_STAGES[roomIndex] ?? GHOST_TRAIN;
   if (dungeonId === 'pirates-train') return PIRATE_STAGES[roomIndex] ?? PIRATES_TRAIN;
   if (dungeonId === 'painful-village') return VILLAGE_STAGES[roomIndex] ?? PAINFUL_VILLAGE;
+  if (dungeonId === CITY) return CITY_STAGES[roomIndex] ?? CREEPING_CITY;
+  if (dungeonId === KINGDOM) return KINGDOM_STAGES[roomIndex] ?? GOBLIN_KINGDOM;
   return themeForDungeon(dungeonId);
 }
 
@@ -259,6 +264,8 @@ export function stageThemesForDungeon(dungeonId: string | undefined): readonly S
   if (dungeonId === 'ghost-train') return TRAIN_STAGES;
   if (dungeonId === 'pirates-train') return PIRATE_STAGES;
   if (dungeonId === 'painful-village') return VILLAGE_STAGES;
+  if (dungeonId === CITY) return CITY_STAGES;
+  if (dungeonId === KINGDOM) return KINGDOM_STAGES;
   return [themeForDungeon(dungeonId)];
 }
 

@@ -437,7 +437,7 @@ export function rollClearRewards(
   }
 
   // 2. 通关翻牌装备：最高同时翻出 3 件（优先随机抽取 50–70 级武器图谱，三连概率约 3.5%~5%）
-  const allEquip = [...registry.items.values()].filter((it) => it.category === 'equipment' && it.slot !== 'title');
+  const allEquip = [...registry.items.values()].filter((it) => it.category === 'equipment' && it.slot !== 'title' && !it.bossDungeon && !it.progression);
   const codexWeapons = allEquip.filter(
     (it) => it.slot === 'weapon' && (it.rarity === 'pink' || it.rarity === 'ss') && it.level >= 50,
   );

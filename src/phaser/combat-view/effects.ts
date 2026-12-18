@@ -7,7 +7,7 @@
 import Phaser from 'phaser';
 import { JAVELIN } from '../../sim/pirate-combat';
 import { javelin } from './pirate-fx';
-import { isVillageShot, type VillageShot } from '../../sim/village-combat';
+import { isEnemyShot, type EnemyShot } from './village-fx';
 import { drawVillageShot, villageImpact } from './village-fx';
 import type { SimEventBus, SimEvents } from '../../sim/events';
 import type { CombatWorld } from '../../sim/combat/combat';
@@ -43,7 +43,7 @@ export interface EffectHooks {
 export class CombatEffects {
   private readonly unsub: (() => void)[] = [];
   private readonly spears = new Map<number, Phaser.GameObjects.Graphics>();
-  private readonly village = new Map<number, { sprite: Phaser.GameObjects.Graphics; kind: VillageShot }>();
+  private readonly enemyShots = new Map<number, { sprite: Phaser.GameObjects.Graphics; kind: EnemyShot }>();
   private readonly impacts = new Set<Phaser.GameObjects.Graphics>();
   private readonly projectiles = new Map<number, Phaser.GameObjects.Image>();
   private readonly areas = new Map<number, AreaSpriteEntry>();
@@ -97,9 +97,9 @@ export class CombatEffects {
 
     this.unsub.push(
       events.on('projectile:spawn', (spawn) => {
-        const kind = spawn.skillId.startsWith('village_') ? spawn.skillId.slice(8) : '';
-        if (isVillageShot(kind)) {
-          this.village.set(spawn.id, { sprite: this.scene.add.graphics(), kind });
+        const kind = spawn.skillId.startsWith('rift_') ? spawn.skillId.slice(5) : spawn.skillId.startsWith('village_') ? spawn.skillId.slice(8) : '';
+        if (isEnemyShot(kind)) {
+          this.enemyShots.set(spawn.id, { sprite: this.scene.add.graphics(), kind });
           return;
         }
         if (spawn.skillId === JAVELIN) {
@@ -154,9 +154,9 @@ export class CombatEffects {
 
     this.unsub.push(
       events.on('projectile:end', (end) => {
-        const shot = this.village.get(end.id);
+        const shot = this.enemyShots.get(end.id);
         if (shot) {
-          this.village.delete(end.id);
+          this.enemyShots.delete(end.id);
           const { sprite, kind } = shot;
           villageImpact(sprite, kind);
           sprite.setPosition(end.x, this.groundY() + end.y - end.z).setDepth(182);
@@ -431,7 +431,7 @@ export class CombatEffects {
     }
 
     for (const projectile of world.projectiles) {
-      const shot = this.village.get(projectile.id);
+      const shot = this.enemyShots.get(projectile.id);
       if (shot) {
         const { pos, vel } = projectile;
         drawVillageShot(shot.sprite, shot.kind, world.tick);
@@ -513,8 +513,8 @@ export class CombatEffects {
     }
     for (const spear of this.spears.values()) spear.destroy();
     this.spears.clear();
-    for (const shot of this.village.values()) shot.sprite.destroy();
-    this.village.clear();
+    for (const shot of this.enemyShots.values()) shot.sprite.destroy();
+    this.enemyShots.clear();
     for (const sprite of this.impacts) {
       this.scene.tweens.killTweensOf(sprite);
       sprite.destroy();

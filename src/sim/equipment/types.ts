@@ -161,6 +161,9 @@ export interface SpecialEffect {
 }
 
 export interface ItemDef {
+  readonly bossDungeon?: string;
+  /** 成长散件按等级分档出售和掉落。 */
+  readonly progression?: boolean;
   readonly id: string;
   readonly name: string;
   readonly category: ItemCategory;

@@ -68,7 +68,8 @@ function roundTo10(value: number): number {
 /** 售价 = 基础价 × max(1, level / 60)，取整到 10 */
 export function sellPrice(def: ItemDef): number {
   const level = def.category === 'equipment' ? Math.max(0, def.level) : 0;
-  return roundTo10((SELL_BASE_PRICE[def.rarity] ?? 0) * Math.max(1, level / LEVEL_SCALE_BASE));
+  const factor = def.progression ? level / LEVEL_SCALE_BASE : Math.max(1, level / LEVEL_SCALE_BASE);
+  return roundTo10((SELL_BASE_PRICE[def.rarity] ?? 0) * factor);
 }
 
 /** 买价 = 售价 × 4 */
@@ -78,7 +79,8 @@ export function buyPrice(def: ItemDef): number {
 
 /** 分解产出（无色小晶块个数） */
 export function disassembleYield(def: ItemDef): number {
-  return DISASSEMBLE_YIELD[def.rarity] ?? 0;
+  const base = DISASSEMBLE_YIELD[def.rarity] ?? 0;
+  return def.progression ? Math.round(base * Math.min(1, def.level / LEVEL_SCALE_BASE)) : base;
 }
 
 /** 修理费 = ceil(缺失耐久) × 10；满耐久 / 材料 = 0（传 def 时材料直接按 0，避免把 durability=0 的堆叠当成破损装备） */
@@ -290,8 +292,9 @@ export const SHOP_LOW_LEVEL_MAX = 60;
 /** 陈列的部位顺序（与 EQUIP_SLOTS 一致：武器 → 防具 5 件 → 首饰 → 辅助 → 魔法石 → 称号；手镯 / 戒指各算一族） */
 export const SHOP_SLOT_ORDER: readonly SlotFamily[] = Object.freeze([...new Set(EQUIP_SLOTS.map((slot) => SLOT_FAMILY[slot]))]);
 
-/** 是否进蓝白装备商店：装备、白 / 蓝、等级 55–60 */
+/** 旧货架保留原有 55–60 级蓝白装备，成长货架另收录 10–60 级蓝紫散件。 */
 export function isShopLowEquipment(def: ItemDef): boolean {
+  if (def.progression) return isEquipment(def) && def.level >= 10 && def.level <= 60 && (def.rarity === 'blue' || def.rarity === 'purple');
   return isEquipment(def) && SHOP_LOW_RARITIES.includes(def.rarity) && def.level >= SHOP_LOW_LEVEL_MIN && def.level <= SHOP_LOW_LEVEL_MAX;
 }
 

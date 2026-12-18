@@ -1,0 +1,47 @@
+.character-slot.has-gear-edge,
+.service-art.has-gear-edge { position: relative; }
+
+.has-gear-edge > .gear-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  box-shadow: inset 0 0 0 1.5px currentColor, inset 0 0 6px currentColor, 0 0 5px currentColor;
+  --turn: 7px;
+}
+.has-gear-edge:is(.enh-center,.amplf-mouth) > .gear-edge { --turn: 50%; }
+.has-gear-edge:is(.service-cell,.npcdlg-row-icon) > .gear-edge { --turn: 3px; }
+.has-gear-edge:is(.character-slot.has-item,.inv-cell.inv-rarity):not(:hover,:focus-visible,.is-selected,[aria-pressed="true"]) {
+  border-color: #3b3543;
+  box-shadow: none;
+}
+.has-gear-edge > :is(.inv-cell-badge,.dnf-tip-plus,.npcdlg-row-plus,.service-plus,.amplf-badge,b,.bag-cmp) {
+  z-index: 2;
+}
+.has-gear-edge > .gear-edge::before,
+.has-gear-edge > .gear-edge::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--spark) * 2.8);
+  height: var(--spark);
+  offset-path: inset(1.5px round var(--turn));
+  offset-anchor: 80% 50%;
+  background:
+    radial-gradient(ellipse 4% 50% at 80% 50%, white 15%, transparent),
+    radial-gradient(ellipse 20% 12% at 80% 50%, white 25%, transparent),
+    radial-gradient(circle at 80% 50%, white 4%, currentColor 10%, transparent 22%),
+    linear-gradient(90deg, transparent, currentColor 45%, white 80%, transparent 89%) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 2px currentColor);
+  animation: gear-edge-orbit var(--orbit) linear var(--phase, 0s) infinite;
+}
+.has-gear-edge:nth-child(2n) > .gear-edge { --phase: -.43s; }
+.has-gear-edge:nth-child(3n) > .gear-edge { --phase: -.86s; }
+.has-gear-edge > .gear-edge::after { animation-delay: calc(var(--phase, 0s) - var(--orbit) * .5); }
+@keyframes gear-edge-orbit { to { offset-distance: 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .has-gear-edge > .gear-edge::before,
+  .has-gear-edge > .gear-edge::after { animation-play-state: paused; }
+}

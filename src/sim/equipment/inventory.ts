@@ -249,6 +249,10 @@ export class EquipmentBag {
     return changes;
   }
 
+  get characterLevel(): number {
+    return this.deps.characterLevel ?? 70;
+  }
+
   /** 角色升级后同步背包穿戴等级校验上限（如使用满级胶囊） */
   setCharacterLevel(level: number): void {
     this.deps = { ...this.deps, characterLevel: Math.max(1, Math.floor(level)) };

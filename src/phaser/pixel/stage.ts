@@ -252,7 +252,7 @@ export class PixelStage {
       const backdrop = this.scene.textures.get(stageBackdropKey(this.theme.id)).getSourceImage();
       const floor = this.scene.textures.get(stageFloorKey(this.theme.id)).getSourceImage();
       const floorSrcH = floor.height;
-      const train = /^((ghost|pirates)-train|painful-village)/.test(this.theme.id);
+      const train = /^((ghost|pirates)-train|painful-village|creeping-city|goblin-kingdom)/.test(this.theme.id);
       // 列车每间只有一幅全景。铺满可视区域，视差移动只使用画面两侧的余量。
       // 领主镜头横移时，地板跟随人物，远景按视差移动，避免露出重复的贴图边缘。
       const extra = focusX > 0 ? this.cameraTravel : 0;
@@ -300,7 +300,7 @@ export class PixelStage {
     if (this.artBackdrop && this.artFloor) {
       const floorOffset = Math.round(scrollX * PARALLAX.floor);
       const backdropOffset = this.theme.id === 'town' ? floorOffset : Math.round(scrollX * 0.35);
-      if (/^((ghost|pirates)-train|painful-village)/.test(this.theme.id)) {
+      if (/^((ghost|pirates)-train|painful-village|creeping-city|goblin-kingdom)/.test(this.theme.id)) {
         const maxScroll = this.cameraTravel;
         const progress = maxScroll ? Phaser.Math.Clamp(scrollX / maxScroll, 0, 1) : .5;
         const pan = Math.min(this.backdropTravel, maxScroll * .35 / this.artBackdrop.tileScaleX);

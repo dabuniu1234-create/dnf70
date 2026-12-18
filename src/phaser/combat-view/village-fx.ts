@@ -1,3 +1,4 @@
+import { bolts, type Bolt } from '../../sim/rift-combat';
 import type Phaser from 'phaser';
 import type { MonsterAiState } from '../../sim/monster-ai';
 import type { CombatEntity } from '../../sim/core/entity';
@@ -6,12 +7,17 @@ import { edgePoolWidth, isVillageShot, villageMoves, villageShots, type VillageS
 
 type Ink = Phaser.GameObjects.Graphics;
 const gold = 0xffc957, green = 0xadff53, purple = 0xdf75ff, white = 0xfff4da;
-const colors: Record<VillageShot, number> = {
+export type EnemyShot = VillageShot | Bolt;
+export function isEnemyShot(name: string): name is EnemyShot {
+  return isVillageShot(name) || Object.prototype.hasOwnProperty.call(bolts, name);
+}
+const colors: Record<EnemyShot, number> = {
+  frost: bolts.frost[4], ember: bolts.ember[4], thorn: bolts.thorn[4], storm: bolts.storm[4], shard: bolts.shard[4],
   pool: green, copy: 0xff732d, glass: 0x7eeaff, crystal: purple, wave: gold, chain: 0xff9739,
 };
 
 /** 局部正 X 指向飞行方向，弹心与三轴碰撞中心重合。 */
-export function drawVillageShot(g: Ink, kind: VillageShot, tick: number) {
+export function drawVillageShot(g: Ink, kind: EnemyShot, tick: number) {
   const c = colors[kind];
   g.clear();
   for (let i=0; i<4; i++) {
@@ -20,7 +26,14 @@ export function drawVillageShot(g: Ink, kind: VillageShot, tick: number) {
     g.fillStyle(c, .38).fillTriangle(-length,y*1.8,0,y-4,0,y+4);
   }
   g.fillStyle(c,.2).fillCircle(0,0,19);
-  if (kind === 'glass' || kind === 'crystal') {
+  if (kind === 'storm') {
+    g.lineStyle(6,c).beginPath().moveTo(-74,0).lineTo(-33,9).lineTo(-44,-8).lineTo(12,0).strokePath();
+    g.lineStyle(2,white).beginPath().moveTo(-74,0).lineTo(-33,9).lineTo(-44,-8).lineTo(12,0).strokePath();
+  } else if (kind === 'thorn') {
+    g.fillStyle(0x263515).fillTriangle(25,0,-16,-10,-16,10);
+    g.fillStyle(c).fillTriangle(23,0,-13,-8,-10,6);
+    g.fillStyle(white).fillTriangle(23,0,-10,-4,-6,0);
+  } else if (kind === 'glass' || kind === 'crystal' || kind === 'frost' || kind === 'shard') {
     const r = kind === 'glass' ? 19 : 27;
     g.fillStyle(0x251643).fillTriangle(r+2,0,-12,-12,-12,12);
     g.fillStyle(c).fillTriangle(r,0,-10,-10,-10,10);
@@ -52,7 +65,7 @@ export function drawVillageShot(g: Ink, kind: VillageShot, tick: number) {
   }
 }
 
-export function villageImpact(g: Ink, kind: VillageShot) {
+export function villageImpact(g: Ink, kind: EnemyShot) {
   g.clear().setRotation(0);
   burst(g,0,0,.58,colors[kind]);
   g.lineStyle(3,colors[kind]).strokeCircle(0,0,12);

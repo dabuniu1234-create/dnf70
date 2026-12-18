@@ -18,6 +18,7 @@ import {
   shouldOverlayWeaponArt,
   WEAPON_TYPE_SCALE,
   weaponArtPath,
+  weaponArtItem,
   type BackWingStyle,
   type ResolvedAppearance,
 } from '../data/appearance';
@@ -330,6 +331,7 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
         },
         typeScale,
         enhStyle,
+        appearance.weaponArtKey && weaponArtItem(appearance.weaponArtKey) ? { x: 0, y: 0 } : undefined,
       );
     }
   });

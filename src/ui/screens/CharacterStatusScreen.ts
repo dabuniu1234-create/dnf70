@@ -24,6 +24,7 @@ import {
 import { resolveAppearance } from '../../data/appearance';
 import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { itemIconFor, materialIconFor } from '../../data/icons';
+import { setEquipmentEdge } from '../equipment-edge';
 import { BAG_PAGE_COUNT, BAG_PAGE_SIZE, ENHANCEABLE_SLOTS, SLOT_FAMILY, type EquipmentBag, type EquipSlot } from '../../sim/equipment';
 import type { Keybinds } from '../../sim/keybinds';
 import { computePanel } from '../../sim/stats/panel';
@@ -273,6 +274,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
       iconBox.appendChild(badge);
     }
     control.append(iconBox, el('span', 'character-slot-label', spec.label));
+    if (item) setEquipmentEdge(control, item.amplify || item.enhance);
 
     if (item) {
       attachItemTooltip(control, () => ({
@@ -300,7 +302,12 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
 
   function renderStageVisual(stage: HTMLElement): void {
-    const appearance = resolveAppearance(options.characterId, options.bag, options.wardrobe, undefined, undefined, options.modelId);
+    // 角色页与装备栏对照；仅覆盖预览，保留装扮页和场景的实际穿戴状态。
+    const appearance = resolveAppearance(
+      options.characterId, options.bag, options.wardrobe, undefined,
+      activePaperTab === 'character' ? { weaponCosmetic: null } : undefined,
+      options.modelId,
+    );
     previewHandle = renderHeroPreview({
       characterId: options.characterId,
       modelId: options.modelId,
@@ -666,6 +673,7 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
 
         if (item.enhance > 0) cell.appendChild(el('span', 'inv-cell-badge is-gold', `+${item.enhance}`));
         else if (item.amplify > 0) cell.appendChild(el('span', 'inv-cell-badge is-amplify', `+${item.amplify}`));
+        setEquipmentEdge(cell, item.enhance || item.amplify);
 
         const inst = options.bag.find(item.uid);
         if (inst) {

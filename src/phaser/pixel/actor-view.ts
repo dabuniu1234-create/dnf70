@@ -476,6 +476,13 @@ export class ActorSprite {
     this.body.setFlipX(this.monsterArt ? entity.facing === 1 : entity.facing === -1);
 
     if (this.monsterArt && ai) {
+      if (this.monsterArt.id === 'king') {
+        const key = ai.rift?.second ? this.monsterArt.key : 'goblin-kingdom:cart';
+        if (this.body.texture.key !== key && this.scene.textures.exists(key)) {
+          this.body.setTexture(key);
+          this.currentSheetFrame = -1;
+        }
+      }
       const index = ghostFrameFor(entity, ai);
       if (this.currentSheetFrame !== index) {
         this.body.setFrame(index);

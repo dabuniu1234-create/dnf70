@@ -1,3 +1,6 @@
+import { isRelicId } from '../../sim/combat/relic-effects';
+import { initRift, reactToSkill, stepRiftRoom } from '../../sim/rift-combat';
+import { isOtherworld } from '../../sim/otherworld';
 import { initVillage } from '../../sim/village-combat';
 import { VILLAGE, BELL, CISTERN } from '../../sim/village-route';
 import { showDropDetails } from '../../ui/item-tooltip';
@@ -285,6 +288,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       // 武器强化 / 增幅伤害乘区：从流程层背包的武器部位读强化与红字增幅的较大者（amplify-rework-spec §2；2026-12-11 起强化与增幅同口径）
       stats: { ...baseHeroStats, block: heroBlock, weaponAmplify: weaponAmplifyOf(bag.loadout, EQUIPMENT_REGISTRY) },
       weaponId: bag.loadout.weapon?.itemId,
+      relics: [...new Set(Object.values(bag.loadout).map(i => i?.itemId ?? '').filter(isRelicId))],
       skills: new SkillRuntime(baseSlots),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
@@ -328,6 +332,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.simEvents.on('skill:cast', (cast) => {
         if (cast.id !== this.hero.id) return;
         const def = SKILL_REGISTRY.get(cast.skillId);
+        // 当前技能表未记录无色消耗，单人版用长冷却技能触发感应。
+        if (def && def.cooldownTicks >= 600 && isOtherworld(this.dungeonRun?.dungeonId ?? '')) reactToSkill(this.monsters.values());
         const weapon = this.swordmaster?.rules.weaponOf(this.hero);
         this.effects?.playSkillCast(cast.skillId, this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, this.hero.facing, weapon, def?.range?.reach ?? 64);
       }),
@@ -659,6 +665,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       });
       const ai = createMonsterAi(spec.role, { attackDamage: spec.attackDamage });
       if (run.dungeonId === 'pirates-train') initPirate(entity, ai);
+      if (isOtherworld(run.dungeonId)) initRift(entity, ai, run.dungeonId, run.roomIndex, clone);
       if (run.dungeonId === VILLAGE) initVillage(entity, ai, run.completed, clone);
       const shape = spec.role === 'boss' && run.dungeonId === 'ghost-train' ? 'ghost' : 'humanoid';
       const skinKey = `m_${shape}_${spec.palette.body.toString(16)}_${spec.palette.accent.toString(16)}_${Math.round(spec.scale * 100)}`;
@@ -699,6 +706,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
   private stepMonsters(dt: number): void {
     if (!this.dungeonRun) return;
+    if (isOtherworld(this.dungeonRun.dungeonId)) stepRiftRoom(this.monsters.values());
     for (const active of this.monsters.values()) {
       if (active.diedAt !== undefined) {
         if (this.world.tick - active.diedAt >= CORPSE_TICKS) {
@@ -715,6 +723,17 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
           !phase.shield && !phase.summon ? '罗盘失效' : ''].filter(Boolean).join(' · ') });
       }
       stepMonsterAi(this.world, active.entity, this.hero, active.ai, dt);
+      const rift = active.ai.rift;
+      if (rift?.summon && isAlive(active.entity)) {
+        const name = rift.summon;
+        rift.summon = '';
+        if (active.ai.role === 'boss') this.hud?.showPickup({gold:false,color:'#ffda85',text:rift.city ? '龙卫降临 · 躲避晶雨' : '战车瓦解 · 躲避落雷'});
+        const count = [...this.monsters.values()].filter(m => m.ai.rift?.clone && isAlive(m.entity)).length;
+        const dirs = active.ai.role === 'boss' ? [-1,1] : [1];
+        this.spawnGroup(dirs.slice(0, Math.max(0, 4-count)).map(dir => ({ ...active.spec, name, role:'mob',
+          x: Phaser.Math.Clamp(this.hero.pos.x + dir*145,DEFAULT_BOUNDS.minX,DEFAULT_BOUNDS.maxX),
+          y: this.hero.pos.y, scale:1, hp:1600, attackDamage:105 })), true);
+      }
       const village = active.ai.village;
       if (village?.summon) {
         village.summon = false;
@@ -733,7 +752,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private onMonsterDied(active: ActiveMonster): void {
     if (active.diedAt !== undefined) return;
     active.diedAt = this.world.tick;
-    if (active.ai.village?.clone) return;
+    if (active.ai.village?.clone || active.ai.rift?.clone) return;
     if (!this.projection) return;
     const drops = rollMonsterDrops(
       this.lootRng,
@@ -742,6 +761,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       active.entity.pos.y,
       EQUIPMENT_REGISTRY,
       () => this.dropSeq++,
+      this.hero.level,
+      this.dungeonRun && currentRoomPlan(this.dungeonRun).isBoss ? this.dungeonRun.dungeonId : undefined,
     );
     for (const drop of drops) {
       this.groundDrops.push(drop);

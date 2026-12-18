@@ -1,6 +1,7 @@
 import { EQUIPMENT_REGISTRY } from '../../data/equipment';
 import { resolveWeaponArtKey, weaponArtPath } from '../../data/appearance';
 import { itemIconFor, materialIconFor } from '../../data/icons';
+import { setEquipmentEdge } from '../equipment-edge';
 import {
   ENHANCEABLE_SLOTS,
   EQUIP_SLOTS,
@@ -286,6 +287,7 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
       img.alt = view.name;
       cell.appendChild(img);
       if (inst.enhance > 0) cell.appendChild(el('span', 'inv-cell-badge is-gold', `+${inst.enhance}`));
+      setEquipmentEdge(cell, inst.enhance);
       attachItemTooltip(cell, () => ({ bag, item: view, instance: inst }));
       cell.addEventListener('click', () => {
         if (disposed) return;
@@ -331,9 +333,10 @@ export function showEnhanceScreen(options: EnhanceScreenOptions): EnhanceScreenH
     art.alt = def.name;
     const icon = itemIconFor(def);
     art.src = key ? weaponArtPath(key) : icon;
-    art.classList.toggle('is-blade', !!key);
+    art.classList.toggle('is-blade', !!key && !key.startsWith('item:'));
     art.onerror = () => { art.onerror = null; art.classList.remove('is-blade'); art.src = icon; };
     slot.append(art, el('b', '', '+' + selected.enhance));
+    setEquipmentEdge(slot, selected.enhance);
     dial.append(title, rate, slot);
 
     function supply(name: string, id: string, count: number, need: number, optional: boolean) {

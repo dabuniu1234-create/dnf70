@@ -97,9 +97,13 @@ function armorDefense(slot: SlotFamily, scale: number): { pdef: number; mdef: nu
 
 // ———————————————————————— 60 级蓝散件 ————————————————————————
 
+export function blueArmorLayer(slot: SlotFamily, armor: ArmorType): StatLayer {
+  return { ...armorLayer(slot, armor, { str: 20, int: 20, vit: 15, spr: 15, hp: 300, mp: 0 }), ...armorDefense(slot, 1) };
+}
+
 export const BLUE60_ITEMS: readonly ItemDef[] = SLAYER_ARMOR_TYPES.flatMap((armor) =>
   ARMOR_SLOTS.map((slot) => {
-    const layer: StatLayer = { ...armorLayer(slot, armor, { str: 20, int: 20, vit: 15, spr: 15, hp: 300, mp: 0 }), ...armorDefense(slot, 1) };
+    const layer = blueArmorLayer(slot, armor);
     return {
       id: `ar_blue60_${key(armor)}_${slot}`,
       name: `60 级蓝${armor}·${SLOT_NAMES[slot]}`,

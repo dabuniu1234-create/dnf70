@@ -14,6 +14,7 @@ import {
   HERO_ANCHOR_SPECS,
   resolveAppearance,
   resolveWeaponArtKey,
+  weaponArtPath,
   shouldOverlayWeaponArt,
   WEAPON_ART_KEYS,
   WEAPON_TYPE_SCALE,
@@ -27,6 +28,19 @@ import {
 import { createEpic12Bag } from '../ui/inventory-data';
 
 describe('统一角色外观解析与换装', () => {
+  it('角色预览显示恶魔的奴隶本体，装扮预览仍显示碧海冲浪', () => {
+    const bag = createEpic12Bag('swordmaster');
+    bag.equipFromBag(bag.add('codex_emo_nuli').uid, 'weapon');
+    const wardrobe = createInitialWardrobeState();
+    wardrobe.equippedWeaponCosmetic = '碧海冲浪';
+    const base = resolveAppearance('swordmaster', bag, wardrobe, undefined, { weaponCosmetic: null });
+    const dressed = resolveAppearance('swordmaster', bag, wardrobe);
+    expect(weaponArtPath(base.weaponArtKey!)).toBe('./assets/icons/equipment/codex_emo_nuli.webp');
+    expect(dressed.weaponArtKey).toBe('summer_greatsword');
+    expect(base.bodyKey).not.toBe(dressed.bodyKey);
+    expect(wardrobe.equippedWeaponCosmetic).toBe('碧海冲浪');
+  });
+
   it('默认从 +12 史诗背包解析出装备品级、武器模型 key 与强化流光等级', () => {
     const bag = createEpic12Bag('swordmaster');
     const wardrobe = createInitialWardrobeState();
@@ -36,17 +50,21 @@ describe('统一角色外观解析与换装', () => {
     expect(app.armorRarities.top).toBe('ss');
     expect(app.armorSlots.top.armorType).toBe('重甲');
     expect(app.weaponRarity).toBe('ss');
-    expect(app.weaponArtKey).toBe('ep_lightsaber');
+    expect(app.weaponArtKey).toBe('item:ss_qiannian');
+    expect(weaponArtPath(app.weaponArtKey!)).toBe('./assets/icons/equipment/ss_qiannian.webp');
     expect(app.weaponEnhance).toBe(12);
     expect(enhanceGlowStyle(app.weaponEnhance)?.level).toBe(12);
   });
 
   it('resolveWeaponArtKey 覆盖 5 类武器×品级、具名屠戮之刃、武器装扮与空手', () => {
     expect(WEAPON_ART_KEYS.length).toBe(56);
+    const keys = ['relic_scale_blade','ss_qiannian'].map(id => resolveWeaponArtKey('光剑','ss',id,null));
+    expect(new Set(keys).size).toBe(2);
+    expect(weaponArtPath(resolveWeaponArtKey('巨剑','blue','wp_blue60_greatsword',null)!)).toBe('./assets/icons/items/item_w_greatsword.webp');
     expect(resolveWeaponArtKey(null, null, null, null)).toBeNull();
-    expect(resolveWeaponArtKey('光剑', 'ss', 'ss_qiannian', null)).toBe('ep_lightsaber');
-    expect(resolveWeaponArtKey('太刀', 'ss', 'ss_yueguang', null)).toBe('ep_katana');
-    expect(resolveWeaponArtKey('太刀', 'pink', 'wp_tulu', null)).toBe('ep_katana2');
+    expect(resolveWeaponArtKey('光剑', 'ss', 'ss_qiannian', null)).toBe('item:ss_qiannian');
+    expect(resolveWeaponArtKey('太刀', 'ss', 'ss_yueguang', null)).toBe('item:ss_yueguang');
+    expect(resolveWeaponArtKey('太刀', 'pink', 'wp_tulu', null)).toBe('item:wp_tulu');
     expect(resolveWeaponArtKey('巨剑', 'blue', 'wp_blue60', null)).toBe('greatsword');
     expect(resolveWeaponArtKey('短剑', 'purple', 'wp_purple60', null)).toBe('shortsword_r2');
     expect(resolveWeaponArtKey('钝器', 'pink', 'wp_pink65', null)).toBe('club_r3');

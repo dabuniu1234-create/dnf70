@@ -1344,15 +1344,15 @@ export function codexByType(type: WeaponCodexType): readonly WeaponCodexEntry[] 
 // ———————————————————————— 派生可掉落 / 可穿戴装备目录 ————————————————————————
 
 /** 已在 weapons.ts 中以独立 id 注册的 7 把同名神兵（避免目录与掉落池中出现重复同名武器） */
-const EXISTING_WEAPON_CODEX_IDS = new Set<string>([
-  'codex_tulu',
-  'codex_yueguang',
-  'codex_xuewu',
-  'codex_guangyan',
-  'codex_qiannian',
-  'codex_wuying',
-  'codex_leiming',
-]);
+const existingItems: Readonly<Record<string, string>> = {
+  codex_tulu: 'wp_tulu', codex_yueguang: 'ss_yueguang', codex_xuewu: 'wp_xuewu',
+  codex_guangyan: 'ss_guangyan', codex_qiannian: 'ss_qiannian',
+  codex_wuying: 'ss_wuying', codex_leiming: 'ss_leiming',
+};
+
+export function codexItemId(id: string): string {
+  return existingItems[id] ?? id;
+}
 
 const ELEMENT_MAP: Readonly<Record<WeaponElement, Element | undefined>> = {
   光: 'light',
@@ -1497,5 +1497,5 @@ function toCodexItemDef(entry: WeaponCodexEntry): ItemDef {
 
 /** 图鉴新增的 65 把可掉落 / 可穿戴 / 可强化鬼剑士粉与史诗武器（与 weapons.ts 合并即覆盖全部 72 把） */
 export const CODEX_WEAPON_ITEMS: readonly ItemDef[] = Object.freeze(
-  WEAPON_CODEX.filter((entry) => !EXISTING_WEAPON_CODEX_IDS.has(entry.id)).map(toCodexItemDef),
+  WEAPON_CODEX.filter((entry) => codexItemId(entry.id) === entry.id).map(toCodexItemDef),
 );

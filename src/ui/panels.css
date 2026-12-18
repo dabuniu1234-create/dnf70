@@ -4291,6 +4291,25 @@
   gap: 10px;
 }
 .trade-bar { color: #f7deb0; flex-wrap: wrap; padding: 0 3px; }
+.trade-level {
+  padding: 4px 8px;
+  border: 1px solid #806943;
+  border-radius: 7px;
+  background: #211e23;
+  color: #ffdc94;
+  font: inherit;
+}
+.trade-level-label {
+  position: absolute;
+  bottom: 1px;
+  left: 2px;
+  font-size: 10px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #0a0910ce;
+  color: #f5e6c8;
+  pointer-events: none;
+}
 .trade-tabs { gap: 3px; flex-wrap: wrap; }
 .trade-tabs .npcdlg-shop-tab { padding: 6px clamp(5px, .65vw, 9px); }
 .trade-tabs .npcdlg-shop-tab:not(.is-active) { border-color: transparent; background: transparent; }

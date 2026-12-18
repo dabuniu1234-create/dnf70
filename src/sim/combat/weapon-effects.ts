@@ -9,6 +9,7 @@
  * - 零回归：attacker.weaponId 为空时返回静态空常量，不消耗 Rng，不影响既有平衡与公式测试。
  */
 
+import { RELIC_WEAPONS, relicDamagePct } from './relic-effects';
 import type { BuffDef } from '../core/buffs';
 import type { CombatEntity } from '../core/entity';
 import type { SimEvents, WeaponProcKind } from '../events';
@@ -454,6 +455,7 @@ export interface WeaponEffectSpec {
 }
 
 const RAW_SPECS: readonly WeaponEffectSpec[] = [
+  ...RELIC_WEAPONS,
   // ———————————————————————— 太刀（17 把） ————————————————————————
   {
     id: 'codex_liuguang',
@@ -1257,10 +1259,12 @@ export function resolveWeaponDamageBonus(ctx: DamageContext): WeaponDamageBonus 
   if (target.buffs.has(WPN_BUFF.armorBreak)) targetDefShredRatio += 0.25;
   if (target.buffs.has(WPN_BUFF.curse)) targetDefShredRatio += 0.1;
 
-  if (!spec && targetDefShredRatio === 0) return EMPTY_WEAPON_DAMAGE_BONUS;
+  const relicPct = relicDamagePct(ctx);
+  if (!spec && targetDefShredRatio === 0 && !relicPct) return EMPTY_WEAPON_DAMAGE_BONUS;
   if (!spec) {
     return {
       ...EMPTY_WEAPON_DAMAGE_BONUS,
+      skillDamagePct: relicPct,
       targetDefShredRatio,
     };
   }
@@ -1272,7 +1276,7 @@ export function resolveWeaponDamageBonus(ctx: DamageContext): WeaponDamageBonus 
     if (delta !== 0) layer[key] = (layer[key] ?? 0) + delta;
   };
 
-  let skillDamagePct = spec.passiveSkillPct ?? 0;
+  let skillDamagePct = (spec.passiveSkillPct ?? 0) + relicPct;
   let extraDamagePct = 0;
   let extraAdditionalPct = 0;
   let extraAdditionalFlat = 0;

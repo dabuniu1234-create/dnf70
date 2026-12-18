@@ -8,6 +8,7 @@
 import type { AvatarSetId, AvatarSlotKey, CashWardrobeState } from './cash-shop';
 import type { CharacterId } from './characters';
 import { EQUIPMENT_REGISTRY } from './equipment';
+import { itemIconFor } from './icons';
 import type { ArmorType, EquipmentBag, Rarity, WeaponType } from '../sim/equipment';
 
 export type Rgb = readonly [number, number, number];
@@ -89,7 +90,13 @@ export const WEAPON_ART_KEYS: readonly string[] = Object.freeze([
 ]);
 
 export function weaponArtPath(key: string): string {
+  const item = weaponArtItem(key);
+  if (item) return itemIconFor(item);
   return `./assets/weapon/${key}.webp`;
+}
+
+export function weaponArtItem(key: string) {
+  return key.startsWith('item:') ? EQUIPMENT_REGISTRY.items.get(key.slice(5)) : undefined;
 }
 
 export function resolveWeaponArtKey(
@@ -104,6 +111,11 @@ export function resolveWeaponArtKey(
 
   const cosmeticPrefix = weaponCosmetic ? WEAPON_COSMETIC_PREFIX[weaponCosmetic] : undefined;
   if (cosmeticPrefix) return `${cosmeticPrefix}_${stem}`;
+
+  // 同品级换装也要更新角色贴图。
+  if (weaponItemId && EQUIPMENT_REGISTRY.items.get(weaponItemId)?.weaponType === weaponType) {
+    return 'item:' + weaponItemId;
+  }
 
   if (weaponItemId === 'wp_tulu') return 'ep_katana2';
   if (weaponRarity === 'ss') return `ep_${stem}`;

@@ -9,6 +9,7 @@ export function drawWeaponOnCanvas2D(
   span: BladeSpan,
   typeScale: number,
   enhStyle: EnhanceGlowStyle | null,
+  icon?: { x: number; y: number },
 ): void {
   const dx = span.tipX - span.hiltX;
   const dy = span.tipY - span.hiltY;
@@ -28,7 +29,18 @@ export function drawWeaponOnCanvas2D(
   ctx.rotate(angle);
   if (dx < 0) ctx.scale(1, -1);
   ctx.imageSmoothingEnabled = true;
-  const draw = () => ctx.drawImage(weaponImg, -imgW * grip * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
+  // 背包原画从左下剑柄指向右上剑尖，沿角色动作帧的剑轴旋转。
+  const iconGrip = 0.135;
+  const side = drawLen / (Math.SQRT2 * (0.96 - iconGrip));
+  if (icon) ctx.rotate(Math.PI / 4);
+  const draw = () => {
+    if (icon) {
+      ctx.drawImage(weaponImg, icon.x, icon.y, imgW, imgH,
+        -side * iconGrip, -side * (1 - iconGrip), side, side);
+    } else {
+      ctx.drawImage(weaponImg, -imgW * grip * scaleX, -imgH * 0.5 * scaleY, imgW * scaleX, imgH * scaleY);
+    }
+  };
   if (enhStyle && enhStyle.level >= 10) {
     // destination-over 会先把阴影绘到手后，再把原图压到阴影后。先铺原图保留剑身细节。
     if (span.behindHand) draw();
