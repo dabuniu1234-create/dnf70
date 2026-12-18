@@ -7,6 +7,7 @@ f70559be3079159414e1e23cd8ee3fa6308bcfbb61f4483abf178df181908356  ./assets/actor
 5b6ffe78a54e746ece01987371db53bb08b4c5b887fa3fb2d4700894242bdee9  ./assets/actors/battle-mage-idle.png
 86ea88f82c58f35836ed0a9fc82ea55cb7960fa8778c404c8531e25950cfe184  ./assets/actors/battle-mage-move.png
 e01a63f15dc3f89187a6472c5f78c6510509c4e4d09bebe00f7375d471c8a0b4  ./assets/actors/battle-mage-walk.png
+453ce57b21117ad9d5e7d9ca4b44ba3d3fb24c84cb503c21d7a146cfdbea500a  ./assets/actors/berserker-c.png
 9e1ef3a25d439139315d8e646a33137597b1e0e6b921afa94313e8372b7e43ea  ./assets/actors/berserker-idle.png
 feaa7b60fd73101d79652891c73955a0f756881671f28ed1d6e08887e698f871  ./assets/actors/berserker-move.png
 463155f48b0dec93b625f55b90382dcb6252b9e971425917fc9eebd0ba6349c7  ./assets/actors/berserker-walk.png
@@ -132,6 +133,30 @@ adf4dda4b8e6b164225fb237d043309b4f1b39fc82e2f5d254b1394dd9564944  ./assets/avata
 d47a7eddf42aa31e69810b8bebfe9863b0231d39c097e1f7db64a4092ad0e06e  ./assets/avatar/summer_face.webp
 2a2486241da5db705499cc5d4e2f27cd9cda8bc72a8e8fa9500e63f5200d35de  ./assets/avatar/summer_hair.webp
 eded8ea29836c284fa8b6cc32520d01b549cee8a5fc50551e30bb2938546d20f  ./assets/avatar/summer_hat.webp
+7856dbe5827dcfe9afcd42865b2b233d805e8b0d5dd9393600feebfd280bb6eb  ./assets/bgm/BGM配置.txt
+46dfe2b35796fc743216f19b5f3bd69e154d0494d2225ade6947b24228723d1f  ./assets/bgm/DNF- 商城.mp3
+6fa9b990cb3cff05d8cc43bdd84d1105a31cb870614c5e8cd5f4296f2ee6a3da  ./assets/bgm/DNF- 极昼.mp3
+bd9c464075694b89c696b1632ae09cb898da6a5691209a3bd93753eda763e5ab  ./assets/bgm/DNF-人偶玄关.mp3
+8136cab6f00404a6ecd6137c44de808ea3723d02a4d2af5ac74333b148aab052  ./assets/bgm/DNF-列车上的海贼&特快列车追击战Boss.mp3
+f2ae8313ec52c9bf47fd6badd2ebf18d6fd43e9e6183d40d676ad6ac081de5ee  ./assets/bgm/DNF-夜间袭击战.mp3
+cf4edd0b536e9fc17328a6a006247d7301d9dab1fc54991df0daaeb733e182db  ./assets/bgm/DNF-异界虚无BOSS.mp3
+ffd99c1f3898fc9e4be689aabad5943cf791b4064ec37f934360cf33633f6e75  ./assets/bgm/DNF-悲鸣洞穴.mp3
+2c86a74881fac203e421e45badc54f3bc174cbd2163524041173cc79e32d1f62  ./assets/bgm/DNF-悲鸣洞穴领主.mp3
+31c7a87f28d83eafbdce1615d6b8ec553473fd0a201cc0ca38054ac7451afd8c  ./assets/bgm/DNF-根特南门.mp3
+2d7203ca45724f321912c8b2263091d66a438158223ac68b09b07c0ef69be53b  ./assets/bgm/DNF-根特外围.mp3
+7d8e53843ca6b88e00577eb649a5b81c3f7c7eb572dd2ed167ad9ca69fb4a161  ./assets/bgm/DNF-根特外围领主.mp3
+bdf1aaf932b7a2c5b430f75e691f12ed5d739123ac08affad7dc473645fe9a35  ./assets/bgm/DNF-王的遗迹.mp3
+b0d34320b351fe23bf1523ccc1b6f6ab4cef76d1544ca60b503c725c3116fc1d  ./assets/bgm/DNF-神之都-根特.mp3
+5bfc597632891327ce11c7dcc221115d48f02e8a620f8e550edc7bfa16b4d290  ./assets/bgm/DNF-虚无常规图.mp3
+048acd7404d3709acbb6fd1cf11125fe5d98b7646a4388685408c1dbc2198e38  ./assets/bgm/DNF-蠕动之城BOSS.mp3
+929f5052129ef8e359bda0a4efaa1f4868708bac5e76af9f27f2957f014699d3  ./assets/bgm/DNF-西海岸.mp3
+9b80f5908fc8eb1414bc75d6ac077eb40653549cb02c9707448baae6f1f6e2f9  ./assets/bgm/DNF-西海岸新.mp3
+a356aca3a9871029db56dd445f538cc94773bcba688747b58395ce6ec4fab499  ./assets/bgm/DNF-赛丽亚的旅馆.mp3
+d28c45c7b70f3741825c03516d224b675599850819cb1a75677ecbbb0a89bef4  ./assets/bgm/DNF-赫顿玛尔.mp3
+933299216262340599b9a684a7f70570dd332e1b08a955338b3fdfcffb086840  ./assets/bgm/DNF-转职介绍.mp3
+2a38b5416cd209a5c3054fa0a4663a38c5ac7ec4afaa87d020ade02117eb3e9b  ./assets/bgm/DNF-迷乱之村哈穆林.mp3
+1ea8ef84ba79df5a0388107cc30e94cf4237f4a231d753533d270cb2e31d7fde  ./assets/bgm/DNF-风一样的勇士.mp3
+b1b5a1463f8f0f103861c7ac79edb2fe083a9c927941babaeacf429f8713bdb8  ./assets/bgm/纯音乐 - 神殿外围.mp3
 0c683beb518f65aa40f1cecb3c7e32e5045863fe88b1cb4e666e2956f931c8d1  ./assets/cash/aura_academy.webp
 54fee096a848382754bc7ba53e7c5a1f0ee57f5b65a4fc196262086c9f06e95e  ./assets/cash/aura_box.webp
 17e53a018f6b5f2abc7672147c5f556f51de972a7bb5680a8f1b4a65980ecb4b  ./assets/cash/aura_spring.webp
@@ -826,8 +851,8 @@ ce501e301c9ae0b36df04d245a9b30f902cadd050eb0e698b71ff378792b5f78  ./assets/icons
 dc0fa405182b4908dd18a586ee36de8f49c336d2edbf0cf532bb791facd8c279  ./assets/icons/skills/wm_swap.webp
 ed31612f912b5dee63812feed5b1400b9eedb67f741eb29fab72a9424fd23fb9  ./assets/icons/skills/wm_swap2.webp
 1f43f92a3e5b19c9fc30556a0fa459464c4f0093c6f438a2cfd978f6bca7d6fa  ./assets/icons/skills/wm_zantetsu.webp
-bf59ceb9562dfea733603ca7390886951ed104b996da258ce62921b6aa440683  ./assets/index-0lXBJcNY.css
-1b6c8ba349bfd76826f62102f6414e43677c1dad5414054d28856c5747ead881  ./assets/index-DV2oVmPs.js
+0a2ec8ce5f12a4140a43295daa1ce3176c0d869f1ec78b9ff16809098f71a663  ./assets/index-CXtLqxjc.css
+da10137a7cbf94442a8f8ebf584e0eb12ad047dd50dbf397b87cf32df100ca93  ./assets/index-D-NpYwWi.js
 2da2c8f0b2e0590d6d956095f2b328446f2f13f52a736ee4b12c2447e3bfb58a  ./assets/monsters/creeping-city/ash.png
 ff050b68b0e6bb327ee8b0bc1f50fb3373bf54074519323aa89686b451dbade7  ./assets/monsters/creeping-city/azure.png
 94fc52816738fe3540ec7daa3ec1bb00ee7b0b850f822de44023a42957266103  ./assets/monsters/creeping-city/blade.png
@@ -1015,7 +1040,7 @@ cea6b3aef512ab397aa069b523d99e2f7f04ed3f66f35003cbdf3a35844145d6  ./assets/ui/to
 2fb19a2ab8bf6cb4bfe3cecb0686570892c4c9e81084f72cf83c952581d81b28  ./assets/ui/town-settings.png
 76512adf71d70ae1e933274b74213bde5801d6b84299d207040793c91b509db2  ./assets/ui/town-shop.png
 654f67bcf062125af550b82bce7461f1c557079ad8862882840a74136d2b2e51  ./assets/ui/town-skills.png
-a200a37a662ee08a2364711bfd9677cfd1e003fe79cb27c9656d76ecd1518ed5  ./assets/weapon-icon-Dwyn4Vn1.js
+b32cfdfadca5f128ab572ef03aa19e224362912865aab3be3b1a2576988b7988  ./assets/weapon-icon-GP5bEwCu.js
 3d30aef2033c1576b7e7912c552b2c8f849934d5059a5fb22201aa7cd3da9697  ./assets/weapon/academy_club.webp
 8ff83d2b7798972cd9abab95ea85b8e2fa67ee9a808dd198f82b031feb27ea1f  ./assets/weapon/academy_greatsword.webp
 702d0e51957d6c0f342cfdbca5ffebd6644f4b80bd6dcd3a4739a1b46eb24bd1  ./assets/weapon/academy_katana.webp
@@ -1073,6 +1098,6 @@ d7550b4437c6a5fb8bb847df19c3f9d4557c7cffc119497f89b5e5ffe73a59e7  ./assets/weapo
 cecd0f5aed570a0e4756959780cde5c7fc626184e86bf99d7ae8962289b0c863  ./assets/weapon/summer_lightsaber.webp
 e6196a971c05a5f5d554ccd3ae1d272ccef7873ed2eb58b1fee47359e71c7a64  ./assets/weapon/summer_shortsword.webp
 25994c1447f3992d62dcc7d9eaa2509989e800054d62e4b2d38f4defcde035e0  ./favicon.svg
-8b5a2387acf305326e7312a5d72e23b820eb3456318c6820498b776e1f0c1c99  ./index.html
+955a2f8fd5495fe9341fc5d546c52638b1970f8c4ecaf0d0a0fe3e341dfc2bc7  ./index.html
 822b9d0361b950450c558ca7b37674f2ff3127abc0af8a141a0744587387e827  ./tuning.json
-773c1cca83471469a4290c36db9e252f14e6d73de4fa36dae1a4944a95c25bbc  ./version.txt
+9adc54fcee15aa52fb60f11cb805d85977194502fa20007c5a709c9d8314ecf2  ./version.txt
