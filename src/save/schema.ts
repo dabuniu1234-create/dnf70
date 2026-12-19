@@ -134,6 +134,8 @@ export interface CharacterSave {
   quests?: QuestState;
   wardrobe?: CashWardrobeState;
   commandLocks?: Record<string, boolean>;
+  /** 技能窗口（K）勾选的图内连发开关 {skillId: true}（全职业通用，按住 = 每秒敲击 4 次） */
+  autoFire?: Record<string, boolean>;
 }
 
 // ---------------------------------------------------------------------------

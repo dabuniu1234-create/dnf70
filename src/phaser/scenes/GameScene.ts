@@ -94,7 +94,7 @@ import { createHud, type Hud, type HudBuff, type HudSkill } from '../../ui/overl
 import { COMBO_WINDOW_TICKS } from '../../ui/run-stats';
 import { mountTouchControls, touchSkillLabels } from '../../ui/touch';
 import { SCENE_KEYS } from '../config';
-import { applyGameplayZoom, DUNGEON_STAGE, PixelStage } from '../pixel/stage';
+import { applyGameplayZoom, DUNGEON_STAGE, edgePushScrollX, PixelStage, TRAINING_STAGE } from '../pixel/stage';
 import { stageThemesForDungeon, themeForDungeonRoom } from '../pixel/themes';
 import { HeroAppearanceOverlay } from '../pixel/actor-appearance';
 import { ActorLibrary } from '../pixel/actor-library';
@@ -108,6 +108,10 @@ import { DummyView, HeroView, MonsterView, skinFromGreybox } from '../combat-vie
 import { CombatEffects } from '../combat-view/effects';
 
 const DEFAULT_SEED = 70;
+/** 图内连发间隔（60Hz 下 15 tick = 250ms，即严格 1 秒敲击 4 次键盘） */
+const AUTO_FIRE_INTERVAL_TICKS = 15;
+/** 技能期间提前预输入连招缓冲窗口（36 tick = 0.60s，前招结束或进入可取消帧瞬间无缝接招） */
+const SKILL_BUFFER_TICKS = 36;
 /** 剑魂训练场：换武器键 F1–F5 对应 WEAPON_TYPES 的顺序 */
 const WEAPON_KEY_RE = /^F([1-5])$/;
 /** t13：战斗中开 DOM 面板的动作（I / K / M / J，键位随角色键位表）；simStep 转发给 flow 的 GameSession.requestPanel */
@@ -163,6 +167,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private bzPendingCmdSkill?: string;
   private bzCtrlHeld = false;
   private bzCtrlJustPressed = false;
+  /** 图内全职业技能连发倒计时（按槽位 0..13，按住不松每 15 tick 敲击一次 = 4 次/秒） */
+  private readonly autoFireTicks = new Map<number, number>();
+  /** 技能/普攻释放期间提前预输入的连招缓冲（如崩山击未播完提前按抓头，结束后立马无缝释放） */
+  private bufferedCast: { slot?: number; skillId?: string; expireTick: number; moveX: -1 | 0 | 1 } | null = null;
   /** 待落到规则世界的切页 / 换武器请求（keydown 只登记，simStep 执行） */
   private pendingLoadoutIndex?: number;
   private pendingWeapon?: WeaponType;
@@ -250,6 +258,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.world = this.swordmaster ?? this.berserker ?? new CombatWorld(worldOptions);
     this.pendingLoadoutIndex = undefined;
     this.pendingWeapon = undefined;
+    this.autoFireTicks.clear();
+    this.bufferedCast = null;
     this.hpPotions = 5;
     this.mpPotions = 5;
     this.savedDrops.clear();
@@ -302,7 +312,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
     // —— 表现：像素舞台（按副本与房间主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
     applyGameplayZoom(this);
-    this.room = new PixelStage(this, themeForDungeonRoom(launch.dungeonId, 0).id, launch.mode === 'dungeon' ? DUNGEON_STAGE : undefined);
+    this.room = new PixelStage(this, themeForDungeonRoom(launch.dungeonId, 0).id, launch.mode === 'dungeon' ? DUNGEON_STAGE : TRAINING_STAGE);
     this.actors = new ActorLibrary(this);
     this.actors.preload(this.skin.id, this.skin.palette);
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
@@ -459,7 +469,23 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       return;
     }
     const acting = canAct(this.hero) && !this.world.casts.has(this.hero.id);
-    if (acting) {
+    // 全职业通用 ↓ + C 后跳（跳跃+后移抛物线，速度加快 1/4；不占用快捷栏，与狂战士 S 键后跳兼容）
+    let triggeredCommonBackstep = false;
+    if (
+      acting &&
+      !this.dungeonRun?.cleared &&
+      this.hero.onGround &&
+      frame.pressed.has('jump') &&
+      (frame.moveY > 0 || this.keys.held.has('down'))
+    ) {
+      const backstepId = this.berserker ? BZ.backstep : this.swordmaster ? 'sm_backstep' : 'cb_backstep';
+      const res = this.world.tryCastSkillId(this.hero.id, backstepId);
+      if (!('rejected' in res)) {
+        triggeredCommonBackstep = true;
+        resetGaitTracker(this.heroGait);
+      }
+    }
+    if (acting && !triggeredCommonBackstep) {
       if (
         frame.pressed.has('attack') ||
         frame.pressed.has('jump') ||
@@ -494,18 +520,46 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
           this.berserker.startHoldDaxi(this.hero.id);
         }
         this.berserker.setDaxiHoldActive(this.hero.id, this.bzCtrlHeld);
-        // 手搓指令（↓+Space 魔狱血刹一段/二段砸地、↑↑+Space 死亡抗拒）
+        // 手搓指令（↓+Space 魔狱血刹一段/二段砸地、↑↑+Space 死亡抗拒）支持提前预输入缓冲
         if (this.bzPendingCmdSkill) {
           const cmdSkill = this.bzPendingCmdSkill;
           this.bzPendingCmdSkill = undefined;
-          this.berserker.tryCastSkillId(this.hero.id, cmdSkill);
+          this.tryCastOrBuffer(undefined, cmdSkill, frame.moveX);
         }
       }
       const inDungeon = this.dungeonRun !== null && flow.currentScreen === 'game' && flow.currentPanel === null;
-      const curCast = this.world.casts.get(this.hero.id);
+      const panelClosed = flow.currentScreen === 'game' && flow.currentPanel === null;
 
-      // 普攻 X：单按立即施放；仅在副本战斗中支持按住连发（空闲或进入攻击取消窗自动衔接，受攻速控制）
-      if (frame.pressed.has('attack')) {
+      // 优先消化提前预输入的连招技能（前一个技能刚结束或进入可取消帧立刻无缝打出，实现顺滑连招）
+      this.flushBufferedCast(frame.moveX);
+
+      // 全职业技能连发判定辅助：在 K 技能窗口勾选连发后，按住不松 = 每 15 tick（250ms，即 4 次/秒）敲击一次键盘
+      const pollVirtualPress = (slot: number): boolean => {
+        const action = SLOT_ACTIONS[slot]!;
+        const slotSkillId = this.hero.skills?.slots[slot] ?? null;
+        const autoOn = panelClosed && Boolean(slotSkillId && flow.isSkillAutoFire(this.characterId, slotSkillId));
+        if (frame.pressed.has(action)) {
+          if (autoOn) this.autoFireTicks.set(slot, AUTO_FIRE_INTERVAL_TICKS);
+          else this.autoFireTicks.delete(slot);
+          return true;
+        }
+        if (autoOn && frame.held.has(action)) {
+          const rem = (this.autoFireTicks.get(slot) ?? AUTO_FIRE_INTERVAL_TICKS) - 1;
+          if (rem <= 0) {
+            this.autoFireTicks.set(slot, AUTO_FIRE_INTERVAL_TICKS);
+            return true;
+          }
+          this.autoFireTicks.set(slot, rem);
+          return false;
+        }
+        this.autoFireTicks.delete(slot);
+        return false;
+      };
+
+      // 普攻 X：单按 / K 面板开启连发（按住 = 4 次/秒）/ 副本默认按住连发
+      const curCast = this.world.casts.get(this.hero.id);
+      const attackPressed = pollVirtualPress(0);
+      if (attackPressed) {
         if (frame.moveX !== 0 && !curCast) this.hero.facing = frame.moveX;
         this.world.tryCast(this.hero.id, 0);
       } else if (inDungeon && frame.held.has('attack')) {
@@ -517,11 +571,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         }
       }
 
-      // 技能槽：单按立即施放；仅在副本战斗中对三段斩 / 五段斩开启按住连发（可随方向键实时转向）
+      // 技能槽 1..13：支持全职业 K 面板连发（4次/秒）、X 普攻中瞬切技能、以及释放技能期间提前预输入连招缓冲
       for (let slot = 1; slot < SLOT_COUNT; slot++) {
         const action = SLOT_ACTIONS[slot]!;
-        if (frame.pressed.has(action)) {
-          this.world.tryCast(this.hero.id, slot);
+        if (pollVirtualPress(slot)) {
+          this.tryCastOrBuffer(slot, undefined, frame.moveX);
           continue;
         }
         if (!inDungeon || !frame.held.has(action)) continue;
@@ -544,6 +598,50 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.stepDrops(dt);
     this.world.step(dt, frame.held);
     this.tickDungeonProgress();
+  }
+
+  /** 立即施放技能；若当前正处于其他招式动画中暂不可取消，则写入 0.6s 预输入缓冲实现无缝连招 */
+  private tryCastOrBuffer(slot: number | undefined, skillId: string | undefined, moveX: -1 | 0 | 1): void {
+    const curCast = this.world.casts.get(this.hero.id);
+    if (moveX !== 0 && !curCast) this.hero.facing = moveX;
+    const attempt = skillId !== undefined
+      ? this.world.tryCastSkillId(this.hero.id, skillId)
+      : this.world.tryCast(this.hero.id, slot!);
+    if (!('rejected' in attempt)) {
+      this.bufferedCast = null;
+      return;
+    }
+    if (attempt.rejected === 'busy' || attempt.rejected === 'state') {
+      this.bufferedCast = { slot, skillId, expireTick: this.world.tick + SKILL_BUFFER_TICKS, moveX };
+    }
+  }
+
+  /** 每拍检查预输入连招缓冲：当前招式刚结束或进入可取消帧时立刻触发缓冲中的下一个技能 */
+  private flushBufferedCast(liveMoveX: -1 | 0 | 1): void {
+    const buf = this.bufferedCast;
+    if (!buf) return;
+    if (this.world.tick > buf.expireTick) {
+      this.bufferedCast = null;
+      return;
+    }
+    const curCast = this.world.casts.get(this.hero.id);
+    const inBzBasic = Boolean(this.berserker && curCast && curCast.skillId.startsWith('bz_basic_'));
+    const ready =
+      (!curCast && canAct(this.hero)) ||
+      (!!curCast && (inBzBasic || canCancelAt(curCast.def.frame, curCast.frame, 'skill')));
+    if (!ready) return;
+    const dir = liveMoveX !== 0 ? liveMoveX : buf.moveX;
+    if (dir !== 0 && !curCast) this.hero.facing = dir;
+    const attempt = buf.skillId !== undefined
+      ? this.world.tryCastSkillId(this.hero.id, buf.skillId)
+      : this.world.tryCast(this.hero.id, buf.slot!);
+    if (!('rejected' in attempt)) {
+      this.bufferedCast = null;
+      return;
+    }
+    if (attempt.rejected !== 'busy' && attempt.rejected !== 'state') {
+      this.bufferedCast = null;
+    }
   }
 
   /** 把受控移动映射到 idle / move / jump 状态（HUD 与试玩桥可读） */
@@ -855,7 +953,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.hero.vel.x = 0;
       this.hero.vel.y = 0;
       resetGaitTracker(this.heroGait);
-      this.cameras.main.scrollX = returning ? Math.max(0, gate.exit.x - this.cameras.main.width / (2 * this.cameras.main.zoom)) : 0;
+      this.cameras.main.scrollX = returning
+        ? Math.max(0, ROOM.width - this.cameras.main.displayWidth)
+        : 0;
       this.switchStageTheme(themeForDungeonRoom(run.dungeonId, run.roomIndex).id);
       this.spawnRoomMonsters();
     }
@@ -997,7 +1097,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private endBossIntro(): void {
     if (!this.bossIntro) return;
     const camera = this.cameras.main;
-    camera.scrollX = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
+    camera.scrollX = edgePushScrollX(camera.scrollX, this.hero.pos.x, camera.displayWidth, ROOM.width);
     this.bossIntro = undefined;
   }
 
@@ -1007,10 +1107,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       const { tick, bossX } = this.bossIntro;
       camera.scrollX = bossIntroScrollX(tick, camera.displayWidth, this.hero.pos.x, bossX);
     } else {
-      const target = Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
-      const blend = snap ? 1 : 1 - Math.pow(1 - this.resolved.cameraLerp, Math.max(1, delta / (1000 / 60)));
-      camera.scrollX += (target - camera.scrollX) * blend;
+      // 边缘触发推屏：人物在视口中央安全区活动时镜头完全静止，仅在靠近左右边缘继续移动时 1:1 推出新场景
+      camera.scrollX = edgePushScrollX(camera.scrollX, this.hero.pos.x, camera.displayWidth, ROOM.width);
     }
+    void snap;
     this.room?.sync(camera.scrollX, delta);
 
     if (this.heroView && this.projection) {
@@ -1127,7 +1227,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const camera = this.cameras.main;
     camera.scrollX = this.bossIntro
       ? bossIntroScrollX(this.bossIntro.tick, camera.displayWidth, this.hero.pos.x, this.bossIntro.bossX)
-      : Phaser.Math.Clamp(this.hero.pos.x - camera.displayWidth / 2, 0, Math.max(0, ROOM.width - camera.displayWidth));
+      : edgePushScrollX(camera.scrollX, this.hero.pos.x, camera.displayWidth, ROOM.width);
     this.room?.sync(camera.scrollX, 0);
     this.projection?.apply();
   }
@@ -1184,6 +1284,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.bzCtrlHeld = false;
     this.bzCtrlJustPressed = false;
     this.bzPendingCmdSkill = undefined;
+    this.autoFireTicks.clear();
+    this.bufferedCast = null;
     setPlaytestTarget(null);
   }
 

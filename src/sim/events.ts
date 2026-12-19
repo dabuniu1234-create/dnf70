@@ -134,6 +134,9 @@ export interface SimEvents extends Record<string, unknown> {
     targetState: EntityState;
     /** 本次命中实际生效的属性攻击（无属性 = null；表现层据此绘制火/光/冰/暗命中光点） */
     element?: Element | null;
+    /** 本次命中包含的附加伤害白字（如屠戮之刃 +30% 对出血附加伤害，已含在 damage 中；表现层独立弹小号白字） */
+    whiteDamage?: number;
+    whiteCrit?: boolean;
   };
   /** 命中被无敌帧挡下（无伤害） */
   'combat:miss': { attackerId: number; targetId: number; skillId: string | null; x: number; y: number; z: number };

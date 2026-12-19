@@ -7,6 +7,7 @@ import { rebind } from '../sim/keybinds';
 import { SWORDMASTER_ACTIVE_SKILL_IDS, SWORDMASTER_SLOTS } from '../sim/skills/swordmaster';
 import { BERSERKER_SLOT_PAGES } from '../data/characters/berserker';
 import { buildSkillWindowData, cooldownText, defaultSlotsFor, skillRowOf } from './skill-window-data';
+import { createInitialSkillTree, isSkillAutoFireEnabled, toggleSkillAutoFire } from './skill-tree-data';
 
 describe('skill-window-data · 技能窗口（只读）', () => {
   it('cooldownText', () => {
@@ -74,5 +75,25 @@ describe('skill-window-data · 技能窗口（只读）', () => {
     if (!def) throw new Error('缺少 sm_basic_1');
     const row = skillRowOf(def, 0, DEFAULT_KEYMAP);
     expect(row).toMatchObject({ id: 'sm_basic_1', slot: 0, key: 'X', typeLabel: '近战' });
+  });
+
+  it('全职业技能连发开关：勾选后对双刀变体(_kb)、武器变体(@light)与普攻链全部生效', () => {
+    const bzTree = createInitialSkillTree('berserker');
+    expect(isSkillAutoFireEnabled(bzTree, 'bz_nuqi')).toBe(false);
+    expect(toggleSkillAutoFire(bzTree, 'bz_nuqi').enabled).toBe(true);
+    expect(isSkillAutoFireEnabled(bzTree, 'bz_nuqi')).toBe(true);
+    expect(isSkillAutoFireEnabled(bzTree, 'bz_nuqi_kb')).toBe(true);
+    expect(toggleSkillAutoFire(bzTree, 'bz_basic_1').enabled).toBe(true);
+    expect(isSkillAutoFireEnabled(bzTree, 'bz_basic_3')).toBe(true);
+    // 被动技能禁止开启连发
+    expect(toggleSkillAutoFire(bzTree, 'bz_zhongjia').enabled).toBe(false);
+
+    const smTree = createInitialSkillTree('swordmaster');
+    expect(toggleSkillAutoFire(smTree, 'sm_badao').enabled).toBe(true);
+    expect(isSkillAutoFireEnabled(smTree, 'sm_badao@light')).toBe(true);
+
+    const asTree = createInitialSkillTree('asura');
+    expect(toggleSkillAutoFire(asTree, 'as_wave').enabled).toBe(true);
+    expect(isSkillAutoFireEnabled(asTree, 'as_wave')).toBe(true);
   });
 });

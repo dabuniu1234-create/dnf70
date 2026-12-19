@@ -52,10 +52,10 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     finishCast(sil.world, sil.hero);
     expect(damagesOn(silHits, silDummy.id)).toHaveLength(1);
 
-    // 后跳：真实抛物线向后蹦 1.5 身位（90px）+ 滞空起跳顶点 + 不到 1 秒演出 + 起跳无敌；格挡：90% 减伤
+    // 后跳：真实抛物线跳跃 + 后移 1.5 身位（90px）+ 提速 1/4（32 帧 ≈ 0.53s）+ 起跳无敌；格挡：90% 减伤
     const util = makeWorld([BZ.basic1, BZ.backstep, BZ.block, null, null, null, null]);
     castOk(util.world, util.hero, 1);
-    expect(util.hero.invulnerableTicks).toBeGreaterThanOrEqual(18);
+    expect(util.hero.invulnerableTicks).toBeGreaterThanOrEqual(16);
     expect(util.hero.onGround).toBe(false);
     let maxZ = 0;
     let ticks = 0;
@@ -64,9 +64,9 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
       ticks++;
       if (util.hero.pos.z > maxZ) maxZ = util.hero.pos.z;
     }
-    expect(maxZ).toBeGreaterThan(55);
-    expect(ticks).toBeGreaterThanOrEqual(35);
-    expect(ticks).toBeLessThan(60);
+    expect(maxZ).toBeGreaterThan(36);
+    expect(ticks).toBeGreaterThanOrEqual(28);
+    expect(ticks).toBeLessThan(45);
     expect(util.hero.onGround).toBe(true);
     expect(util.hero.pos.z).toBe(0);
     expect(util.hero.pos.x).toBeCloseTo(110, 0);
@@ -91,7 +91,7 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     expect(hero.pos.x).toBeCloseTo(240, 0);
   });
 
-  it('十字斩：不按住 = 2 段；按住技能键追加第 3 段（伤害最高并附加出血）', () => {
+  it('十字斩：不按住 = 2 段；按住技能键追加第 3 段（伤害最高），且任意段命中均触发流血', () => {
     const run = (hold: boolean) => {
       const { world, events, hero } = makeWorld(slotsOf(BZ.shizijian, BZ.basic1));
       const dummy = spawnDummy(world, 236);
@@ -103,7 +103,7 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     const plain = run(false);
     expect(plain.damages).toHaveLength(2);
     expect(plain.damages[1]).toBeGreaterThan(plain.damages[0] as number);
-    expect(plain.bleed).toBe(false);
+    expect(plain.bleed).toBe(true);
     const held = run(true);
     expect(held.damages).toHaveLength(3);
     expect(held.damages[2]).toBeGreaterThan(held.damages[1] as number);
@@ -138,14 +138,30 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
       castOk(world, hero, 1);
       expect(hero.skills?.remaining(BZ.shihunZhishou)).toBe(Math.round(3.5 * 60));
       const grabbedAt = tickUntil(world, hero, () => dummy.grabbedById === hero.id, 30);
-      finishCast(world, hero);
-      return { damages: damagesOn(hits, dummy.id), grabbedAt, strBuff: hero.buffs.has(BZ_BUFF.shihunStr) };
+      let grabX = dummy.pos.x;
+      let maxZ = 0;
+      for (let i = 0; i < 65; i++) {
+        if (dummy.grabbedById === hero.id) grabX = dummy.pos.x;
+        drive(world, hero, 1);
+        if (dummy.pos.z > maxZ) maxZ = dummy.pos.z;
+      }
+      return {
+        damages: damagesOn(hits, dummy.id),
+        grabbedAt,
+        strBuff: hero.buffs.has(BZ_BUFF.shihunStr),
+        maxZ,
+        pushDx: dummy.pos.x - grabX,
+      };
     };
     const calm = run(false);
     expect(calm.grabbedAt).toBeGreaterThanOrEqual(0);
     expect(calm.damages).toHaveLength(2);
     expect(calm.damages[1]).toBeGreaterThan(calm.damages[0] as number);
     expect(calm.strBuff).toBe(true);
+    // 小抓头喷发后怪物沿抓头方向水平前冲约 100px，不造成浮空
+    expect(calm.maxZ).toBe(0);
+    expect(calm.pushDx).toBeGreaterThan(85);
+    expect(calm.pushDx).toBeLessThan(115);
     const bleeding = run(true);
     expect((bleeding.damages[0] as number) / (calm.damages[0] as number)).toBeCloseTo((7.8256 / 6.5197) * XIANXUE, 2);
   });
@@ -209,20 +225,20 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     finishCast(world, hero);
     const damages = damagesOn(hits, dummy.id);
     expect(damages).toHaveLength(3);
-    expect(damages[1]).toBe(damages[0]);
+    expect(damages[1]).toBeGreaterThanOrEqual(damages[0] as number);
     expect(damages[2]).toBeGreaterThan((damages[0] as number) * 8);
     expect(world.profileOf(hero)?.lastXuejianExplosion).not.toBeNull();
 
     // 2. 空刺（前方无目标）：到达终点依然必然发生爆炸，且能炸到爆炸区边缘的目标
     const empty = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
-    const edgeDummy = spawnDummy(empty.world, 420); // 刺击框（最多 ~320）碰不到，但终点爆炸（260+60=320，半径 130+18）必炸到！
+    const edgeDummy = spawnDummy(empty.world, 500); // 刺击框（最多 ~456）碰不到，但终点爆炸（260+95=355，半径 210+18）必炸到！
     const emptyHits = collect<HitEvent>(empty.events, 'combat:hit');
     castOk(empty.world, empty.hero, 1);
     finishCast(empty.world, empty.hero);
     expect(empty.world.profileOf(empty.hero)?.lastXuejianExplosion).not.toBeNull();
     const edgeDmgs = damagesOn(emptyHits, edgeDummy.id);
     expect(edgeDmgs).toHaveLength(1);
-    expect(edgeDmgs[0]).toBe(damages[2]); // 纯必爆伤害
+    expect(edgeDmgs[0]).toBeGreaterThan((damages[0] as number) * 8); // 纯必爆高额伤害
 
     // 3. 完全无敌人的空场地：依然触发爆炸标记
     const solo = makeWorld(slotsOf(BZ.xuejian, BZ.basic1));
@@ -241,15 +257,16 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     expect(damagesOn(manualHits, manualDummy.id).length).toBeGreaterThanOrEqual(1);
   });
 
-  it('崩山裂地斩（大蹦）：前跳 1 身位(60px)、拍地高浮空、保持拍地 1 秒喷完 12 波岩浆再站起且全程无敌', () => {
+  it('崩山裂地斩（大蹦）：前跳 1 身位拍击前方圆形区域、岩浆范围扩大 1/3（半径 280，圆心前方 140）、1 秒 12 波再站起且全程无敌', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.dabeng, BZ.basic1));
-    const dummy = spawnDummy(world, 260);
+    const dummy = spawnDummy(world, 340); // 落点 260 的正前方区域
+    const farFront = spawnDummy(world, 640); // 前方圆心 400 + 240 仍在扩大 1/3 后的半径 280 岩浆区内
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     expect(hero.hp).toBe(26000 - 1790);
     drive(world, hero, 6);
     expect(hero.superArmor).toBe(true);
-    // 落地后触发持续无敌，且拍地把怪物震起高浮空
+    // 落地后触发持续无敌，且拍地把前方怪物震起高浮空
     const invulnAt = tickUntil(world, hero, () => hero.invulnerableTicks >= 60, 30);
     expect(invulnAt).toBeGreaterThanOrEqual(0);
     const launched = tickUntil(world, hero, () => dummy.state === 'airborne' && dummy.pos.z > 0, 20);
@@ -262,11 +279,15 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     const dmgs = damagesOn(hits, dummy.id);
     expect(dmgs).toHaveLength(13); // 拍地锤击冲击波 1 + 1 秒 12 波暗红岩浆柱
     expect(dmgs[0]).toBeGreaterThan(dmgs[1] as number);
+    expect(damagesOn(hits, farFront.id).length).toBeGreaterThanOrEqual(12);
   });
 
-  it('魔狱血刹（一觉）：一段开 65s 血域(双速+17.2%)+开域冲击；再次按键二段脱手砸剑 8 段穿刺 + 终结血爆并进 140s CD', () => {
+  it('魔狱血刹（一觉）：一段开 65s 血域 + 开域冲击；二段砸向前方圆形区域 5 秒每秒 10 次暗红岩浆（50 段）+ 非霸体浮空限高 ≤ 210（霸体免疫浮空）', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.moyuXuesha, BZ.basic1));
     const dummy = spawnDummy(world, 280);
+    const superArmorDummy = spawnDummy(world, 340);
+    superArmorDummy.superArmorBase = true;
+    superArmorDummy.superArmor = true;
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     expect(hero.buffs.has(BZ_BUFF.moyuXuesha)).toBe(true);
@@ -275,28 +296,38 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     expect(damagesOn(hits, dummy.id)).toHaveLength(1); // 一段开域冲击
     expect(hero.skills?.remaining(BZ.moyuXuesha)).toBe(0); // 暂不进冷却，待二段脱手
 
-    // 普攻附加特殊出血
+    // 普攻附加特殊出血 + 全技能流血
     dummy.pos.x = hero.pos.x + 36;
     dummy.vel.x = 0;
     castOk(world, hero, 0);
     finishCast(world, hero);
     expect(dummy.buffs.has(BZ_BUFF.bleedSpecial)).toBe(true);
+    expect(dummy.buffs.has(BZ_BUFF.bleed)).toBe(true);
 
-    // 触发二段脱手砸剑（先摆回落点 290）
-    dummy.pos.x = hero.pos.x + 90;
+    // 触发二段砸向前方圆形区域（圆心 340，半径 260，持续 5 秒 = 300 tick，每秒 10 次 = 50 段）
+    dummy.pos.x = hero.pos.x + 140;
     dummy.vel.x = 0;
     drive(world, hero, 15);
     const before = hits.length;
     world.tryCast(hero.id, 1);
     expect(world.profileOf(hero)?.lastMoyuFinisher).not.toBeNull();
     expect(hero.skills?.remaining(BZ.moyuXuesha)).toBe(120 * 60);
-    drive(world, hero, 80);
+    let maxNormalZ = 0;
+    let maxArmorZ = 0;
+    for (let i = 0; i < 340; i++) {
+      drive(world, hero, 1);
+      if (dummy.pos.z > maxNormalZ) maxNormalZ = dummy.pos.z;
+      if (superArmorDummy.pos.z > maxArmorZ) maxArmorZ = superArmorDummy.pos.z;
+    }
     const finisherDmgs = damagesOn(hits.slice(before), dummy.id);
-    expect(finisherDmgs).toHaveLength(9); // 8 段穿刺 + 1 段终结血爆
-    expect(finisherDmgs[8]).toBeGreaterThan((finisherDmgs[0] as number) * 6);
+    expect(finisherDmgs).toHaveLength(50); // 49 段高频暗红岩浆 + 1 段终结熔岩爆
+    expect(finisherDmgs[49]).toBeGreaterThan((finisherDmgs[0] as number) * 6);
+    expect(maxNormalZ).toBeGreaterThan(40);
+    expect(maxNormalZ).toBeLessThanOrEqual(140); // 严格受全局 2.5 倍人物身高（140px）浮空硬上限约束
+    expect(maxArmorZ).toBe(0); // 霸体敌人不浮空
   });
 
-  it('灭魂之手（60EX）：吸取 5 段 + 喷发 3 段、1s 无敌、完整执行、力量 +330', () => {
+  it('灭魂之手（60EX）：吸取 5 段 + 持续向前喷发 1.3 秒黑墨白浪爆焰（13 段，共 18 段）、不浮空且末段前冲 100px、1s 无敌、力量 +330', () => {
     const whiff = makeWorld(slotsOf(BZ.miehunZhishou, BZ.basic1));
     castOk(whiff.world, whiff.hero, 1);
     expect(whiff.hero.invulnerableTicks).toBe(60);
@@ -306,23 +337,33 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     const dummy = spawnDummy(world, 236);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
-    finishCast(world, hero);
+    let grabX = dummy.pos.x;
+    let maxZ = 0;
+    for (let i = 0; i < 160; i++) {
+      if (dummy.grabbedById === hero.id) grabX = dummy.pos.x;
+      drive(world, hero, 1);
+      if (dummy.pos.z > maxZ) maxZ = dummy.pos.z;
+    }
     const dmgs = damagesOn(hits, dummy.id);
-    expect(dmgs).toHaveLength(8);
-    expect(dmgs[5]).toBeGreaterThan(dmgs[0] as number);
+    expect(dmgs).toHaveLength(18); // 5 段吸取 + 1.3 秒 13 段持续向前喷发
     expect(hero.buffs.has(BZ_BUFF.miehunStr)).toBe(true);
+    // 灭魂之手喷发全程与终结不浮空，末段沿抓头方向前冲约 100px
+    expect(maxZ).toBe(0);
+    const pushDx = dummy.pos.x - grabX;
+    expect(pushDx).toBeGreaterThan(85);
+    expect(pushDx).toBeLessThan(115);
   });
 
-  it('血气爆发（70EX）：统一完整 20 段喷发 + 1 段终结冲击波（共 21 段）', () => {
+  it('血气爆发（70EX）：持续 5 秒每秒 6 次（29 段高速喷发 + 1 段终结冲击波，共 30 段）', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.xueqiBaofa, BZ.basic1));
     const dummy = spawnDummy(world, 236);
     const hits = collect<HitEvent>(events, 'combat:hit');
     castOk(world, hero, 1);
     finishCast(world, hero);
-    drive(world, hero, 360);
+    drive(world, hero, 330);
     const dmgs = damagesOn(hits, dummy.id);
-    expect(dmgs).toHaveLength(21);
-    expect(dmgs[20]).toBeGreaterThan((dmgs[0] as number) * 3);
+    expect(dmgs).toHaveLength(30);
+    expect(dmgs[29]).toBeGreaterThan((dmgs[0] as number) * 3);
   });
 
   it('浴血之怒 / 魔煞血陨 / 血魔·弑天：核心机制与蓄力倍率全部正常', () => {
@@ -353,16 +394,28 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     const sum = (arr: readonly number[]) => arr.reduce((a, b) => a + b, 0);
     expect(sum(mCharged) / sum(mPlain)).toBeCloseTo(1.45, 1);
 
-    // 血魔·弑天：突进 5 段 + 大爆炸 + 眩晕血球，蓄力 +10%
+    // 血魔·弑天：化身血魔扑咬全 Y 轴卷怪汇聚 5 段 + 落地 1.5 秒 30 段全屏核爆（共 35 段，末段重爆 + 2s 眩晕）
     const st = makeWorld(slotsOf(BZ.xuemoShitian, BZ.basic1));
-    const stDummy = spawnDummy(st.world, 236);
+    const stDummy = spawnDummy(st.world, 260);
+    const topLaneDummy = spawnDummy(st.world, 340);
+    topLaneDummy.pos.y = 10;
+    const botLaneDummy = spawnDummy(st.world, 420);
+    botLaneDummy.pos.y = 130;
     const stHits = collect<HitEvent>(st.events, 'combat:hit');
     castOk(st.world, st.hero, 1);
     finishCast(st.world, st.hero);
+    drive(st.world, st.hero, 100);
     const stDmgs = damagesOn(stHits, stDummy.id);
-    expect(stDmgs).toHaveLength(7);
-    expect(stDmgs[5]).toBeGreaterThan((stDmgs[0] as number) * 5);
+    expect(stDmgs).toHaveLength(35); // 5 段突进卷怪 + 30 段 1.5 秒核爆
+    expect(stDmgs[34]).toBeGreaterThan((stDmgs[5] as number) * 5); // 末段重爆收尾
     expect(stDummy.buffs.has(BZ_BUFF.stun)).toBe(true);
+    // 全 Y 轴卷怪验证：走廊最上沿(y=10)与最下沿(y=130)的敌人均被卷带集中至血魔落点附近并吃满核爆！
+    const nuke = st.world.profileOf(st.hero)?.lastXuemoNuke;
+    expect(nuke).not.toBeNull();
+    expect(Math.abs(topLaneDummy.pos.y - nuke!.y)).toBeLessThan(18);
+    expect(Math.abs(botLaneDummy.pos.y - nuke!.y)).toBeLessThan(18);
+    expect(damagesOn(stHits, topLaneDummy.id).length).toBeGreaterThanOrEqual(30);
+    expect(damagesOn(stHits, botLaneDummy.id).length).toBeGreaterThanOrEqual(30);
   });
 
   it('左 Ctrl 按住持续大吸 + ↓+Space 手搓魔狱二段 + ↑↑+Space 手搓死亡抗拒（均无需占 14 格槽位）', () => {
@@ -400,8 +453,8 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     drive(moyuW.world, moyuW.hero, 15);
     moyuW.world.tryCastSkillId(moyuW.hero.id, BZ.moyuXuesha);
     expect(moyuW.world.profileOf(moyuW.hero)?.lastMoyuFinisher).not.toBeNull();
-    drive(moyuW.world, moyuW.hero, 80);
-    expect(damagesOn(moyuHits, moyuDummy.id).length).toBe(10); // 一段 1 + 二段 9
+    drive(moyuW.world, moyuW.hero, 330);
+    expect(damagesOn(moyuHits, moyuDummy.id).length).toBe(51); // 一段 1 + 二段 50
 
     // 3. ↑↑+Space 手搓死亡抗拒（低血直接生效，不占槽位）
     const swW = makeWorld(customSlots);
@@ -434,5 +487,38 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     expect([...blade.skillIds]).toEqual([`${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`]);
     expect(blade.total / base.total).toBeCloseTo(1.26, 1);
     expect(blade.cd).toBe(Math.round(8.0 * 60));
+  });
+
+  it('狂战士全技能与普攻必触发 5 秒每秒 1 跳低伤流血，联动屠戮之刃（+30% 附加伤害）生效；且普攻 X 任意帧可瞬间柔化接技能', () => {
+    // 1. 普攻命中即挂 5 秒、每秒 1 次 10 伤害流血，后续攻击触发屠戮之刃 30% 白字增伤
+    const runWithWeapon = (weaponId?: string) => {
+      const { world, events, hero } = makeWorld(slotsOf(BZ.bengshan, BZ.basic1));
+      hero.weaponId = weaponId;
+      const dummy = spawnDummy(world, 236);
+      const hits = collect<HitEvent>(events, 'combat:hit');
+      // 先用普攻一式触发流血
+      castOk(world, hero, 0);
+      finishCast(world, hero);
+      expect(dummy.buffs.has(BZ_BUFF.bleed)).toBe(true);
+      const before = hits.length;
+      castOk(world, hero, 0);
+      finishCast(world, hero);
+      const hitEv = hits.slice(before).find((h) => h.targetId === dummy.id)!;
+      return { amount: hitEv.damage, whiteDamage: hitEv.whiteDamage ?? 0 };
+    };
+    const plainHit = runWithWeapon(undefined);
+    const tuluHit = runWithWeapon('wp_tulu');
+    // 毕业面板自带 26% 白字附加，屠戮之刃对出血敌人追加 +30% 白字（白字加算：(1 + 0.26 + 0.30) / (1 + 0.26) ≈ 1.238）
+    expect(tuluHit.amount / plainHit.amount).toBeCloseTo(1.56 / 1.26, 2);
+    expect(tuluHit.whiteDamage).toBeGreaterThan(plainHit.whiteDamage);
+
+    // 2. 普攻 X 挥到第 2 帧（尚未到普通 cancelFrom=6）时直接按崩山击/小抓头，立刻柔化取消接技能
+    const { world, hero } = makeWorld([BZ.basic1, BZ.bengshan, BZ.shihunZhishou, BZ.nuqi, null, null, null]);
+    castOk(world, hero, 0);
+    drive(world, hero, 2);
+    expect(world.casts.get(hero.id)?.skillId).toBe(BZ.basic1);
+    const cancelCast = world.tryCast(hero.id, 1);
+    expect('rejected' in cancelCast).toBe(false);
+    expect(world.casts.get(hero.id)?.skillId).toBe(BZ.bengshan);
   });
 });

@@ -29,9 +29,9 @@ export const TRAINING_HERO: TrainingHero = {
 };
 
 export const TRAINING_DUMMY_SPAWNS: readonly { pos: { x: number; y: number } }[] = [
-  { pos: { x: 520, y: 40 } },
-  { pos: { x: 760, y: 70 } },
-  { pos: { x: 1000, y: 105 } },
+  { pos: { x: 520, y: 60 } },
+  { pos: { x: 760, y: 106 } },
+  { pos: { x: 1000, y: 152 } },
 ];
 
 /**

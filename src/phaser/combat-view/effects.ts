@@ -53,9 +53,10 @@ export class CombatEffects {
   private lastWanjianFinisherId = 0;
   /** 已播放过的最近一次天降流星剑事件 id（防重播、防漏播） */
   private lastWanjianMeteorId = 0;
-  /** 已播放过的狂战士血剑必爆 / 魔狱二段砸剑 tick（按 casterId 防重播） */
+  /** 已播放过的狂战士血剑必爆 / 魔狱二段砸剑 / 血魔二觉核爆 tick（按 casterId 防重播） */
   private readonly lastXuejianTick = new Map<number, number>();
   private readonly lastMoyuFinisherTick = new Map<number, number>();
+  private readonly lastXuemoNukeTick = new Map<number, number>();
   private readonly lib: FxTextureLibrary;
   private readonly swordFx: SwordmasterFxController;
   private readonly berserkerFx: BerserkerFxController;
@@ -82,6 +83,7 @@ export class CombatEffects {
         const facing: 1 | -1 = hit.attackerId <= hit.targetId ? 1 : -1;
         if (isBz) {
           this.berserkerFx.playBloodHit(hit.x, hit.y, hit.z, facing, hit.crit, skillId);
+          this.berserkerFx.playMoyuBloodReturn(hit.attackerId, hit.x, hit.y, hit.z);
           return;
         }
         this.swordFx.playHitSpark(hit.x, hit.y, hit.z, hit.crit, hooks.weaponOf?.(hit.attackerId));
@@ -94,6 +96,20 @@ export class CombatEffects {
     );
     this.unsub.push(events.on('entity:died', (died) => hooks.onDied(died.id, died.kind)));
     this.unsub.push(events.on('weapon:proc', (ev) => this.dbFx.playWeaponProc(ev)));
+    // 监听怪物逐秒出血跳动（持续 5 秒、再次被击刷新）：不弹小数字，在怪物身上播放清晰鲜红飙血与下落血滴特效
+    this.unsub.push(
+      events.on('buff:tick', (ev) => {
+        if (
+          ev.buffId === BZ_BUFF.bleed ||
+          ev.buffId === BZ_BUFF.bleedYuxue ||
+          ev.buffId === BZ_BUFF.bleedSpecial ||
+          ev.buffId === 'wpn_bleed' ||
+          ev.buffId === 'sm_bleed'
+        ) {
+          this.berserkerFx.playBleedTick(ev.x, ev.y, ev.z);
+        }
+      }),
+    );
 
     this.unsub.push(
       events.on('projectile:spawn', (spawn) => {
@@ -159,7 +175,7 @@ export class CombatEffects {
           this.enemyShots.delete(end.id);
           const { sprite, kind } = shot;
           villageImpact(sprite, kind);
-          sprite.setPosition(end.x, this.groundY() + end.y - end.z).setDepth(182);
+          sprite.setPosition(end.x, this.groundY() + end.y - end.z).setDepth(Math.max(240, Math.round(end.y) + 4));
           this.impacts.add(sprite);
           this.scene.tweens.add({
             targets: sprite, alpha: 0, scaleX: 1.8, scaleY: 1.8, duration: 180,
@@ -412,6 +428,13 @@ export class CombatEffects {
           this.berserkerFx.playMoyuFinisher(fin.x, fin.y, entity.facing);
         }
       }
+      if (bzProfile?.lastXuemoNuke) {
+        const nuke = bzProfile.lastXuemoNuke;
+        if (this.lastXuemoNukeTick.get(entity.id) !== nuke.tick) {
+          this.lastXuemoNukeTick.set(entity.id, nuke.tick);
+          this.berserkerFx.playXuemoNuke(nuke.x, nuke.y, entity.facing);
+        }
+      }
     }
 
     // 万剑归宗 30s 背剑浮游态：规则层高概率（75%）触发的天降流星剑穿插攻击
@@ -465,6 +488,8 @@ export class CombatEffects {
 
   private damageText(hit: SimEvents['combat:hit']): void {
     const crit = hit.crit;
+    const whiteDmg = hit.whiteDamage && hit.whiteDamage > 0 && hit.damage > hit.whiteDamage ? hit.whiteDamage : 0;
+    const mainDmg = whiteDmg > 0 ? hit.damage - whiteDmg : hit.damage;
     const style: Phaser.Types.GameObjects.Text.TextStyle = {
       resolution: this.scene.cameras.main.zoom,
       fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
@@ -474,9 +499,10 @@ export class CombatEffects {
       stroke: '#000000',
       strokeThickness: crit ? 4 : 3,
     };
-    const label = crit ? `${hit.damage.toLocaleString('en-US')}!` : hit.damage.toLocaleString('en-US');
+    const label = crit ? `${mainDmg.toLocaleString('en-US')}!` : mainDmg.toLocaleString('en-US');
+    const baseY = this.groundY() + hit.y - hit.z - 8;
     const text = this.scene.add
-      .text(hit.x, this.groundY() + hit.y - hit.z - 8, label, style)
+      .text(hit.x, baseY, label, style)
       .setOrigin(0.5, 1)
       .setDepth(10000);
     if (crit) text.setScale(1.32);
@@ -494,6 +520,34 @@ export class CombatEffects {
         if (text.scene) text.destroy();
       },
     });
+
+    // 端游经典附加伤害小号白字（如屠戮之刃对出血目标 +30% 附加伤害）：紧跟主伤下方弹出
+    if (whiteDmg > 0) {
+      const wCrit = Boolean(hit.whiteCrit);
+      const wText = this.scene.add
+        .text(hit.x + drift * 6, baseY + 13, wCrit ? `${whiteDmg.toLocaleString('en-US')}!` : whiteDmg.toLocaleString('en-US'), {
+          resolution: this.scene.cameras.main.zoom,
+          fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
+          fontSize: wCrit ? '15px' : '12px',
+          fontStyle: 'bold',
+          color: wCrit ? '#fff2cc' : '#f2f7ff',
+          stroke: '#000000',
+          strokeThickness: 3,
+        })
+        .setOrigin(0.5, 1)
+        .setDepth(9999);
+      this.scene.tweens.add({
+        targets: wText,
+        y: wText.y - 36,
+        x: wText.x + drift * 14,
+        alpha: 0,
+        duration: 600,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          if (wText.scene) wText.destroy();
+        },
+      });
+    }
   }
 
   destroy(): void {
@@ -502,6 +556,7 @@ export class CombatEffects {
     this.lastCastState.clear();
     this.lastXuejianTick.clear();
     this.lastMoyuFinisherTick.clear();
+    this.lastXuemoNukeTick.clear();
     this.swordFx.destroy();
     this.berserkerFx.destroy();
     this.dbFx.destroy();

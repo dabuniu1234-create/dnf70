@@ -66,6 +66,9 @@ describe('狂战士 · 普攻连段与武器精通', () => {
 
     const profile = world.profileOf(hero)!;
     (profile.learned as Set<string>).delete(BZ.jixueZhili);
+    // 清除前一次测试普攻挂上的流血，避免鲜血之忆 +71 力量干扰裸倍率精确比对
+    const dummy = world.entities.find((entity) => entity.kind === 'dummy')!;
+    dummy.buffs.remove(BZ_BUFF.bleed);
     hero.skills?.setSlot(1, BZ.basic1);
     const before = hits.length;
     world.tryCast(hero.id, 1);

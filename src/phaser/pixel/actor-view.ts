@@ -94,7 +94,7 @@ export function poseFor(entity: CombatEntity, cast?: CastPose): { anim: ActorAni
       return entity.vel.z > 40 ? { anim: 'jump', frame: 0 } : { anim: 'fall', frame: 0 };
     case 'attack':
     case 'skill': {
-      if (cast?.skillId && baseSkillId(cast.skillId) === 'bz_backstep' && !entity.onGround) {
+      if (cast?.skillId && baseSkillId(cast.skillId).endsWith('_backstep') && !entity.onGround) {
         return entity.vel.z > 40 ? { anim: 'jump', frame: 0 } : { anim: 'fall', frame: 0 };
       }
       if (cast) {
@@ -312,24 +312,37 @@ export class ActorSprite {
     this.hitShakeAmp = heavy ? 6 : 3;
   }
 
-  private spawnAfterimage(offsetX = 0, tint = 0x5ce1ff, alpha = 0.34, frame = this.currentSheetFrame): void {
+  private spawnAfterimage(
+    offsetX = 0,
+    tint = 0x5ce1ff,
+    alpha = 0.34,
+    frame = this.currentSheetFrame,
+    opts?: { offsetY?: number; angleOffset?: number; durationMs?: number; driftX?: number; blendAdd?: boolean },
+  ): void {
     if (!this.scene.sys?.isActive()) return;
+    const durationMs = opts?.durationMs ?? 150;
+    const oy = opts?.offsetY ?? 0;
+    const ang = this.body.angle + (opts?.angleOffset ?? 0);
+    const driftX = opts?.driftX ?? 0;
     if (!this.sheetMode) {
       const key = this.body.texture.key;
       const ghost = this.scene.add
-        .image(this.body.x + offsetX, this.body.y, key, this.body.frame.name)
+        .image(this.body.x + offsetX, this.body.y + oy, key, this.body.frame.name)
         .setOrigin(this.body.originX, this.body.originY)
         .setScale(this.body.scaleX, this.body.scaleY)
-        .setAngle(this.body.angle)
+        .setAngle(ang)
         .setFlipX(this.body.flipX)
         .setDepth(this.body.depth - 0.1)
         .setTint(tint)
         .setAlpha(alpha);
+      if (opts?.blendAdd) ghost.setBlendMode(Phaser.BlendModes.ADD);
       this.afterimages.add(ghost);
       this.scene.tweens.add({
         targets: ghost,
         alpha: 0,
-        duration: 150,
+        x: ghost.x + driftX,
+        duration: durationMs,
+        ease: 'Quad.easeOut',
         onComplete: () => {
           this.afterimages.delete(ghost);
           if (ghost.scene) ghost.destroy();
@@ -338,24 +351,66 @@ export class ActorSprite {
       return;
     }
     const ghost = this.scene.add
-      .image(this.body.x + offsetX, this.body.y, this.resolveSheetKey(SWORDMASTER_SHEET_KEY), frame)
+      .image(this.body.x + offsetX, this.body.y + oy, this.resolveSheetKey(SWORDMASTER_SHEET_KEY), frame)
       .setOrigin(this.body.originX, this.body.originY)
       .setScale(this.baseScale * swordmasterPoseScale(frame))
-      .setAngle(this.body.angle)
+      .setAngle(ang)
       .setFlipX(this.body.flipX)
       .setDepth(this.body.depth - 0.1)
       .setTint(tint)
       .setAlpha(alpha);
+    if (opts?.blendAdd) ghost.setBlendMode(Phaser.BlendModes.ADD);
     this.afterimages.add(ghost);
     this.scene.tweens.add({
       targets: ghost,
       alpha: 0,
-      duration: 140,
+      x: ghost.x + driftX,
+      duration: durationMs,
+      ease: 'Quad.easeOut',
       onComplete: () => {
         this.afterimages.delete(ghost);
         if (ghost.scene) ghost.destroy();
       },
     });
+  }
+
+  /** 狂战士挥刀重影残影：瞬间在身后错位留下一串渐隐的暗血/绯红动作残像（还原挥大刀带残影的凌厉感） */
+  private spawnBerserkerSwingTrail(facing: 1 | -1, count: number, stepX: number, durationMs = 200, offsetY = 0): void {
+    const startX = this.body.x;
+    const startY = this.body.y;
+    const key = this.body.texture.key;
+    const frameName = this.body.frame.name;
+    const sx = this.body.scaleX;
+    const sy = this.body.scaleY;
+    const ox = this.body.originX;
+    const oy = this.body.originY;
+    const flipX = this.body.flipX;
+    const baseDepth = this.body.depth;
+    for (let i = 1; i <= count; i++) {
+      const tint = i === 1 ? 0xff4252 : i === 2 ? 0xc81a24 : 0x520a10;
+      const alpha = Math.max(0.18, 0.56 - i * 0.11);
+      const ghost = this.scene.add
+        .image(startX - facing * stepX * i, startY + offsetY * i, key, frameName)
+        .setOrigin(ox, oy)
+        .setScale(sx, sy)
+        .setAngle(this.body.angle - facing * i * 1.5)
+        .setFlipX(flipX)
+        .setDepth(baseDepth - 0.08 * i)
+        .setTint(tint)
+        .setAlpha(alpha);
+      this.afterimages.add(ghost);
+      this.scene.tweens.add({
+        targets: ghost,
+        alpha: 0,
+        x: ghost.x - facing * 6 * i,
+        duration: durationMs + i * 38,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          this.afterimages.delete(ghost);
+          if (ghost.scene) ghost.destroy();
+        },
+      });
+    }
   }
 
   private drawStatusAura(entity: CombatEntity, cast: CastPose | undefined, visualZ: number): void {
@@ -431,7 +486,8 @@ export class ActorSprite {
     const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 124 : 0;
     const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 32 : 0;
 
-    // 突进前倾 + 后跳空中后仰弧线 + 怪物高浮空受击后仰（强化大蹦拍地浮空 / 怒气顶浮打击感）
+    const isBackstep = baseId.endsWith('_backstep');
+    // 突进前倾 + 全职业后跳空中后仰弧线 + 怪物高浮空受击后仰（强化大蹦拍地浮空 / 怒气顶浮打击感）
     const lean =
       baseId === 'sm_triple'
         ? Math.max(0, Math.min(f / 8, 1, (44 - f) / 10))
@@ -439,8 +495,8 @@ export class ActorSprite {
           ? 0.85
           : baseId === 'bz_dabeng' && f >= 12 && f <= 20
             ? 1.15
-            : baseId === 'bz_backstep' && f >= 1 && f <= 29
-              ? -1.05 * Math.sin((f / 29) * Math.PI)
+            : isBackstep && f >= 1 && f <= 23
+              ? -1.05 * Math.sin((f / 23) * Math.PI)
               : 0;
     const airborneTilt = entity.state === 'airborne' && entity.pos.z > 6 ? -entity.facing * Math.min(20, 6 + entity.pos.z * 0.14) : 0;
 
@@ -534,17 +590,36 @@ export class ActorSprite {
     } else if (this.berserkerSheetMode) {
       this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerFrameFor(entity, cast, gait));
       this.body.setScale(this.baseScale);
-      // 狂战士高速突进/爆发技能拖出浓烈血红残影；后跳滞空拖出轻暗红跃动残影
-      if (
-        (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng' || baseId === 'bz_xuemo_shitian') &&
-        f % 3 === 0 &&
-        f !== this.lastAfterimageTick
+      const tickKey = cast ? f : entity.stateTicks;
+      const isBzSwingBurst =
+        (baseId === 'bz_basic_1' && f === 4) ||
+        (baseId === 'bz_basic_2' && f === 4) ||
+        (baseId === 'bz_basic_3' && f === 5) ||
+        (baseId === 'bz_basic_4' && f === 7) ||
+        (baseId === 'bz_uppercut' && f === 5) ||
+        (baseId === 'bz_shizijian' && (f === 6 || f === 12 || f === 18)) ||
+        (baseId === 'bz_daxi' && f >= 260 && f <= 262);
+      // 狂战士全套挥砍动作带残影：出刀瞬间拖出 2~3 层暗血/绯红渐隐人物重影，高速冲刺与跃砸逐帧留痕
+      if (isBzSwingBurst && tickKey !== this.lastAfterimageTick) {
+        this.lastAfterimageTick = tickKey;
+        const heavySwing = baseId === 'bz_basic_4' || baseId === 'bz_daxi' || (baseId === 'bz_shizijian' && f === 18);
+        const upOffset = baseId === 'bz_uppercut' ? 3 : 0;
+        this.spawnBerserkerSwingTrail(entity.facing, heavySwing ? 3 : 2, heavySwing ? 12 : 9, heavySwing ? 230 : 185, upOffset);
+      } else if (
+        (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng' || baseId === 'bz_bengshan') &&
+        f >= 1 &&
+        (baseId === 'bz_bengshan' ? f <= 12 && f % 2 === 0 : baseId === 'bz_triple' ? f % 2 === 0 : f % 3 === 0) &&
+        tickKey !== this.lastAfterimageTick
       ) {
-        this.lastAfterimageTick = f;
-        this.spawnAfterimage(-entity.facing * 10, f % 6 === 0 ? 0xff4d5a : 0xd8202a, 0.48);
-      } else if (baseId === 'bz_backstep' && f >= 3 && f <= 26 && f % 5 === 0 && f !== this.lastAfterimageTick) {
-        this.lastAfterimageTick = f;
-        this.spawnAfterimage(entity.facing * 6, 0x8a0e16, 0.34);
+        this.lastAfterimageTick = tickKey;
+        const tint = f % 4 === 0 ? 0xff4656 : 0x8f1018;
+        this.spawnAfterimage(-entity.facing * 10, tint, 0.46, this.currentSheetFrame, {
+          durationMs: 210,
+          driftX: -entity.facing * 8,
+        });
+      } else if (isBackstep && f >= 2 && f <= 21 && f % 4 === 0 && tickKey !== this.lastAfterimageTick) {
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(entity.facing * 6, 0x700c14, 0.34, this.currentSheetFrame, { durationMs: 160 });
       }
     } else if (this.idleSheetKey) {
       if (entity.state === 'move') {
@@ -560,15 +635,15 @@ export class ActorSprite {
       }
       // 狂战士高速突进/爆发技能拖出纯血红残影；后跳滞空拖出轻暗红跃动残影
       if (
-        (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng' || baseId === 'bz_xuemo_shitian') &&
+        (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng') &&
         f % 3 === 0 &&
         f !== this.lastAfterimageTick
       ) {
         this.lastAfterimageTick = f;
         this.spawnAfterimage(-entity.facing * 10, f % 6 === 0 ? 0xff4d5a : 0xd8202a, 0.45);
-      } else if (baseId === 'bz_backstep' && f >= 3 && f <= 26 && f % 5 === 0 && f !== this.lastAfterimageTick) {
+      } else if (isBackstep && f >= 2 && f <= 21 && f % 4 === 0 && f !== this.lastAfterimageTick) {
         this.lastAfterimageTick = f;
-        this.spawnAfterimage(entity.facing * 6, 0x8a0e16, 0.32);
+        this.spawnAfterimage(entity.facing * 6, baseId === 'bz_backstep' ? 0x8a0e16 : 0x70c8ff, 0.32);
       }
     } else {
       const pose = poseFor(entity, cast);
@@ -578,15 +653,14 @@ export class ActorSprite {
 
     this.drawStatusAura(entity, cast, visualZOffset);
     const isDragonRush = baseId === 'sm_menglong' && f >= 7 && f <= 52;
-    const isBloodDemonRush = baseId === 'bz_xuemo_shitian' && f >= 10 && f <= 48;
+    const isBloodDemonRush = baseId === 'bz_xuemo_shitian' && f >= 3 && f <= 33;
     const flash = (entity.state === 'hit' && entity.stateTicks <= 3) || this.hitFlashTicks > 0;
     if (this.hitFlashTicks > 0) this.hitFlashTicks--;
     if (flash) this.body.setTintFill(0xffffff);
     else if (isDragonRush) this.body.setTint(0x88eeff);
-    else if (isBloodDemonRush) this.body.setTint(0xd8202a);
     else this.body.clearTint();
-    const blinking = entity.invulnerableTicks > 0 && entity.state !== 'dead' && entity.state !== 'down';
-    this.body.setAlpha(entity.state === 'dead' ? 0.75 : isDragonRush ? 0.45 : blinking ? (Math.floor(entity.invulnerableTicks / 4) % 2 ? 0.55 : 1) : 1);
+    // 血魔·弑天化形扑咬期（f 3..33）完全隐藏人形本体，由原版 6 帧血魔巨兽接管演出；并保持无敌帧不闪烁
+    this.body.setAlpha(entity.state === 'dead' ? 0.75 : isBloodDemonRush ? 0 : isDragonRush ? 0.45 : 1);
   }
 
   /** 静态摆放（菜单 / 城镇）：手动指定动画帧 */

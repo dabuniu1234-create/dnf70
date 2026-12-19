@@ -10,8 +10,8 @@ import { Px, shade, mix } from './px';
 import type { FloorSpec } from './themes';
 
 export const FLOOR_TILE_WIDTH = 384;
-export const FLOOR_DEPTH_ROWS: readonly number[] = [14, 16, 18, 20, 22, 24, 26];
-export const FLOOR_DEPTH = FLOOR_DEPTH_ROWS.reduce((a, b) => a + b, 0); // 140
+export const FLOOR_DEPTH_ROWS: readonly number[] = [14, 16, 18, 20, 22, 24, 26, 30, 36];
+export const FLOOR_DEPTH = FLOOR_DEPTH_ROWS.reduce((a, b) => a + b, 0); // 206
 export const FLOOR_APRON_HEIGHT = 260;
 export const FLOOR_TEXTURE_HEIGHT = FLOOR_DEPTH + FLOOR_APRON_HEIGHT;
 

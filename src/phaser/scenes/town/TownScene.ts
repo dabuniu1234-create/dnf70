@@ -24,7 +24,7 @@ import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
 import { HeroAppearanceOverlay } from '../../pixel/actor-appearance';
 import { ActorSprite, IdleActor } from '../../pixel/actor-view';
 import { ActorLibrary } from '../../pixel/actor-library';
-import { applyGameplayZoom, PixelStage } from '../../pixel/stage';
+import { applyGameplayZoom, edgePushScrollX, PixelStage, TOWN_STAGE } from '../../pixel/stage';
 import { queueTownArt, trackSceneLoading } from '../../scene-assets';
 import { StageProjection, type Placed } from '../../ysort';
 
@@ -68,17 +68,16 @@ const NPC_ROW_Y = 16;
 const NPC_START_X = 340;
 const NPC_SPACING = 280;
 const PORTAL_X = 2990;
-const PORTAL_Y = 76;
-const HERO_SPAWN = { x: 160, y: 84 };
+const PORTAL_Y = 112;
+const HERO_SPAWN = { x: 160, y: 112 };
 const HERO_MIN_X = 60;
 const HERO_MAX_X = TOWN_WORLD_WIDTH - 70;
-const HERO_MIN_Y = 26;
-const HERO_MAX_Y = 126;
+const HERO_MIN_Y = 18;
+const HERO_FALLBACK_MAX_Y = 204;
 const WALK_SPEED_X = 165;
 const RUN_SPEED_X = 295;
 const WALK_SPEED_Y = 120;
 const RUN_SPEED_Y = 165;
-const CAMERA_FOLLOW_RATE = 6.5;
 const NPC_INTERACT_DX = 95;
 const NPC_INTERACT_DY = 88;
 const PORTAL_INTERACT_DX = 130;
@@ -193,7 +192,7 @@ export class TownScene extends Phaser.Scene {
     this.heroAnimMs = 0;
 
     applyGameplayZoom(this);
-    this.room = new PixelStage(this, 'town');
+    this.room = new PixelStage(this, 'town', TOWN_STAGE);
     this.projection = new StageProjection(() => this.room?.groundY ?? 0);
     this.library = new ActorLibrary(this);
 
@@ -599,7 +598,7 @@ export class TownScene extends Phaser.Scene {
       const sx = gait === 'run' ? RUN_SPEED_X : WALK_SPEED_X;
       const sy = gait === 'run' ? RUN_SPEED_Y : WALK_SPEED_Y;
       this.heroPos.x = Phaser.Math.Clamp(this.heroPos.x + moveX * sx * dt, HERO_MIN_X, HERO_MAX_X);
-      this.heroPos.y = Phaser.Math.Clamp(this.heroPos.y + frame.moveY * sy * dt, HERO_MIN_Y, HERO_MAX_Y);
+      this.heroPos.y = Phaser.Math.Clamp(this.heroPos.y + frame.moveY * sy * dt, HERO_MIN_Y, this.heroMaxY());
       if (moveX !== 0) this.heroFacing = moveX;
       if (
         (this.heroGait.autoRunDir === -1 && this.heroPos.x <= HERO_MIN_X + 0.5) ||
@@ -623,9 +622,8 @@ export class TownScene extends Phaser.Scene {
     this.syncHeroPlacement();
 
     const cam = this.cameras.main;
-    const targetScrollX = this.targetScrollXFor(this.heroPos.x);
-    cam.scrollX += (targetScrollX - cam.scrollX) * (1 - Math.exp(-CAMERA_FOLLOW_RATE * dt));
-    if (Math.abs(targetScrollX - cam.scrollX) < 0.5) cam.scrollX = targetScrollX;
+    // 边缘触发推屏：城镇逛街不强制居中，仅走到视口左右边缘继续移动时按移动距离 1:1 填充新场景
+    cam.scrollX = this.targetScrollXFor(this.heroPos.x);
     this.room.sync(cam.scrollX, delta);
 
     // 角色脚点进入台面时触发，边界处留少量余量，避免反复开关。
@@ -676,9 +674,8 @@ export class TownScene extends Phaser.Scene {
   }
 
   private targetScrollXFor(heroX: number): number {
-    const viewWidth = this.cameras.main.displayWidth;
-    const maxScroll = Math.max(0, TOWN_WORLD_WIDTH - viewWidth);
-    return Phaser.Math.Clamp(heroX - viewWidth * 0.45, 0, maxScroll);
+    const cam = this.cameras.main;
+    return edgePushScrollX(cam.scrollX, heroX, cam.displayWidth, TOWN_WORLD_WIDTH);
   }
 
   private findNearbyTarget(): NearbyTarget | null {
@@ -753,6 +750,14 @@ export class TownScene extends Phaser.Scene {
     this.heroLabel.setVisible(!overlapsNpc);
   }
 
+  /** 动态对齐城镇可见实战地板底缘（位于底部栏正上方），既整片可视地板可走又不被底栏遮挡 */
+  private heroMaxY(): number {
+    if (!this.room) return HERO_FALLBACK_MAX_Y;
+    const viewH = Math.ceil(this.scale.height / this.cameras.main.zoom);
+    const usableFloor = viewH - this.room.groundY - Math.max(10, this.room.hudLogicalHeight);
+    return Math.max(HERO_MIN_Y + 80, Math.round(usableFloor));
+  }
+
   private layout(): void {
     applyGameplayZoom(this);
     this.room?.layout();
@@ -773,7 +778,7 @@ export class TownScene extends Phaser.Scene {
     }
 
     this.heroPos.x = Phaser.Math.Clamp(this.heroPos.x, HERO_MIN_X, HERO_MAX_X);
-    this.heroPos.y = Phaser.Math.Clamp(this.heroPos.y, HERO_MIN_Y, HERO_MAX_Y);
+    this.heroPos.y = Phaser.Math.Clamp(this.heroPos.y, HERO_MIN_Y, this.heroMaxY());
     this.syncHeroPlacement();
 
     const cam = this.cameras.main;

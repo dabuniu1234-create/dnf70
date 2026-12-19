@@ -28,7 +28,7 @@ export const SM_UPPERCUT: SkillDef = {
   cooldownTicks: sec(2),
   mpCost: 15,
   hit: { damagePercent: scaledPercent(207), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 20, launchHeight: 90, knockdownTicks: 40 },
-  range: { reach: 56, depth: 44, z0: 0, z1: 80 },
+  range: { offset: -24, reach: 88, depth: 76, z0: 0, z1: 140 },
   source: 'S01 提及 上挑（文档 cb_uppercut）※ 满级 207%（重构规格 §2，原 300%）+ 浮空 / CD 2s / MP 15',
 };
 
@@ -55,22 +55,22 @@ export const SM_TRIPLE: SkillDef = {
   dash: TRIPLE_DASH,
   scaleWithAspd: true,
   hit: { damagePercent: scaledPercent(TRIPLE_PERCENT_PER_HIT), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 10, knockbackDistance: TRIPLE_KNOCKBACK },
-  range: { offset: -20, reach: 104, depth: 52, z0: 0, z1: 68 },
+  range: { offset: -36, reach: 136, depth: 92, z0: 0, z1: 120 },
   source: '剑魂专属五段斩（文档 cb_triple 强化）：5×72%（总 360% 非主力位移技）/ 逐段 285px×5 横跨整图 / 攻速挂钩+方向键转向+副本连发 / CD 5s / MP 20',
 };
 
-/** 后跳：向后位移（dash.distance 取负），无敌 0.3s ※；取消窗内按攻击接后跳斩 */
+/** 后跳：全职业统一抛物线跳跃+后移（90px / 22 帧 / 滞空 23 帧，速度加快 1/4），无敌 0.3s ※；取消窗内按攻击接后跳斩 */
 export const SM_BACKSTEP: SkillDef = {
   id: SM.backstep,
   name: '后跳',
   type: 'dash',
-  frame: { startup: 2, active: 1, recovery: 8, cancelFrom: 4, cancelInto: ['attack', 'skill', 'jump'] },
+  frame: { startup: 2, active: 21, recovery: 9, cancelFrom: 4, cancelInto: ['attack', 'skill', 'jump'] },
   cooldownTicks: 0,
   mpCost: 0,
-  dash: { distance: -60, frames: 10 },
+  dash: { distance: -90, frames: 22, hopTicks: 23 },
   invulnerableTicks: Math.round(0.3 * S),
   comboNext: SM.backstepSlash,
-  source: '常识 后跳（文档 cb_backstep）CD 0s / MP 0（※ 无敌 0.3s / 后退 60 像素）',
+  source: '常识 后跳（文档 cb_backstep）CD 0s / MP 0（全职业统一跳跃+后移 90px / 滞空 23 帧 / 无敌 0.3s）',
 };
 
 /**
@@ -85,7 +85,7 @@ export const SM_BACKSTEP_SLASH: SkillDef = {
   cooldownTicks: 0,
   mpCost: 0,
   hit: { damagePercent: scaledPercent(300), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 14, knockbackDistance: 60 },
-  range: { reach: 90, depth: 50, z0: 0, z1: 70 },
+  range: { offset: -24, reach: 118, depth: 80, z0: 0, z1: 120 },
   airOk: true,
   source: '极限境界「后跳斩」（S01）※ 斩击 300% 待确认（宽弧 90 覆盖后跳前的位置）；剑气 独立×6.5 见 world.ts',
   stub: true,
@@ -112,7 +112,7 @@ export const SM_SILVER: SkillDef = {
   cooldownTicks: sec(5),
   mpCost: 25,
   hit: { damagePercent: scaledPercent(256), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 50 },
-  range: { reach: 80, depth: 70, z0: 0, z1: 80 },
+  range: { offset: -48, reach: 150, depth: 120, z0: 0, z1: 140 },
   airOk: true,
   source: '常识 银光落刃（文档 cb_silver）※ 满级跳斩 256%（重构规格 §2，原 400%）/ CD 5s / MP 25',
   stub: true,
@@ -127,7 +127,7 @@ export const SM_GHOSTSLASH: SkillDef = {
   cooldownTicks: sec(6),
   mpCost: 20,
   hit: { damagePercent: scaledPercent(232), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 16, knockbackDistance: 20, launchHeight: 50, knockdownTicks: 30 },
-  range: { reach: 56, depth: 44, z0: 0, z1: 80 },
+  range: { offset: -24, reach: 100, depth: 82, z0: 0, z1: 130 },
   source: '常识 鬼斩（文档 cb_ghostslash）※ 满级 232%（重构规格 §2，原 350%）/ CD 6s / MP 20',
   stub: true,
 };
@@ -160,7 +160,7 @@ export const SM_WAVE: SkillDef = {
     launchHeight: 60,
     knockdownTicks: 36,
   },
-  range: { reach: 64, depth: 44, z0: 0, z1: 90 },
+  range: { offset: -24, reach: 112, depth: 88, z0: 0, z1: 140 },
   source: 'S03 裂波斩 38 级 上斩 145% / 下斩 217% / 波动 174% + 独立×5.4（重构规格 §2 由 526 / 788 / 630 + 独立×19.7 缩放；※ 三段均摊；刻印为阿修罗机制，剑魂不生成）',
 };
 

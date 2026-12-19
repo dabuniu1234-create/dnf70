@@ -12,7 +12,7 @@
 
 import { KNOCKBACK_FRICTION, integrateBody, jumpVelocityFor, knockbackVelocityFor, DEFAULT_BOUNDS, type Vec3 } from '../core/body';
 import { createBuffRegistry, type BuffDef } from '../core/buffs';
-import { canAct, createEntity, hurtboxOf, isAlive, type CombatEntity, type EntitySpawn } from '../core/entity';
+import { canAct, createEntity, DEFAULT_BODY, hurtboxOf, isAlive, type CombatEntity, type EntitySpawn } from '../core/entity';
 import { canCancelAt, hitCountOf, phaseAt, totalFrames } from '../core/frame-data';
 import { isStunned, setState } from '../core/state-machine';
 import type { CastRejectionReason, SimEventBus, SimEvents } from '../events';
@@ -21,7 +21,7 @@ import type { Action } from '../input';
 import { createRng, type Rng } from '../rng';
 import type { ResolvedTuning } from '../tuning';
 import { defaultDamage, isCounterHit, type DamageFunction, type DamageResult } from './damage';
-import { NO_MODIFIERS, SLOT_ACTIONS, type ActiveCast, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from './skills';
+import { COMMAND_SLOT, NO_MODIFIERS, SLOT_ACTIONS, type ActiveCast, type HitSpec, type ModifierProvider, type SkillDef, type SkillModifiers } from './skills';
 import {
   WEAPON_STATUS_BUFFS,
   handleWeaponOnCast,
@@ -106,6 +106,8 @@ export type CastAttempt = ActiveCast | { rejected: CastRejectionReason; skillId:
 export const GETUP_INVULN_TICKS = 60;
 /** 浮空落地后的默认倒地 tick */
 export const DEFAULT_KNOCKDOWN_TICKS = 45;
+/** 全职业全技能受击浮空高度硬上限（人物标准身高 56px 的 2.5 倍 = 140px） */
+export const MAX_AIRBORNE_Z = DEFAULT_BODY.z1 * 2.5;
 
 export class CombatWorld {
   readonly entities: CombatEntity[] = [];
@@ -289,6 +291,10 @@ export class CombatWorld {
     if (caster.onGround) {
       caster.vel.x = 0;
       caster.vel.y = 0;
+      if (def.dash?.hopTicks && def.dash.hopTicks > 0) {
+        caster.vel.z = ((def.dash.hopTicks + 1) / 2) * this.tuning.gravity * (1 / 60);
+        caster.onGround = false;
+      }
     }
     if (def.superArmorTicks) caster.superArmor = true;
     if (def.invulnerableTicks) caster.invulnerableTicks = Math.max(caster.invulnerableTicks, def.invulnerableTicks);
@@ -318,6 +324,23 @@ export class CombatWorld {
     return cast;
   }
 
+  /**
+   * 按技能 id 直接施放（不改变快捷栏布局）：供全职业通用 ↓+C 后跳及手搓技能使用。
+   */
+  tryCastSkillId(casterId: number, skillId: string): CastAttempt {
+    const caster = this.get(casterId);
+    if (!caster?.skills) return { rejected: 'noSkill', skillId };
+    const existingSlot = caster.skills.slots.findIndex((id) => id === skillId);
+    if (existingSlot > 0) return this.tryCast(casterId, existingSlot);
+    const prev = caster.skills.slots[COMMAND_SLOT] ?? null;
+    caster.skills.setSlot(COMMAND_SLOT, skillId);
+    try {
+      return this.tryCast(casterId, COMMAND_SLOT);
+    } finally {
+      caster.skills.setSlot(COMMAND_SLOT, prev);
+    }
+  }
+
   /** 当前施放的蓄力伤害加成（%） */
   chargeBonusOf(cast: ActiveCast): number {
     return cast.def.charge ? cast.chargedTicks * cast.def.charge.damageBonusPctPerTick : 0;
@@ -344,14 +367,25 @@ export class CombatWorld {
     }
   }
 
-  /** 实体运动（external 实体由场景在它不能行动时调用）：重力 / 地面 / 边界 / 摩擦，并处理浮空落地 → 倒地 */
+  /** 实体运动（external 实体由场景在它不能行动时调用）：重力 / 地面 / 边界 / 摩擦，并处理浮空上限与落地 → 倒地 */
   stepBody(entity: CombatEntity, dt: number, frictionPerTick?: number): void {
     const result = integrateBody(entity, dt, { gravity: this.tuning.gravity, frictionPerTick, bounds: DEFAULT_BOUNDS });
+    if (entity.state === 'airborne' && entity.pos.z > MAX_AIRBORNE_Z) {
+      entity.pos.z = MAX_AIRBORNE_Z;
+      if (entity.vel.z > 0) entity.vel.z = 0;
+    }
     if (result.landed && entity.state === 'airborne') {
       entity.vel.x = 0;
       entity.vel.y = 0;
       this.transition(entity, 'down');
     }
+  }
+
+  /** 按当前高度与全局 2.5 倍人物身高浮空上限（MAX_AIRBORNE_Z）反推允许的竖直起跳速度 */
+  private launchVelocityFor(target: CombatEntity, desiredHeight: number): number {
+    const remaining = Math.max(0, MAX_AIRBORNE_Z - target.pos.z);
+    const effective = Math.min(Math.max(0, desiredHeight), remaining);
+    return effective > 0 ? jumpVelocityFor(effective, this.tuning.gravity) : 0;
   }
 
   private tickTimers(): void {
@@ -394,7 +428,10 @@ export class CombatWorld {
       if (entity.knockdownTicks > 0 && entity.state === 'down') {
         entity.knockdownTicks--;
         if (entity.knockdownTicks === 0) {
-          entity.invulnerableTicks = Math.max(entity.invulnerableTicks, GETUP_INVULN_TICKS);
+          // 仅玩家享受倒地起身无敌保护；怪物/敌人起身不白嫖 1 秒无敌，避免视觉命中却全判 MISS 丢伤害
+          if (entity.team === 'player') {
+            entity.invulnerableTicks = Math.max(entity.invulnerableTicks, GETUP_INVULN_TICKS);
+          }
           this.transition(entity, 'idle');
         }
       }
@@ -622,7 +659,13 @@ export class CombatWorld {
     const mods = this.effectiveModifiers(caster, cast.skillId);
     const scale = 1 + mods.rangePct / 100;
     const reach = (cast.def.range?.reach ?? 0) * scale;
-    const centerOffset = spec.followCaster ? 0 : spec.startRadius !== undefined ? caster.facing * 20 : caster.facing * reach * 0.5;
+    const centerOffset = spec.followCaster
+      ? 0
+      : spec.offset !== undefined
+        ? caster.facing * spec.offset * scale
+        : spec.startRadius !== undefined
+          ? caster.facing * 20
+          : caster.facing * reach * 0.5;
     const area: AreaEffect = {
       id: this.nextId++,
       ownerId: caster.id,
@@ -713,7 +756,7 @@ export class CombatWorld {
     const amount = this.loseHealth(target, Math.max(1, Math.round(damage)), attacker);
     if (options?.debuffId) this.applyBuff(target, attacker, options.debuffId);
     if (options?.launchHeight && options.launchHeight > 0 && !target.superArmor) {
-      target.vel.z = jumpVelocityFor(options.launchHeight, this.tuning.gravity);
+      target.vel.z = this.launchVelocityFor(target, options.launchHeight);
       target.onGround = false;
       target.knockdownTicks = DEFAULT_KNOCKDOWN_TICKS;
       this.transition(target, 'airborne');
@@ -827,13 +870,13 @@ export class CombatWorld {
       target.vel.y = knockbackVelocityFor(Math.max(0, depth), dt) * depthSign;
 
       if (spec.launchHeight !== undefined && spec.launchHeight > 0) {
-        target.vel.z = jumpVelocityFor(spec.launchHeight, this.tuning.gravity);
+        target.vel.z = this.launchVelocityFor(target, spec.launchHeight);
         target.onGround = false;
         target.knockdownTicks = spec.knockdownTicks ?? DEFAULT_KNOCKDOWN_TICKS;
         this.transition(target, 'airborne');
       } else if (target.state === 'airborne') {
-        // 追打：保持浮空并给一点上抛
-        target.vel.z = Math.max(target.vel.z, jumpVelocityFor(24, this.tuning.gravity));
+        // 追打：保持柔和浮空但严格受 2.5 倍人物身高上限约束，绝不越打越飞上天
+        target.vel.z = Math.max(target.vel.z, this.launchVelocityFor(target, 18));
         target.knockdownTicks = spec.knockdownTicks ?? DEFAULT_KNOCKDOWN_TICKS;
       } else if (spec.knockdownTicks !== undefined && spec.knockdownTicks > 0) {
         target.knockdownTicks = spec.knockdownTicks;
@@ -870,6 +913,8 @@ export class CombatWorld {
       hitstopTicks,
       targetState: target.state,
       element: damage.breakdown?.element ?? null,
+      whiteDamage: damage.breakdown && damage.breakdown.white > 0 ? Math.min(damage.amount, damage.breakdown.white) : undefined,
+      whiteCrit: damage.breakdown?.whiteCrit || undefined,
     });
     handleWeaponOnHit(this, attacker, target, skill, hitIndex, counter);
     return { skipped: false, missed: false, damage, killed, hitstopTicks, armorBroken, targetState: target.state };

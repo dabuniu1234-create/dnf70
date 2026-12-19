@@ -30,7 +30,7 @@ export const SM_SHENKONG: SkillDef = {
   charge: { maxTicks: 30, damageBonusPctPerTick: 1.5 },
   superArmorTicks: 105,
   hit: { damagePercent: scaledPercent(SHENKONG_PERCENT), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 0, debuffId: SM.bleed },
-  range: { offset: -90, reach: 380, depth: 180, z0: 0, z1: 120 },
+  range: { offset: -110, reach: 440, depth: 240, z0: 0, z1: 220 },
   source: 'S01 极·神剑术（破空斩）LV6 386%（重构规格 §2 由 1672% 缩放；※6 段；太刀出血 6637 / 3s；蓄力时末段追加爆炸 独立×5.79；官方 ~2.0s 节奏）',
 };
 
@@ -90,7 +90,7 @@ export const SM_WANJIAN: SkillDef = {
     knockbackDistance: 0,
     grabTicks: 60,
   },
-  range: { reach: 190, depth: 130, z0: 0, z1: 150 },
+  range: { offset: -40, reach: 240, depth: 170, z0: 0, z1: 200 },
   source: 'S01 万剑归宗 LV1 穿云刺 143% / 御剑术 215% / 万剑诀 858%（重构规格 §2；一段极速开启 30s 背剑浮游态高概率天降流星剑穿插；二段悬空吊起全图最高阶级目标万剑穿插终结爆炸）',
 };
 

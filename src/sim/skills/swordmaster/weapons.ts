@@ -129,13 +129,13 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
   sm_jianwu: {
     light: { note: '光剑 24 斩', frame: { hits: 24 } },
     shortsword: { note: `剑气最多 10 次（文档值 170%~204%，取中值 187，进 HitSpec 乘 BOSS_HP_SCALE ※）`, frame: { hits: 10 }, hit: { damagePercent: scaledPercent(JIANWU_SHORTSWORD_QI_PERCENT) } },
-    blunt: { note: '一次冲击波（文档值 915%，进 HitSpec 乘 BOSS_HP_SCALE）', frame: { hits: 1 }, hit: { damagePercent: scaledPercent(JIANWU_BLUNT_SHOCKWAVE_PERCENT) }, range: { reach: 115, depth: 80 } },
+    blunt: { note: '一次冲击波（文档值 915%，进 HitSpec 乘 BOSS_HP_SCALE）', frame: { hits: 1 }, hit: { damagePercent: scaledPercent(JIANWU_BLUNT_SHOCKWAVE_PERCENT) }, range: { offset: -64, reach: 280, depth: 200 } },
   },
   // —— 二觉 ——
   sm_shenkong: {
     light: { note: '光剑感电 1107 / 2s', hit: { debuffId: 'sm_electrocuted' } },
     blunt: { note: '钝器眩晕（※ 3s）', hit: { debuffId: 'sm_stun' } },
-    shortsword: { note: '吸怪放大爆炸（※ 范围 +40%）', range: { reach: 154, depth: 126 } },
+    shortsword: { note: '吸怪放大爆炸（※ 范围 +40%）', range: { offset: -140, reach: 560, depth: 280 } },
   },
 };
 

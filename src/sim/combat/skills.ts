@@ -75,6 +75,8 @@ export interface AreaSpec {
   hitInterval: number;
   z0?: number;
   z1?: number;
+  /** 区域圆心沿角色朝向的前方偏移量（像素；显式设置后覆盖默认的 range.reach * 0.5） */
+  offset?: number;
   /** 区域跟随施放者 */
   followCaster?: boolean;
   /** 外扩区域起始半径（设置后在 ticks 期间由 startRadius 线性外扩到 radius，如破空拔刀斩） */
@@ -88,6 +90,8 @@ export interface AreaSpec {
 export interface DashSpec {
   distance: number;
   frames: number;
+  /** 起跳抛物线滞空帧数（设置后地面施放会真实离地起跳并在 hopTicks 帧后精准落地，供全职业后跳使用） */
+  hopTicks?: number;
 }
 
 export interface ChargeSpec {

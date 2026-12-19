@@ -2983,6 +2983,66 @@
   font-weight: 800;
 }
 
+.skillwin-tag-autofire {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  font-size: 9px;
+  line-height: 1.25;
+  padding: 0 3px;
+  background: #0284c7;
+  color: #fff;
+  font-weight: 800;
+  border-radius: 2px 0 0 0;
+}
+
+.skillwin-slot-autofire {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  font-size: 9px;
+  line-height: 1.2;
+  padding: 0 3px;
+  background: #0284c7;
+  color: #fff;
+  font-weight: 800;
+  border-radius: 2px;
+}
+
+.skillwin-autofire-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 42, 0.55);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.skillwin-autofire-toggle:hover {
+  border-color: rgba(56, 189, 248, 0.65);
+}
+
+.skillwin-autofire-toggle.is-on {
+  border-color: rgba(56, 189, 248, 0.85);
+  background: rgba(2, 132, 199, 0.24);
+  color: #bae6fd;
+}
+
+.skillwin-autofire-toggle input[type='checkbox'] {
+  width: 14px;
+  height: 14px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+}
+
 .skillwin-card-info {
   flex: 1;
   min-width: 0;

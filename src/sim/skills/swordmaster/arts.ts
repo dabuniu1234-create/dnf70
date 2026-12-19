@@ -47,7 +47,7 @@ export const SM_POJUN: SkillDef = {
     launchHeight: 120,
     knockdownTicks: 40,
   },
-  range: { offset: -20, reach: 112, depth: 56, z0: 0, z1: 115 },
+  range: { offset: -36, reach: 150, depth: 100, z0: 0, z1: 170 },
   source: 'S01 破军升龙击 LV28 肩撞 230%×2 + 上挑 346%（全程霸体前冲 300px ≈ 地图 1/5，末段升龙浮空）',
 };
 
@@ -73,8 +73,8 @@ export const SM_BADAO: SkillDef = {
   superArmorTicks: 24,
   charge: { maxTicks: 40, damageBonusPctPerTick: 1.5 },
   hit: { damagePercent: perHit(scaledPercent(BADAO_PERCENT), BADAO_HITS), damageType: 'physical', hitstopTicks: 6, hitstunTicks: 24, knockbackDistance: 140 },
-  // 端游经典小圆圈拔刀范围（+50%）：以角色为中心对称覆盖 420px 宽 × 200px 全走廊纵深
-  range: { offset: -210, reach: 420, depth: 200, z0: 0, z1: 95 },
+  // 与视觉圆圈（第 1 刀半径 280px / 第 2 刀半径 315px，直径 630px）1:1 对齐：以角色为中心对称覆盖 660px 宽 × 280px 全走廊纵深 × 220px 浮空高度
+  range: { offset: -330, reach: 660, depth: 280, z0: 0, z1: 220 },
   source: 'S01 拔刀斩 LV26 1542%（0.5s 居合双段斩，全程霸体防打断：主斩 1028% + 返手追击 514%；重构规格 §2 由 3874% 缩放；※ 蓄力 +1.5%/tick）',
 };
 
@@ -126,8 +126,8 @@ export const SM_MENGLONG: SkillDef = {
     hitstunTicks: 18,
     knockbackDistance: MENGLONG_DASH_KNOCKBACK,
   },
-  // 包裹苍蓝剑气巨龙高速穿刺，穿透沿途怪物
-  range: { offset: -48, reach: 136, depth: 76, z0: 0, z1: 96 },
+  // 包裹苍蓝剑气巨龙高速穿刺，穿透沿途怪物（大幅拓宽纵深与浮空高度与龙身视觉对齐）
+  range: { offset: -48, reach: 136, depth: 116, z0: 0, z1: 150 },
   source: 'S01 猛龙断空斩：三段手动可控方向霸体穿怪冲击（450% / 550% / 609% 浮空，总 1609%）；单段 480px（半屏），1s 连段窗内按方向键可转向续放，超时进 20s CD',
 };
 
@@ -162,7 +162,8 @@ export const SM_JIANWU: SkillDef = {
   mpCost: 100,
   superArmorTicks: 130,
   hit: { damagePercent: scaledPercent(JIANWU_SLASH_PERCENT), damageType: 'physical', hitstopTicks: 2, hitstunTicks: 14, knockbackDistance: 0 },
-  range: { reach: 82, depth: 56, z0: 0, z1: 84 },
+  // 与视觉剑芒（中心前方 64px、放射半径 165px）1:1 对齐，不漏贴脸/错身位/浮空目标
+  range: { offset: -64, reach: 260, depth: 180, z0: 0, z1: 180 },
   source: 'S01/S46 幻影剑舞 LV21 斩击 85%（太刀 20 斩；重构规格 §2 由 662% 缩放，剑气 1326~1591 → 170~204、钝器冲击波 7160 → 915 见 weapons.ts；※ 帧数据）',
 };
 

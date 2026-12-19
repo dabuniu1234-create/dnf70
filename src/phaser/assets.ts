@@ -15,13 +15,61 @@ export { ROSTER_MOTION_ART_IDS, hasRosterMotionArt } from '../data/characters/pr
 export const SWORDMASTER_SHEET_KEY = 'actor:swordmaster-c';
 export const SWORDMASTER_SHEET_PATH = './assets/actors/swordmaster-c.png';
 
-/** 狂战士完整 20 帧战斗动作精灵表（4 列 × 5 行 = 768×720，与剑魂同单元格规格与脚底锚点） */
+/** 狂战士完整 20 帧战斗动作精灵表（4 列 × 5 行 = 1024×720，256×144 宽幅单元格，大开大合挥剑不缩水不裁切、零内置弧光） */
 export const BERSERKER_SHEET_KEY = 'actor:berserker-c';
 export const BERSERKER_SHEET_PATH = './assets/actors/berserker-c.png';
+/** 魔狱血刹一绝高清魔幻巨剑贴图（竖直剑尖朝下，透明底 PNG） */
+export const BZ_MOYU_SWORD_KEY = 'fx:bz_moyu_sword_hd';
+export const BZ_MOYU_SWORD_PATH = './assets/fx/bz_moyu_sword.png';
+
+/** 狂战士端游 1:1 复刻高清血气 / 岩浆 / 碎岩 / 灭魂水墨特效贴图清单（public/assets/fx/*.png） */
+export const BERSERKER_HD_FX_NAMES = [
+  'bz_crater_lava',
+  'bz_blood_geyser',
+  'bz_nuqi_burst',
+  'bz_magma_eruption',
+  'bz_lava_rock_0',
+  'bz_lava_rock_1',
+  'bz_lava_rock_2',
+  'bz_lava_rock_3',
+  'bz_miehun_ink',
+  'bz_miehun_aura',
+  'bz_xuejian_blade',
+  'bz_xuejian_boom',
+  'bz_moyu_pillar',
+  'bz_moyu_basewave',
+  'bz_yuxue_ring',
+  'bz_yuxue_blast',
+  'bz_yuxue_mist',
+  'bz_daxi_vortex',
+  'bz_daxi_slash',
+  'bz_xueyun_meteor',
+  'bz_xueyun_burst',
+  'bz_xuemo_0',
+  'bz_xuemo_1',
+  'bz_xuemo_2',
+  'bz_xuemo_3',
+  'bz_xuemo_4',
+  'bz_xuemo_5',
+  'bz_nuke_dome',
+  'bz_nuke_mushroom',
+  'bz_nuke_ring',
+  'bz_nuke_wave',
+] as const;
+
+export type BerserkerHdFxName = (typeof BERSERKER_HD_FX_NAMES)[number];
+
+export function bzHdFxKey(name: BerserkerHdFxName): string {
+  return `bzhd:${name}`;
+}
+
+export function bzHdFxPath(name: BerserkerHdFxName): string {
+  return `./assets/fx/${name}.png`;
+}
 export const BERSERKER_FRAME = {
-  width: 192,
+  width: 256,
   height: 144,
-  anchorX: 96,
+  anchorX: 128,
   anchorY: 134,
   scale: 0.94,
 } as const;
@@ -135,18 +183,24 @@ export function swordmasterFrameFor(entity: CombatEntity, cast?: CastPose): numb
       return FRAMES.down;
     case 'attack':
     case 'skill':
-      return castFrameFor(cast, t);
+      return castFrameFor(entity, cast, t);
     default:
       return FRAMES.idle[Math.floor(t / 14) % FRAMES.idle.length]!;
   }
 }
 
-function castFrameFor(cast: CastPose | undefined, stateTicks: number): number {
+function castFrameFor(entity: CombatEntity, cast: CastPose | undefined, stateTicks: number): number {
   if (!cast) {
     return stateTicks < 6 ? FRAMES.windup : stateTicks < 16 ? FRAMES.slashFore : FRAMES.recovery;
   }
   const id = baseSkillId(cast.skillId ?? '');
   const f = cast.frame ?? stateTicks;
+
+  // 全职业统一后跳：空中按竖直速度切换起跳/下落帧，落地缓冲收势
+  if (id === 'sm_backstep' || id === 'cb_backstep') {
+    if (!entity.onGround) return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
+    return f < 3 ? FRAMES.jump : FRAMES.recovery;
+  }
 
   // 普攻里·鬼剑术四段独立动作
   if (id === 'sm_basic_1') {
@@ -313,11 +367,11 @@ function berserkerCastFrameFor(entity: CombatEntity, cast: CastPose | undefined,
   if (id === 'bz_basic_4') {
     if (cast.phase === 'startup') return FRAMES.windup;
     if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
-    return FRAMES.drawSlash;
+    return FRAMES.slashFore;
   }
 
   // 后跳：空中按竖直速度切换起跳/下落帧，落地缓冲收势
-  if (id === 'bz_backstep') {
+  if (id === 'bz_backstep' || id === 'cb_backstep') {
     if (!entity.onGround) return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
     return f < 3 ? FRAMES.jump : FRAMES.recovery;
   }
@@ -332,7 +386,7 @@ function berserkerCastFrameFor(entity: CombatEntity, cast: CastPose | undefined,
   if (id === 'bz_triple') {
     if (cast.phase === 'startup') return FRAMES.windup;
     if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
-    return f % 3 === 0 ? FRAMES.slashBack : FRAMES.slashFore;
+    return f % 4 < 2 ? FRAMES.slashFore : FRAMES.slashBack;
   }
   if (id === 'bz_silver') {
     if (cast.phase === 'startup') return FRAMES.jump;
@@ -366,24 +420,23 @@ function berserkerCastFrameFor(entity: CombatEntity, cast: CastPose | undefined,
   }
   if (id === 'bz_miehun_zhishou') {
     if (f < 5) return FRAMES.windup;
-    if (f < 38) return FRAMES.thrust;
-    if (f < 58) return FRAMES.cast;
+    if (f < 26) return FRAMES.thrust;
+    if (f < 104) return FRAMES.cast;
     return FRAMES.recovery;
   }
 
-  // 血气之刃（血剑）：凝剑 → 全力前刺 → 砸爆
+  // 血气之刃（血剑）：端游凝结血气光剑全力水平直刺贯穿 → 爆破收招
   if (id === 'bz_xuejian') {
-    if (f < 5) return FRAMES.windup;
-    if (f < 14) return FRAMES.thrust;
-    if (f < 22) return FRAMES.drawSlash;
+    if (f < 4) return FRAMES.windup;
+    if (f < 20) return FRAMES.thrust;
     return FRAMES.recovery;
   }
 
-  // 嗜魂封魔斩（大吸）：霸体伸手聚怪吸拉 → 260 帧血红大横斩
+  // 嗜魂封魔斩（大吸）：霸体伸手螺旋风洞聚怪吸拉 → 260 帧端游血红上挑大斩
   if (id === 'bz_daxi') {
     if (f < 10) return FRAMES.windup;
-    if (f < 260) return Math.floor(f / 12) % 2 === 0 ? FRAMES.cast : FRAMES.thrust;
-    if (f < 272) return FRAMES.slashBack;
+    if (f < 260) return FRAMES.cast;
+    if (f < 272) return FRAMES.uppercut;
     return FRAMES.recovery;
   }
 
@@ -418,14 +471,11 @@ function berserkerCastFrameFor(entity: CombatEntity, cast: CastPose | undefined,
     return FRAMES.recovery;
   }
 
-  // 血魔·弑天：狂怒变身 → 高速连斩拖拽 → 第 55 帧砸爆核爆
+  // 血魔·弑天：狂怒变身化作血魔扑咬（3..33 帧隐身由原版血魔巨兽代替）→ 落地核爆期间威压收招
   if (id === 'bz_xuemo_shitian') {
-    if (f < 10) return FRAMES.cast;
-    if (f < 54) {
-      const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.thrust];
-      return seq[Math.floor(f / 5) % seq.length]!;
-    }
-    if (f < 68) return FRAMES.drawSlash;
+    if (f < 4) return FRAMES.windup;
+    if (f < 32) return FRAMES.thrust;
+    if (f < 96) return FRAMES.drawSlash;
     return FRAMES.recovery;
   }
 

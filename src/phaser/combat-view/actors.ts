@@ -8,6 +8,7 @@ import { pirateAttack } from './pirate-fx';
  */
 
 import Phaser from 'phaser';
+import { isTargetBleeding } from '../../sim/combat/weapon-effects';
 import type { CombatEntity } from '../../sim/core/entity';
 import type { MoveGait } from '../../sim/locomotion';
 import type { GhostArt } from '../ghost-train-art';
@@ -267,6 +268,15 @@ export class MonsterView {
     const barCol = this.role === 'boss' ? 0xff4655 : this.role === 'elite' ? 0xc06bff : 0xe5484d;
     this.hpBar.fillStyle(barCol, 1).fillRect(-width / 2, -3, width * ratio, 4);
     if (e.superArmor) this.hpBar.lineStyle(1, 0xffd27a, 1).strokeRect(-width / 2 - 2, -5, width + 4, 8);
+    // 流血状态可视化角标（持续 5 秒、再次被击刷新）：血条右侧显示醒目鲜红血滴徽记
+    if (isTargetBleeding(e)) {
+      const bx = width / 2 + 7;
+      const by = -1;
+      this.hpBar.fillStyle(0x280406, 0.95).fillCircle(bx, by, 4.4);
+      this.hpBar.fillStyle(0xf01c28, 1).fillCircle(bx, by, 3.2);
+      this.hpBar.fillStyle(0xf01c28, 1).fillTriangle(bx - 2.6, by - 1, bx + 2.6, by - 1, bx, by - 6.5);
+      this.hpBar.fillStyle(0xff9aa2, 0.95).fillCircle(bx - 1, by - 0.8, 1.1);
+    }
 
     if (e.barrier) {
       this.hpBar.fillStyle(0x65efff).fillRect(-width / 2, -8, width * Math.min(1, e.barrier * 5 / e.maxHp), 3);

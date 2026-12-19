@@ -61,7 +61,7 @@ import { showPauseScreen } from './screens/PauseScreen';
 import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
 import type { ScreenHandle } from './screens/screen';
 import { showSkillWindowScreen } from './screens/SkillWindowScreen';
-import { createInitialSkillTree, syncSkillTreeLevel, type SkillTreeState } from './skill-tree-data';
+import { createInitialSkillTree, isSkillAutoFireEnabled, syncSkillTreeLevel, type SkillTreeState } from './skill-tree-data';
 import { showTitleScreen, type TitleAction } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { showWeaponCodexScreen } from './screens/WeaponCodexScreen';
@@ -294,6 +294,7 @@ class FlowController {
       slots: tree.slots.map((skill) => skill || null),
       skillLevels: { ...tree.levels },
       commandLocks: { ...tree.cmdLocked },
+      autoFire: { ...tree.autoFire },
       savedAt: Date.now(),
     });
     this.flushProgress();
@@ -334,7 +335,13 @@ class FlowController {
   private applyPresetEntry(
     saveId: string,
     characterId: CharacterId,
-    entry: { keybinds: Keybinds; slots: readonly (string | null)[]; skillLevels: Readonly<Record<string, number>>; commandLocks: Readonly<Record<string, boolean>> },
+    entry: {
+      keybinds: Keybinds;
+      slots: readonly (string | null)[];
+      skillLevels: Readonly<Record<string, number>>;
+      commandLocks: Readonly<Record<string, boolean>>;
+      autoFire?: Readonly<Record<string, boolean>>;
+    },
   ): void {
     const slots = entry.slots.map((s) => s || null);
     this.save.setKeybinds(saveId, { characterId: saveId, keybinds: entry.keybinds, slots });
@@ -342,6 +349,7 @@ class FlowController {
     const tree = this.skillTreeFor(characterId);
     tree.levels = { ...tree.levels, ...entry.skillLevels };
     tree.cmdLocked = { ...entry.commandLocks };
+    if (entry.autoFire) tree.autoFire = { ...entry.autoFire };
     tree.slots = slots.map((s) => s ?? '');
     const level = this.save.progressOf(saveId)?.level ?? LEVEL_CAP;
     syncSkillTreeLevel(tree, level);
@@ -451,11 +459,18 @@ class FlowController {
         syncSkillTreeLevel(tree, level);
       }
       tree.cmdLocked = { ...saved?.commandLocks };
+      tree.autoFire = { ...saved?.autoFire };
       this.skillTrees.set(id, tree);
     } else {
       syncSkillTreeLevel(tree, level);
     }
     return tree;
+  }
+
+  /** 查询某职业的指定技能是否在 K 技能窗口开启了图内连发（全职业通用） */
+  isSkillAutoFire(characterId: CharacterId, skillId: string): boolean {
+    if (!skillId) return false;
+    return isSkillAutoFireEnabled(this.skillTreeFor(characterId), skillId);
   }
 
   /** 某角色的商城衣柜状态（点券 / 时装 / 宠物 / 光环） */
@@ -1089,6 +1104,7 @@ class FlowController {
           skillLevels: tree.levels,
           slots: tree.slots.map((skill) => skill || null),
           commandLocks: tree.cmdLocked,
+          autoFire: tree.autoFire,
         }),
         ...(quests && { quests }),
         ...(wardrobe && { wardrobe }),

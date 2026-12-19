@@ -24,7 +24,8 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     expect(dummy.state).toBe('down');
     for (let i = 0; i < 45; i++) rig.world.step(STEP);
     expect(dummy.state).toBe('idle');
-    expect(dummy.invulnerableTicks).toBeGreaterThan(0);
+    // 敌人倒地起身不再白嫖 1 秒无敌，避免视觉命中却丢伤害
+    expect(dummy.invulnerableTicks).toBe(0);
   });
 
   it('五段斩：剑魂逐段可控方向跑图技，5 段合计横跨整图（~1425px），末段进 CD 5s，每段 72%', () => {
@@ -44,18 +45,19 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     expect(rig.hero.pos.x - 70).toBeGreaterThanOrEqual(1300); // 横跨整图
   });
 
-  it('后跳：向后位移 60、无敌 0.3s；取消窗内按攻击接后跳斩', () => {
+  it('后跳：全职业统一抛物线跳跃+后移（90px / 22 帧 / 滞空 23 帧）、无敌 0.3s；取消窗内按攻击接后跳斩', () => {
     const rig = makeRig({ slots: slotsWith('sm_backstep') });
-    const dummy = spawnDummy(rig.world, rig.hero.pos.x - 15); // 贴脸：后跳 60 后目标在身前 75，仍在后跳斩 90 的宽弧内
+    const dummy = spawnDummy(rig.world, rig.hero.pos.x - 15); // 贴脸：后跳起跳后在取消窗按攻击接后跳斩（宽弧 90）
     rig.hero.facing = -1; // 面朝目标，后跳 = 向右退
     const cast = rig.world.tryCast(rig.hero.id, 6);
     expect('rejected' in cast).toBe(false);
     expect(rig.hero.invulnerableTicks).toBe(18);
+    expect(rig.hero.onGround).toBe(false); // 真实抛物线离地起跳
     expect(rig.hero.mp).toBe(9000);
-    // 推进到冲刺 10 帧走完、施放尚未结束（第 11 帧结束）：此刻的位移才是后跳本身的 60
-    drive(rig.world, rig.hero, 10);
-    expect(rig.hero.pos.x).toBeGreaterThan(200 + 60 - 10);
-    expect(rig.hero.pos.x).toBeLessThan(200 + 60 + 10);
+    // 推进 12 帧后已跳到空中并向后位移 ~49px，此时按攻击立刻取消接后跳斩并命中目标
+    drive(rig.world, rig.hero, 12);
+    expect(rig.hero.pos.z).toBeGreaterThan(25);
+    expect(rig.hero.pos.x).toBeGreaterThan(200 + 40);
     const next = rig.world.tryCast(rig.hero.id, 0);
     expect('rejected' in next).toBe(false);
     expect('skillId' in next && next.skillId).toBe('sm_backstep_slash');

@@ -16,6 +16,7 @@ import { shixue } from './skills/shixue';
 import { shizijian } from './skills/shizijian';
 import { xuejian } from './skills/xuejian';
 import { xueqiBaofa } from './skills/xueqi-baofa';
+import { xuemoShitian } from './skills/xuemo-shitian';
 import type { BerserkerCombatWorld } from './world';
 
 export interface HitContext {
@@ -66,6 +67,6 @@ export function behaviorOf(skillId: string): SkillBehavior | undefined {
   return BEHAVIORS[skillId];
 }
 
-const ALL: readonly SkillBehavior[] = [...basicBehaviors, shizijian, shihunZhishou, miehunZhishou, daxi, xuejian, moyuXuesha, xueqiBaofa, shixue];
+const ALL: readonly SkillBehavior[] = [...basicBehaviors, shizijian, shihunZhishou, miehunZhishou, daxi, xuejian, moyuXuesha, xueqiBaofa, shixue, xuemoShitian];
 
 export const BEHAVIORS: Readonly<Record<string, SkillBehavior>> = Object.fromEntries(ALL.map((behavior) => [behavior.skillId, behavior] as const));

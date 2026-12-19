@@ -9,7 +9,7 @@ import { createEventBus, type SimEvents } from '../events';
 import type { Action } from '../input';
 import { createRng } from '../rng';
 import { defaultTuningValues, resolveTuning } from '../tuning';
-import { CombatWorld, GETUP_INVULN_TICKS, type CombatWorldOptions } from './combat';
+import { CombatWorld, GETUP_INVULN_TICKS, MAX_AIRBORNE_Z, type CombatWorldOptions } from './combat';
 import { SkillRuntime, NO_MODIFIERS, type SkillDef, type SkillModifiers } from './skills';
 
 const DT = 1 / 60;
@@ -174,7 +174,7 @@ describe('CombatWorld · 打击反馈', () => {
     expect(dummy.state).toBe('idle');
   });
 
-  it('浮空 → 落地倒地 → 起身无敌，无敌期间命中被记为 miss 且不掉血', () => {
+  it('浮空 → 落地倒地 → 玩家起身获无敌保护、敌人起身不白嫖 1 秒无敌（防技能视觉命中却丢伤）', () => {
     const { world, events } = makeWorld();
     const hero = spawnHero(world);
     const dummy = spawnDummy(world, 240);
@@ -188,15 +188,22 @@ describe('CombatWorld · 打击反馈', () => {
     expect(dummy.state).toBe('down');
     drive(world, hero, 60);
     expect(dummy.state).toBe('idle');
-    expect(dummy.invulnerableTicks).toBeGreaterThan(0);
-    expect(dummy.invulnerableTicks).toBeLessThanOrEqual(GETUP_INVULN_TICKS);
+    // 敌人起身不给 1 秒白嫖无敌，玩家立即追打应正常命中掉血
+    expect(dummy.invulnerableTicks).toBe(0);
     const hpBefore = dummy.hp;
     world.tryCast(hero.id, 0);
     drive(world, hero, 10);
-    expect(misses.length).toBeGreaterThanOrEqual(1); // 有效帧内每帧重试，无敌期间全部落空
-    expect(dummy.hp).toBe(hpBefore);
-    expect(dummy.state).toBe('idle');
-    expect(hits.length).toBe(1);
+    expect(misses.length).toBe(0);
+    expect(dummy.hp).toBeLessThan(hpBefore);
+    expect(hits.length).toBe(2);
+
+    // 玩家自己倒地起身仍然享有 GETUP_INVULN_TICKS 无敌保护
+    hero.knockdownTicks = 2;
+    hero.state = 'down';
+    drive(world, hero, 3);
+    expect(hero.state).toBe('idle');
+    expect(hero.invulnerableTicks).toBeGreaterThan(0);
+    expect(hero.invulnerableTicks).toBeLessThanOrEqual(GETUP_INVULN_TICKS);
   });
 
   it('霸体：受击不掉状态但掉血；superArmorBreak 扣完霸体值后破除', () => {
@@ -256,7 +263,7 @@ describe('CombatWorld · 打击反馈', () => {
     expect(dummy.state).toBe('dead');
   });
 
-  it('直接倒地（knockdownTicks 无浮空）→ 起身无敌', () => {
+  it('直接倒地（knockdownTicks 无浮空）→ 敌人起身立即可再被命中、玩家起身带无敌', () => {
     const kd: SkillDef = { ...MULTI, id: 't_kd', frame: { startup: 2, active: 2, recovery: 2 }, hit: { damagePercent: 10, damageType: 'true', hitstunTicks: 5, knockdownTicks: 30, knockbackDistance: 0 } };
     const { world } = makeWorld({}, [kd]);
     const hero = spawnHero(world, 200, 70, ['t_kd', null, null, null, null, null, null]);
@@ -266,8 +273,28 @@ describe('CombatWorld · 打击反馈', () => {
     expect(dummy.state).toBe('down');
     drive(world, hero, 36);
     expect(dummy.state).toBe('idle');
-    expect(dummy.invulnerableTicks).toBeGreaterThan(0);
-    expect(dummy.invulnerableTicks).toBeLessThanOrEqual(GETUP_INVULN_TICKS);
+    expect(dummy.invulnerableTicks).toBe(0);
+  });
+
+  it('全局浮空硬上限：所有技能（含连续超高浮空追打）最高不超过 2.5 倍人物身高（MAX_AIRBORNE_Z = 140）', () => {
+    const superLaunch: SkillDef = {
+      ...MULTI,
+      id: 't_super_launch',
+      frame: { startup: 1, active: 1, recovery: 2, hits: 6, hitInterval: 4 },
+      range: { reach: 120, depth: 80, z0: 0, z1: 300 },
+      hit: { damagePercent: 5, damageType: 'true', hitstunTicks: 10, launchHeight: 240, knockbackDistance: 0 },
+    };
+    const { world } = makeWorld({}, [superLaunch]);
+    const hero = spawnHero(world, 200, 70, ['t_super_launch', null, null, null, null, null, null]);
+    const dummy = spawnDummy(world, 240);
+    world.tryCast(hero.id, 0);
+    let maxZ = 0;
+    for (let i = 0; i < 80; i++) {
+      drive(world, hero, 1);
+      if (dummy.pos.z > maxZ) maxZ = dummy.pos.z;
+    }
+    expect(maxZ).toBeGreaterThan(100);
+    expect(maxZ).toBeLessThanOrEqual(MAX_AIRBORNE_Z);
   });
 });
 

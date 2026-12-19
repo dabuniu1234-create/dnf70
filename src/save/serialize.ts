@@ -53,6 +53,7 @@ export interface CharacterRuntime {
   readonly quests?: CharacterSave['quests'];
   readonly wardrobe?: CharacterSave['wardrobe'];
   readonly commandLocks?: CharacterSave['commandLocks'];
+  readonly autoFire?: CharacterSave['autoFire'];
 }
 
 export interface ToSaveInput {
@@ -132,6 +133,7 @@ export function toSaveDataDetailed(input: ToSaveInput): ToSaveResult {
       ...(runtime.quests && { quests: runtime.quests }),
       ...(runtime.wardrobe && { wardrobe: runtime.wardrobe }),
       ...(runtime.commandLocks && { commandLocks: runtime.commandLocks }),
+      ...(runtime.autoFire && { autoFire: runtime.autoFire }),
     };
   });
   const meta: SaveMeta = { createdAt: 0, lastSavedAt: 0, playTimeSeconds: 0, ...(input.meta ?? {}) };

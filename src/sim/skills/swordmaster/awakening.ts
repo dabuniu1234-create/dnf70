@@ -33,7 +33,7 @@ export const SM_BAOFENG: SkillDef = {
   frame: { startup: 12, active: 2, recovery: 168, cancelFrom: 180, cancelInto: ['jump'] },
   cooldownTicks: sec(145),
   mpCost: 200,
-  area: { radius: 215, ticks: 154, hitInterval: 14, z0: 0, z1: 150, followCaster: true },
+  area: { radius: 260, ticks: 154, hitInterval: 14, z0: 0, z1: 220, followCaster: true },
   superArmorTicks: 190,
   invulnerableTicks: 190,
   hit: { damagePercent: perHit(scaledPercent(BAOFENG_TOTAL_PERCENT), BAOFENG_HITS), damageType: 'physical', hitstopTicks: 4, hitstunTicks: 22, knockbackDistance: 0 },
@@ -72,7 +72,7 @@ export const SM_ZHANLONG: SkillDef = {
     knockdownTicks: 45,
     debuffId: SM.stunLong,
   },
-  range: { offset: -24, reach: 120, depth: 66, z0: 0, z1: 118 },
+  range: { offset: -40, reach: 160, depth: 110, z0: 0, z1: 170 },
   source: 'S01 破军斩龙击 LV13 410% / 616% / 1026%，眩晕 4.4s Lv84 100%（来回突进两次聚怪 + 第 3 段终点巨型斩击高浮空）',
 };
 
@@ -96,8 +96,8 @@ export const SM_DABADAO: SkillDef = {
   superArmorTicks: 46,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
   hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 24, knockbackDistance: 130 },
-  // 端游大拔刀大圆圈自然扩散全屏：由 160px 连续扩散至 720px（左右 1440px 全屏 + 纵深 252px 覆盖整条走廊），每目标扫中结算 1 次
-  area: { startRadius: 160, radius: 720, depthRatio: 0.35, ticks: 32, hitInterval: 2, z0: 0, z1: 120, followCaster: false, hitOncePerTarget: true },
+  // 与视觉全屏大圆圈（endRx: 780, aspect: 0.42）1:1 对齐：由 160px 扩散至 780px、覆盖全走廊纵深与高空
+  area: { startRadius: 160, radius: 780, depthRatio: 0.45, ticks: 32, hitInterval: 2, z0: 0, z1: 240, followCaster: false, hitOncePerTarget: true },
   source: 'S01 破空拔刀斩 LV8 1178% + 独立×7.66，全程霸体，蓄力 +57%（端游大圆圈拔刀自然扩散全屏）',
 };
 

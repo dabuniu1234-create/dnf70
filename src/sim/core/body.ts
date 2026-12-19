@@ -20,7 +20,8 @@ export interface Bounds {
 /** 房间尺寸（像素）：表现层用它画灰盒房间，规则层用它夹住可活动范围。 */
 export const ROOM = {
   width: 1600,
-  depth: 140,
+  /** 纵深与地板原画高度（211~224px）对齐，让整片地板区域均可自由移动与战斗 */
+  depth: 206,
   wallHeight: 120,
   /** 可活动范围相对房间边缘的内缩 */
   margin: 60,

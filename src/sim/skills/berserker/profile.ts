@@ -56,6 +56,9 @@ export interface BerserkerProfile {
   /** 嗜魂封魔斩（左 Ctrl 按住持续吸附模式）：true 时按住持续吸、松开或达最大时间立刻挥斩 */
   daxiHoldControlled: boolean;
   daxiHeld: boolean;
+  /** 血魔·弑天（85 二觉）：本次施放是否已触发落地核爆及核爆落点快照（表现层同步圆心用） */
+  xuemoNukeSpawned: boolean;
+  lastXuemoNuke: { tick: number; x: number; y: number } | null;
 }
 
 export interface BerserkerStats {
@@ -100,6 +103,8 @@ export function createProfile(): BerserkerProfile {
     lastMoyuFinisher: null,
     daxiHoldControlled: false,
     daxiHeld: false,
+    xuemoNukeSpawned: false,
+    lastXuemoNuke: null,
   };
 }
 

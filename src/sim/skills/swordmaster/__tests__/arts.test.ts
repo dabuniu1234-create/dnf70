@@ -59,6 +59,25 @@ describe('拔刀斩', () => {
     const total = hits.reduce((sum, hit) => sum + hit.damage, 0);
     expect(Math.abs(total - Math.round(1542 * BOSS_HP_SCALE * 10 * 1.12 * 1.6))).toBeLessThanOrEqual(2);
   });
+
+  it('视觉范围与实际判定 1:1 一致：前后圆圈边缘（+290 / -290）、全走廊上下纵深、浮空 z=140 目标全部必中不丢伤', () => {
+    const rig = makeRig({ slots: slotsWith('sm_badao') });
+    rig.hero.pos.x = 500;
+    rig.hero.pos.y = 70;
+    const frontEdge = spawnDummy(rig.world, 790);
+    const backEdge = spawnDummy(rig.world, 210);
+    const topLane = spawnDummy(rig.world, 620);
+    topLane.pos.y = 5;
+    const airTarget = spawnDummy(rig.world, 620);
+    airTarget.pos.z = 140;
+    airTarget.onGround = false;
+    const hits = collect<HitEvent>(rig.events, 'combat:hit');
+    rig.world.tryCast(rig.hero.id, 6);
+    drive(rig.world, rig.hero, 40);
+    for (const target of [frontEdge, backEdge, topLane, airTarget]) {
+      expect(hits.filter((h) => h.targetId === target.id).length).toBeGreaterThanOrEqual(1);
+    }
+  });
 });
 
 describe('猛龙断空斩', () => {

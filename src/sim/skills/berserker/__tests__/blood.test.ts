@@ -112,18 +112,19 @@ describe('狂战士 · 血气机制', () => {
     expect(charged.hero.buffs.has(BZ_BUFF.shixueCharged)).toBe(true);
     expect(charged.hero.hp).toBe(26000 - 3120 - 1300);
 
-    const totalNuqi = (bleeding: boolean): number => {
+    const firstNuqiHit = (bleeding: boolean): number => {
       const { world, events, hero } = makeWorld([BZ.basic1, BZ.shixue, BZ.nuqi, null, null, null, null]);
       const dummy = spawnDummy(world, 200);
       if (bleeding) world.applyBuff(dummy, hero, BZ_BUFF.bleed);
       world.applyBuff(hero, hero, BZ_BUFF.shixue);
       const hits = collect<HitEvent>(events, 'combat:hit');
       world.tryCast(hero.id, 2);
-      drive(world, hero, 90);
-      return damagesOn(hits, dummy.id).reduce((s, v) => s + v, 0);
+      drive(world, hero, 20);
+      // 比较首段命中：全技能命中后会自动挂流血，所以首段最真实反映「打未出血 vs 打已出血目标」的嗜血增幅
+      return damagesOn(hits, dummy.id)[0] ?? 0;
     };
-    const bleeding = totalNuqi(true);
-    const calm = totalNuqi(false);
+    const bleeding = firstNuqiHit(true);
+    const calm = firstNuqiHit(false);
     expect(calm).toBeGreaterThan(0);
     const xianxue = (1 + (2360 + 71) / 250) / (1 + 2360 / 250);
     expect(bleeding / calm).toBeCloseTo(1.152 * xianxue, 1);
@@ -142,7 +143,7 @@ describe('狂战士 · 血气机制', () => {
     expect(hero.buffs.aggregate(world.buffs).defensePct).toBe(37);
   });
 
-  it('血气旺盛：崩山击落地炸开血气附加缩放出血（5s、每 0.5s 跳 15）', () => {
+  it('血气旺盛：崩山击落地炸开血气附加流血（5s、每秒 1 跳低伤 10）', () => {
     const { world, events, hero } = makeWorld(slotsOf(BZ.bengshan, BZ.basic1));
     const dummy = spawnDummy(world, 236);
     world.tryCast(hero.id, 1);
@@ -150,8 +151,8 @@ describe('狂战士 · 血气机制', () => {
     expect(dummy.buffs.has(BZ_BUFF.bleed)).toBe(true);
     const dotEvents: { buffId: string; damage: number }[] = [];
     events.on('buff:tick', (event) => dotEvents.push(event));
-    drive(world, hero, 90);
-    expect(dotEvents.filter((event) => event.buffId === BZ_BUFF.bleed).map((event) => event.damage)).toEqual([15, 15, 15]);
+    drive(world, hero, 180);
+    expect(dotEvents.filter((event) => event.buffId === BZ_BUFF.bleed).map((event) => event.damage)).toEqual([10, 10, 10]);
   });
 
   it('tickUntil 辅助：血量降到 10% 以下时血气唤醒标记仍在', () => {

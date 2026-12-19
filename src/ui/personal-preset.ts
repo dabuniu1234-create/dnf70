@@ -20,6 +20,7 @@ export interface CharacterPresetEntry {
   readonly slots: readonly (string | null)[];
   readonly skillLevels: Readonly<Record<string, number>>;
   readonly commandLocks: Readonly<Record<string, boolean>>;
+  readonly autoFire?: Readonly<Record<string, boolean>>;
   readonly savedAt: number;
 }
 
@@ -69,6 +70,7 @@ function normalizeEntry(classIdHint: string, raw: unknown): CharacterPresetEntry
     slots: normalizeSlots(obj.slots),
     skillLevels: normalizeLevels(obj.skillLevels),
     commandLocks: normalizeLocks(obj.commandLocks),
+    ...(obj.autoFire !== undefined ? { autoFire: normalizeLocks(obj.autoFire) } : {}),
     savedAt: typeof obj.savedAt === 'number' && Number.isFinite(obj.savedAt) ? Math.floor(obj.savedAt) : Date.now(),
   };
 }

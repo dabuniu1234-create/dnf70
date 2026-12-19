@@ -135,7 +135,8 @@ describe('狂战士数据表 · 完整性（2026-12-18 重构规格）', () => {
     expect(BERSERKER_NUMBERS.doubleBlade.hpDrainPctPerSecond).toBe(0);
     expect(BERSERKER_NUMBERS.doubleBlade.damagePct).toBe(26);
     const bleed = BERSERKER_BUFFS.find((b) => b.id === BZ_BUFF.bleed)!;
-    expect(bleed.dotDamage).toBe(15);
+    expect(bleed.dotDamage).toBe(10);
+    expect(bleed.dotIntervalTicks).toBe(60);
     const nuqi = BERSERKER_ALL_SKILL_DEFS.find((skill) => skill.id === BZ.nuqi)!;
     const nuqiKb = BERSERKER_ALL_SKILL_DEFS.find((skill) => skill.id === `${BZ.nuqi}${BZ_DOUBLE_BLADE_SUFFIX}`)!;
     const shihun = BERSERKER_ALL_SKILL_DEFS.find((skill) => skill.id === BZ.shihunZhishou)!;

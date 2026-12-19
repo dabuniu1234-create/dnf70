@@ -25,6 +25,8 @@ export interface StageSpec {
   depth: number;
   wallHeight: number;
   bounds: typeof DEFAULT_BOUNDS;
+  /** 底部 DOM HUD 预留的屏幕像素高度（如血球/技能栏 ~108px），让可行走地板底缘正好落在 HUD 上沿不遮挡实战 */
+  hudBottomPx?: number;
 }
 
 export const DEFAULT_STAGE: StageSpec = {
@@ -34,7 +36,9 @@ export const DEFAULT_STAGE: StageSpec = {
   bounds: DEFAULT_BOUNDS,
 };
 
-export const DUNGEON_STAGE: StageSpec = { ...DEFAULT_STAGE, dungeon: true };
+export const TOWN_STAGE: StageSpec = { ...DEFAULT_STAGE, hudBottomPx: 96 };
+export const TRAINING_STAGE: StageSpec = { ...DEFAULT_STAGE, hudBottomPx: 108 };
+export const DUNGEON_STAGE: StageSpec = { ...DEFAULT_STAGE, dungeon: true, hudBottomPx: 108 };
 
 /** 视差系数 */
 export const PARALLAX = { sky: 0.03, far: 0.12, mid: 0.4, floor: 1, fog: 1.25 } as const;
@@ -57,10 +61,37 @@ function skyBucket(height: number): number {
   return Math.max(128, Math.ceil(height / 64) * 64);
 }
 
+/** 端游黄金游戏逻辑视野（16:9，1080p 下精确 2.0× 高清缩放）：人物大而清晰、地板宽阔、底部 HUD 仅占 ~10% 不挡实战 */
+const GAMEPLAY_TARGET_WIDTH = 960;
+const GAMEPLAY_TARGET_HEIGHT = 540;
+
+/**
+ * 边缘触发推屏镜头（告别强制居中防头晕）：
+ * - 人物在视口中央安全区自由左右走位、连招、后跳时，镜头完全静止不晃动；
+ * - 仅当人物走到靠近视口左/右边缘（edgeMarginRatio，默认 18%）继续移动时，按移动距离 1:1 推出新场景。
+ */
+export function edgePushScrollX(
+  currentScrollX: number,
+  heroX: number,
+  viewWidth: number,
+  worldWidth: number,
+  edgeMarginRatio = 0.18,
+): number {
+  const maxScroll = Math.max(0, worldWidth - viewWidth);
+  if (maxScroll <= 0) return 0;
+  const clamped = Phaser.Math.Clamp(currentScrollX, 0, maxScroll);
+  const margin = Math.min(viewWidth * edgeMarginRatio, viewWidth * 0.35);
+  const leftEdge = clamped + margin;
+  const rightEdge = clamped + viewWidth - margin;
+  if (heroX < leftEdge) return Phaser.Math.Clamp(heroX - margin, 0, maxScroll);
+  if (heroX > rightEdge) return Phaser.Math.Clamp(heroX - (viewWidth - margin), 0, maxScroll);
+  return clamped;
+}
+
 export function applyGameplayZoom(scene: Phaser.Scene): void {
   // 左上角作镜头原点，让地面、固定视差层和交互区共用同一套世界坐标。
   const { width, height } = scene.scale;
-  const zoom = Math.max(1, Math.min(1.25, width / 520, height / 440));
+  const zoom = Math.max(1, Math.min(2.6, width / GAMEPLAY_TARGET_WIDTH, height / GAMEPLAY_TARGET_HEIGHT));
   const camera = scene.cameras.main;
   camera.setOrigin(0, 0);
   if (camera.zoom === zoom) return;
@@ -167,9 +198,18 @@ export class PixelStage {
     return (this.artFloor ?? this.floor).y;
   }
 
+  /** 底部 HUD 在当前逻辑坐标系下占用的高度（用于让可走地板底缘自然落在 HUD 上沿） */
+  get hudLogicalHeight(): number {
+    const px = this.spec.hudBottomPx ?? 0;
+    if (px <= 0) return 0;
+    const zoom = Math.max(1, this.scene.cameras.main.zoom);
+    return Math.round(px / zoom);
+  }
+
   private computeGroundY(viewHeight: number): number {
-    const front = this.spec.depth + 60;
-    return Math.round(Math.max(this.spec.wallHeight * 0.6, Math.min(viewHeight * 0.72, viewHeight - front - 12)));
+    // 为底部 HUD 留出专属垫底地板带，让人物走到 maxY 时脚底刚好落在 HUD 上沿，既全地板可走又不被血条技能栏遮挡
+    const front = this.spec.depth + Math.max(8, this.hudLogicalHeight);
+    return Math.round(Math.max(this.spec.wallHeight * 0.6, Math.min(viewHeight * 0.72, viewHeight - front)));
   }
 
   // ---------- 纹理键 ----------
@@ -256,7 +296,12 @@ export class PixelStage {
       // 列车每间只有一幅全景。铺满可视区域，视差移动只使用画面两侧的余量。
       // 领主镜头横移时，地板跟随人物，远景按视差移动，避免露出重复的贴图边缘。
       const extra = focusX > 0 ? this.cameraTravel : 0;
-      const backdropScale = train ? Math.max((width + extra * .35) / backdrop.width, groundY / backdrop.height) : 1;
+      // 非列车背景墙（如修炼道场/城镇 512px）在紧凑端游视野下按比例贴合 groundY，完整保留灯笼/旗帜/屋顶不裁头也不露废天空
+      const backdropScale = train
+        ? Math.max((width + extra * .35) / backdrop.width, groundY / backdrop.height)
+        : backdrop.height > groundY * 1.12
+          ? Math.max(0.58, (groundY + 16) / backdrop.height)
+          : 1;
       const backdropH = Math.ceil(backdrop.height * backdropScale);
       const floorScale = train ? Math.max(1, (width + extra) / floor.width) : 1;
       this.backdropTravel = Math.max(0, Math.floor(backdrop.width - width / backdropScale));
@@ -264,7 +309,7 @@ export class PixelStage {
       const town = this.theme.id === 'town';
       const backdropTop = groundY - backdropH;
       const visibleFloor = Math.max(0, height - groundY);
-      const floorHeight = town || train && !this.theme.id.startsWith('ghost-train') ? visibleFloor : Math.min(visibleFloor, floorSrcH);
+      const floorHeight = town || train || visibleFloor <= floorSrcH + 80 ? visibleFloor : Math.min(visibleFloor, floorSrcH);
       this.artBackdrop.setTileScale(backdropScale, backdropH / backdrop.height).setSize(width, backdropH).setPosition(0, backdropTop);
       if (this.townSky) {
         const sourceHeight = this.scene.textures.get(TOWN_SKY_KEY).getSourceImage().height;

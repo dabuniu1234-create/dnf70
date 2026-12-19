@@ -52,6 +52,8 @@ export interface SkillTreeState {
   maxSp: number;
   levels: Record<string, number>;
   cmdLocked: Record<string, boolean>;
+  /** 图内技能连发开关 {skillId: true}（勾选后按住按键 = 每秒敲击 4 次，全职业通用） */
+  autoFire: Record<string, boolean>;
   slots: string[];
 }
 
@@ -372,6 +374,7 @@ export function createInitialSkillTree(characterId: CharacterId, initialSlots?: 
     maxSp,
     levels,
     cmdLocked: {},
+    autoFire: {},
     slots: slotList.slice(0, SLOT_COUNT),
   };
 }
@@ -472,6 +475,35 @@ export function toggleCommandLock(state: SkillTreeState, skillId: string): { loc
     locked: next,
     message: `${node.name}：${next ? '指令已锁定（仅限快捷栏施放）' : '指令已解锁'}`,
   };
+}
+
+/** 规范化技能 ID 用于连发匹配（剥离剑魂 @weapon 后缀与狂战士双刀 _kb 后缀，普攻 2..4 式归并至 _basic_1） */
+export function canonicalAutoFireSkillId(skillId: string): string {
+  const withoutWeapon = skillId.includes('@') ? skillId.slice(0, skillId.indexOf('@')) : skillId;
+  const withoutKb = withoutWeapon.endsWith('_kb') ? withoutWeapon.slice(0, -3) : withoutWeapon;
+  if (/^.+_basic_[234]$/.test(withoutKb)) return withoutKb.slice(0, -1) + '1';
+  return withoutKb;
+}
+
+/** 切换某技能的图内连发开关（全职业通用；按住键位 = 每秒敲击 4 次键盘） */
+export function toggleSkillAutoFire(state: SkillTreeState, skillId: string): { enabled: boolean; message: string } {
+  const canonical = canonicalAutoFireSkillId(skillId);
+  const node = skillCatalogFor(state.characterId).find((n) => n.id === canonical);
+  if (!node) return { enabled: false, message: '未找到技能' };
+  if (node.isPassive) return { enabled: false, message: '被动技能无需开启连发' };
+  const next = !state.autoFire[canonical];
+  if (next) state.autoFire[canonical] = true;
+  else delete state.autoFire[canonical];
+  return {
+    enabled: next,
+    message: `${node.name}：${next ? '已开启图内连发（按住 = 4次/秒）' : '已关闭图内连发'}`,
+  };
+}
+
+/** 查询某技能是否开启了图内连发 */
+export function isSkillAutoFireEnabled(state: Pick<SkillTreeState, 'autoFire'>, skillId: string): boolean {
+  if (!skillId) return false;
+  return Boolean(state.autoFire[canonicalAutoFireSkillId(skillId)]);
 }
 
 export function placeSkillInSlot(state: SkillTreeState, slotIndex: number, skillId: string, fromSlot?: number): { ok: boolean; message: string } {

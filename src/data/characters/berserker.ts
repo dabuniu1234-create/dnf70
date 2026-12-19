@@ -241,9 +241,9 @@ export const BERSERKER_BUFFS: readonly BuffDef[] = [
     maxStacks: 1,
     stackMode: 'refresh',
     effects: {},
-    dotIntervalTicks: 30,
-    dotDamage: 15,
-    source: '重构规格 §2.3：出血 5s 每 0.5s 一跳 15（原 85 口径 2532，同步折算至 Boss 10,000 血）',
+    dotIntervalTicks: 60,
+    dotDamage: 10,
+    source: '重构规格：狂战士全技能与普攻命中必触发，持续 5s、每秒 1 跳低伤害流血（10/跳），可稳定触发屠戮之刃等出血增伤特效',
   },
   {
     id: BZ_BUFF.bleedYuxue,
@@ -464,11 +464,9 @@ export const BERSERKER_HIT_TABLES: Readonly<Record<string, readonly (Partial<Hit
     { damageFlat: 6.8791, hitstopTicks: 3, hitstunTicks: 22, launchHeight: 64, knockbackDistance: 32 },
     { damageFlat: 8.9431, hitstopTicks: 5, hitstunTicks: 26, launchHeight: 82, knockbackDistance: 100, knockdownTicks: 45, superArmorBreak: 160 },
   ],
-  // 血魔·弑天：突进拖拽 5 段（4.6335 × 5）→ 血气大爆炸（30.1205，强浮空 115）→ 眩晕血球（1.5445，眩晕 2s）
+  // 血魔·弑天：化身血魔扑咬前冲 5 段卷怪（3.40 × 5，全 Y 轴汇聚）→ 落地 1.5 秒 30 段高频核爆（29×1.05 + 末段 6.55 浮空眩晕）
   [BZ.xuemoShitian]: [
-    ...Array.from({ length: 5 }, () => ({ damageFlat: 4.6335, grabTicks: 12, hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 })),
-    { damageFlat: 30.1205, hitstopTicks: 12, hitstunTicks: 30, launchHeight: 115, knockbackDistance: 80, superArmorBreak: 200 },
-    { damageFlat: 1.5445, debuffId: BZ_BUFF.stun, hitstopTicks: 6, hitstunTicks: 120, knockbackDistance: 120, knockdownTicks: 40 },
+    ...Array.from({ length: 5 }, () => ({ damageFlat: 3.4, hitstopTicks: 0, hitstunTicks: 22, knockbackDistance: 0, superArmorBreak: 80 })),
   ],
 };
 
@@ -480,30 +478,59 @@ export const BERSERKER_NUMBERS = {
   shixue: { vsBleed: { [BZ.nuqi]: 15.2, [BZ.dabeng]: 26.8, [BZ.xuejian]: 37 } as Readonly<Record<string, number>>, daxiMaxAbsorb: 6 },
   /** 噬魂之手：抓取 6.5197（对出血 7.8256）+ 喷发 9.3207 */
   shihun: { grabFlat: 6.5197, grabFlatVsBleed: 7.8256, burstFlat: 9.3207 },
-  /** 灭魂之手：吸取 1.8897 × 5（对出血 2.8328）+ 喷发 9.4416 × 3 */
-  miehun: { absorbFlat: 1.8897, absorbFlatVsBleed: 2.8328, burstFlat: 9.4416, absorbHits: 5, burstHits: 3 },
+  /** 灭魂之手：吸取 5 段 1.8897（对出血 2.8328）+ 向前持续 1.3 秒黑墨白浪爆焰喷发 13 段（12×1.6600 + 末段 3.8500） */
+  miehun: {
+    absorbFlat: 1.8897,
+    absorbFlatVsBleed: 2.8328,
+    absorbHits: 5,
+    burstFlat: 9.4416,
+    burstHits: 3,
+    sprayFrame: 26,
+    sprayFlat: 1.66,
+    sprayFinalFlat: 3.85,
+    sprayHits: 13,
+    sprayTicks: 78,
+    sprayInterval: 6,
+    sprayOffset: 155,
+    sprayRadius: 185,
+  },
   /** 嗜魂封魔斩：吸附 5 段每段 0.1030%；斩击 3.9869%（0 吸）~ 11.7257%（满吸） */
   daxi: { basePct: 3.9869, maxPct: 11.7257, maxAbsorb: 8, absorbPct: 0.103, absorbHits: 5 },
-  /** 血气之刃：必爆区域伤害 30.8236（无论是否碰到目标均触发） */
+  /** 血气之刃：必爆区域伤害 30.8236（无论是否碰到目标均触发，与视觉血焰爆团 1:1 对齐） */
   xuejian: {
     explodeFlat: 30.8236,
-    explodeRadius: 130,
-    explodeOffset: 60,
+    explodeRadius: 210,
+    explodeOffset: 95,
     /** 第 2 段刺击完成后自动引爆的帧（startup 5 + hitInterval 6 + active 3 = 14） */
     autoExplodeFrame: 14,
   },
-  /** 血气爆发（70EX）：统一完整 20 段喷发 1.8402 + 第 21 段终结冲击波 8.2796 */
-  xueqiBaofa: { pulseFlat: 1.8402, finalFlat: 8.2796, totalPulses: 21 },
-  /** 魔狱血刹（一觉）：一段开域冲击 10.2354 + 二段脱手砸剑 8 段穿刺 2.5588 + 终结血爆 20.4707 */
+  /** 血气爆发（70EX）：持续 5 秒每秒 6 次（29 段高速喷发 1.2100 + 第 30 段终结冲击波 8.2796，总伤害守恒 Boss 3.70%） */
+  xueqiBaofa: { pulseFlat: 1.21, finalFlat: 8.2796, totalPulses: 30 },
+  /** 魔狱血刹（一觉）：一段开域冲击 10.2354 + 二段砸向前方圆形区域 5 秒每秒 10 次暗红岩浆（49×0.6600 + 终结爆 9.0000） */
   moyu: {
     specialBleedBuffId: BZ_BUFF.bleedSpecial,
     openFlat: 10.2354,
-    finisherPierceFlat: 2.5588,
-    finisherPierceHits: 8,
-    finisherExplodeFlat: 20.4707,
-    finisherRadius: 185,
-    finisherOffset: 90,
-    finisherIntervalTicks: 5,
+    finisherPierceFlat: 0.66,
+    finisherPierceHits: 49,
+    finisherExplodeFlat: 9.0,
+    finisherRadius: 260,
+    finisherOffset: 140,
+    finisherIntervalTicks: 6,
+    /** 二段岩浆对非霸体目标浮空高度上限（严格对齐全局 2.5 倍人物身高上限 ≤ 140px） */
+    finisherMaxLaunchZ: 135,
+  },
+  /** 血魔·弑天（85 二觉）：化身血魔扑咬全 Y 轴聚怪 5 段（3.40 × 5）+ 落地 1.5 秒 30 段高频全屏核爆（半径 680px，总伤守恒 4.50%） */
+  xuemo: {
+    dashHits: 5,
+    dashFlat: 3.4,
+    nukeFrame: 32,
+    nukeHits: 30,
+    nukeTicks: 90,
+    nukeInterval: 3,
+    nukeRadius: 680,
+    nukeOffset: 42,
+    nukePulseFlat: 1.05,
+    nukeFinalFlat: 6.55,
   },
   /** 浴血之怒：对出血目标 +15%；HP 每降 1% 攻击 +1.5% */
   yuxue: { vsBleedPct: 15, pctPerHpLost: 1.5 },
@@ -543,7 +570,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     dash: { distance: 16, frames: 4 },
     scaleWithAspd: true,
     hit: { damagePercent: 0.4649, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 8 },
-    range: { reach: 58, depth: 44, z0: 0, z1: 64, offset: -12 },
+    range: { reach: 96, depth: 72, z0: 0, z1: 115, offset: -24 },
     comboNext: BZ.basic2,
     airOk: true,
     source: '重构规格 §2.2 双刀普攻·一式（0.4649% + 汲血 0.6000，攻速挂钩）',
@@ -558,7 +585,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     dash: { distance: 16, frames: 4 },
     scaleWithAspd: true,
     hit: { damagePercent: 0.5036, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 12, knockbackDistance: 8 },
-    range: { reach: 58, depth: 44, z0: 0, z1: 64, offset: -12 },
+    range: { reach: 96, depth: 72, z0: 0, z1: 115, offset: -24 },
     comboNext: BZ.basic3,
     airOk: true,
     source: '重构规格 §2.2 双刀普攻·二式（0.5036% + 汲血 0.6000，攻速挂钩）',
@@ -573,7 +600,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     dash: { distance: 16, frames: 4 },
     scaleWithAspd: true,
     hit: { damagePercent: 0.5424, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 12 },
-    range: { reach: 62, depth: 44, z0: 0, z1: 64, offset: -12 },
+    range: { reach: 108, depth: 72, z0: 0, z1: 115, offset: -24 },
     comboNext: BZ.basic4,
     airOk: true,
     source: '重构规格 §2.2 双刀普攻·三式（0.5424% + 汲血 0.6000，攻速挂钩）',
@@ -587,7 +614,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     mpCost: 0,
     scaleWithAspd: true,
     hit: { damagePercent: 0.7748, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 70 },
-    range: { reach: 68, depth: 46, z0: 0, z1: 70, offset: -12 },
+    range: { reach: 120, depth: 80, z0: 0, z1: 125, offset: -24 },
     airOk: true,
     source: '重构规格 §2.2 双刀普攻·四式（0.7748% + 汲血 0.6000，攻速挂钩）',
   },
@@ -602,7 +629,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     mpCost: 15,
     superArmorTicks: 8,
     hit: { damagePercent: 0.7976, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 22, knockbackDistance: 20, launchHeight: 95, knockdownTicks: 40 },
-    range: { reach: 58, depth: 44, z0: 0, z1: 84 },
+    range: { reach: 92, depth: 76, z0: 0, z1: 140, offset: -24 },
     source: '重构规格 §2.2 鬼剑士共通 上挑（文档 cb_uppercut，Z 键，起手短霸体 + 高浮空 95）',
   },
   {
@@ -615,7 +642,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     dash: { distance: 125, frames: 14 },
     scaleWithAspd: true,
     hit: { damagePercent: 0.3646, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 20 },
-    range: { reach: 104, depth: 56, z0: 0, z1: 68, offset: -36 },
+    range: { reach: 130, depth: 92, z0: 0, z1: 120, offset: -40 },
     source: '重构规格 §2.2 鬼剑士共通 三段斩（狂战士严格上限 3 段前冲，支持方向键转向/按住连发，3×[0.3646%+汲血0.4874]，CD 4s）',
   },
   {
@@ -626,7 +653,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 4 * S,
     mpCost: 25,
     hit: { damagePercent: 0.7976, damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 45, launchHeight: 60, knockdownTicks: 30 },
-    range: { reach: 96, depth: 76, z0: 0, z1: 80, offset: -20 },
+    range: { reach: 150, depth: 120, z0: 0, z1: 140, offset: -48 },
     airOk: true,
     source: '重构规格 §2.2 鬼剑士共通 银光落刃（文档 cb_silver，0.7976% + 汲血 1.2185，CD 4s 空中可用）',
   },
@@ -634,12 +661,12 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     id: BZ.backstep,
     name: '后跳',
     type: 'dash',
-    frame: { startup: 2, active: 27, recovery: 11, cancelFrom: 32, cancelInto: ['attack', 'skill', 'jump'] },
+    frame: { startup: 2, active: 21, recovery: 9, cancelFrom: 25, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
-    dash: { distance: -90, frames: 28 },
-    invulnerableTicks: 20,
-    source: '重构规格 §1.2 鬼剑士共通 后跳（真实抛物线向后蹦 1.5 身位 = 90px，约 0.67s 演出，起跳无敌 0.33s）',
+    dash: { distance: -90, frames: 22, hopTicks: 23 },
+    invulnerableTicks: 16,
+    source: '重构规格 §1.2 全职业统一后跳（真实抛物线跳跃+后移 90px，提速 1/4 后总演出 32 帧 ≈ 0.53s）',
   },
   {
     id: BZ.block,
@@ -663,8 +690,8 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     dash: { distance: 40, frames: 10 },
     superArmorTicks: 18,
     hit: { damagePercent: 0.2613, damageFlat: 4.7044, damageType: 'fixed', hitstopTicks: 6, hitstunTicks: 20, knockbackDistance: 20, superArmorBreak: 60, ...bleed },
-    // 落地血气旺盛大范围血红冲击波：向身后略偏移确保贴脸目标必中
-    range: { reach: 165, depth: 135, z0: 0, z1: 86, offset: -55 },
+    // 落地血气旺盛大范围血红冲击波：与 160px 半径裂坑和血焰视觉 1:1 对齐
+    range: { reach: 240, depth: 185, z0: 0, z1: 160, offset: -80 },
     source: '重构规格 §2.2/§3.1 崩山击（CD 3s，霸体跳砸炸开血气，2×[0.2613%+4.7044+汲血0.60]，出血 + 倒地）',
   },
 
@@ -677,7 +704,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 5 * S,
     mpCost: 25,
     hit: { damagePercent: 0.3747, damageType: 'physical', hitstopTicks: 3, hitstunTicks: 14, knockbackDistance: 12 },
-    range: { reach: 76, depth: 54, z0: 0, z1: 72 },
+    range: { reach: 130, depth: 96, z0: 0, z1: 130, offset: -30 },
     source: '重构规格 §2.2 十字斩（CD 5s/双刀 3.5s，3 段总 100 伤害，按住追加第 3 下出血）',
   },
 
@@ -692,22 +719,22 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     superArmorTicks: 60,
     invulnerableTicks: 60,
     hit: { damageFlat: 6.5197, damageType: 'fixed', hitstopTicks: 5, hitstunTicks: 22, knockbackDistance: 0, grabTicks: 36, superArmorBreak: 80 },
-    range: { reach: 82, depth: 54, z0: 0, z1: 84 },
+    range: { reach: 120, depth: 90, z0: 0, z1: 140, offset: -30 },
     source: '重构规格 §2.2/§3.1 噬魂之手（释放即进冷却、固定 CD 3.5s，无论是否抓到均完整执行 + 1s 无敌，总 130 伤害 + 力量 379）',
   },
 
-  // —— 怒气爆发：基础 CD 10s（双刀 8.0s），释放后 1 秒高速喷发 15 次（每 4 帧 1 段），温和浮空不顶飞（2.60% = 260 伤害） ——
+  // —— 怒气爆发：基础 CD 10s（双刀 8.0s），效果加快 1/3（0.75 秒极速喷发 15 次，每 3 帧 1 段），温和浮空不顶飞（2.60% = 260 伤害） ——
   {
     id: BZ.nuqi,
     name: '怒气爆发',
     type: 'area',
-    frame: { startup: 8, active: 2, recovery: 18, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
+    frame: { startup: 6, active: 2, recovery: 14, cancelFrom: 11, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 10 * S,
     mpCost: 40,
-    area: { radius: 165, ticks: 60, hitInterval: 4, z0: 0, z1: 150 },
+    area: { radius: 235, ticks: 45, hitInterval: 3, z0: 0, z1: 260 },
     hit: { damageFlat: 2.0366, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 14, launchHeight: 0, knockbackDistance: 2, superArmorBreak: 40 },
-    superArmorTicks: 30,
-    source: '重构规格 §2.2/§3.2 怒气爆发（1 秒高速喷发 15 次：首段 3.1680 温和浮空 48 + 14×2.0366 零顿帧高频喷发，总 260 伤害）',
+    superArmorTicks: 24,
+    source: '重构规格 §2.2/§3.2 怒气爆发（提速 1/3：0.75 秒极速喷发 15 次，首段 3.1680 温和浮空 48 + 14×2.0366 零顿帧高频喷发，总 260 伤害）',
   },
 
   // —— 嗜魂封魔斩（大吸）：霸体向心强吸 5 段 + 血红大横斩，支持提前斩出（2.40% = 240 伤害） ——
@@ -719,7 +746,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     cooldownTicks: 20 * S,
     mpCost: 60,
     hit: { damagePercent: 0.103, damageType: 'physical', hitstopTicks: 2, hitstunTicks: 14, knockbackDistance: 0, grabTicks: 60, superArmorBreak: 80, ...bleed },
-    range: { reach: 180, depth: 136, z0: 0, z1: 120 },
+    range: { reach: 300, depth: 185, z0: 0, z1: 180, offset: -36 },
     superArmorTicks: 330,
     source: '重构规格 §2.2/§3.1 嗜魂封魔斩（5×0.1030% 吸附聚怪 + 3.9869%~11.7257% 斩击，支持提前斩出）',
   },
@@ -735,7 +762,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     dash: { distance: 60, frames: 12 },
     superArmorTicks: 24,
     hit: { damageFlat: 2.8656, damageType: 'fixed', hitstopTicks: 4, hitstunTicks: 18, knockbackDistance: 15 },
-    range: { reach: 96, depth: 62, z0: 0, z1: 90, offset: -36 },
+    range: { reach: 220, depth: 130, z0: 0, z1: 160, offset: -40 },
     source: '重构规格 §2.2/§3.1 血气之刃（刺击 2×2.8656 + 无条件必爆 30.8236，总 300 伤害）',
   },
 
@@ -760,10 +787,10 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
       knockdownTicks: 45,
       superArmorBreak: 160,
     },
-    // 前跳 60px 后覆盖起跳贴身与落点前方，确保近身与前方敌人都吃到拍地板高浮空
-    range: { reach: 160, depth: 140, z0: 0, z1: 110, offset: -55 },
-    area: { radius: 210, ticks: 60, hitInterval: 5, z0: 0, z1: 155 },
-    source: '重构规格 §2.2/§3.1 崩山裂地斩（前跳 60px / 拍地后 1 秒高频喷发 12 波岩浆再站起身 / 落地至起身全程无敌，总 390 伤害）',
+    // 拍击人物前方圆形区域（圆心前方 140px、半径 280px），近战拍地与岩浆区域 1:1 覆盖视觉裂坑范围
+    range: { reach: 420, depth: 260, z0: 0, z1: 220, offset: -60 },
+    area: { radius: 280, offset: 140, ticks: 60, hitInterval: 5, z0: 0, z1: 240 },
+    source: '重构规格 §2.2/§3.1 崩山裂地斩（前跳 60px 拍击前方圆形区域 / 岩浆范围扩大 1/3 至半径 280px、圆心前方 140px / 1 秒 12 波岩浆再站起，总 390 伤害）',
   },
 
   // —— Buff / 生存主动（暴走/双刀/嗜血改为常驻页外；死亡抗拒留血气页 8 槽） ——
@@ -821,24 +848,24 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     selfBuffId: BZ_BUFF.moyuXuesha,
     superArmorTicks: 30,
     hit: { damageFlat: 10.2354, damageType: 'fixed', hitstopTicks: 4, hitstunTicks: 20, launchHeight: 55, knockbackDistance: 20, superArmorBreak: 100 },
-    range: { reach: 150, depth: 110, z0: 0, z1: 110, offset: -35 },
+    range: { reach: 220, depth: 160, z0: 0, z1: 180, offset: -110 },
     source: '重构规格 §2.2/§3.1 魔狱血刹（一段开 65s 血域 + 冲击 10.2354；二段脱手砸剑 8×2.5588 + 20.4707，总 420 伤害）',
   },
-  // 灭魂之手（60EX）：无论是否抓到均完整执行 + 1s 无敌（3.10% = 310 伤害）
+  // 灭魂之手（60EX）：抓头吸取 5 段后持续向前喷发 1.3 秒黑墨白浪爆焰（13 段），完整执行 + 1s 无敌 + 全程霸体（3.10% = 310 伤害）
   {
     id: BZ.miehunZhishou,
     name: '灭魂之手',
     type: 'grab',
-    frame: { startup: 5, active: 2, recovery: 18, hits: 8, hitInterval: 7, cancelFrom: 58, cancelInto: ['skill', 'jump'] },
+    frame: { startup: 5, active: 2, recovery: 84, hits: 5, hitInterval: 4, cancelFrom: 103, cancelInto: ['skill', 'jump'] },
     cooldownTicks: 18 * S,
     mpCost: 60,
-    superArmorTicks: 60,
+    superArmorTicks: 108,
     invulnerableTicks: 60,
-    hit: { damageFlat: 1.8897, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 20, knockbackDistance: 0, grabTicks: 40, superArmorBreak: 80 },
-    range: { reach: 88, depth: 60, z0: 0, z1: 94 },
-    source: '重构规格 §2.2/§3.1 灭魂之手（吸取 5×1.8897 + 喷发 3×9.4416，完整执行 + 1s 无敌，总 310 伤害）',
+    hit: { damageFlat: 1.8897, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 20, knockbackDistance: 0, grabTicks: 24, superArmorBreak: 80 },
+    range: { reach: 125, depth: 96, z0: 0, z1: 140, offset: -30 },
+    source: '重构规格 §2.2/§3.1 灭魂之手（吸取 5×1.8897 + 向前持续 1.3 秒黑墨白浪爆焰喷发 13 段，完整执行 + 1s 无敌，总 310 伤害）',
   },
-  // 血气爆发（70EX，大怒气）：1 秒 4 次持续 5 秒（20 段喷发）+ 第 21 段终结冲击波，温和浮空不顶飞（3.70% = 370 伤害）
+  // 血气爆发（70EX，大怒气）：持续 5 秒每秒 6 次（29 段喷发 + 第 30 段终结冲击波），温和浮空不顶飞（3.70% = 370 伤害）
   {
     id: BZ.xueqiBaofa,
     name: '血气爆发',
@@ -846,12 +873,12 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     frame: { startup: 8, active: 2, recovery: 18, cancelFrom: 14, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 25 * S,
     mpCost: 80,
-    area: { radius: 195, ticks: 21 * 15, hitInterval: 15, z0: 0, z1: 165 },
-    hit: { damageFlat: 1.8402, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 18, launchHeight: 0, knockbackDistance: 2 },
+    area: { radius: 265, ticks: 300, hitInterval: 10, z0: 0, z1: 280 },
+    hit: { damageFlat: 1.21, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 18, launchHeight: 0, knockbackDistance: 2 },
     superArmorTicks: 30,
-    source: '重构规格 §2.2 血气爆发（1 秒 4 次持续 5 秒：20×1.8402 温和托浮 + 8.2796 终结冲击波，总 370 伤害）',
+    source: '重构规格 §2.2 血气爆发（持续 5 秒每秒 6 次：29×1.2691 温和托浮 + 8.2796 终结冲击波，总 370 伤害）',
   },
-  // 浴血之怒（75 二觉）：以自身为中心全屏级超范围单段血气核爆（半径 460px，原版 3.3 倍，满血扣 10% 后精准 310 = 3.10%）
+  // 浴血之怒（75 二觉）：以自身为中心全屏级超范围单段血气核爆（范围再加大 50% 至半径 690px，满血扣 10% 后精准 310 = 3.10%）
   {
     id: BZ.yuxueZhinu,
     name: '浴血之怒',
@@ -859,7 +886,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     frame: { startup: 10, active: 2, recovery: 18, cancelFrom: 20, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 25 * S,
     mpCost: 100,
-    area: { radius: 460, ticks: 1, hitInterval: 1, z0: 0, z1: 220, followCaster: true, hitOncePerTarget: true },
+    area: { radius: 690, ticks: 4, hitInterval: 1, z0: 0, z1: 260, followCaster: true, hitOncePerTarget: true },
     hit: {
       damageFlat: 32.8463,
       damageType: 'fixed',
@@ -889,20 +916,21 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     hit: { damageFlat: 1.7195, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 16, knockbackDistance: 0 },
     source: '重构规格 §2.2 魔煞血陨（高空血陨砸地 12×1.7195 高频压制 + 6.1910/6.8791/8.9431，总 350 伤害，蓄力 +45%）',
   },
-  // 血魔·弑天（85 二觉）：化身血魔突进 320px 拖拽 5 段 + 血气大爆炸 + 眩晕血球（基础 4.50% = 450 伤害，蓄力 +10%）
+  // 血魔·弑天（85 二觉）：化身原版血魔巨兽向前扑咬 360px 卷带路径全 Y 轴敌人至落点 → 落地 1.5 秒 30 段全屏核爆（半径 680px，总伤 ~450 = 4.50%，蓄力 +10%）
   {
     id: BZ.xuemoShitian,
     name: '血魔·弑天',
     type: 'dash',
-    frame: { startup: 10, active: 2, recovery: 26, hits: 7, hitInterval: 9, cancelFrom: 20, cancelInto: ['jump'] },
+    frame: { startup: 4, active: 2, recovery: 96, hits: 5, hitInterval: 5, cancelFrom: 118, cancelInto: ['jump'] },
     cooldownTicks: 150 * S,
     mpCost: 300,
-    dash: { distance: 320, frames: 30 },
+    dash: { distance: 360, frames: 28 },
     charge: { maxTicks: 90, damageBonusPctPerTick: 10 / 90 },
-    superArmorTicks: 110,
-    hit: { damageFlat: 4.6335, damageType: 'fixed', hitstopTicks: 3, hitstunTicks: 16, knockbackDistance: 0 },
-    range: { reach: 180, depth: 66, z0: 0, z1: 100, offset: -90 },
-    source: '重构规格 §2.2 血魔·弑天（5×4.6335 + 30.1205 + 1.5445，总 450 伤害，蓄力 +10%）',
+    superArmorTicks: 132,
+    invulnerableTicks: 132,
+    hit: { damageFlat: 3.4, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 22, knockbackDistance: 0, superArmorBreak: 80 },
+    range: { reach: 260, depth: 320, z0: 0, z1: 220, offset: -110 },
+    source: '重构规格 §2.2 血魔·弑天（血魔扑咬全 Y 轴卷怪 5×3.40 + 落地 1.5s 30 段半径 680px 全屏核爆 29×1.05 + 6.55 终结眩晕，总伤 ~450，蓄力 +10%）',
   },
 ];
 

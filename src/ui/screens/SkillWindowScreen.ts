@@ -16,6 +16,7 @@ import {
   canSkillUp,
   clearSkillSlot,
   createInitialSkillTree,
+  isSkillAutoFireEnabled,
   placeSkillInSlot,
   resetSkillTree,
   skillAutoLearn,
@@ -24,6 +25,7 @@ import {
   skillLevelStatsText,
   skillUp,
   toggleCommandLock,
+  toggleSkillAutoFire,
   type SkillCategoryTab,
   type SkillNode,
   type SkillTreeState,
@@ -200,8 +202,21 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
           });
         }
         cell.appendChild(img);
+        if (isSkillAutoFireEnabled(tree, row.id)) {
+          cell.appendChild(el('span', 'skillwin-slot-autofire', '连'));
+        }
       }
       cell.appendChild(el('span', 'skillwin-slot-name', row?.name ?? (slot === 0 ? '普攻' : '')));
+
+      if (slot === 0 && row) {
+        cell.addEventListener('click', () => {
+          const basicNode = catalog.find((n) => n.isBasic);
+          if (!basicNode) return;
+          activeTab = basicNode.tab;
+          selectedId = basicNode.id;
+          renderDynamic();
+        });
+      }
 
       if (slot > 0) {
         cell.addEventListener('dragover', (ev) => {
@@ -248,6 +263,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
     const lv = tree.levels[node.id] ?? 0;
     const isSel = node.id === selectedId;
     const isLockedCmd = !!tree.cmdLocked[node.id];
+    const isAutoFire = !node.isPassive && isSkillAutoFireEnabled(tree, node.id);
     const upCheck = canSkillUp(tree, node);
     const canDown = lv > node.minLv;
 
@@ -267,6 +283,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
     iconBox.appendChild(img);
     if (node.isPassive) iconBox.appendChild(el('span', 'skillwin-tag-pas', '被动'));
     if (isLockedCmd) iconBox.appendChild(el('span', 'skillwin-tag-lock', '锁'));
+    if (isAutoFire) iconBox.appendChild(el('span', 'skillwin-tag-autofire', '连'));
 
     const info = el('div', 'skillwin-card-info');
     info.appendChild(el('strong', 'skillwin-card-name', node.name));
@@ -362,6 +379,24 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
       container.appendChild(nextSec);
     } else {
       container.appendChild(el('p', 'skillwin-max-note', '★ 已满级'));
+    }
+
+    if (!node.isPassive) {
+      const autoOn = isSkillAutoFireEnabled(tree, node.id);
+      const afLabel = document.createElement('label');
+      afLabel.className = `skillwin-autofire-toggle${autoOn ? ' is-on' : ''}`;
+      afLabel.dataset.action = 'toggle-autofire';
+      const afInput = document.createElement('input');
+      afInput.type = 'checkbox';
+      afInput.checked = autoOn;
+      afInput.addEventListener('change', () => {
+        notice = toggleSkillAutoFire(tree, node.id).message;
+        options.onChange?.();
+        renderDynamic();
+      });
+      const afText = el('span', 'skillwin-autofire-text', '开启连发（图内按住 = 4次/秒）');
+      afLabel.append(afInput, afText);
+      container.appendChild(afLabel);
     }
 
     const acts = el('div', 'skillwin-detail-acts');

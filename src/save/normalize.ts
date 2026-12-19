@@ -48,8 +48,8 @@ const DIFFICULTY_SET: ReadonlySet<string> = new Set(DUNGEON_DIFFICULTIES);
 export const MAX_FATIGUE = 156;
 
 const TOP_LEVEL_KEYS: ReadonlySet<string> = new Set(['schemaVersion', 'characters', 'items', 'settings', 'meta', '_legacy']);
-const CHARACTER_KEYS: ReadonlySet<string> = new Set(['id', 'classId', 'gender', 'name', 'level', 'exp', 'sp', 'tp', 'stats', 'skillLevels', 'equipment', 'inventory', 'gold', 'materials', 'dungeonRecords', 'fatigue', 'slots', 'keybinds', 'nextUid', 'quests', 'wardrobe', 'commandLocks']);
-const OPTIONAL_CHARACTER_KEYS = new Set(['gender', 'quests', 'wardrobe', 'commandLocks']);
+const CHARACTER_KEYS: ReadonlySet<string> = new Set(['id', 'classId', 'gender', 'name', 'level', 'exp', 'sp', 'tp', 'stats', 'skillLevels', 'equipment', 'inventory', 'gold', 'materials', 'dungeonRecords', 'fatigue', 'slots', 'keybinds', 'nextUid', 'quests', 'wardrobe', 'commandLocks', 'autoFire']);
+const OPTIONAL_CHARACTER_KEYS = new Set(['gender', 'quests', 'wardrobe', 'commandLocks', 'autoFire']);
 const ITEM_KEYS: ReadonlySet<string> = new Set(['uid', 'itemId', 'enhance', 'enhanceCharge', 'amplify', 'redStat', 'enchantId', 'durability', 'count', 'bound']);
 
 function intOf(value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER): number {
@@ -66,9 +66,10 @@ function booleanEntries(value: unknown): Record<string, boolean> {
   return Object.fromEntries(Object.entries(objOf(value)).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
 }
 
-function normalizeCharacterExtras(entry: Record<string, unknown>): Pick<CharacterSave, 'quests' | 'wardrobe' | 'commandLocks'> {
-  const extras: Pick<CharacterSave, 'quests' | 'wardrobe' | 'commandLocks'> = {};
+function normalizeCharacterExtras(entry: Record<string, unknown>): Pick<CharacterSave, 'quests' | 'wardrobe' | 'commandLocks' | 'autoFire'> {
+  const extras: Pick<CharacterSave, 'quests' | 'wardrobe' | 'commandLocks' | 'autoFire'> = {};
   if (isObject(entry.commandLocks)) extras.commandLocks = booleanEntries(entry.commandLocks);
+  if (isObject(entry.autoFire)) extras.autoFire = booleanEntries(entry.autoFire);
   if (isObject(entry.quests)) {
     const active = Object.fromEntries(Object.entries(objOf(entry.quests.active)).flatMap(([id, progress]) => {
       const values = objOf(progress).progress;

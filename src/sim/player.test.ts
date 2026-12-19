@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEventBus, type SimEvents } from './events';
 import { createInputState, endStep, pressCode, readFrame, type Action, type InputFrame } from './input';
-import { DEFAULT_BOUNDS, createPlayer, jumpVelocityFor, stepPlayer } from './player';
+import { DEFAULT_BOUNDS, ROOM, createPlayer, jumpVelocityFor, stepPlayer } from './player';
 import { defaultTuningValues, resolveTuning } from './tuning';
 
 const DT = 1 / 60;
@@ -104,7 +104,7 @@ describe('玩家移动规则', () => {
     const player = createPlayer();
     stepPlayer(player, frame(0, 0, ['attack']), tuning, DT, DEFAULT_BOUNDS, bus);
     expect(attacks).toEqual([1]);
-    expect(player.pos).toEqual({ x: 200, y: 70, z: 0 });
+    expect(player.pos).toEqual({ x: 200, y: Math.round(ROOM.depth / 2), z: 0 });
   });
 
   it('调参立即生效：更大重力 + 更低跳跃 → 更矮的跳', () => {

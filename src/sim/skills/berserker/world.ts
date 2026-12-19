@@ -74,8 +74,6 @@ const DAXI_EARLY_SLASH_MIN_FRAME = 14;
 /** 嗜魂封魔斩范围持续吸附参数（将范围内敌人强控拉向人物手部位置） */
 const DAXI_PULL_REACH = 280;
 const DAXI_PULL_DEPTH = 160;
-/** 后跳空中抛物线滞空帧数（第 1 步蹬地离地，第 2..29 步向后蹦 90px 并于第 29 步精准落地，顶点约 64px） */
-const BZ_BACKSTEP_AIR_TICKS = 29;
 
 type BuffRegistryInput = Iterable<BuffDef> | ReadonlyMap<string, BuffDef> | undefined;
 
@@ -99,10 +97,11 @@ function skippedOutcome(target: CombatEntity): HitOutcome {
 
 export class BerserkerCombatWorld extends CombatWorld {
   private readonly profiles: WeakMap<CombatEntity, BerserkerProfile>;
-  private readonly worldGravity: number;
   readonly persistentBuffsEnabled: boolean;
   /** 三段斩逐段可控方向连放状态（按施放者 id，严格上限 3 段） */
   readonly tripleCombos = new Map<number, BzTripleComboState>();
+  /** 血魔·弑天扑咬期间沿途全 Y 轴卷带并集中到落点的敌人 id 集合（按施放者 id） */
+  private readonly xuemoCarried = new Map<number, Set<number>>();
   private inputDir: { x: -1 | 0 | 1; y: -1 | 0 | 1 } = { x: 0, y: 0 };
   private customAreaSeq = 900_000;
 
@@ -111,7 +110,6 @@ export class BerserkerCombatWorld extends CombatWorld {
     const buffs = mergeBuffRegistry(options.buffs);
     super({ ...options, buffs, damage: options.damage ?? createBerserkerDamage(profiles, options.fallbackDamage) });
     this.profiles = profiles;
-    this.worldGravity = options.tuning.gravity;
     this.persistentBuffsEnabled = options.persistentBuffs ?? true;
   }
 
@@ -210,9 +208,9 @@ export class BerserkerCombatWorld extends CombatWorld {
   // ---------- 手搓 / 专属键施放（不占 14 格技能栏） ----------
 
   /**
-   * 按技能 id 直接施放（供 ↓+Space 魔狱血刹、↑↑+Space 死亡抗拒、左 Ctrl 大吸等手搓/专用键调用，不改变技能栏布局）。
+   * 按技能 id 直接施放（供 ↓+Space 魔狱血刹、↑↑+Space 死亡抗拒、左 Ctrl 大吸、↓+C 后跳等手搓/专用键调用，不改变技能栏布局）。
    */
-  tryCastSkillId(casterId: number, skillId: string): CastAttempt {
+  override tryCastSkillId(casterId: number, skillId: string): CastAttempt {
     const caster = this.get(casterId);
     if (!caster?.skills) return { rejected: 'noSkill', skillId };
     const existingSlot = caster.skills.slots.findIndex((id) => id !== null && baseSkillId(id) === baseSkillId(skillId));
@@ -291,13 +289,132 @@ export class BerserkerCombatWorld extends CombatWorld {
       const outcome = super.applyHit(caster, target, explodeSpec, cast.def, NO_MODIFIERS, chargeBonus, 2, caster.facing);
       if (outcome.missed || outcome.skipped) continue;
       hitCount++;
+      this.applyBuff(target, caster, BZ_BUFF.bleed);
       applyLifesteal(caster, profile, berserkerStats(caster, profile, this.buffs), outcome.damage.amount);
       applyBaozouRage(this, target);
     }
     return hitCount;
   }
 
-  /** 魔狱血刹二段脱手砸剑（巨剑砸地触发暗红熔岩喷发 8 段穿刺 + 终结血爆，进 140s CD） */
+  /** 灭魂之手（60EX）：第 26 帧在人物前方生成持续 1.3 秒（78 tick，13 段）的黑墨白浪喷发判定区域（不浮空，末段前冲 100px） */
+  spawnMiehunSpray(caster: CombatEntity): void {
+    const k = BERSERKER_NUMBERS.miehun;
+    const x = caster.pos.x + caster.facing * k.sprayOffset;
+    const y = caster.pos.y;
+    const area: AreaEffect = {
+      id: this.customAreaSeq++,
+      ownerId: caster.id,
+      skillId: BZ.miehunZhishou,
+      hit: { damageFlat: k.sprayFlat, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 16, launchHeight: 0, knockbackDistance: 0 },
+      mods: NO_MODIFIERS,
+      chargeBonusPct: 0,
+      pos: { x, y, z: caster.pos.z },
+      z0: 0,
+      z1: 110,
+      radius: k.sprayRadius,
+      depthRatio: 0.58,
+      hitOncePerTarget: false,
+      totalTicks: k.sprayTicks,
+      remainingTicks: k.sprayTicks,
+      hitInterval: k.sprayInterval,
+      counter: 0,
+      hitIndex: 0,
+      followCaster: false,
+      hitRegistered: new Map(),
+    };
+    this.areas.push(area);
+  }
+
+  /** 血魔·弑天（85 二觉）：清理卷带聚怪集合 */
+  resetXuemoCarry(casterId: number): void {
+    this.xuemoCarried.delete(casterId);
+  }
+
+  /** 血魔·弑天（85 二觉）：扑咬前冲期间捕获路径全 Y 轴非无敌敌人并强行卷带至血魔落点前方 */
+  tickXuemoCarry(caster: CombatEntity): void {
+    let carried = this.xuemoCarried.get(caster.id);
+    if (!carried) {
+      carried = new Set<number>();
+      this.xuemoCarried.set(caster.id, carried);
+    }
+    const gatherX = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + caster.facing * BERSERKER_NUMBERS.xuemo.nukeOffset));
+    const gatherY = caster.pos.y;
+    for (const target of this.entities) {
+      if (target.team === caster.team || !isAlive(target) || target.invulnerableTicks > 0) continue;
+      const forward = (target.pos.x - caster.pos.x) * caster.facing;
+      // 路径沿途横向 [-90, +190] 且覆盖整条走廊全 Y 轴（不漏任何上下纵深敌人）
+      if (!carried.has(target.id)) {
+        if (forward >= -90 && forward <= 190 && Math.abs(target.pos.y - gatherY) <= 280) {
+          carried.add(target.id);
+        }
+      }
+      if (carried.has(target.id)) {
+        target.pos.x += (gatherX - target.pos.x) * 0.36;
+        target.pos.y += (gatherY - target.pos.y) * 0.36;
+        target.pos.z = Math.max(0, target.pos.z * 0.72);
+        target.vel.x = 0;
+        target.vel.y = 0;
+        target.vel.z = 0;
+        if (!target.superArmor) {
+          target.hitstunTicks = Math.max(target.hitstunTicks, 12);
+          setState(target, 'hit');
+        }
+      }
+    }
+  }
+
+  /** 血魔·弑天（85 二觉）：落地瞬间将全部沿途卷带敌人精准集中到核爆圆心并释放拖拽状态 */
+  settleXuemoCarryToCenter(caster: CombatEntity): void {
+    const carried = this.xuemoCarried.get(caster.id);
+    if (!carried) return;
+    const gatherX = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + caster.facing * BERSERKER_NUMBERS.xuemo.nukeOffset));
+    const gatherY = caster.pos.y;
+    for (const id of carried) {
+      const target = this.get(id);
+      if (!target || !isAlive(target) || target.invulnerableTicks > 0) continue;
+      target.pos.x = gatherX;
+      target.pos.y = gatherY;
+      target.pos.z = 0;
+      target.onGround = true;
+      target.vel.x = 0;
+      target.vel.y = 0;
+      target.vel.z = 0;
+    }
+    this.xuemoCarried.delete(caster.id);
+  }
+
+  /** 血魔·弑天（85 二觉）：落地释放 1.5 秒 30 段高频全屏血红米白核爆（半径 680px，对标浴血之怒） */
+  spawnXuemoNuke(caster: CombatEntity, cast: ActiveCast): void {
+    const k = BERSERKER_NUMBERS.xuemo;
+    const x = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, caster.pos.x + caster.facing * k.nukeOffset));
+    const y = caster.pos.y;
+    const profile = this.profiles.get(caster);
+    if (profile) profile.lastXuemoNuke = { tick: this.tick, x, y };
+    const area: AreaEffect = {
+      id: this.customAreaSeq++,
+      ownerId: caster.id,
+      skillId: BZ.xuemoShitian,
+      hit: { damageFlat: k.nukePulseFlat, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 18, launchHeight: 0, knockbackDistance: 0 },
+      mods: NO_MODIFIERS,
+      chargeBonusPct: this.chargeBonusOf(cast),
+      pos: { x, y, z: 0 },
+      z0: 0,
+      z1: 280,
+      radius: k.nukeRadius,
+      depthRatio: 1,
+      hitOncePerTarget: false,
+      totalTicks: k.nukeTicks,
+      remainingTicks: k.nukeTicks,
+      hitInterval: k.nukeInterval,
+      counter: 0,
+      hitIndex: 0,
+      followCaster: false,
+      hitRegistered: new Map(),
+    };
+    this.areas.push(area);
+  }
+
+  /** 魔狱血刹二段脱手砸剑（巨剑砸向前方圆形区域，5 秒每秒 10 次暗红岩浆 + 浮空控场，进 120s CD） */
   triggerMoyuFinisher(caster: CombatEntity): boolean {
     const profile = this.profiles.get(caster);
     const def = this.skills.get(BZ.moyuXuesha);
@@ -315,12 +432,12 @@ export class BerserkerCombatWorld extends CombatWorld {
       id: this.customAreaSeq++,
       ownerId: caster.id,
       skillId: BZ.moyuXuesha,
-      hit: { damageFlat: k.finisherPierceFlat, damageType: 'fixed', hitstopTicks: 3, hitstunTicks: 16, launchHeight: 50, knockbackDistance: 5 },
+      hit: { damageFlat: k.finisherPierceFlat, damageType: 'fixed', hitstopTicks: 0, hitstunTicks: 14, launchHeight: 58, knockbackDistance: 2 },
       mods: NO_MODIFIERS,
       chargeBonusPct: 0,
       pos: { x, y, z: caster.pos.z },
       z0: 0,
-      z1: 140,
+      z1: 240,
       radius: k.finisherRadius,
       depthRatio: 1,
       hitOncePerTarget: false,
@@ -410,12 +527,24 @@ export class BerserkerCombatWorld extends CombatWorld {
       }
 
       if (slot !== 0) {
-        const cancelOpen = !current || canCancelAt(current.def.frame, current.frame, 'skill');
+        const isInBasic = !!current && baseSkillId(current.skillId).startsWith('bz_basic_');
+        const cancelOpen = !current || isInBasic || canCancelAt(current.def.frame, current.frame, 'skill');
         const def = slotSkillId ? this.skills.get(slotSkillId) : undefined;
         if (cancelOpen && def) {
           const rule = BERSERKER_CAST_RULES[baseSkillId(def.id)];
           if (rule?.maxHpPctToCast !== undefined && hpPctOf(caster) > rule.maxHpPctToCast) return { rejected: 'state', skillId: slotSkillId };
           if (rule?.hpCost && !this.canAfford(caster, rule.hpCost)) return { rejected: 'state', skillId: slotSkillId };
+          // 狂战士在普攻 X 任意帧期间允许立刻柔化取消接任意技能（崩山击 / 大小抓头 / 怒气等），保障无脑猛打击手感
+          if (
+            isInBasic &&
+            !canCancelAt(current.def.frame, current.frame, 'skill') &&
+            (def.cooldownTicks <= 0 || (caster.skills?.remaining(def.id) ?? 0) <= 0) &&
+            caster.mp >= def.mpCost &&
+            (def.airOk || caster.onGround)
+          ) {
+            this.casts.delete(casterId);
+            setState(caster, caster.onGround ? 'idle' : 'jump');
+          }
         }
       }
     }
@@ -424,10 +553,6 @@ export class BerserkerCombatWorld extends CombatWorld {
     const base = baseSkillId(result.skillId);
     const rule = BERSERKER_CAST_RULES[base];
     this.resetHitCounters(profile, base);
-    if (base === BZ.backstep && caster.onGround) {
-      caster.vel.z = ((BZ_BACKSTEP_AIR_TICKS + 1) / 2) * this.worldGravity * (1 / 60);
-      caster.onGround = false;
-    }
     if (base === BZ.daxi) {
       profile.daxiHoldControlled = false;
       profile.daxiHeld = false;
@@ -600,7 +725,8 @@ export class BerserkerCombatWorld extends CombatWorld {
     if (resolvedSpec.grabTicks === 0 && target.grabbedById === attacker.id) target.grabbedById = undefined;
     const outcome = super.applyHit(attacker, target, resolvedSpec, skill, mods, chargeBonusPct, hitIndex, knockDir);
     if (outcome.missed || outcome.skipped) return outcome;
-    // 怒气爆发 / 血气爆发 / 大崩多段岩浆防过度浮空：把目标稳稳托在技能最高点以下，避免越打越高飞出判定框或出屏
+    // 怒气爆发 / 血气爆发 / 大崩多段岩浆 / 魔狱二段 5 秒暗红岩浆防过度浮空：
+    // 魔狱二段对非霸体目标持续浮空控制，且高度严格限制在屏幕高度的 2/3 以下（z ≤ 210）
     if (base === BZ.nuqi || base === BZ.xueqiBaofa) {
       const isFinalBurst = base === BZ.xueqiBaofa && index === BERSERKER_NUMBERS.xueqiBaofa.totalPulses - 1;
       if (!isFinalBurst) {
@@ -610,7 +736,13 @@ export class BerserkerCombatWorld extends CombatWorld {
     } else if (base === BZ.dabeng && index >= 1) {
       if (target.pos.z > 105) target.pos.z = 105;
       if (target.pos.z > 70 && target.vel.z > 160) target.vel.z = 160;
+    } else if (base === BZ.moyuXuesha && index >= 1) {
+      const maxZ = BERSERKER_NUMBERS.moyu.finisherMaxLaunchZ;
+      if (target.pos.z > maxZ) target.pos.z = maxZ;
+      if (target.pos.z > 150 && target.vel.z > 130) target.vel.z = 130;
     }
+    // 狂战士所有技能与普攻命中敌人，均触发 1 秒一次、持续 5 秒的低伤害流血效果（联动屠戮之刃等出血增伤武器）
+    this.applyBuff(target, attacker, BZ_BUFF.bleed);
     profile.hitCounters.set(key, n + 1);
     applyLifesteal(attacker, profile, berserkerStats(attacker, profile, this.buffs), outcome.damage.amount);
     applyBaozouRage(this, target);
