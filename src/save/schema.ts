@@ -147,6 +147,8 @@ export interface SaveSettings {
   volume: number;
   quality: 'low' | 'medium' | 'high';
   showDamage: boolean;
+  /** 屏幕抖动开关（默认关闭 false，可于游戏设置中手动开启） */
+  screenShake?: boolean;
 }
 
 export interface SaveMeta {
@@ -174,7 +176,7 @@ export const MAX_CHARACTERS = 5;
 
 export const SAVE_QUALITIES: readonly SaveSettings['quality'][] = ['low', 'medium', 'high'];
 
-export const DEFAULT_SETTINGS: SaveSettings = Object.freeze({ volume: 0.8, quality: 'high', showDamage: true });
+export const DEFAULT_SETTINGS: SaveSettings = Object.freeze({ volume: 0.8, quality: 'high', showDamage: true, screenShake: false });
 
 /** 装备实例的等级上限（强化 / 增幅 0..25；跟随规则层 ENHANCE_MAX / AMPLIFY_MAX，2026-12-11 上限由 +15 扩到 +25） */
 export const MAX_ENHANCE_LEVEL = Math.max(ENHANCE_MAX, AMPLIFY_MAX);
@@ -313,6 +315,7 @@ export function validateSaveData(raw: unknown): ValidationResult {
     if (typeof settings.volume !== 'number' || settings.volume < 0 || settings.volume > 1) fail('settings.volume 应在 0..1');
     if (typeof settings.quality !== 'string' || !QUALITY_SET.has(settings.quality)) fail('settings.quality 非法');
     if (typeof settings.showDamage !== 'boolean') fail('settings.showDamage 非法');
+    if (settings.screenShake !== undefined && typeof settings.screenShake !== 'boolean') fail('settings.screenShake 非法');
   }
   const meta: Record<string, unknown> = isObject(raw.meta) ? raw.meta : {};
   if (!isObject(raw.meta)) fail('meta 不是对象');
@@ -331,7 +334,12 @@ export function validateSaveData(raw: unknown): ValidationResult {
       schemaVersion: SAVE_SCHEMA_VERSION,
       characters,
       items,
-      settings: { volume: settings.volume as number, quality: settings.quality as SaveSettings['quality'], showDamage: settings.showDamage as boolean },
+      settings: {
+        volume: settings.volume as number,
+        quality: settings.quality as SaveSettings['quality'],
+        showDamage: settings.showDamage as boolean,
+        ...(typeof settings.screenShake === 'boolean' ? { screenShake: settings.screenShake } : {}),
+      },
       meta: { createdAt: meta.createdAt as number, lastSavedAt: meta.lastSavedAt as number, playTimeSeconds: meta.playTimeSeconds as number, ...(typeof meta.legacyKeybindsImported === 'boolean' ? { legacyKeybindsImported: meta.legacyKeybindsImported } : {}) },
       ...(isObject(raw._legacy) ? { _legacy: { ...raw._legacy } } : {}),
     },

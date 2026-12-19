@@ -305,7 +305,8 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
     if (!ctx) return;
     const [sx, sy, sw, sh] = spec.crop;
     ctx.clearRect(0, 0, canvasW, canvasH);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(img, sx, sy, sw, sh, padL, padT, sw, sh);
     const imgData = ctx.getImageData(0, 0, canvasW, canvasH);
     let bladeSpan: BladeSpan | null = null;

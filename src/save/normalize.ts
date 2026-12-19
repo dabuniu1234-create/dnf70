@@ -318,6 +318,7 @@ export function normalizeSaveData(raw: unknown): NormalizeResult | null {
     volume: typeof rawSettings.volume === 'number' && Number.isFinite(rawSettings.volume) ? Math.min(1, Math.max(0, rawSettings.volume)) : DEFAULT_SETTINGS.volume,
     quality: typeof qualityRaw === 'string' && (SAVE_QUALITIES as readonly string[]).includes(qualityRaw) ? (qualityRaw as SaveSettings['quality']) : DEFAULT_SETTINGS.quality,
     showDamage: typeof rawSettings.showDamage === 'boolean' ? rawSettings.showDamage : DEFAULT_SETTINGS.showDamage,
+    screenShake: typeof rawSettings.screenShake === 'boolean' ? rawSettings.screenShake : Boolean(DEFAULT_SETTINGS.screenShake),
   };
   const rawMeta = objOf(raw.meta);
   const now = 0;

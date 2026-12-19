@@ -206,8 +206,20 @@ describe('真实异界套：3/6/9 效果（equipment.md §2–§4）', () => {
     expect(skillModifiersFor(r, 'bz_shihun_zhishou', deps).cooldownPct).toBe(-25);
   });
 
-  it('神之怒击散件：每件 +9% 乘算，两件 = 18.81%', () => {
-    const r = loadoutResultOf(buildLoadout({ top: 'set_bz_shenzhi_top', shoulder: 'set_bz_shenzhi_shoulder' }));
+  it('单件自带全技能增伤 mods 乘算：两件 +9% = 18.81%', () => {
+    const customReg = createRegistry(
+      [
+        { id: 'c_top', name: '散件·上衣', category: 'equipment', slot: 'top', rarity: 'brave', level: 70, layer: {}, mods: { '*': { damagePct: 9 } }, source: 't', confidence: 'design' },
+        { id: 'c_shoulder', name: '散件·护肩', category: 'equipment', slot: 'shoulder', rarity: 'brave', level: 70, layer: {}, mods: { '*': { damagePct: 9 } }, source: 't', confidence: 'design' },
+      ],
+      [],
+      [],
+    );
+    const loadout = {
+      top: createInstance(customReg.items.get('c_top')!, 'u1'),
+      shoulder: createInstance(customReg.items.get('c_shoulder')!, 'u2'),
+    };
+    const r = computeLoadout(loadout, { registry: customReg });
     expect(skillModifiersFor(r, 'any_skill', { skillInfoOf: () => undefined }).damagePct).toBeCloseTo(18.81, 10);
     expect(skillModifiersFor(r, 'any_skill', { skillInfoOf: () => undefined }).cooldownPct).toBe(0);
   });

@@ -150,18 +150,22 @@ describe('阶段 C · 剑魂 4 技能重做与属性攻击专项验收', () => {
     expect(rig.hero.pos.y).toBeGreaterThan(yBefore2 + 20); // 下斜冲生效
     expect(rig.hero.facing).toBe(-1);
 
-    // 第 3 段向右终结进入 20s CD
+    // 第 3 段向右终结，冷却保持自第 1 段起手起的 9s 持续倒计时（不重置）
+    const cdBefore3 = rig.hero.skills?.remaining('sm_menglong') ?? 0;
     rig.world.setInputDirection(1, 0);
     expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
-    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(1200);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(cdBefore3);
+    expect(cdBefore3).toBeGreaterThan(400);
+    expect(cdBefore3).toBeLessThan(500);
 
-    // 4b. 只放 1 段，超过 1 秒（60 tick）不按 → 自动进 20s CD
+    // 4b. 只放 1 段即进 9s CD；超过 1 秒（60 tick）不按 → 关闭连段窗且继续原倒计时
     const rigTimeout = makeRig({ slots: slotsWith('sm_menglong') });
     rigTimeout.world.tryCast(rigTimeout.hero.id, 6);
+    expect(rigTimeout.hero.skills?.remaining('sm_menglong')).toBe(540);
     drive(rigTimeout.world, rigTimeout.hero, 28);
-    expect(rigTimeout.hero.skills?.remaining('sm_menglong')).toBe(0);
+    expect(rigTimeout.hero.skills?.remaining('sm_menglong')).toBe(540 - 28);
     drive(rigTimeout.world, rigTimeout.hero, 65);
-    expect(rigTimeout.hero.skills?.remaining('sm_menglong')).toBeGreaterThan(1100);
+    expect(rigTimeout.hero.skills?.remaining('sm_menglong')).toBe(540 - 28 - 65);
   });
 
   it('5. 武器属性攻击光点透传 & 220 属强 = +100% 严格对应（错配或无属性完全不加成）', () => {

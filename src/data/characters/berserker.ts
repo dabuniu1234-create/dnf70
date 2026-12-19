@@ -513,7 +513,7 @@ export const BERSERKER_NUMBERS = {
     finisherPierceFlat: 0.66,
     finisherPierceHits: 49,
     finisherExplodeFlat: 9.0,
-    finisherRadius: 260,
+    finisherRadius: 360,
     finisherOffset: 140,
     finisherIntervalTicks: 6,
     /** 二段岩浆对非霸体目标浮空高度上限（严格对齐全局 2.5 倍人物身高上限 ≤ 140px） */
@@ -878,7 +878,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     superArmorTicks: 30,
     source: '重构规格 §2.2 血气爆发（持续 5 秒每秒 6 次：29×1.2691 温和托浮 + 8.2796 终结冲击波，总 370 伤害）',
   },
-  // 浴血之怒（75 二觉）：以自身为中心全屏级超范围单段血气核爆（范围再加大 50% 至半径 690px，满血扣 10% 后精准 310 = 3.10%）
+  // 浴血之怒（75 二觉）：以自身为中心全屏级超范围单段血气核爆（半径 690px，满血扣 10% 后精准 620 = 6.20%，主力爆发伤害）
   {
     id: BZ.yuxueZhinu,
     name: '浴血之怒',
@@ -888,7 +888,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
     mpCost: 100,
     area: { radius: 690, ticks: 4, hitInterval: 1, z0: 0, z1: 260, followCaster: true, hitOncePerTarget: true },
     hit: {
-      damageFlat: 32.8463,
+      damageFlat: 65.6926,
       damageType: 'fixed',
       hitstopTicks: 6,
       hitstunTicks: 28,
@@ -899,7 +899,7 @@ export const BERSERKER_SKILLS: readonly SkillDef[] = [
       debuffId: BZ_BUFF.bleedYuxue,
     },
     superArmorTicks: 28,
-    source: '重构规格 §2.2 浴血之怒（全屏级自身中心半径 460px 单段血气核爆，满血扣 10% 后精准 310 伤害，出血 +15%，失血每 1% +1.5%）',
+    source: '重构规格 §2.2 浴血之怒（全屏级自身中心半径 690px 单段血气核爆，主力伤害翻倍：满血扣 10% 后精准 620 伤害，出血 +15%，失血每 1% +1.5%）',
   },
   // 魔煞血陨（80 二觉）：高空召唤巨型血陨砸落前方 240px → 1.25 秒高频 12 段压制 + 三段递进陨爆（基础 3.50% = 350 伤害，蓄力 +45%）
   {

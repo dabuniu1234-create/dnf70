@@ -22,7 +22,7 @@ const BOSS_HP = 10_000;
 const DUMMY_HP = 100_000_000;
 const BOSS_DUMMY_STATS = entityStatsFromBlock(createBlock({ level: 70, base: { hp: DUMMY_HP, pdef: 20_000, mdef: 20_000 } }));
 
-const TOTAL_TARGET = 0.4;
+const TOTAL_TARGET = 0.431;
 const TOTAL_TOLERANCE = 0.02;
 const SKILL_TOLERANCE_PP = 0.12;
 const EXPECTED_ROWS = 17;
@@ -42,7 +42,7 @@ const TARGET_PERCENT: Readonly<Record<string, number>> = {
   [BZ.miehunZhishou]: 3.1,
   [BZ.xueqiBaofa]: 3.7,
   [BZ.dabeng]: 3.9,
-  [BZ.yuxueZhinu]: 3.1,
+  [BZ.yuxueZhinu]: 6.2,
   [BZ.moshaXueyun]: 3.5,
   [BZ.moyuXuesha]: 4.2,
   [BZ.xuemoShitian]: 4.5,

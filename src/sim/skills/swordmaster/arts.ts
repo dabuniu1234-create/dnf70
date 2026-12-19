@@ -68,7 +68,7 @@ export const SM_BADAO: SkillDef = {
   name: '拔刀斩',
   type: 'melee',
   frame: { startup: 9, active: 2, recovery: 12, hits: BADAO_HITS, hitInterval: 4, cancelFrom: 18, cancelInto: ['jump'] },
-  cooldownTicks: sec(15),
+  cooldownTicks: sec(7),
   mpCost: 50,
   superArmorTicks: 24,
   charge: { maxTicks: 40, damageBonusPctPerTick: 1.5 },
@@ -87,8 +87,7 @@ export const SM_BADAO_PHASES: readonly Partial<HitSpec>[] = [
 /**
  * 猛龙断空斩：三段式手动可控方向霸体穿怪冲击（总 1609% = 450% + 550% + 609%，与原平衡基准一致）。
  * - 单段位移 480px（≈ 1/2 屏幕），全程霸体、穿透怪物不推飞；
- * - 第 1 / 2 段结束后开启 1 秒（60 tick）等待窗，期间再次按键可结合方向键转向发出下一段；
- * - 1 秒内未继续释放则自动进入 20s 冷却；第 3 段为巨龙升龙浮空终结并进冷却。
+ * - 第 1 段起手即刻进入 9 秒冷却；第 1 / 2 段结束后开启 1 秒（60 tick）等待窗，期间再次按键可结合方向键转向发出下一段（不重置已开始的冷却）。
  */
 export const MENGLONG_STAGE_PERCENTS = [355, 435, 489] as const;
 export const MENGLONG_SHORTSWORD_STAGE_PERCENTS = [355, 435, 435, 475] as const;
@@ -115,7 +114,7 @@ export const SM_MENGLONG: SkillDef = {
   name: '猛龙断空斩',
   type: 'dash',
   frame: { startup: 3, active: 14, recovery: 5, hits: 1, cancelFrom: 18, cancelInto: ['skill', 'jump'] },
-  cooldownTicks: sec(20),
+  cooldownTicks: sec(9),
   mpCost: 60,
   dash: { distance: MENGLONG_DASH_DISTANCE, frames: 18 },
   superArmorTicks: 24,
@@ -128,7 +127,7 @@ export const SM_MENGLONG: SkillDef = {
   },
   // 包裹苍蓝剑气巨龙高速穿刺，穿透沿途怪物（大幅拓宽纵深与浮空高度与龙身视觉对齐）
   range: { offset: -48, reach: 136, depth: 116, z0: 0, z1: 150 },
-  source: 'S01 猛龙断空斩：三段手动可控方向霸体穿怪冲击（450% / 550% / 609% 浮空，总 1609%）；单段 480px（半屏），1s 连段窗内按方向键可转向续放，超时进 20s CD',
+  source: 'S01 猛龙断空斩：三段手动可控方向霸体穿怪冲击 + 追踪大龙卷；单段 480px（半屏），释放第 1 段即进入 9s 冷却，1s 连段窗内按方向键可续放后续段',
 };
 
 /** 猛龙断空斩分段表（按第 1 / 2 / 3 段冲刺取用；末段升龙浮空） */

@@ -39,9 +39,11 @@ import {
   currentRoomPlan,
   effectiveMoveX,
   endStep,
+  findNearestEquipmentDrop,
   isAlive,
   isStunned,
   phaseAt,
+  pickupNearbyEquipment,
   pressAction,
   pressCode,
   readFrame,
@@ -65,15 +67,17 @@ import {
   type SimEvents,
   type Vec3,
 } from '../../sim';
-import { canCancelAt } from '../../sim/core/frame-data';
+import { canCancelAt, hitCountOf } from '../../sim/core/frame-data';
+import { skillModifiersFor } from '../../sim/equipment/loadout';
 import { RoomGate, queueRoomGate } from '../combat-view/room-gate';
 import { BOSS_INTRO_TICKS, bossIntroScrollX } from '../combat-view/boss-intro';
 import { atRoomExit, roomExits, roomIsEmpty } from '../../sim/dungeon-layout';
 import { LootView, lootCaption, queueLootIcons } from '../combat-view/loot';
 import type { Keybinds } from '../../sim/keybinds';
-import { BERSERKER_SLOT_PAGE_ORDER, createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
+import { baseSkillId, BERSERKER_SLOT_PAGE_ORDER, createBerserkerWorld, type BerserkerCombatWorld } from '../../sim/skills/berserker';
 import { BZ } from '../../data/characters/berserker';
 import {
+  baseSkillIdOf,
   createSwordmasterWorld,
   physicalCritBonus,
   presetPassiveLevels,
@@ -185,10 +189,23 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly dummies = new Map<number, DummyView>();
   private readonly monsters = new Map<number, ActiveMonster>();
   private groundDrops: GroundDrop[] = [];
-  private readonly lootView = new LootView(this, (itemId, x, y) => {
-    if (flow.currentScreen !== 'game' || flow.currentPanel || this.bossIntro) return;
-    return showDropDetails(flow.bagFor(this.characterId), itemId, x, y);
-  });
+  private equipPickupCooldown = 0;
+  private readonly lootView = new LootView(
+    this,
+    (itemId, x, y) => {
+      const canInspect = flow.currentScreen === 'game' || (flow.currentScreen === 'result' && Boolean(this.dungeonRun?.cleared));
+      if (!canInspect || flow.currentPanel || this.bossIntro) return;
+      return showDropDetails(flow.bagFor(this.characterId), itemId, x, y);
+    },
+    (drop) => {
+      if (drop.collected || !isAlive(this.hero) || flow.currentPanel || this.bossIntro) return;
+      const dist = Math.hypot(drop.x - this.hero.pos.x, (drop.y - this.hero.pos.y) * 1.4);
+      if (dist > 110 || drop.z > 18) return;
+      drop.collected = true;
+      this.applyDropReward(drop);
+      this.groundDrops = this.groundDrops.filter((d) => !d.collected);
+    },
+  );
   private dungeonRun: DungeonRunState | null = null;
   private insideGate = false;
   private roomGates: RoomGate[] = [];
@@ -251,15 +268,40 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.skin = skinForCharacter(launch.characterId, this.modelId);
     const heroName = launch.characterName || TRAINING_HERO.name;
 
+    const bag = flow.bagFor(launch.characterId);
+    // 异界套 / 装备自带技能修改器（3/6/9 件攻击 +%、CD −%、CD −Ns、范围 +%、多段 +N 接入实战）
+    const skillInfoOf = (skillId: string) => {
+      const def = SKILL_REGISTRY.get(skillId);
+      return def ? { cooldownTicks: def.cooldownTicks, hits: hitCountOf(def.frame) } : undefined;
+    };
+    const normalizeSkillId = (skillId: string): string => {
+      if (launch.characterId === 'swordmaster') return baseSkillIdOf(skillId);
+      if (launch.characterId === 'berserker') return baseSkillId(skillId);
+      return skillId;
+    };
+    const equipmentModifiers = (skillId: string) => {
+      const activeBuffs = this.hero ? new Set(this.hero.buffs.all().map((b) => b.defId)) : undefined;
+      return skillModifiersFor(bag.loadoutResult(), normalizeSkillId(skillId), { skillInfoOf }, activeBuffs);
+    };
+
     // —— 规则世界（剑魂：SwordmasterCombatWorld；狂战士：BerserkerCombatWorld；阿修罗等：通用世界 + 职业被动层） ——
-    const worldOptions = { tuning: this.resolved, rng: createRng(this.seed), events: this.simEvents, skills: SKILL_REGISTRY, buffs: BUFF_REGISTRY };
+    const worldOptions = {
+      tuning: this.resolved,
+      rng: createRng(this.seed),
+      events: this.simEvents,
+      skills: SKILL_REGISTRY,
+      buffs: BUFF_REGISTRY,
+      modifiers: equipmentModifiers,
+    };
     this.swordmaster = launch.characterId === 'swordmaster' ? createSwordmasterWorld(worldOptions) : undefined;
     this.berserker = launch.characterId === 'berserker' ? createBerserkerWorld(worldOptions) : undefined;
     this.world = this.swordmaster ?? this.berserker ?? new CombatWorld(worldOptions);
+    this.input.mouse?.disableContextMenu();
     this.pendingLoadoutIndex = undefined;
     this.pendingWeapon = undefined;
     this.autoFireTicks.clear();
     this.bufferedCast = null;
+    this.equipPickupCooldown = 0;
     this.hpPotions = 5;
     this.mpPotions = 5;
     this.savedDrops.clear();
@@ -270,7 +312,6 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.lootRng = createRng(lootSeed);
     this.dropSeq = 1;
     const baseSlots = defaultSlotsFor(launch.characterId);
-    const bag = flow.bagFor(launch.characterId);
     const level = flow.characterLevelFor(launch.characterId);
     const baseHeroStats = level !== undefined && level < GRADUATION_STATS[launch.characterId].level
       ? heroStatsFor(launch.characterId, bag.loadout, { level })
@@ -510,6 +551,26 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       resetGaitTracker(this.heroGait);
       this.world.stepBody(this.hero, dt, isStunned(this.hero.state) ? KNOCKBACK_FRICTION : undefined);
     }
+    // DNF 经典手动拾取：装备类掉落不再自动拾取；人物走近装备按 X 优先拾取（含通关后 15s 自由扫地阶段）
+    let pickedEquipmentThisStep = false;
+    if (this.equipPickupCooldown > 0) this.equipPickupCooldown--;
+    const canManualPickup =
+      isAlive(this.hero) &&
+      flow.currentPanel === null &&
+      (flow.currentScreen === 'game' || (flow.currentScreen === 'result' && Boolean(this.dungeonRun?.cleared)));
+    if (canManualPickup && this.groundDrops.length > 0) {
+      const wantPickup = frame.pressed.has('attack') || (frame.held.has('attack') && this.equipPickupCooldown <= 0);
+      if (wantPickup) {
+        const pickedEquip = pickupNearbyEquipment(this.groundDrops, this.hero.pos.x, this.hero.pos.y, 76);
+        if (pickedEquip) {
+          pickedEquipmentThisStep = true;
+          this.equipPickupCooldown = 10;
+          this.applyDropReward(pickedEquip);
+          this.groundDrops = this.groundDrops.filter((d) => !d.collected);
+        }
+      }
+    }
+
     if (!this.dungeonRun?.cleared) {
       if (this.swordmaster) this.swordmaster.setInputDirection(frame.moveX, frame.moveY);
       if (this.berserker) {
@@ -556,10 +617,12 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         return false;
       };
 
-      // 普攻 X：单按 / K 面板开启连发（按住 = 4 次/秒）/ 副本默认按住连发
+      // 普攻 X：单按 / K 面板开启连发（按住 = 4 次/秒）/ 副本默认按住连发（若本帧已触发手动拾取装备则不空挥）
       const curCast = this.world.casts.get(this.hero.id);
       const attackPressed = pollVirtualPress(0);
-      if (attackPressed) {
+      if (pickedEquipmentThisStep) {
+        // 本帧 X 已用于拾取脚下装备，不重复挥砍
+      } else if (attackPressed) {
         if (frame.moveX !== 0 && !curCast) this.hero.facing = frame.moveX;
         this.world.tryCast(this.hero.id, 0);
       } else if (inDungeon && frame.held.has('attack')) {
@@ -852,6 +915,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     active.diedAt = this.world.tick;
     if (active.ai.village?.clone || active.ai.rift?.clone) return;
     if (!this.projection) return;
+    const dungeonId = this.dungeonRun?.dungeonId;
     const drops = rollMonsterDrops(
       this.lootRng,
       active.ai.role,
@@ -860,7 +924,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       EQUIPMENT_REGISTRY,
       () => this.dropSeq++,
       this.hero.level,
-      this.dungeonRun && currentRoomPlan(this.dungeonRun).isBoss ? this.dungeonRun.dungeonId : undefined,
+      this.dungeonRun && currentRoomPlan(this.dungeonRun).isBoss ? dungeonId : undefined,
+      {
+        dungeonCategory: dungeonId && isOtherworld(dungeonId) ? 'otherworld' : 'normal',
+        characterId: this.characterId,
+      },
     );
     for (const drop of drops) {
       this.groundDrops.push(drop);
@@ -1132,8 +1200,15 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       m.view.sync(m.ai, Math.max(0, Math.min(1, (CORPSE_TICKS - age) / FADE_TICKS)), age);
     }
     for (const gate of this.roomGates) gate.sync(this.room?.groundY ?? 0, this.world.tick);
-    if (flow.currentScreen !== 'game' || flow.currentPanel) this.lootView.hidePreview();
-    this.lootView.sync(this.room?.groundY ?? 0);
+    const canShowLootOverlay =
+      (flow.currentScreen === 'game' || (flow.currentScreen === 'result' && Boolean(this.dungeonRun?.cleared))) &&
+      !flow.currentPanel;
+    if (!canShowLootOverlay) this.lootView.hidePreview();
+    const nearestEquip =
+      canShowLootOverlay && isAlive(this.hero)
+        ? findNearestEquipmentDrop(this.groundDrops, this.hero.pos.x, this.hero.pos.y, 76)
+        : undefined;
+    this.lootView.sync(this.room?.groundY ?? 0, nearestEquip?.id);
     this.projection?.apply();
     this.effects?.sync(this.world);
     this.drawDebugBoxes();

@@ -13,6 +13,7 @@
 
 import { getCharacter, isCharacterId, type CharacterId } from '../data/characters';
 import { createDungeonRun } from '../sim/dungeon-run';
+import { pickBalancedEquipment } from '../sim/loot';
 import { evaluate } from '../sim/dungeon/score';
 import { DUNGEON_LIST, getPlayableDungeon, type DungeonDef } from '../data/dungeons';
 import type { EquipmentBag, EquipmentRegistry, ItemDef, Rarity as EquipRarity } from '../sim/equipment';
@@ -394,8 +395,26 @@ function toUiRarity(rarity: EquipRarity): Rarity {
   return 'common';
 }
 
+/** 通关翻牌装备品级权重：普通图粉低 SS 极低；异界图大幅提高异界装（其中 75% 为防具） */
+const CLEAR_NORMAL_RARITY_WEIGHTS: Readonly<Partial<Record<EquipRarity, number>>> = {
+  blue: 25,
+  purple: 52,
+  inherit: 8,
+  brave: 8,
+  pink: 6,
+  ss: 1,
+};
+
+const CLEAR_OTHERWORLD_RARITY_WEIGHTS: Readonly<Partial<Record<EquipRarity, number>>> = {
+  purple: 28,
+  brave: 64,
+  pink: 6.5,
+  ss: 1.5,
+};
+
 /**
- * 真实随机通关翻牌奖励（材料 + 0~3 件随机图鉴武器 / 高品装备，三连爆几率较低）。
+ * 真实随机通关翻牌奖励（养成材料 + 0~2 件平衡品级与部位的随机装备）。
+ * 普通图粉/SS 保持低爆率，异界图高概率翻出异界防具/散件。
  * 返回的每条均带 itemId / kind，结算时直接写入玩家背包。
  */
 export function rollClearRewards(
@@ -403,6 +422,7 @@ export function rollClearRewards(
   grade: Grade,
   rng: Rng,
   registry: EquipmentRegistry,
+  characterId?: string,
 ): readonly DropItem[] {
   if (grade === 'F') return [];
   if (category === 'training') {
@@ -436,24 +456,16 @@ export function rollClearRewards(
     });
   }
 
-  // 2. 通关翻牌装备：最高同时翻出 3 件（优先随机抽取 50–70 级武器图谱，三连概率约 3.5%~5%）
+  // 2. 通关翻牌装备：第 1 件 55%~75%，极低概率（6%）触发第 2 件；按品级权重 + 部位比例抽取
   const allEquip = [...registry.items.values()].filter((it) => it.category === 'equipment' && it.slot !== 'title' && !it.bossDungeon && !it.progression);
-  const codexWeapons = allEquip.filter(
-    (it) => it.slot === 'weapon' && (it.rarity === 'pink' || it.rarity === 'ss') && it.level >= 50,
-  );
-  const highPool = allEquip.filter((it) => it.rarity === 'pink' || it.rarity === 'ss' || it.rarity === 'brave' || it.rarity === 'inherit');
-  const firstChance = grade === 'S' ? 0.92 : grade === 'A' ? 0.82 : 0.72;
-  const chainChances = [firstChance, 0.24, 0.18] as const;
+  const rarityWeights = category === 'otherworld' ? CLEAR_OTHERWORLD_RARITY_WEIGHTS : CLEAR_NORMAL_RARITY_WEIGHTS;
+  const firstChance = grade === 'S' ? 0.75 : grade === 'A' ? 0.65 : 0.55;
+  const chainChances = [firstChance, 0.06] as const;
   const pickedEquipIds = new Set<string>();
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < chainChances.length; i++) {
     if (!rng.chance(chainChances[i]!)) break;
-    const preferCodex = codexWeapons.length > 0 && rng.chance(0.75);
-    const primary = preferCodex ? codexWeapons : highPool.length > 0 ? highPool : allEquip;
-    const candidates = primary.filter((it) => !pickedEquipIds.has(it.id));
-    const fallback = allEquip.filter((it) => !pickedEquipIds.has(it.id));
-    const chosen: ItemDef | undefined =
-      candidates.length > 0 ? rng.pick(candidates) : fallback.length > 0 ? rng.pick(fallback) : undefined;
+    const chosen: ItemDef | undefined = pickBalancedEquipment(rng, allEquip, rarityWeights, registry, pickedEquipIds, characterId);
     if (!chosen) break;
     pickedEquipIds.add(chosen.id);
     out.push({
@@ -470,9 +482,15 @@ export function rollClearRewards(
 }
 
 /** 每张牌独立使用原通关掉落表。仅在选牌时发放一次，训练场直接发放。 */
-export function prepareClearRewards(category: DungeonCategory, grade: Grade, rng: Rng, registry: EquipmentRegistry) {
+export function prepareClearRewards(
+  category: DungeonCategory,
+  grade: Grade,
+  rng: Rng,
+  registry: EquipmentRegistry,
+  characterId?: string,
+) {
   const count = grade === 'F' ? 0 : category === 'training' ? 1 : 4;
-  const cards = Array.from({ length: count }, () => rollClearRewards(category, grade, rng, registry));
+  const cards = Array.from({ length: count }, () => rollClearRewards(category, grade, rng, registry, characterId));
   let claimed = false;
   return {
     count,

@@ -10,7 +10,14 @@ import {
   NORMAL_ROOM_MONSTER_COUNT,
   roomStatesOf,
 } from './dungeon-run';
-import { collectNearbyDrops, MAX_EQUIP_DROPS_PER_KILL, rollMonsterDrops, stepGroundDrops } from './loot';
+import {
+  collectNearbyDrops,
+  findNearestEquipmentDrop,
+  MAX_EQUIP_DROPS_PER_KILL,
+  pickupNearbyEquipment,
+  rollMonsterDrops,
+  stepGroundDrops,
+} from './loot';
 import { createRegistry } from './equipment/registry';
 import { EQUIPMENT_REGISTRY } from '../data/equipment/catalog';
 import { WEAPONS } from '../data/equipment/weapons';
@@ -71,52 +78,98 @@ describe('dungeon-gameplay · 怪物 AI / 多房间地下城 / 地面掉落', ()
     }
   });
 
-  it('Boss 掉落金币 / 药水 / 材料 / 粉以上装备，经抛物线弹跳落地后可被玩家自动拾取', () => {
+  it('Boss 掉落金币 / 药水 / 材料 / 装备：非装备靠近自动拾取，装备需手动拾取', () => {
     const registry = createRegistry([...MATERIALS, ...WEAPONS], [], []);
     let seq = 1;
-    const drops = rollMonsterDrops(createRng(42), 'boss', 800, 70, registry, () => seq++);
+    let drops = rollMonsterDrops(createRng(42), 'boss', 800, 70, registry, () => seq++);
+    // Boss 85% 概率掉装备，确保至少有一批带装备样本用于验证弹跳与手动拾取
+    for (let seed = 43; !drops.some((d) => d.kind === 'equipment') && seed < 60; seed++) {
+      drops = rollMonsterDrops(createRng(seed), 'boss', 800, 70, registry, () => seq++);
+    }
     expect(drops.some((d) => d.kind === 'gold')).toBe(true);
-    expect(drops.some((d) => d.kind === 'equipment')).toBe(true);
+    const equipDrop = drops.find((d) => d.kind === 'equipment')!;
+    expect(equipDrop).toBeDefined();
     for (let t = 0; t < 90; t++) stepGroundDrops(drops, 1 / 60);
-    const first = drops[0]!;
-    expect(first.z).toBe(0);
-    const picked = collectNearbyDrops(drops, first.x, first.y, 180);
-    expect(picked.length).toBeGreaterThan(0);
-    expect(picked.every((d) => d.collected)).toBe(true);
+    expect(equipDrop.z).toBe(0);
+
+    // 1. 自动拾取只收金币/药水/材料，绝不自动收走装备
+    const autoPicked = collectNearbyDrops(drops, equipDrop.x, equipDrop.y, 260);
+    expect(autoPicked.length).toBeGreaterThan(0);
+    expect(autoPicked.every((d) => d.kind !== 'equipment')).toBe(true);
+    expect(equipDrop.collected).toBe(false);
+
+    // 2. 手动靠近查找与拾取装备
+    const nearest = findNearestEquipmentDrop(drops, equipDrop.x, equipDrop.y, 80);
+    expect(nearest?.id).toBe(equipDrop.id);
+    const manualPicked = pickupNearbyEquipment(drops, equipDrop.x, equipDrop.y, 80);
+    expect(manualPicked?.id).toBe(equipDrop.id);
+    expect(equipDrop.collected).toBe(true);
   });
 
-  it('武器图谱随机掉落：单次击杀最高同时掉落 3 件（三连爆为低几率）、同怪不重名且种类丰富不固定', () => {
-    const rng = createRng(20261212);
+  it('掉落平衡与异界防具侧重：单把不爆仓、武器占比受控、普通图粉/SS 低掉率、异界图高异界防具掉率且同怪不重名', () => {
+    const rng = createRng(20261219);
     let seq = 1;
-    let maxEquip = 0;
-    let doubleHits = 0;
-    let tripleHits = 0;
-    const seenCodexWeaponIds = new Set<string>();
-    const runs = 2000;
+    const runs = 300;
+    const normalRun = createDungeonRun('ghost-train');
+    const ovRun = createDungeonRun('goblin-kingdom');
 
+    let normalTotal = 0;
+    let normalWeapons = 0;
+    let normalPink = 0;
+    let normalSs = 0;
     for (let i = 0; i < runs; i++) {
-      const drops = rollMonsterDrops(rng, 'boss', 800, 70, EQUIPMENT_REGISTRY, () => seq++);
-      const equips = drops.filter((d) => d.kind === 'equipment');
-      expect(equips.length).toBeGreaterThanOrEqual(1);
-      expect(equips.length).toBeLessThanOrEqual(MAX_EQUIP_DROPS_PER_KILL);
-      if (equips.length > maxEquip) maxEquip = equips.length;
-      if (equips.length === 2) doubleHits++;
-      if (equips.length === 3) tripleHits++;
-      // 同怪单次多件掉落不允许出现重复 itemId
-      const ids = equips.map((d) => d.itemId);
-      expect(new Set(ids).size).toBe(ids.length);
-      for (const eq of equips) {
-        if (eq.itemId?.startsWith('codex_')) seenCodexWeaponIds.add(eq.itemId);
+      for (const room of normalRun.rooms) {
+        for (const spawn of room.spawns) {
+          const drops = rollMonsterDrops(rng, spawn.role, 400, 70, EQUIPMENT_REGISTRY, () => seq++, 70, room.isBoss ? 'ghost-train' : undefined, {
+            dungeonCategory: 'normal',
+            characterId: 'berserker',
+          });
+          const equips = drops.filter((d) => d.kind === 'equipment');
+          expect(equips.length).toBeLessThanOrEqual(MAX_EQUIP_DROPS_PER_KILL);
+          expect(new Set(equips.map((d) => d.itemId)).size).toBe(equips.length);
+          for (const eq of equips) {
+            normalTotal++;
+            const def = EQUIPMENT_REGISTRY.items.get(eq.itemId!)!;
+            if (def.slot === 'weapon') normalWeapons++;
+            if (def.rarity === 'pink') normalPink++;
+            if (def.rarity === 'ss') normalSs++;
+          }
+        }
       }
     }
+    // 普通图：单把场均 3~7 件装备（不再 30+ 件爆仓），武器占比 < 40%，粉/SS 保持低爆率且 SS 更低于粉
+    const normalAvg = normalTotal / runs;
+    expect(normalAvg).toBeGreaterThan(2.5);
+    expect(normalAvg).toBeLessThan(7);
+    expect(normalWeapons / normalTotal).toBeLessThan(0.4);
+    expect(normalPink / runs).toBeLessThan(0.6);
+    expect(normalSs / runs).toBeLessThan(0.15);
+    expect(normalSs).toBeLessThan(normalPink);
 
-    expect(maxEquip).toBe(3);
-    expect(doubleHits).toBeGreaterThan(200);
-    // 三连爆触发但保持较低几率（约 4.3%，断言 1% ~ 10%）
-    const tripleRate = tripleHits / runs;
-    expect(tripleRate).toBeGreaterThan(0.01);
-    expect(tripleRate).toBeLessThan(0.1);
-    // 覆盖大量图鉴武器（65 把新增图谱武器基本都能随机出货）
-    expect(seenCodexWeaponIds.size).toBeGreaterThanOrEqual(55);
+    // 异界图：异界勇者装大幅提高，且绝大多数为防具与本职业套装
+    let ovBrave = 0;
+    let ovBraveArmor = 0;
+    let ovBraveOwnClass = 0;
+    const armorSlots = new Set(['top', 'shoulder', 'bottom', 'shoes', 'belt']);
+    for (let i = 0; i < runs; i++) {
+      for (const room of ovRun.rooms) {
+        for (const spawn of room.spawns) {
+          const drops = rollMonsterDrops(rng, spawn.role, 400, 70, EQUIPMENT_REGISTRY, () => seq++, 70, room.isBoss ? 'goblin-kingdom' : undefined, {
+            dungeonCategory: 'otherworld',
+            characterId: 'berserker',
+          });
+          for (const eq of drops.filter((d) => d.kind === 'equipment')) {
+            const def = EQUIPMENT_REGISTRY.items.get(eq.itemId!)!;
+            if (def.rarity !== 'brave') continue;
+            ovBrave++;
+            if (def.slot && armorSlots.has(def.slot)) ovBraveArmor++;
+            if (def.setId && EQUIPMENT_REGISTRY.sets.get(def.setId)?.character === 'berserker') ovBraveOwnClass++;
+          }
+        }
+      }
+    }
+    expect(ovBrave / runs).toBeGreaterThan(0.8);
+    expect(ovBraveArmor / ovBrave).toBeGreaterThan(0.65);
+    expect(ovBraveOwnClass / ovBrave).toBeGreaterThan(0.65);
   });
 });

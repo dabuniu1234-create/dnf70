@@ -7,7 +7,7 @@ import { WEAPON_STEM_BY_TYPE } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
   AURA_ART_IDS, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_HD_FX_NAMES, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
-  HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
+  HERO_IDLE_FRAME, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, GATE_BASE_KEY, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
   auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, bzHdFxKey, bzHdFxPath, combatFxKey, combatFxPath,
@@ -111,18 +111,10 @@ export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: ()
     hideLoading();
   };
   const complete = (): void => {
-    for (const key of [
-      BERSERKER_SHEET_KEY,
-      BZ_MOYU_SWORD_KEY,
-      ...BERSERKER_HD_FX_NAMES.map(bzHdFxKey),
-      ...HERO_IDLE_ART_IDS.map(heroIdleSheetKey),
-      ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey),
-      ...HERO_WALK_ART_IDS.filter((id) => id !== 'swordmaster').map(heroWalkSheetKey),
-      ...SWORDMASTER_FX_NAMES.map(smFxKey),
-      combatFxKey('cutin_berserker'),
-      combatFxKey('cutin_asura'),
-    ]) {
-      if (textures.exists(key)) textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    // 全部已加载纹理统一启用 WebGL 硬件双线性抗锯齿（涵盖人物 / 怪物 / NPC / 场景 / 技能 / 宠物 / 光环）
+    for (const key of textures.getTextureKeys()) {
+      if (key.startsWith('__')) continue;
+      textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
     cleanup();
     ready?.();

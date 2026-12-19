@@ -12,6 +12,8 @@ import Phaser from 'phaser';
 import type { MenglongTornado } from '../../sim/skills/swordmaster/world';
 import type { Element } from '../../sim/stats/types';
 import { baseSkillId, smFxKey, type SwordmasterFxName } from '../assets';
+import { textResolutionFor } from '../pixel/stage';
+import { shakeCamera } from '../screen-shake';
 import { FxTextureLibrary } from './library';
 import { FX_PALETTES, paletteForWeapon } from './palettes';
 import type { FxColors } from './painters';
@@ -447,7 +449,7 @@ export class SwordmasterFxController {
     const text = this.track(
       this.scene.add
         .text(x, this.screenY(y, z + 72), label, {
-          resolution: this.scene.cameras.main.zoom,
+          resolution: textResolutionFor(this.scene),
           fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
           fontSize: '13px',
           fontStyle: 'bold',
@@ -803,7 +805,7 @@ export class SwordmasterFxController {
               }
               if (i % 3 === 0) {
                 this.spawnSwordMotes(hitX, hitY, depth + 1.2, 6, 70, 56, 0xd8f8ff);
-                this.scene.cameras.main.shake(55, 0.0024);
+                shakeCamera(this.scene, 55, 0.0024);
               }
               this.dispose(img);
             },
@@ -875,7 +877,7 @@ export class SwordmasterFxController {
         });
       }
       this.spawnSwordMotes(x, suspendSy, depth + 7, 32, 360, 220, 0xffffff);
-      this.scene.cameras.main.shake(240, 0.0085);
+      shakeCamera(this.scene, 240, 0.0085);
     });
   }
 
@@ -1642,7 +1644,7 @@ export class SwordmasterFxController {
           swordmasterSfx.badao(false);
           this.needleArc(x + facing * 46, sy - 58, depth + 0.25, 0.94, 0.98, flip, false, -68 * facing, 0xdff8ff, 340);
           this.spawnSwordMotes(x + facing * 54, sy - 68, depth + 0.3, 16, 98, 96, 0xfff0d0);
-          this.scene.cameras.main.shake(95, 0.0036);
+          shakeCamera(this.scene, 95, 0.0036);
         }
         break;
       }
@@ -1741,7 +1743,7 @@ export class SwordmasterFxController {
           this.spawnSprite(crackKey, hx + facing * 14, groundSy, depth - 0.4, { durationMs: 680, targetScaleX: 1, targetScaleY: 1 });
           this.spawnInkCloud(hx - facing * 10, y, facing, 0.84, 0.78, 420);
           this.spawnSwordMotes(hx + facing * 16, hy - 22, depth + 0.6, 26, 175, 145, 0xfff3c8);
-          this.scene.cameras.main.shake(165, 0.006);
+          shakeCamera(this.scene, 165, 0.006);
         }
         break;
       }
@@ -1768,7 +1770,7 @@ export class SwordmasterFxController {
           });
           this.spawnInkCloud(x - facing * 48, y, facing, 0.72, 0.65, 360);
           this.spawnSwordMotes(cx, cy, depth + 0.4, 14, 260, 96, 0xebf8ff);
-          this.scene.cameras.main.shake(80, 0.003);
+          shakeCamera(this.scene, 80, 0.003);
         }
         if (castFrame === 16) {
           swordmasterSfx.badao(true);
@@ -1787,7 +1789,7 @@ export class SwordmasterFxController {
             outerColor: 0xb6ecff,
             durationMs: 280,
           });
-          this.scene.cameras.main.shake(95, 0.0036);
+          shakeCamera(this.scene, 95, 0.0036);
         }
         break;
 
@@ -1845,7 +1847,7 @@ export class SwordmasterFxController {
           this.spawnInkCloud(cx - facing * 56, y, facing, 0.88, 0.72, 460);
           this.spawnInkCloud(cx + facing * 56, y, facing === 1 ? -1 : 1, 0.88, 0.72, 460);
           this.spawnSwordMotes(cx, cy, depth + 0.45, 28, 480, 160, 0xebf8ff);
-          this.scene.cameras.main.shake(155, 0.0052);
+          shakeCamera(this.scene, 155, 0.0052);
         }
         break;
 
@@ -1905,7 +1907,7 @@ export class SwordmasterFxController {
           }
           this.spawnInkCloud(x - facing * 44, y, facing, 0.74, 0.78, 380);
           this.spawnSwordMotes(x + facing * 42, sy - 34, depth + 0.5, 14, 180, 56, 0x9fe8ff);
-          this.scene.cameras.main.shake(80, 0.0032);
+          shakeCamera(this.scene, 80, 0.0032);
         }
         if (castFrame === 10) {
           this.spawnSwordMotes(x + facing * 30, sy - 34, depth + 0.4, 10, 140, 48, 0xc8f4ff);
@@ -1942,7 +1944,7 @@ export class SwordmasterFxController {
             });
           }
           this.needleArc(x + facing * 44, sy - 58, depth + 0.6, 0.82, 0.86, flip, false, -66 * facing, tint, 320);
-          this.scene.cameras.main.shake(125, 0.0046);
+          shakeCamera(this.scene, 125, 0.0046);
         }
         break;
 
@@ -2011,7 +2013,7 @@ export class SwordmasterFxController {
             }
           }
           this.spawnInkCloud(x + facing * 28, y, facing, 0.88, 0.78, 460);
-          this.scene.cameras.main.shake(155, 0.0052);
+          shakeCamera(this.scene, 155, 0.0052);
         }
         break;
 
@@ -2039,7 +2041,7 @@ export class SwordmasterFxController {
             0x9ee6ff,
             240,
           );
-          this.scene.cameras.main.shake(70, 0.003);
+          shakeCamera(this.scene, 70, 0.003);
         }
         if (castFrame === 69) {
           swordmasterSfx.screenCrack();
@@ -2059,7 +2061,7 @@ export class SwordmasterFxController {
             });
           }
           this.spawnSwordMotes(x + facing * 86, sy - 34, depth + 1.1, 28, 320, 200, 0xf2fbff);
-          this.scene.cameras.main.shake(185, 0.0066);
+          shakeCamera(this.scene, 185, 0.0066);
         }
         break;
 
@@ -2079,7 +2081,7 @@ export class SwordmasterFxController {
           if (i % 2 === 0) {
             this.spawnInkCloud((x1 + x2) * 0.5, y + Math.sin(i * 1.7) * 26, i % 4 === 0 ? 1 : -1, 0.64, 0.72, 380);
           }
-          this.scene.cameras.main.shake(55, 0.0024);
+          shakeCamera(this.scene, 55, 0.0024);
         }
         if (castFrame === 160) {
           swordmasterSfx.badao(true);
@@ -2108,7 +2110,7 @@ export class SwordmasterFxController {
             });
           }
           this.playScreenCrackNet(x + facing * 24, sy - 32, depth + 1, 14);
-          this.scene.cameras.main.shake(240, 0.0082);
+          shakeCamera(this.scene, 240, 0.0082);
         }
         break;
 
@@ -2203,7 +2205,7 @@ export class SwordmasterFxController {
           }
           const crackKey = this.lib.crack(210, FX_PALETTES.lightsabre);
           this.spawnSprite(crackKey, x, this.screenY(y, 1), depth - 0.5, { durationMs: 820, targetScaleX: 1, targetScaleY: 1 });
-          this.scene.cameras.main.shake(210, 0.0078);
+          shakeCamera(this.scene, 210, 0.0078);
         }
         break;
 
@@ -2217,7 +2219,7 @@ export class SwordmasterFxController {
           swordmasterSfx.screenCrack();
           this.screenFlash(0.52, 110);
           this.playScreenCrackNet(x + facing * 96, sy - 42, depth + 0.8, 12);
-          this.scene.cameras.main.shake(155, 0.0056);
+          shakeCamera(this.scene, 155, 0.0056);
         }
         break;
 

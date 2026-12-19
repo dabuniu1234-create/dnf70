@@ -24,7 +24,7 @@ import { paletteFromGreybox, skinForCharacter } from '../../pixel/actor';
 import { HeroAppearanceOverlay } from '../../pixel/actor-appearance';
 import { ActorSprite, IdleActor } from '../../pixel/actor-view';
 import { ActorLibrary } from '../../pixel/actor-library';
-import { applyGameplayZoom, edgePushScrollX, PixelStage, TOWN_STAGE } from '../../pixel/stage';
+import { applyGameplayZoom, edgePushScrollX, PixelStage, textResolutionFor, TOWN_STAGE } from '../../pixel/stage';
 import { queueTownArt, trackSceneLoading } from '../../scene-assets';
 import { StageProjection, type Placed } from '../../ysort';
 
@@ -252,7 +252,7 @@ export class TownScene extends Phaser.Scene {
     this.heroAppearance = new HeroAppearanceOverlay(this, this.heroSprite, this.projection, this.heroPos);
     this.heroLabel = this.add.text(0, 0, this.characterName || def?.name || '', {
       ...LABEL_STYLE,
-      resolution: this.cameras.main.zoom,
+      resolution: textResolutionFor(this),
       fontFamily: '"STSong", "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
       fontSize: '14px',
       color: '#f5d99a',
@@ -278,7 +278,7 @@ export class TownScene extends Phaser.Scene {
       .setAlpha(0.55);
     this.actors.push(actor);
     const facilityLabel = townFacilityLabel(npc);
-    const resolution = this.cameras.main.zoom;
+    const resolution = textResolutionFor(this);
     const label = this.add.text(0, 0, facilityLabel ?? `${npc.name} · ${npc.role}`, { ...LABEL_STYLE, resolution }).setOrigin(0.5, 1).setDepth(1000);
     const artNpc = hasNpcArt(npc.id);
     const zone = this.add

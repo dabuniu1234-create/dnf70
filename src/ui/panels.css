@@ -89,7 +89,7 @@
 
 .character-art {
   display: block;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .panel-icon {
@@ -312,7 +312,7 @@
   width: 36px;
   height: 36px;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .character-slot .panel-icon {
@@ -3939,7 +3939,7 @@
   height: 198px;
   margin-top: -34px;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
   filter:
     drop-shadow(0 0 18px color-mix(in srgb, var(--npc-accent, #d8bf8c) 26%, transparent))
     drop-shadow(0 12px 16px rgba(0, 0, 0, 0.78));
@@ -4105,7 +4105,7 @@
   width: 18px;
   height: 18px;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .npcdlg-reward-pill.is-exp {
@@ -4493,7 +4493,7 @@
   width: 30px;
   height: 30px;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .npcdlg-row-plus {
@@ -4579,7 +4579,7 @@
   z-index: 2;
   width: 100%;
   height: 100%;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .hero-preview-wings {
@@ -4611,7 +4611,7 @@
   top: 0;
   max-width: none;
   transform-origin: center center;
-  image-rendering: pixelated;
+  image-rendering: auto;
   pointer-events: none;
 }
 
@@ -4627,7 +4627,7 @@
   height: 64px;
   object-fit: contain;
   z-index: 4;
-  image-rendering: pixelated;
+  image-rendering: auto;
   filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.78));
 }
 
@@ -4833,7 +4833,7 @@
 .codex-art-img {
   display: block;
   object-fit: contain;
-  image-rendering: pixelated;
+  image-rendering: auto;
 }
 
 .codex-item-text {

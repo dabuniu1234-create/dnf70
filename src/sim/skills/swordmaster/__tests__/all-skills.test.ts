@@ -55,11 +55,11 @@ const DOC: Record<string, DocRow> = {
   sm_kazan: { name: '刀魂之卡赞', cd: 1800, mp: 40, total: 0, hits: 0 },
   sm_poji: { name: '破极兵刃', cd: 1800, mp: 60, total: 0, hits: 0 },
   sm_pojun: { name: '破军升龙击', cd: 180, mp: 40, total: 230 * 2 + 346, hits: 3 },
-  sm_badao: { name: '拔刀斩', cd: 900, mp: 50, total: 1542, hits: 2 },
-  sm_menglong: { name: '猛龙断空斩', cd: 1200, mp: 60, total: 355 + 435 + 489, hits: 3 },
+  sm_badao: { name: '拔刀斩', cd: 420, mp: 50, total: 1542, hits: 2 },
+  sm_menglong: { name: '猛龙断空斩', cd: 540, mp: 60, total: 355 + 435 + 489, hits: 3 },
   sm_jianwu: { name: '幻影剑舞', cd: 2700, mp: 100, total: 85 * 20, hits: 20 },
   sm_baofeng: { name: '极·鬼剑术（暴风式）', cd: 8700, mp: 200, total: 272 * 2 + 181 * 8 + 1088, hits: 11 },
-  sm_zhanlong: { name: '破军斩龙击', cd: 1800, mp: 80, total: 410 + 616 + 1026, hits: 3 },
+  sm_zhanlong: { name: '破军斩龙击', cd: 600, mp: 80, total: 410 + 616 + 1026, hits: 3 },
   sm_dabadao: { name: '破空拔刀斩', cd: 3000, mp: 120, total: 1178, hits: 1, flatK: 7.66 },
   sm_shenkong: { name: '极·神剑术（破空斩）', cd: 2100, mp: 120, total: 386 * 6, hits: 6 },
   sm_liuxing: { name: '极·神剑术（流星落）', cd: 2700, mp: 150, total: 35 * 42, hits: 42, flatK: 1.05 + 6.3 },
@@ -108,21 +108,23 @@ describe('剑魂 · 全技能表驱动校验（重构规格 §2）', () => {
         }
         drive(rig.world, rig.hero, 60);
       } else if (id === 'sm_menglong') {
-        // 猛龙三段手动折返连放：第 1 段起手扣 MP、第 3 段起手进 20s 冷却
+        // 猛龙三段手动折返连放：第 1 段起手即扣 MP 并进入 9s（540 tick）冷却，续段不重置冷却
         rig.world.setInputDirection(1, 0);
         const c1 = rig.world.tryCast(rig.hero.id, 6);
         expect('rejected' in c1, 'rejected' in c1 ? c1.rejected : '').toBe(false);
         expect(rig.hero.mp).toBe(mpBefore - row.mp);
-        expect(rig.hero.skills?.remaining(id)).toBe(0);
+        expect(rig.hero.skills?.remaining(id)).toBe(row.cd);
         drive(rig.world, rig.hero, 32);
         rig.world.setInputDirection(-1, 0);
         const c2 = rig.world.tryCast(rig.hero.id, 6);
         expect('rejected' in c2, 'rejected' in c2 ? c2.rejected : '').toBe(false);
+        expect(rig.hero.skills?.remaining(id)).toBeLessThan(row.cd);
         drive(rig.world, rig.hero, 32);
         rig.world.setInputDirection(1, 0);
         const c3 = rig.world.tryCast(rig.hero.id, 6);
         expect('rejected' in c3, 'rejected' in c3 ? c3.rejected : '').toBe(false);
-        expect(rig.hero.skills?.remaining(id)).toBe(row.cd);
+        expect(rig.hero.skills?.remaining(id)).toBeGreaterThan(400);
+        expect(rig.hero.skills?.remaining(id)).toBeLessThan(row.cd - 40);
         drive(rig.world, rig.hero, 60);
       } else {
         const cast = rig.world.tryCast(rig.hero.id, 6);

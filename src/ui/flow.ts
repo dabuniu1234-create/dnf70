@@ -31,6 +31,7 @@ import type { Keybinds } from '../sim/keybinds';
 import { createRng, type Rng } from '../sim/rng';
 import { LEVEL_CAP } from '../sim/stats/types';
 import { MAX_CHARACTERS, spendFatigue, type CharacterSave } from '../save';
+import { setScreenShakeEnabled } from '../phaser/screen-shake';
 import { bgm } from './bgm';
 import type { BgmContext } from './bgm-config';
 import { el, getUiRoot } from './dom';
@@ -211,6 +212,8 @@ class FlowController {
               ? '浏览器本地存储不可用，无法保存新角色。'
               : load.reason ?? null;
     this.keybindStore.subscribe((characterId) => this.keybindCache.delete(characterId));
+    // 启动时同步存档中的屏幕抖动偏好（默认关闭）
+    setScreenShakeEnabled(this.save.data.settings.screenShake === true);
     // 静默预热本机私有配置文件（仅本机存在时加载，不入库、无报错、不影响协作者）
     void fetchLocalPersonalPreset().then((file) => {
       if (file) this.localPresetFile = file;
@@ -564,6 +567,8 @@ class FlowController {
         onImportPreset: () => this.importPersonalPresetFromPicker(characterId),
         volume: this.save.data.settings.volume,
         onVolumeChange: (v) => this.setBgmVolume(v),
+        screenShake: this.screenShakeEnabled,
+        onScreenShakeChange: (enabled) => this.setScreenShake(enabled),
         onBack: () => this.showTown(),
       });
     } else if (kind === 'skillPanel') {
@@ -661,6 +666,8 @@ class FlowController {
               store: profile ? this.keybindStore : this.newRoleKeybinds,
               volume: this.save.data.settings.volume,
               onVolumeChange: (v) => this.setBgmVolume(v),
+              screenShake: this.screenShakeEnabled,
+              onScreenShakeChange: (enabled) => this.setScreenShake(enabled),
               onBack: () => this.showTitle('settings'),
             }));
           },
@@ -959,6 +966,8 @@ class FlowController {
           onImportPreset: () => this.importPersonalPresetFromPicker(characterId),
           volume: this.save.data.settings.volume,
           onVolumeChange: (v) => this.setBgmVolume(v),
+          screenShake: this.screenShakeEnabled,
+          onScreenShakeChange: (enabled) => this.setScreenShake(enabled),
           onBack: () => this.showPauseMenu(session),
         }),
     );
@@ -980,7 +989,7 @@ class FlowController {
     const score = scoreRun({ cleared, elapsedTicks: stats.elapsedTicks, maxCombo: stats.maxCombo });
     const rewardSeed = ((Date.now() ^ Math.imul(Math.floor(Math.random() * 0xffffffff), 0x85ebca6b) ^ stats.elapsedTicks) >>> 0) || 1;
     const rng = createRng(rewardSeed);
-    const deck = prepareClearRewards(launch.category, score.grade, rng, EQUIPMENT_REGISTRY);
+    const deck = prepareClearRewards(launch.category, score.grade, rng, EQUIPMENT_REGISTRY, launch.characterId);
     const bag = this.bagFor(launch.characterId);
     const result: RunResult = {
       outcome,
@@ -1063,6 +1072,17 @@ class FlowController {
     const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0.8));
     bgm.setVolume(clamped);
     this.save.patchSettings({ volume: clamped });
+  }
+
+  get screenShakeEnabled(): boolean {
+    return this.save.data.settings.screenShake === true;
+  }
+
+  setScreenShake(enabled: boolean): void {
+    const next = Boolean(enabled);
+    setScreenShakeEnabled(next);
+    this.save.patchSettings({ screenShake: next });
+    this.flushProgress();
   }
 
   private syncBgm(): void {

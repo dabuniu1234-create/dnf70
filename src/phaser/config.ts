@@ -43,8 +43,12 @@ export function createGameConfig(options: GameConfigOptions): Phaser.Types.Core.
       autoCenter: Phaser.Scale.NO_CENTER,
     },
     render: {
-      // 像素风：WebGL 用最近邻采样 + 纹理对象落在整数像素（pixelArt = antialias:false + roundPixels:true）
-      pixelArt: true,
+      // 高清硬件抗锯齿模式：WebGL 双线性/三线性滤波（0 CPU 额外开销，放大 2× 仍平滑锐利不卡顿）
+      pixelArt: false,
+      antialias: true,
+      antialiasGL: true,
+      roundPixels: false,
+      mipmapFilter: 'LINEAR_MIPMAP_LINEAR',
       powerPreference: 'high-performance',
     },
     input: {

@@ -87,30 +87,34 @@ describe('猛龙断空斩', () => {
     const dummy = spawnToughDummy(rig.world, 500);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     const dashHits = () => hits.filter((h) => h.skillId === 'sm_menglong');
-    // 第 1 段向右穿怪
+    // 第 1 段向右穿怪：起手即进入 9s（540 tick）冷却
     rig.world.setInputDirection(1, 0);
     rig.world.tryCast(rig.hero.id, 6);
     expect(rig.hero.superArmor).toBe(true);
-    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(0);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(540);
     drive(rig.world, rig.hero, 30);
     expect(rig.hero.pos.x).toBeGreaterThan(700);
     expect(dashHits().length).toBe(1);
     expect(dashHits()[0]?.damage).toBe(pct(355));
     expect(rig.world.menglongTornadoes.length).toBe(1);
 
-    // 1 秒等待窗内按左方向键发动第 2 段折返穿怪
+    // 1 秒等待窗内按左方向键发动第 2 段折返穿怪（冷却继续倒计时不重置）
+    const cdBefore2 = rig.hero.skills?.remaining('sm_menglong') ?? 0;
     rig.world.setInputDirection(-1, 0);
     expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(cdBefore2);
     drive(rig.world, rig.hero, 30);
     expect(rig.hero.pos.x).toBeLessThan(360);
     expect(dashHits().length).toBe(2);
     expect(dashHits()[1]?.damage).toBe(pct(435));
     expect(rig.world.menglongTornadoes.length).toBe(2);
 
-    // 第 3 段向右终结穿怪并浮空，同时进入 20s CD，场上共 3 道追踪龙卷风
+    // 第 3 段向右终结穿怪并浮空（保留持续倒计时），场上共 3 道追踪龙卷风
+    const cdBefore3 = rig.hero.skills?.remaining('sm_menglong') ?? 0;
     rig.world.setInputDirection(1, 0);
     expect('rejected' in rig.world.tryCast(rig.hero.id, 6)).toBe(false);
-    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(1200);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(cdBefore3);
+    expect(cdBefore3).toBeLessThan(500);
     expect(driveUntil(rig.world, rig.hero, () => dashHits().length >= 3, 40)).toBe(true);
     drive(rig.world, rig.hero, 6);
     expect(dashHits().map((hit) => hit.damage)).toEqual([pct(355), pct(435), pct(489)]);
@@ -119,15 +123,16 @@ describe('猛龙断空斩', () => {
     expect(rig.world.menglongTornadoes.length).toBe(3);
   });
 
-  it('单段释放后 1 秒内未继续按则自动进入 20s 冷却', () => {
+  it('单段释放即进入 9s 冷却，1 秒内未继续按则关闭连段窗且不重置冷却', () => {
     const rig = makeRig({ slots: slotsWith('sm_menglong') });
     rig.world.tryCast(rig.hero.id, 6);
-    drive(rig.world, rig.hero, 28); // 第 1 段动作结束，开启 60 tick 等待窗
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(540);
+    drive(rig.world, rig.hero, 28); // 第 1 段动作结束，开启 60 tick 等待窗，CD 同步走掉 28 tick
     expect(rig.world.menglongStateOf(rig.hero.id)?.windowTicks).toBeGreaterThan(0);
-    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(0);
-    drive(rig.world, rig.hero, 65); // 超过 1 秒未按 → 自动进 20s CD
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(540 - 28);
+    drive(rig.world, rig.hero, 65); // 超过 1 秒未按 → 关闭连段窗，CD 继续自然倒计时至 540 - 93
     expect(rig.world.menglongStateOf(rig.hero.id)).toBeUndefined();
-    expect(rig.hero.skills?.remaining('sm_menglong')).toBeGreaterThan(1100);
+    expect(rig.hero.skills?.remaining('sm_menglong')).toBe(540 - 28 - 65);
   });
 
   it('极限境界：猛龙旋风 独立×1.29（重构规格按 §1 系数缩放，固伤同乘 BOSS_HP_SCALE）均摊到 3 段（独立 1200、力量 1800）', () => {

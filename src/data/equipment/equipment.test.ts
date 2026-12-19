@@ -37,8 +37,6 @@ describe('注册表完整性', () => {
   it('每个套装：阈值 3/6/9（传承 / 真紫为 3/5）、部位合法、引用的技能 id 非空', () => {
     for (const set of ALL_SETS) {
       const keys = Object.keys(set.effects).map(Number).sort((a, b) => a - b);
-      // 神之怒击散件：效果在每件物品上（mods '*'），套装本身无阈值效果
-      if (keys.length === 0) expect(set.stub, set.id).toBe(true);
       for (const k of keys) expect([2, 3, 5, 6, 9], `${set.id}@${k}`).toContain(k);
       for (const slot of set.slots) expect(Object.values(SLOT_FAMILY), `${set.id}:${slot}`).toContain(slot);
       for (const effects of Object.values(set.effects)) {
@@ -72,7 +70,7 @@ describe('注册表完整性', () => {
 });
 
 describe('异界套（equipment.md §2–§4、§8）', () => {
-  it('剑魂 5 套、狂战士 7 套（含神之怒击散件）、阿修罗 5 套；非 stub 的套都有 3/6/9', () => {
+  it('剑魂 5 套、狂战士 7 套、阿修罗 5 套；非 stub 的套都有 3/6/9', () => {
     const byChar = (c: string) => OTHERVERSE_SETS.filter((s) => s.character === c);
     expect(byChar('swordmaster')).toHaveLength(5);
     expect(byChar('berserker')).toHaveLength(7);
@@ -83,7 +81,7 @@ describe('异界套（equipment.md §2–§4、§8）', () => {
       expect(thresholds[0], set.id).toBe(3);
       for (const t of thresholds) expect([3, 6, 9]).toContain(t); // 无限猛袭 6 件待确认（文档只有 3/9）
     }
-    expect(OTHERVERSE_SETS.filter((s) => s.tier === 2)).toHaveLength(8);
+    expect(OTHERVERSE_SETS.filter((s) => s.tier === 2)).toHaveLength(7);
     expect(OTHERVERSE_SETS.filter((s) => s.tier === 3)).toHaveLength(10);
   });
 

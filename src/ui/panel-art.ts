@@ -103,19 +103,20 @@ export function characterArt(id: CharacterId | string, portrait = false): HTMLCa
   return canvas;
 }
 
-/** 裁剪城镇 NPC 4 帧精灵表（512×144）首帧用于对话立绘展示 */
+/** 裁剪城镇 NPC 4 帧精灵表（512×144）首帧用于对话立绘展示（2× 高清平滑缓冲） */
 export function npcArt(npcId: string): HTMLCanvasElement {
   const canvas = el('canvas', 'npcdlg-portrait-canvas');
-  canvas.width = 128;
-  canvas.height = 144;
+  canvas.width = 256;
+  canvas.height = 288;
   canvas.setAttribute('aria-hidden', 'true');
   const context = canvas.getContext('2d');
   const image = new Image();
   image.onload = () => {
     if (!context) return;
-    context.imageSmoothingEnabled = false;
-    context.clearRect(0, 0, 128, 144);
-    context.drawImage(image, 0, 0, 128, 144, 0, 0, 128, 144);
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = 'high';
+    context.clearRect(0, 0, 256, 288);
+    context.drawImage(image, 0, 0, 128, 144, 0, 0, 256, 288);
   };
   image.src = `./assets/actors/npc-${npcId}.png`;
   return canvas;

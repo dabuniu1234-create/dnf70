@@ -105,7 +105,8 @@ export function getOrCreateCostumeSheet(
   const ctx = canvas.getContext('2d');
   if (!ctx) return baseKey;
 
-  ctx.imageSmoothingEnabled = false;
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0);
   const imgData = ctx.getImageData(0, 0, width, height);
   const cols = Math.max(1, Math.floor(width / frame.width));
@@ -147,7 +148,8 @@ export function getOrCreateCostumeSheet(
     expanded.height = rows * outFrameH;
     const ectx = expanded.getContext('2d');
     if (ectx) {
-      ectx.imageSmoothingEnabled = false;
+      ectx.imageSmoothingEnabled = true;
+      ectx.imageSmoothingQuality = 'high';
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           ectx.drawImage(
@@ -224,13 +226,7 @@ export function getOrCreateCostumeSheet(
       idx += 1;
     }
   }
-  ct.setFilter(
-    isSwordmasterSheet
-      ? Phaser.Textures.FilterMode.LINEAR
-      : baseKey === SWORDMASTER_SHEET_KEY
-        ? Phaser.Textures.FilterMode.NEAREST
-        : Phaser.Textures.FilterMode.LINEAR,
-  );
+  ct.setFilter(Phaser.Textures.FilterMode.LINEAR);
   return cacheKey;
 }
 

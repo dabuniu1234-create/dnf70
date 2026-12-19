@@ -80,25 +80,43 @@ describe('flow-data（UI 流程占位数据）', () => {
     expect(rollDrops('otherworld', 'B')[0]?.count).toBe(1);
   });
 
-  it('通关随机翻牌奖励：失败无掉落，通关含随机材料与最多 3 件不重复武器图谱/装备', () => {
+  it('通关随机翻牌奖励：失败无掉落，通关含随机材料与 0~2 件平衡装备（异界图高概率出异界防具）', () => {
     const rng = createRng(777);
     expect(rollClearRewards('normal', 'F', rng, EQUIPMENT_REGISTRY)).toEqual([]);
     let maxEquip = 0;
-    let tripleCount = 0;
+    let doubleCount = 0;
+    let normalSs = 0;
     const seenEquips = new Set<string>();
     for (let i = 0; i < 600; i++) {
-      const rewards = rollClearRewards('normal', 'S', rng, EQUIPMENT_REGISTRY);
+      const rewards = rollClearRewards('normal', 'S', rng, EQUIPMENT_REGISTRY, 'berserker');
       const equips = rewards.filter((r) => r.kind === 'equipment');
-      expect(equips.length).toBeLessThanOrEqual(3);
+      expect(equips.length).toBeLessThanOrEqual(2);
       if (equips.length > maxEquip) maxEquip = equips.length;
-      if (equips.length === 3) tripleCount++;
+      if (equips.length === 2) doubleCount++;
       const ids = equips.map((r) => r.itemId);
       expect(new Set(ids).size).toBe(ids.length);
-      for (const id of ids) if (id) seenEquips.add(id);
+      for (const id of ids) {
+        if (!id) continue;
+        seenEquips.add(id);
+        if (EQUIPMENT_REGISTRY.items.get(id)?.rarity === 'ss') normalSs++;
+      }
     }
-    expect(maxEquip).toBe(3);
-    expect(tripleCount / 600).toBeLessThan(0.1);
+    expect(maxEquip).toBe(2);
+    expect(doubleCount / 600).toBeLessThan(0.1);
+    expect(normalSs / 600).toBeLessThan(0.04);
     expect(seenEquips.size).toBeGreaterThan(40);
+
+    // 异界图翻牌应以异界防具/散件为主
+    let ovEquip = 0;
+    let ovBrave = 0;
+    for (let i = 0; i < 300; i++) {
+      const rewards = rollClearRewards('otherworld', 'S', rng, EQUIPMENT_REGISTRY, 'berserker');
+      for (const r of rewards.filter((x) => x.kind === 'equipment')) {
+        ovEquip++;
+        if (EQUIPMENT_REGISTRY.items.get(r.itemId!)?.rarity === 'brave') ovBrave++;
+      }
+    }
+    expect(ovBrave / ovEquip).toBeGreaterThan(0.5);
   });
 
   it('场景键与疲劳上限是稳定常量', () => {

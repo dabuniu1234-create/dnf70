@@ -55,6 +55,7 @@ function uploadTexture(scene: Phaser.Scene, key: string, px: Px, tone?: 'backgro
   if (tone) toneDungeonPixels(image.data, px.width, tone === 'floor');
   texture.context.putImageData(image, 0, 0);
   texture.refresh();
+  texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
 }
 
 function skyBucket(height: number): number {
@@ -88,19 +89,27 @@ export function edgePushScrollX(
   return clamped;
 }
 
+/** 计算场景内 Phaser.Text 的高清光栅化倍率（结合镜头 zoom 与屏幕 DPR，上限 3 兼顾锐利与显存开销） */
+export function textResolutionFor(scene: Phaser.Scene): number {
+  const dpr = typeof window !== 'undefined' ? Math.min(2, Math.max(1, window.devicePixelRatio || 1)) : 1;
+  const zoom = Math.max(1, scene.cameras?.main?.zoom ?? 1);
+  return Math.min(3, Math.max(1.5, Math.round(zoom * dpr * 4) / 4));
+}
+
 export function applyGameplayZoom(scene: Phaser.Scene): void {
   // 左上角作镜头原点，让地面、固定视差层和交互区共用同一套世界坐标。
   const { width, height } = scene.scale;
   const zoom = Math.max(1, Math.min(2.6, width / GAMEPLAY_TARGET_WIDTH, height / GAMEPLAY_TARGET_HEIGHT));
   const camera = scene.cameras.main;
   camera.setOrigin(0, 0);
-  if (camera.zoom === zoom) return;
-  camera.setZoom(zoom);
-  // 缩放变化时按实际显示尺寸重绘文字，避免放大旧字纹理。Canvas 渲染器还会读取纹理源的倍率。
+  const changed = camera.zoom !== zoom;
+  if (changed) camera.setZoom(zoom);
+  const textRes = textResolutionFor(scene);
+  // 缩放或高分屏倍率变化时按实际物理像素重绘文字，避免放大旧字纹理发毛
   for (const child of scene.children.list) {
-    if (child instanceof Phaser.GameObjects.Text && child.style.resolution !== zoom) {
-      child.frame.source.resolution = zoom;
-      child.setResolution(zoom);
+    if (child instanceof Phaser.GameObjects.Text && child.style.resolution !== textRes) {
+      child.frame.source.resolution = textRes;
+      child.setResolution(textRes);
     }
   }
 }
@@ -185,6 +194,7 @@ export class PixelStage {
     toneDungeonPixels(image.data, source.width, floor);
     ctx.putImageData(image, 0, 0);
     texture.refresh();
+    texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return toned;
   }
 

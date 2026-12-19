@@ -7,6 +7,7 @@ import { BASE_PROFESSION_SKILLS } from '../../data/skills/base';
 import type { SkillType } from '../../sim/combat/skills';
 import type { SimEvents } from '../../sim/events';
 import Phaser from 'phaser';
+import { textResolutionFor } from '../pixel/stage';
 import { baseSkillId, combatFxKey, type CombatFxName } from '../assets';
 
 const baseSkillTypes = new Map(BASE_PROFESSION_SKILLS.map(skill => [skill.id, skill.type]));
@@ -351,7 +352,7 @@ export class DawnbreakFxController {
     if (label && this.scene.sys?.isActive()) {
       const text = this.scene.add
         .text(x, sy - 46, label, {
-          resolution: this.scene.cameras.main.zoom,
+          resolution: textResolutionFor(this.scene),
           fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
           fontSize: '14px',
           fontStyle: 'bold',

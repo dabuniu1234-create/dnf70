@@ -290,17 +290,6 @@ export const OTHERVERSE_SETS: readonly SetDef[] = [
     source: `${SRC} S08/S38 大地之裂波（6 件待确认）`,
     confidence: 'mid',
   },
-  // ================= 狂战士散件：神之怒击 =================
-  {
-    id: 'set_bz_shenzhi',
-    name: '神之怒击（散件）',
-    tier: 2,
-    slots: ['top', 'shoulder', 'bottom'],
-    effects: {},
-    source: `${SRC} S02 神之怒击：技能攻击力 +9%/件，多件乘算（1.09×1.09）`,
-    confidence: 'mid',
-    stub: true,
-  },
 ];
 
 // ———————————————— 勇者散件模板 ————————————————
@@ -383,6 +372,4 @@ export const OTHERVERSE_ITEMS: readonly ItemDef[] = [
   ...piecesOf(OTHERVERSE_SETS[14]!, 'plate'),
   ...piecesOf(OTHERVERSE_SETS[15]!, 'plate'),
   ...piecesOf(OTHERVERSE_SETS[16]!, 'plate'),
-  // 神之怒击散件：每件技能攻击力 +9%（多件乘算）
-  ...piecesOf(OTHERVERSE_SETS[17]!, 'heavy', () => ({ '*': { damagePct: 9 } })),
 ];

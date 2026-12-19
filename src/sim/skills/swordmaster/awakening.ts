@@ -58,7 +58,7 @@ export const SM_ZHANLONG: SkillDef = {
   name: '破军斩龙击',
   type: 'dash',
   frame: { startup: 6, active: 3, recovery: 16, hits: 3, hitInterval: 13, cancelFrom: 44, cancelInto: ['skill', 'jump'] },
-  cooldownTicks: sec(30),
+  cooldownTicks: sec(10),
   mpCost: 80,
   dash: { distance: 440, frames: 36 },
   superArmorTicks: 54,

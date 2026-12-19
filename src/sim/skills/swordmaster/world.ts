@@ -355,6 +355,8 @@ export class SwordmasterCombatWorld extends CombatWorld {
         const dirY = this.inputDir.y;
         const def = this.skills.get(slotSkillId);
         if (def) {
+          // 保留第 1 段起手时已开始倒计时的剩余冷却，续放第 2 / 3 段绝不重置冷却
+          const savedCd = caster.skills?.remaining(slotSkillId) ?? 0;
           this.casts.delete(casterId);
           caster.skills?.clearCooldown(slotSkillId);
           const nextStage = existing.stage + 1;
@@ -369,13 +371,8 @@ export class SwordmasterCombatWorld extends CombatWorld {
           const attempt = super.tryCast(casterId, slot);
           caster.mp = savedMp;
           if (!('rejected' in attempt)) {
-            if (nextStage >= existing.maxStages) {
-              // 末段已放出：立即进入正式 20s CD（状态保留至本段冲刺结束以供 applyHit/特效读取末段序号）
-              caster.skills?.startCooldown(slotSkillId, existing.cooldownTicks);
-            } else {
-              // 尚有后续段：暂不进 CD，等本段结束后开启 1 秒等待窗
-              caster.skills?.clearCooldown(slotSkillId);
-            }
+            caster.skills?.clearCooldown(slotSkillId);
+            if (savedCd > 0) caster.skills?.startCooldown(slotSkillId, savedCd);
           }
           return attempt;
         }
@@ -431,8 +428,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
       } else if (base === SM.menglong) {
         const maxStages = attempt.skillId.endsWith('@shortsword') ? MENGLONG_SHORTSWORD_STAGES : MENGLONG_MAX_STAGES;
         const fullCd = caster.skills?.remaining(attempt.skillId) ?? attempt.def.cooldownTicks;
-        // 首次施放第 1 段：暂不进正式 CD，等 1 秒等待窗耗尽或放完 3 段再进 CD
-        caster.skills?.clearCooldown(attempt.skillId);
+        // 第 1 段起手即刻进入 9s 冷却（不再清 CD），1 秒连段窗内仍可继续放出第 2 / 3 段
         this.menglongCombos.set(casterId, {
           skillId: attempt.skillId,
           slot,
@@ -621,7 +617,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
       } else if (combo.windowTicks > 0) {
         combo.windowTicks--;
         if (combo.windowTicks <= 0) {
-          caster.skills?.startCooldown(combo.skillId, combo.cooldownTicks);
+          // 冷却自第 1 段起手即已开始倒计时，连段窗超时仅结束续段机会，不重置冷却
           this.menglongCombos.delete(casterId);
         }
       }

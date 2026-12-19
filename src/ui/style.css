@@ -3369,3 +3369,18 @@ kbd {
   padding: 4px 10px;
   font-size: 12px;
 }
+.setting-toggle-hint {
+  flex: 1;
+  font-size: 12px;
+  color: #aeb8ca;
+}
+.setting-toggle-btn {
+  min-width: 72px;
+  padding: 4px 12px;
+  font-size: 12px;
+}
+.setting-toggle-btn.is-on {
+  background: rgba(217, 167, 87, 0.22);
+  border-color: rgba(242, 198, 114, 0.65);
+  color: #ffe2a4;
+}

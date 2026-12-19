@@ -24,6 +24,9 @@ export interface KeybindScreenOptions extends ScreenOptions {
   onImportPreset?: () => Promise<string>;
   volume?: number;
   onVolumeChange?: (volume: number) => void;
+  /** 屏幕抖动开关（默认关闭） */
+  screenShake?: boolean;
+  onScreenShakeChange?: (enabled: boolean) => void;
   onBack: () => void;
 }
 
@@ -68,6 +71,29 @@ export function showKeybindScreen(options: KeybindScreenOptions): ScreenHandle {
   });
   bgmBar.append(volLabel, volRange, volValue, muteBtn);
   panel.appendChild(bgmBar);
+
+  // 屏幕抖动开关（默认关闭，可手工开启并立即持久化生效）
+  const shakeBar = el('div', 'bgm-setting-row');
+  let shakeEnabled = options.screenShake === true;
+  const shakeLabel = el('span', 'bgm-setting-label', '屏幕抖动');
+  const shakeHint = el('span', 'setting-toggle-hint', '默认关闭；开启后重击与大招会触发屏幕震动');
+  const shakeBtn = button('', 'btn btn-ghost setting-toggle-btn');
+  shakeBtn.type = 'button';
+  shakeBtn.setAttribute('data-action', 'toggle-screen-shake');
+  const syncShakeBtn = (): void => {
+    shakeBtn.textContent = shakeEnabled ? '已开启' : '已关闭';
+    shakeBtn.classList.toggle('is-on', shakeEnabled);
+    shakeBtn.setAttribute('aria-pressed', String(shakeEnabled));
+  };
+  syncShakeBtn();
+  shakeBtn.addEventListener('click', () => {
+    shakeEnabled = !shakeEnabled;
+    syncShakeBtn();
+    options.onScreenShakeChange?.(shakeEnabled);
+    say(shakeEnabled ? '已开启屏幕抖动（立即生效）' : '已关闭屏幕抖动（立即生效）');
+  });
+  shakeBar.append(shakeLabel, shakeHint, shakeBtn);
+  panel.appendChild(shakeBar);
 
   const notice = el('div', 'keybind-notice', '');
   notice.setAttribute('role', 'status');

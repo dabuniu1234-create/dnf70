@@ -18,6 +18,7 @@ import type { ActorLibrary } from '../pixel/actor-library';
 import type { ActorSkin } from '../pixel/actor';
 import { DUMMY_FEET_X, DUMMY_FEET_Y, DUMMY_HEIGHT, DUMMY_WIDTH, ensurePropTextures } from '../pixel/props';
 import { ensureShadowTextures } from '../pixel/actor-view';
+import { textResolutionFor } from '../pixel/stage';
 import type { StageProjection, Placed } from '../ysort';
 
 export { skinFromGreybox } from '../pixel/actor';
@@ -190,7 +191,7 @@ export class MonsterView {
     const color = role === 'boss' ? '#ffd27a' : role === 'elite' ? '#c89cff' : '#e9edf3';
     this.nameText = scene.add
       .text(0, 0, role === 'elite' ? '精英·' + entity.name : entity.name, {
-        resolution: scene.cameras.main.zoom,
+        resolution: textResolutionFor(scene),
         fontFamily: UI_FONT,
         fontSize: role === 'boss' ? '12px' : '11px',
         fontStyle: 'bold',

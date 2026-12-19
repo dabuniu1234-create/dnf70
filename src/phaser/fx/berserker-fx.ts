@@ -21,6 +21,7 @@
 
 import Phaser from 'phaser';
 import { BZ_MOYU_SWORD_KEY, baseSkillId, bzHdFxKey, combatFxKey, type BerserkerHdFxName, type CombatFxName } from '../assets';
+import { isScreenShakeEnabled } from '../screen-shake';
 
 const BLOOD_CORE = 0xff4d5a;
 const BLOOD_MAIN = 0xd8202a;
@@ -389,8 +390,9 @@ export class BerserkerFxController {
     });
   }
 
-  /** 克制型防晕震屏（全局 320ms 节流 + 低振幅微震，只在大招拍地/核爆触发，绝不晃晕玩家） */
+  /** 克制型防晕震屏（受游戏设置「屏幕抖动」总开关控制，默认关闭；开启后 320ms 节流微震） */
   shake(tier: BloodShakeTier, _crit = false): void {
+    if (!isScreenShakeEnabled()) return;
     if (tier <= 1) return;
     const cam = this.scene.cameras?.main;
     if (!cam) return;
@@ -1994,17 +1996,17 @@ export class BerserkerFxController {
       holdMs: 0,
     });
 
-    // 2) 落地瞬间拍出超大龟裂岩浆大坑 + 巨石掀飞 + 贴地冲击波纹
+    // 2) 落地瞬间拍出超大龟裂岩浆大坑 + 巨石掀飞 + 贴地冲击波纹（配合 1.5× 通天光柱协调放大底座）
     this.after(155, () => {
-      this.spawnLavaCrater(x, y, 275, 5050, 480);
-      this.spawnFlyingLavaRocks(x, y, 260, 14);
+      this.spawnLavaCrater(x, y, 360, 5050, 480);
+      this.spawnFlyingLavaRocks(x, y, 330, 14);
       if (hasBaseWave) {
         this.spawnHd('bz_moyu_basewave', x, ground + 8, Math.round(y) + 1.8, {
           alpha: 1,
-          scaleX: 0.45,
-          scaleY: 0.42,
-          targetScaleX: 1.24,
-          targetScaleY: 1.15,
+          scaleX: 0.62,
+          scaleY: 0.56,
+          targetScaleX: 1.68,
+          targetScaleY: 1.52,
           holdMs: 70,
           durationMs: 240,
         });
@@ -2012,22 +2014,23 @@ export class BerserkerFxController {
       this.shake(4);
     });
 
-    // 3) 5 秒内贯穿全屏的【通天纯血红岩浆巨柱】持续冲刷（每 100ms 1 次脉冲 × 50 波，同屏最多 2~3 张 GPU 图，60FPS 丝滑不卡！）
+    // 3) 5 秒内贯穿全屏的【通天纯血红岩浆巨柱】持续冲刷（光柱整体大小提升 50%：1.5× 宽与高，每 100ms 1 次脉冲 × 50 波）
+    const pillarSizeMul = 1.5;
     for (let wave = 0; wave < 50; wave++) {
       this.after(165 + wave * 100, () => {
         const isFirst = wave === 0;
         const isFinal = wave === 49;
-        const pulseW = isFinal ? 1.42 : 1.04 + (wave % 3) * 0.08;
-        const pulseH = isFinal ? 1.42 : 1.22 + (wave % 2) * 0.08;
-        const swayX = ((wave % 3) - 1) * 6;
+        const pulseW = (isFinal ? 1.42 : 1.04 + (wave % 3) * 0.08) * pillarSizeMul;
+        const pulseH = (isFinal ? 1.42 : 1.22 + (wave % 2) * 0.08) * pillarSizeMul;
+        const swayX = ((wave % 3) - 1) * 8;
 
         if (hasPillar) {
           this.spawnHd('bz_moyu_pillar', x + swayX, ground + 24, depth + 0.25, {
             originY: 0.94,
             flipX: wave % 2 === 1,
             alpha: 0.98,
-            scaleX: isFirst ? 0.52 : pulseW * 0.92,
-            scaleY: isFirst ? 0.28 : pulseH,
+            scaleX: isFirst ? 0.52 * pillarSizeMul : pulseW * 0.92,
+            scaleY: isFirst ? 0.28 * pillarSizeMul : pulseH,
             targetScaleX: pulseW * 1.08,
             targetScaleY: pulseH * 1.04,
             holdMs: 85,
@@ -2035,7 +2038,7 @@ export class BerserkerFxController {
             ease: 'Quad.easeOut',
           });
         } else {
-          this.spawnMagmaEruption(x + swayX, y, 1.15, 1.35, 200, wave % 2 === 1);
+          this.spawnMagmaEruption(x + swayX, y, 1.15 * pillarSizeMul, 1.35 * pillarSizeMul, 200, wave % 2 === 1);
         }
 
         // 每 2 波（0.2s）在柱底向四周狂暴卷起一圈血红环形爆发气浪
@@ -2043,10 +2046,10 @@ export class BerserkerFxController {
           this.spawnHd('bz_moyu_basewave', x, ground + 10, depth + 0.35, {
             flipX: wave % 4 === 2,
             alpha: 0.94,
-            scaleX: 0.64,
-            scaleY: 0.6,
-            targetScaleX: 1.24,
-            targetScaleY: 1.16,
+            scaleX: 0.88,
+            scaleY: 0.8,
+            targetScaleX: 1.68,
+            targetScaleY: 1.54,
             holdMs: 55,
             durationMs: 210,
           });
@@ -2054,7 +2057,7 @@ export class BerserkerFxController {
 
         // 间歇从柱底向上掀飞焦黑火山碎石块
         if (wave % 10 === 5) {
-          this.spawnFlyingLavaRocks(x, y, 250, 6);
+          this.spawnFlyingLavaRocks(x, y, 320, 6);
         }
       });
     }
@@ -2064,15 +2067,15 @@ export class BerserkerFxController {
       if (hasBaseWave) {
         this.spawnHd('bz_moyu_basewave', x, ground + 10, depth + 0.4, {
           alpha: 1,
-          scaleX: 0.72,
-          scaleY: 0.68,
-          targetScaleX: 1.56,
-          targetScaleY: 1.38,
+          scaleX: 0.96,
+          scaleY: 0.88,
+          targetScaleX: 2.08,
+          targetScaleY: 1.82,
           holdMs: 90,
           durationMs: 360,
         });
       }
-      this.spawnFlyingLavaRocks(x, y, 275, 12);
+      this.spawnFlyingLavaRocks(x, y, 350, 12);
       this.spawnBloodDroplets(x, y, 24, facing, 10, 2.2);
       this.shake(4);
     });

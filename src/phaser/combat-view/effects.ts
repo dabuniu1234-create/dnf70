@@ -22,6 +22,8 @@ import { DawnbreakFxController } from '../fx/dawnbreak-fx';
 import { FxTextureLibrary } from '../fx/library';
 import { FX_PALETTES, paletteForWeapon } from '../fx/palettes';
 import { SwordmasterFxController } from '../fx/swordmaster-fx';
+import { textResolutionFor } from '../pixel/stage';
+import { shakeCamera } from '../screen-shake';
 
 const FIELD_PHASE_STEPS = 8;
 
@@ -91,7 +93,7 @@ export class CombatEffects {
           this.swordFx.playElementHitOrb(hit.x, hit.y, hit.z, hit.element);
         }
         this.dbFx.playHitSpark(hit.x, hit.y, hit.z, facing, hit.crit);
-        this.scene.cameras.main.shake(60, hit.crit ? 0.0032 : 0.0014);
+        shakeCamera(this.scene, 60, hit.crit ? 0.0032 : 0.0014);
       }),
     );
     this.unsub.push(events.on('entity:died', (died) => hooks.onDied(died.id, died.kind)));
@@ -309,7 +311,7 @@ export class CombatEffects {
     const label = `${kind === 'hp' ? 'HP' : 'MP'} +${Math.round(amount)}`;
     const text = this.scene.add
       .text(x, this.groundY() + y - z - 56, label, {
-        resolution: this.scene.cameras.main.zoom,
+        resolution: textResolutionFor(this.scene),
         fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
         fontSize: '15px',
         fontStyle: 'bold',
@@ -491,7 +493,7 @@ export class CombatEffects {
     const whiteDmg = hit.whiteDamage && hit.whiteDamage > 0 && hit.damage > hit.whiteDamage ? hit.whiteDamage : 0;
     const mainDmg = whiteDmg > 0 ? hit.damage - whiteDmg : hit.damage;
     const style: Phaser.Types.GameObjects.Text.TextStyle = {
-      resolution: this.scene.cameras.main.zoom,
+      resolution: textResolutionFor(this.scene),
       fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
       fontSize: crit ? '24px' : '16px',
       fontStyle: crit ? 'bold' : 'normal',
@@ -526,7 +528,7 @@ export class CombatEffects {
       const wCrit = Boolean(hit.whiteCrit);
       const wText = this.scene.add
         .text(hit.x + drift * 6, baseY + 13, wCrit ? `${whiteDmg.toLocaleString('en-US')}!` : whiteDmg.toLocaleString('en-US'), {
-          resolution: this.scene.cameras.main.zoom,
+          resolution: textResolutionFor(this.scene),
           fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
           fontSize: wCrit ? '15px' : '12px',
           fontStyle: 'bold',
