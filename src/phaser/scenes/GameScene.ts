@@ -10,6 +10,7 @@ import { pirateReinforcements } from '../../sim/dungeon-run';
 import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
 import { AS, asuraPassiveLayer } from '../../data/characters/asura';
+import { asuraBaseSkillId, createAsuraWorld, type AsuraCombatWorld } from '../../sim/skills/asura';
 import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { skillIconFor } from '../../data/icons';
 import { GRADUATION_STATS } from '../../data/panels';
@@ -162,6 +163,14 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private swordmaster?: SwordmasterCombatWorld;
   /** 狂战士专用世界（其它角色为 undefined；自动激活重甲/巨剑/血气唤醒/鲜血之忆/汲血之力/双刀变体与增伤公式） */
   private berserker?: BerserkerCombatWorld;
+  /** 阿修罗（天帝）专用世界（其它角色为 undefined；波动刻印 / 雷神之息全技能附光 / 绝对感知柔化 / 旧版不动 / 常驻降魔雷云） */
+  private asura?: AsuraCombatWorld;
+  /** 阿修罗手搓指令时间戳（→+Space 刀魂之卡赞 / ←+→+Space 暗天波动眼 / ↓+Space 降魔杵巨剑） */
+  private asLastLeftPressMs = -10_000;
+  private asLastRightPressMs = -10_000;
+  private asLastDownPressMs = -10_000;
+  private asPendingCmdSkill?: string;
+  private asLastSoftCancelGhostTick = -1;
   /** 狂战士当前技能页下标（0 = 血气页 / 1 = 觉醒页） */
   private berserkerPageIndex = 0;
   /** 狂战士手搓指令与左 Ctrl 按住持续大吸状态（keydown 登记，simStep 落规则层） */
@@ -190,6 +199,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private readonly monsters = new Map<number, ActiveMonster>();
   private groundDrops: GroundDrop[] = [];
   private equipPickupCooldown = 0;
+  /** 狂战士高速冲刺 / 技能施放 / 柔化取消残影节流状态 */
+  private lastAfterimageTick = -999;
+  private lastSoftCancelGhostTick = -1;
   private readonly lootView = new LootView(
     this,
     (itemId, x, y) => {
@@ -277,6 +289,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     const normalizeSkillId = (skillId: string): string => {
       if (launch.characterId === 'swordmaster') return baseSkillIdOf(skillId);
       if (launch.characterId === 'berserker') return baseSkillId(skillId);
+      if (launch.characterId === 'asura') return asuraBaseSkillId(skillId);
       return skillId;
     };
     const equipmentModifiers = (skillId: string) => {
@@ -284,7 +297,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       return skillModifiersFor(bag.loadoutResult(), normalizeSkillId(skillId), { skillInfoOf }, activeBuffs);
     };
 
-    // —— 规则世界（剑魂：SwordmasterCombatWorld；狂战士：BerserkerCombatWorld；阿修罗等：通用世界 + 职业被动层） ——
+    // —— 规则世界（剑魂：SwordmasterCombatWorld；狂战士：BerserkerCombatWorld；阿修罗：AsuraCombatWorld） ——
     const worldOptions = {
       tuning: this.resolved,
       rng: createRng(this.seed),
@@ -295,13 +308,22 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     };
     this.swordmaster = launch.characterId === 'swordmaster' ? createSwordmasterWorld(worldOptions) : undefined;
     this.berserker = launch.characterId === 'berserker' ? createBerserkerWorld(worldOptions) : undefined;
-    this.world = this.swordmaster ?? this.berserker ?? new CombatWorld(worldOptions);
+    this.asura =
+      launch.characterId === 'asura'
+        ? createAsuraWorld({
+            ...worldOptions,
+            specialIdsProvider: () => new Set(bag.loadoutResult().specials.map((s) => s.effect.id)),
+          })
+        : undefined;
+    this.world = this.swordmaster ?? this.berserker ?? this.asura ?? new CombatWorld(worldOptions);
     this.input.mouse?.disableContextMenu();
     this.pendingLoadoutIndex = undefined;
     this.pendingWeapon = undefined;
     this.autoFireTicks.clear();
     this.bufferedCast = null;
     this.equipPickupCooldown = 0;
+    this.lastAfterimageTick = -999;
+    this.lastSoftCancelGhostTick = -1;
     this.hpPotions = 5;
     this.mpPotions = 5;
     this.savedDrops.clear();
@@ -349,7 +371,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       this.swordmaster.setLoadout(this.hero, SWORDMASTER_DEFAULT_LOADOUT_ID);
     }
     const savedSlots = flow.configuredSkillSlots(launch.characterId);
-    if (savedSlots && this.hero.skills) this.hero.skills.slots.splice(0, this.hero.skills.slots.length, ...savedSlots);
+    const savedValid = Boolean(savedSlots && savedSlots.every((id) => id === null || SKILL_REGISTRY.has(id)));
+    if (savedSlots && savedValid && this.hero.skills) {
+      this.hero.skills.slots.splice(0, this.hero.skills.slots.length, ...savedSlots);
+    }
 
     // —— 表现：像素舞台（按副本与房间主题生成天空 / 远景 / 中景 / 地面）+ 像素小人 ——
     applyGameplayZoom(this);
@@ -502,6 +527,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       }
       if (frame.pressed.has('recover')) berserker.recover(this.hero);
     }
+    if (this.asura && frame.pressed.has('recover')) {
+      this.asura.recover(this.hero);
+    }
     // t13：背包 / 技能窗口 / 状态窗口 / 武器图鉴（I / K / M / J）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
     const panelAction = PANEL_ACTIONS.find((action) => frame.pressed.has(action));
     if (panelAction) {
@@ -519,7 +547,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       frame.pressed.has('jump') &&
       (frame.moveY > 0 || this.keys.held.has('down'))
     ) {
-      const backstepId = this.berserker ? BZ.backstep : this.swordmaster ? 'sm_backstep' : 'cb_backstep';
+      const backstepId = this.berserker ? BZ.backstep : this.swordmaster ? 'sm_backstep' : this.asura ? AS.backstep : 'cb_backstep';
       const res = this.world.tryCastSkillId(this.hero.id, backstepId);
       if (!('rejected' in res)) {
         triggeredCommonBackstep = true;
@@ -538,7 +566,11 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       const moveX = effectiveMoveX(this.heroGait, frame.moveX);
       const speedScale = gait === 'run' ? 1.15 : gait === 'walk' ? 0.72 : 1;
       const moveFrame = moveX === frame.moveX ? frame : { ...frame, moveX };
-      const moveTuning = this.berserker ? this.berserker.tuningFor(this.hero, this.resolved) : this.resolved;
+      const moveTuning = this.berserker
+        ? this.berserker.tuningFor(this.hero, this.resolved)
+        : this.asura
+          ? this.asura.tuningFor(this.hero, this.resolved)
+          : this.resolved;
       stepPlayer(this.hero, moveFrame, moveTuning, dt, DEFAULT_BOUNDS, this.simEvents, speedScale);
       if (
         (this.heroGait.autoRunDir === -1 && this.hero.pos.x <= DEFAULT_BOUNDS.minX + 0.5) ||
@@ -585,6 +617,14 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         if (this.bzPendingCmdSkill) {
           const cmdSkill = this.bzPendingCmdSkill;
           this.bzPendingCmdSkill = undefined;
+          this.tryCastOrBuffer(undefined, cmdSkill, frame.moveX);
+        }
+      }
+      if (this.asura) {
+        this.asura.setInputDirection(frame.moveX, frame.moveY);
+        if (this.asPendingCmdSkill) {
+          const cmdSkill = this.asPendingCmdSkill;
+          this.asPendingCmdSkill = undefined;
           this.tryCastOrBuffer(undefined, cmdSkill, frame.moveX);
         }
       }
@@ -650,7 +690,8 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         const canStartFresh = canAct(this.hero) && !activeCast && (this.hero.skills?.isReady(slotSkillId) ?? false);
         const canChainSmTriple = baseId === 'sm_triple' && (this.swordmaster?.canChainTripleNow(this.hero.id) ?? false);
         const canChainBzTriple = baseId === 'bz_triple' && (this.berserker?.canChainTripleNow(this.hero.id) ?? false);
-        if (canStartFresh || canChainSmTriple || canChainBzTriple) {
+        const canChainAsTriple = baseId === AS.triple && (this.asura?.canChainTripleNow(this.hero.id) ?? false);
+        if (canStartFresh || canChainSmTriple || canChainBzTriple || canChainAsTriple) {
           this.world.tryCast(this.hero.id, slot);
         }
       }
@@ -689,9 +730,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     }
     const curCast = this.world.casts.get(this.hero.id);
     const inBzBasic = Boolean(this.berserker && curCast && curCast.skillId.startsWith('bz_basic_'));
+    const inAsBasic = Boolean(this.asura && curCast && curCast.skillId.startsWith('as_basic_'));
     const ready =
       (!curCast && canAct(this.hero)) ||
-      (!!curCast && (inBzBasic || canCancelAt(curCast.def.frame, curCast.frame, 'skill')));
+      (!!curCast && (inBzBasic || inAsBasic || canCancelAt(curCast.def.frame, curCast.frame, 'skill')));
     if (!ready) return;
     const dir = liveMoveX !== 0 ? liveMoveX : buf.moveX;
     if (dir !== 0 && !curCast) this.hero.facing = dir;
@@ -1080,12 +1122,17 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
             this.bzLastUpPressMs = now;
           }
           if (event.code === 'ControlLeft') {
-            event.preventDefault();
-            if (!event.repeat) {
-              this.bzCtrlHeld = true;
-              this.bzCtrlJustPressed = true;
+            const ctrlAction = this.keybinds.command.includes('ControlLeft') ? 'command' : undefined;
+            const ctrlSlotSkill = ctrlAction ? this.hero.skills?.slots[13] : null;
+            // 若玩家已把左 Ctrl 槽配置为非大吸技能，则放行给全职业技能栏释放；否则保留狂战士按住大吸操作
+            if (!ctrlSlotSkill || ctrlSlotSkill === 'bz_daxi') {
+              event.preventDefault();
+              if (!event.repeat) {
+                this.bzCtrlHeld = true;
+                this.bzCtrlJustPressed = true;
+              }
+              return;
             }
-            return;
           }
           if (!event.repeat && event.code === 'Space' && this.hero.state !== 'down') {
             // ↑↑ + Space：死亡抗拒
@@ -1103,6 +1150,47 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
               return;
             }
           }
+        }
+        // 阿修罗手搓指令（→+Space 刀魂之卡赞 / ←+→+Space 一觉暗天波动眼开&爆 / ↓+Space 天雷·降魔杵巨剑砸击）
+        if (!this.bossIntro && this.asura && flow.currentScreen === 'game' && !flow.currentPanel) {
+          const now = performance.now();
+          if (!event.repeat && event.code === 'ArrowLeft') this.asLastLeftPressMs = now;
+          if (!event.repeat && event.code === 'ArrowRight') this.asLastRightPressMs = now;
+          if (!event.repeat && event.code === 'ArrowDown') this.asLastDownPressMs = now;
+          if (!event.repeat && event.code === 'Space' && this.hero.state !== 'down') {
+            // 1. ← + → + Space（或 → + ← + Space）：一觉暗天波动眼（开启变身 / 再次按键满屏蓝瞳开眼爆炸）
+            const bothLR =
+              now - this.asLastLeftPressMs <= 540 &&
+              now - this.asLastRightPressMs <= 540 &&
+              Math.abs(this.asLastRightPressMs - this.asLastLeftPressMs) <= 460;
+            if (bothLR) {
+              event.preventDefault();
+              this.asPendingCmdSkill = AS.antian;
+              this.asLastLeftPressMs = -10_000;
+              this.asLastRightPressMs = -10_000;
+              return;
+            }
+            // 2. ↓ + Space：天雷·降魔杵主动巨剑砸击（前 4 身位爆炸，CD 40s，不影响雷云自动攻击）
+            const downActive = this.keys.held.has('down') || now - this.asLastDownPressMs <= 380;
+            if (downActive) {
+              event.preventDefault();
+              this.asPendingCmdSkill = AS.tianleiJiangmo;
+              this.asLastDownPressMs = -10_000;
+              return;
+            }
+            // 3. → + Space：刀魂之卡赞（鬼剑士通用红阵）
+            const rightActive = this.keys.held.has('right') || now - this.asLastRightPressMs <= 380;
+            if (rightActive) {
+              event.preventDefault();
+              this.asPendingCmdSkill = AS.kazan;
+              this.asLastRightPressMs = -10_000;
+              return;
+            }
+          }
+        }
+        // 全职业左 Ctrl 技能键防护：避免浏览器组合快捷键抢占输入
+        if (event.code === 'ControlLeft' || (event.ctrlKey && flow.currentScreen === 'game' && !flow.currentPanel)) {
+          event.preventDefault();
         }
         // 按当前角色的键位表分发（改键后立即生效；规则层只认动作名）
         pressCode(this.keys, event.code, this.keybinds);
@@ -1183,6 +1271,46 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
 
     if (this.heroView && this.projection) {
       this.heroView.sync(this.hero, this.heroCastPose(), this.projection, this.heroGait.gait);
+      // 狂战士高速冲刺 / 技能施放 / 柔化取消残影拖尾（轻量 2~3 道半透明红/暗金分身）
+      if (this.berserker && isAlive(this.hero)) {
+        const bzProfile = this.berserker.profileOf(this.hero);
+        const softTick = bzProfile?.lastSoftCancelTick ?? -1;
+        if (softTick >= 0 && softTick !== this.lastSoftCancelGhostTick) {
+          this.lastSoftCancelGhostTick = softTick;
+          this.lastAfterimageTick = this.world.tick;
+          this.heroView.spawnAfterimage(0xffa424, 0.66, 240, 1.05);
+        } else {
+          const activeCast = this.world.casts.get(this.hero.id);
+          const castBase = activeCast ? baseSkillId(activeCast.skillId) : '';
+          const isFastSkill =
+            castBase === BZ.triple ||
+            castBase === BZ.bengshan ||
+            castBase === BZ.xuejian ||
+            castBase === BZ.dabeng ||
+            castBase === BZ.backstep ||
+            castBase === BZ.xuemoShitian ||
+            castBase === BZ.nuqi ||
+            castBase === BZ.xueqiBaofa ||
+            castBase === BZ.yuxueZhinu ||
+            castBase === BZ.moshaXueyun;
+          const isRunning = this.hero.state === 'move' && this.heroGait.gait === 'run';
+          const interval = isFastSkill ? 3 : 5;
+          if ((isFastSkill || isRunning) && this.world.tick - this.lastAfterimageTick >= interval) {
+            this.lastAfterimageTick = this.world.tick;
+            const useGoldTint = isFastSkill && (this.world.tick % 2 === 0);
+            this.heroView.spawnAfterimage(useGoldTint ? 0xff7c24 : 0xe01c2c, isFastSkill ? 0.54 : 0.36, isFastSkill ? 200 : 160, 1.02);
+          }
+        }
+      }
+      if (this.asura && isAlive(this.hero)) {
+        const asProfile = this.asura.profileOf(this.hero);
+        const softTick = asProfile?.lastSoftCancelTick ?? -1;
+        if (softTick >= 0 && softTick !== this.asLastSoftCancelGhostTick) {
+          this.asLastSoftCancelGhostTick = softTick;
+          this.lastAfterimageTick = this.world.tick;
+          this.heroView.spawnAfterimage(0x9ceeff, 0.72, 240, 1.06);
+        }
+      }
       this.heroAppearance?.sync(
         flow.appearanceFor(this.characterId),
         this.hero.pos.x,
@@ -1316,11 +1444,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     } else if (this.berserker) {
       this.berserker.applyPermanentOpeningBuffs(this.hero);
       title = '暴走 · 血之狂暴 · 嗜血';
+    } else if (this.asura) {
+      this.asura.applyPermanentOpeningBuffs(this.hero);
+      title = '波动刻印 · 杀意波动 · 降魔雷云';
     } else if (characterId === 'asura') {
-      for (let i = 0; i < 5; i++) {
-        this.world.applyBuff(this.hero, this.hero, AS.mark, { permanent: true });
-      }
-      this.world.applyBuff(this.hero, this.hero, AS.mind, { permanent: true });
       title = '波动刻印 · 杀意波动';
     }
     if (!title) return;
@@ -1355,6 +1482,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.projection = undefined;
     this.swordmaster = undefined;
     this.berserker = undefined;
+    this.asura = undefined;
+    this.asPendingCmdSkill = undefined;
+    this.asLastSoftCancelGhostTick = -1;
     this.berserkerPageIndex = 0;
     this.bzCtrlHeld = false;
     this.bzCtrlJustPressed = false;

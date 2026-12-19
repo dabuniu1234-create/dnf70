@@ -76,6 +76,7 @@ const SKILL_COMMANDS: Readonly<Record<string, string>> = Object.freeze({
   sm_zhanlong: '↑ ↓ + Z',
   sm_baofeng: '↑ ↑ ↓ ↓ + Z',
   sm_liuxing: '↑ ↓ ↑ + Z',
+  sm_shunzhan: '→ ↑ → + Z',
   sm_wanjian: '↓ ↑ → + Z',
   sm_pokong: '↓ → + Space',
   sm_shenkong: '← ↑ → + Z',
@@ -102,25 +103,29 @@ const SKILL_COMMANDS: Readonly<Record<string, string>> = Object.freeze({
   bz_xuemo_shitian: '↓ ↑ → + Z',
   // 阿修罗
   as_basic_1: 'X',
-  as_wave: '↓ + Z',
-  as_orb: '→ + Z',
-  as_evil: '→ → + Z',
-  as_burst: '↑ + Z',
-  as_ice: '↓ → + Z',
-  as_fire: '↑ → + Z',
-  as_mark: '↓ ↓ + Space',
-  as_musou: '← → + Z',
-  as_array: '↑ ↓ + Z',
-  as_fudo: '← ↓ → + Z',
-  as_ice2: '→ ↓ → + Z',
-  as_thunder: '↑ ↓ ↑ + Z',
-  as_awaken: '↑ ↑ ↓ ↓ + Z',
-  as_awaken3: '↓ ↑ → + Z',
+  as_backstep: '↓ + C',
+  as_triple: '→ → + Z',
+  as_kazan: '→ + Space',
+  as_dilie: '↓ + Z',
+  as_bingren: '↓ → + Z',
+  as_baoyan: '↑ → + Z',
+  as_xieguang: '→ → + X',
+  as_jiyan: '↑ ↓ → + Z',
+  as_bodong_baofa: '↑ + Z',
+  as_tianlei_bodong: '→ ↓ → + Z',
+  as_xieguang_bodong: '↑ ↓ + Z',
+  as_budong: '← ↓ → + Z',
+  as_leishen_jiangshi: '↓ ↑ → + Z',
+  as_guiyin: '→ + Z',
+  as_antian: '← → + Space',
+  as_tianlei_jiangmo: '↓ + Space',
+  as_jibing: '← → + Z',
+  as_wushuang: '↑ ↓ ↑ + Z',
 });
 
 const SWORDMASTER_BASE_IDS = new Set(['sm_basic_1', 'sm_uppercut', 'sm_ghostslash', 'sm_silver', 'sm_triple', 'sm_wave']);
 const BERSERKER_BASE_IDS = new Set(['bz_basic_1', 'bz_bengshan', 'bz_shizijian', 'bz_zhongjia']);
-const ASURA_BASE_IDS = new Set(['as_basic_1', 'as_wave', 'as_evil', 'as_sense']);
+const ASURA_BASE_IDS = new Set(['as_basic_1', 'as_backstep', 'as_triple', 'as_kazan', 'as_dilie', 'as_banjia']);
 
 function summarizeDef(def: SkillDef): string {
   const parts: string[] = [];
@@ -147,14 +152,25 @@ const LEARN_LV_SM: Readonly<Record<string, number>> = {
   sm_jianwu: 45,
   sm_baofeng: 50,
   sm_dabadao: 60,
-  sm_liuxing: 60,
-  sm_zhanlong: 70,
-  sm_shenkong: 65,
+  sm_liuxing: 65,
+  sm_zhanlong: 60,
+  sm_shenkong: 70,
+  sm_shunzhan: 70,
   sm_wanjian: 70,
 };
 
 function isAwakenSkill(id: string): boolean {
-  return id.includes('awaken') || id === 'sm_baofeng' || id === 'sm_wanjian' || id === 'bz_moyu_xuesha' || id === 'bz_xuemo_shitian';
+  return (
+    id.includes('awaken') ||
+    id === 'sm_baofeng' ||
+    id === 'sm_wanjian' ||
+    id === 'bz_moyu_xuesha' ||
+    id === 'bz_xuemo_shitian' ||
+    id === 'as_antian' ||
+    id === 'as_leishen_jiangshi' ||
+    id === 'as_xinyan' ||
+    id === 'as_leishen_zhixi'
+  );
 }
 
 function buildCatalogFor(characterId: CharacterId): SkillNode[] {
@@ -187,7 +203,12 @@ function buildCatalogFor(characterId: CharacterId): SkillNode[] {
       cooldownSec: Number((def.cooldownTicks / 60).toFixed(1)),
       mpCost: def.mpCost,
       command: SKILL_COMMANDS[id] ?? '',
-      desc: `${def.name}：${summarizeDef(def)}${def.charge ? ' · 支持蓄力强化' : ''}${def.airOk ? ' · 空中可施放' : ''}`,
+      desc:
+        id === 'sm_shenkong'
+          ? '75级主力（护石）：斩击时生成 2 个使用破空斩的残像脱手三路齐爆，X 轴攻击范围 +25% · 支持蓄力强化'
+          : id === 'sm_shunzhan'
+            ? '80级主力（护石）：拔剑准备时间 -40%，穿刺一闪命中后可强制中断后摇并自动转身施放任意转职技能'
+            : `${def.name}：${summarizeDef(def)}${def.charge ? ' · 支持蓄力强化' : ''}${def.airOk ? ' · 空中可施放' : ''}`,
       baseSummary: summarizeDef(def),
       perLvBoostPct: isAwaken ? 12 : 6,
     });

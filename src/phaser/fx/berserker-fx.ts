@@ -1520,24 +1520,34 @@ export class BerserkerFxController {
       const hasMeteor = this.scene.textures.exists(bzHdFxKey('bz_xueyun_meteor'));
       const hasBurst = this.scene.textures.exists(bzHdFxKey('bz_xueyun_burst'));
 
-      // 阶段 A（0..240ms）：巨型龟裂暗血陨石拖着血焰尾迹从高空 320px 旋转俯冲砸地
+      // 阶段 A（0..240ms）：巨型龟裂暗血陨石 + 沸腾血红巨球光晕从高空 330px 旋转俯冲压顶砸地
       if (hasMeteor) {
-        this.spawnHd('bz_xueyun_meteor', cx - facing * 140, this.screenY(y, 320), depth + 0.55, {
+        // 外层沸腾暗红巨型血球光晕（还原 90 端魔煞血陨悬顶巨球压迫感）
+        this.spawnKey(TEX.bloodOrb, cx - facing * 130, this.screenY(y, 330), depth + 0.5, {
+          alpha: 0.78,
+          scale: 0.56,
+          targetScale: 1.06,
+          dx: facing * 130,
+          dy: 266,
+          durationMs: 245,
+          ease: 'Quad.easeIn',
+        });
+        this.spawnHd('bz_xueyun_meteor', cx - facing * 130, this.screenY(y, 330), depth + 0.56, {
           alpha: 1,
-          scale: 0.36,
-          targetScale: 0.68,
+          scale: 0.5,
+          targetScale: 0.92,
           angle: 0,
           targetAngle: facing * 190,
-          dx: facing * 140,
-          dy: 258,
+          dx: facing * 130,
+          dy: 264,
           durationMs: 245,
           ease: 'Quad.easeIn',
         });
       } else {
         this.spawnKey(TEX.bloodOrb, cx - facing * 120, this.screenY(y, 260), depth + 0.45, {
           alpha: 1,
-          scale: 0.55,
-          targetScale: 0.92,
+          scale: 0.72,
+          targetScale: 1.24,
           dx: facing * 120,
           dy: 220,
           durationMs: 245,
@@ -1568,11 +1578,19 @@ export class BerserkerFxController {
         this.spawnFlyingLavaRocks(cx, y, 230, 12);
         this.shake(3);
         if (hasMeteor) {
-          // 砸地嵌入坑心的血陨球：320ms 高压胀缩积蓄，随即炸裂进入三连大陨爆
-          this.spawnHd('bz_xueyun_meteor', cx, ground - 58, depth + 0.48, {
+          // 砸地嵌入坑心的巨型血陨球 + 沸腾外晕：320ms 高压胀缩积蓄，上下呼应碎裂熔岩坑
+          this.spawnKey(TEX.bloodOrb, cx, ground - 72, depth + 0.44, {
+            alpha: 0.72,
+            scale: 0.94,
+            targetScale: 1.26,
+            holdMs: 210,
+            durationMs: 170,
+            ease: 'Cubic.easeIn',
+          });
+          this.spawnHd('bz_xueyun_meteor', cx, ground - 70, depth + 0.49, {
             alpha: 1,
-            scale: 0.64,
-            targetScale: 0.86,
+            scale: 0.84,
+            targetScale: 1.12,
             angle: facing * 190,
             targetAngle: facing * 340,
             holdMs: 220,
@@ -2163,41 +2181,70 @@ export class BerserkerFxController {
   }
 
   /**
-   * 锐利流线型挥刀刀锋带（260×44）：
-   * 两端极尖锐、中后部拖出纤细血丝，完全不是胖月牙或扇形冲击波！
+   * 黑红夹心厚刀弧（280×68）：
+   * 复刻高燃微改端血弧层次：炽红发亮外焰 → 厚重漆黑血墨夹心 → 鲜红血刃主体 → 炽白锋刃高光 + 尾部甩血残丝。
    */
   private ensureBladeStreakTexture(): void {
     if (this.scene.textures.exists(TEX.bladeStreak)) return;
-    const W = 260;
-    const H = 44;
+    const W = 280;
+    const H = 68;
     const tex = this.scene.textures.createCanvas(TEX.bladeStreak, W, H);
     if (!tex) return;
     const ctx = tex.context;
-    const cy = H / 2;
+    const cy = H / 2 + 2;
 
-    const drawTaperBlade = (color: string, peakX: number, halfThick: number, leftX: number, rightX: number, curveY: number) => {
-      ctx.fillStyle = color;
+    const drawTaperBlade = (
+      fill: string | CanvasGradient,
+      peakX: number,
+      halfThick: number,
+      leftX: number,
+      rightX: number,
+      curveY: number,
+    ) => {
+      ctx.fillStyle = fill;
       ctx.beginPath();
-      ctx.moveTo(leftX, cy + curveY * 0.4);
-      ctx.quadraticCurveTo(peakX, cy - halfThick - curveY, rightX, cy);
-      ctx.quadraticCurveTo(peakX, cy + halfThick - curveY * 0.3, leftX, cy + curveY * 0.4);
+      ctx.moveTo(leftX, cy + curveY * 0.48);
+      ctx.quadraticCurveTo(peakX, cy - halfThick - curveY, rightX, cy - 1);
+      ctx.quadraticCurveTo(peakX, cy + halfThick - curveY * 0.22, leftX, cy + curveY * 0.48);
       ctx.closePath();
       ctx.fill();
     };
-    // 四层：暗血黑压边 → 深猩红尾焰 → 鲜血红刀锋 → 亮绯红锋刃线
-    drawTaperBlade('#1f0507', W * 0.62, 14, 6, W - 4, 2);
-    drawTaperBlade('#8c0e16', W * 0.64, 11.2, 12, W - 6, 2);
-    drawTaperBlade('#e4222f', W * 0.66, 7.2, 22, W - 8, 1.5);
-    drawTaperBlade('#ff7580', W * 0.7, 2.8, 44, W - 12, 1);
 
-    // 尾部丝状甩血残丝（加强速度拖尾感）
-    ctx.strokeStyle = 'rgba(216, 32, 42, 0.85)';
+    // 1. 宽幅鲜红发亮外焰层（带柔化边缘）
+    const outerFlame = ctx.createLinearGradient(10, cy, W - 8, cy);
+    outerFlame.addColorStop(0, 'rgba(176, 10, 20, 0)');
+    outerFlame.addColorStop(0.24, 'rgba(218, 18, 30, 0.88)');
+    outerFlame.addColorStop(0.76, 'rgba(255, 42, 54, 0.96)');
+    outerFlame.addColorStop(1, 'rgba(255, 110, 118, 0.25)');
+    drawTaperBlade(outerFlame, W * 0.62, 22, 10, W - 8, 5.5);
+
+    // 2. 厚重漆黑血墨夹心层（强反差立体血腥质感）
+    const inkCore = ctx.createLinearGradient(22, cy, W - 14, cy);
+    inkCore.addColorStop(0, 'rgba(18, 2, 4, 0)');
+    inkCore.addColorStop(0.22, 'rgba(22, 3, 6, 0.96)');
+    inkCore.addColorStop(0.78, 'rgba(34, 4, 9, 0.94)');
+    inkCore.addColorStop(1, 'rgba(72, 6, 12, 0.2)');
+    drawTaperBlade(inkCore, W * 0.64, 15.5, 20, W - 12, 4.4);
+
+    // 3. 前缘鲜血红亮刃层
+    drawTaperBlade('#ef2030', W * 0.68, 8.2, 38, W - 10, 3.0);
+
+    // 4. 锋刃炽白粉高光线
+    const hotEdge = ctx.createLinearGradient(68, cy, W - 12, cy);
+    hotEdge.addColorStop(0, 'rgba(255, 150, 158, 0)');
+    hotEdge.addColorStop(0.35, 'rgba(255, 198, 204, 0.92)');
+    hotEdge.addColorStop(0.85, 'rgba(255, 246, 246, 1)');
+    hotEdge.addColorStop(1, 'rgba(255, 246, 246, 0)');
+    drawTaperBlade(hotEdge, W * 0.74, 3.2, 66, W - 12, 1.8);
+
+    // 尾部丝状甩血残丝（强化黑红疾速拖尾）
     ctx.lineCap = 'round';
-    for (const [x0, y0, x1, y1, lw] of [
-      [18, cy - 6, 86, cy - 4, 2.4],
-      [6, cy + 5, 72, cy + 3, 1.8],
-      [34, cy - 11, 108, cy - 7, 1.4],
+    for (const [x0, y0, x1, y1, lw, col] of [
+      [16, cy - 11, 108, cy - 7, 2.8, 'rgba(232, 24, 38, 0.9)'],
+      [10, cy + 8, 92, cy + 4, 2.2, 'rgba(24, 3, 6, 0.85)'],
+      [34, cy - 17, 134, cy - 11, 1.7, 'rgba(255, 84, 96, 0.8)'],
     ] as const) {
+      ctx.strokeStyle = col;
       ctx.lineWidth = lw;
       ctx.beginPath();
       ctx.moveTo(x0, y0);
@@ -2205,40 +2252,51 @@ export class BerserkerFxController {
       ctx.stroke();
     }
     tex.refresh();
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
   }
 
-  /** 暗红滞留刀影残痕（240×30）：更轻薄、拉丝感更强，用于错位排布成挥刀残影带 */
+  /** 黑红滞留刀影残痕（260×44）：漆黑血墨夹心 + 鲜红亮边，错位排布成厚实挥刀残影带 */
   private ensureBladeGhostTexture(): void {
     if (this.scene.textures.exists(TEX.bladeGhost)) return;
-    const W = 240;
-    const H = 30;
+    const W = 260;
+    const H = 44;
     const tex = this.scene.textures.createCanvas(TEX.bladeGhost, W, H);
     if (!tex) return;
     const ctx = tex.context;
-    const cy = H / 2;
+    const cy = H / 2 + 1;
 
-    const grad = ctx.createLinearGradient(8, cy, W - 6, cy);
+    const grad = ctx.createLinearGradient(10, cy, W - 8, cy);
     grad.addColorStop(0, 'rgba(68, 7, 12, 0)');
-    grad.addColorStop(0.28, 'rgba(130, 14, 22, 0.72)');
-    grad.addColorStop(0.7, 'rgba(220, 32, 44, 0.88)');
-    grad.addColorStop(0.92, 'rgba(255, 105, 118, 0.92)');
-    grad.addColorStop(1, 'rgba(255, 105, 118, 0)');
+    grad.addColorStop(0.24, 'rgba(182, 16, 26, 0.78)');
+    grad.addColorStop(0.7, 'rgba(236, 30, 44, 0.9)');
+    grad.addColorStop(0.92, 'rgba(255, 136, 144, 0.94)');
+    grad.addColorStop(1, 'rgba(255, 136, 144, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(8, cy + 1);
-    ctx.quadraticCurveTo(W * 0.65, cy - 8.5, W - 6, cy);
-    ctx.quadraticCurveTo(W * 0.65, cy + 7.5, 8, cy + 1);
+    ctx.moveTo(10, cy + 2);
+    ctx.quadraticCurveTo(W * 0.65, cy - 13.5, W - 8, cy);
+    ctx.quadraticCurveTo(W * 0.65, cy + 12, 10, cy + 2);
+    ctx.closePath();
+    ctx.fill();
+
+    // 内部暗黑血墨芯
+    ctx.fillStyle = 'rgba(22, 3, 6, 0.82)';
+    ctx.beginPath();
+    ctx.moveTo(28, cy + 1.5);
+    ctx.quadraticCurveTo(W * 0.66, cy - 7.5, W - 18, cy);
+    ctx.quadraticCurveTo(W * 0.66, cy + 6.5, 28, cy + 1.5);
     ctx.closePath();
     ctx.fill();
 
     // 残影上沿细丝裂光
-    ctx.strokeStyle = 'rgba(255, 92, 104, 0.75)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(255, 124, 134, 0.85)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.moveTo(46, cy - 2);
-    ctx.quadraticCurveTo(W * 0.72, cy - 5, W - 18, cy - 0.5);
+    ctx.moveTo(48, cy - 3);
+    ctx.quadraticCurveTo(W * 0.72, cy - 7, W - 16, cy - 0.5);
     ctx.stroke();
     tex.refresh();
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
   }
 
   /** 疾刺直线枪芒残影（240×38）：尖锐穿透，无扇形波 */

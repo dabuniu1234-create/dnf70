@@ -199,6 +199,9 @@ class BgmPlayer {
     audio.loop = true;
     audio.preload = 'auto';
     audio.volume = 0;
+    audio.addEventListener('error', () => {
+      console.warn(`[BGM] 音频加载失败：${nextTrack} (${audio.src})`);
+    });
     this.activeAudio = audio;
     this.tryPlay(audio, true);
     this.notify();

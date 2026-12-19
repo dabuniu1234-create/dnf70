@@ -41,7 +41,7 @@ describe('鬼剑士共通 · 上挑 / 三段斩 / 后跳', () => {
     }
     expect(rig.hero.skills?.remaining('sm_triple')).toBeGreaterThan(250); // 满 5 段进入 5s CD
     expect(hits.length).toBe(5);
-    expect(hits.every((hit) => hit.damage === pct(72))).toBe(true);
+    expect(hits.every((hit) => hit.damage === pct(53))).toBe(true);
     expect(rig.hero.pos.x - 70).toBeGreaterThanOrEqual(1300); // 横跨整图
   });
 
@@ -129,8 +129,8 @@ describe('鬼剑士共通 · 格挡 / 银光落刃 / 鬼斩 / 裂波斩 / 卡赞
     };
     const withIndependent = run(1200);
     const without = run(0);
-    // 每段固伤基准 544 × BOSS_HP_SCALE / 3 → × 独立 1.2 × (1 + 1800/250)，三段合计（重构规格 §2；固伤口径见 guards.ts WAVE_FLAT 注释）
-    expect(Math.abs(withIndependent - without - ((544 * BOSS_HP_SCALE) / 3) * 1.2 * 8.2 * 3)).toBeLessThan(6);
+    // 每段固伤基准 374 × BOSS_HP_SCALE / 3 → × 独立 1.2 × (1 + 1800/250)，三段合计
+    expect(Math.abs(withIndependent - without - ((374 * BOSS_HP_SCALE) / 3) * 1.2 * 8.2 * 3)).toBeLessThan(6);
   });
 
   it('刀魂之卡赞：20s buff，力量 +150 进面板', () => {

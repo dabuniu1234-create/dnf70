@@ -27,18 +27,18 @@ describe('破极兵刃', () => {
 });
 
 describe('破军升龙击', () => {
-  it('分段：前冲霸体 ~200px 肩撞顶推 230% ×2 → 终点上挑 346%（浮空）', () => {
+  it('分段：前冲霸体 ~200px 肩撞顶推 148% ×2 → 终点上挑 222%（浮空）', () => {
     const rig = makeRig({ slots: slotsWith('sm_pojun') });
     const startX = rig.hero.pos.x;
     const dummy = spawnDummy(rig.world, startX + 80);
     const hits = collect<HitEvent>(rig.events, 'combat:hit');
     rig.world.tryCast(rig.hero.id, 6);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 1, 20)).toBe(true);
-    expect(hits[0]?.damage).toBe(pct(230));
+    expect(hits[0]?.damage).toBe(pct(148));
     expect(dummy.state).toBe('hit');
     expect(rig.hero.superArmor).toBe(true);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 50)).toBe(true);
-    expect(hits.map((hit) => hit.damage)).toEqual([pct(230), pct(230), pct(346)]);
+    expect(hits.map((hit) => hit.damage)).toEqual([pct(148), pct(148), pct(222)]);
     expect(dummy.state).toBe('airborne');
     drive(rig.world, rig.hero, 30);
     expect(rig.hero.pos.x - startX).toBeGreaterThanOrEqual(170);
@@ -57,7 +57,7 @@ describe('拔刀斩', () => {
     drive(rig.world, rig.hero, 40);
     expect(hits.length).toBe(2);
     const total = hits.reduce((sum, hit) => sum + hit.damage, 0);
-    expect(Math.abs(total - Math.round(1542 * BOSS_HP_SCALE * 10 * 1.12 * 1.6))).toBeLessThanOrEqual(2);
+    expect(Math.abs(total - Math.round(1267 * BOSS_HP_SCALE * 10 * 1.12 * 1.6))).toBeLessThanOrEqual(2);
   });
 
   it('视觉范围与实际判定 1:1 一致：前后圆圈边缘（+290 / -290）、全走廊上下纵深、浮空 z=140 目标全部必中不丢伤', () => {
@@ -95,7 +95,7 @@ describe('猛龙断空斩', () => {
     drive(rig.world, rig.hero, 30);
     expect(rig.hero.pos.x).toBeGreaterThan(700);
     expect(dashHits().length).toBe(1);
-    expect(dashHits()[0]?.damage).toBe(pct(355));
+    expect(dashHits()[0]?.damage).toBe(pct(230));
     expect(rig.world.menglongTornadoes.length).toBe(1);
 
     // 1 秒等待窗内按左方向键发动第 2 段折返穿怪（冷却继续倒计时不重置）
@@ -106,7 +106,7 @@ describe('猛龙断空斩', () => {
     drive(rig.world, rig.hero, 30);
     expect(rig.hero.pos.x).toBeLessThan(360);
     expect(dashHits().length).toBe(2);
-    expect(dashHits()[1]?.damage).toBe(pct(435));
+    expect(dashHits()[1]?.damage).toBe(pct(282));
     expect(rig.world.menglongTornadoes.length).toBe(2);
 
     // 第 3 段向右终结穿怪并浮空（保留持续倒计时），场上共 3 道追踪龙卷风
@@ -117,7 +117,7 @@ describe('猛龙断空斩', () => {
     expect(cdBefore3).toBeLessThan(500);
     expect(driveUntil(rig.world, rig.hero, () => dashHits().length >= 3, 40)).toBe(true);
     drive(rig.world, rig.hero, 6);
-    expect(dashHits().map((hit) => hit.damage)).toEqual([pct(355), pct(435), pct(489)]);
+    expect(dashHits().map((hit) => hit.damage)).toEqual([pct(230), pct(282), pct(320)]);
     expect(dashHits()[2]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
     expect(rig.world.menglongTornadoes.length).toBe(3);
@@ -167,14 +167,14 @@ describe('幻影剑舞', () => {
     // 卡在第 20 斩命中当拍：硬直 10 tick 后（约第 117 tick）目标已回 idle
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 20, 200)).toBe(true);
     expect(hits.length).toBe(20);
-    expect(hits.every((hit) => hit.damage === pct(85))).toBe(true);
+    expect(hits.every((hit) => hit.damage === pct(67))).toBe(true);
     expect(hits[19]?.targetState).toBe('hit');
     expect(dummy.state).toBe('hit');
     drive(rig.world, rig.hero, 200);
     expect(rig.world.casts.size).toBe(0);
   });
 
-  it('光剑 24 斩 / 短剑剑气 10 次 187% / 钝器一次冲击波 915%', () => {
+  it('光剑 24 斩 / 短剑剑气 10 次 134% / 钝器一次冲击波 720%', () => {
     const runVariant = (weapon: WeaponType): HitEvent[] => {
       const rig = makeRig({ slots: slotsWith(variantIdOf('sm_jianwu', weapon)) });
       spawnDummy(rig.world, rig.hero.pos.x + 44);
@@ -187,10 +187,10 @@ describe('幻影剑舞', () => {
     expect(light.length).toBe(24);
     const short = runVariant('shortsword');
     expect(short.length).toBe(10);
-    expect(short[0]?.damage).toBe(pct(187));
+    expect(short[0]?.damage).toBe(pct(134));
     const blunt = runVariant('blunt');
     expect(blunt.length).toBe(1);
-    expect(blunt[0]?.damage).toBe(pct(915));
+    expect(blunt[0]?.damage).toBe(pct(720));
   });
 });
 

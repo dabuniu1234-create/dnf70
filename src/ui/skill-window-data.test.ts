@@ -58,10 +58,10 @@ describe('skill-window-data · 技能窗口（只读）', () => {
     expect(data.character.awakening2).toBe('天帝');
     for (const row of data.bar) {
       expect(ASURA_SKILL_IDS, row.id).toContain(row.id);
-      expect(row.icon).toContain('./assets/icons/skills/as_');
+      expect(row.icon).toContain('./assets/icons/skills/as_dnf_');
     }
-    const wave = data.bar.find((row) => row.id === 'as_wave');
-    expect(wave?.learnLv).toBe(ASURA_SKILL_META.as_wave?.learnLv);
+    const wave = data.bar.find((row) => row.id === 'as_dilie');
+    expect(wave?.learnLv).toBe(ASURA_SKILL_META.as_dilie?.learnLv);
   });
 
   it('defaultSlotsFor：三职业各有自己的默认技能栏', () => {
@@ -93,7 +93,7 @@ describe('skill-window-data · 技能窗口（只读）', () => {
     expect(isSkillAutoFireEnabled(smTree, 'sm_badao@light')).toBe(true);
 
     const asTree = createInitialSkillTree('asura');
-    expect(toggleSkillAutoFire(asTree, 'as_wave').enabled).toBe(true);
-    expect(isSkillAutoFireEnabled(asTree, 'as_wave')).toBe(true);
+    expect(toggleSkillAutoFire(asTree, 'as_dilie').enabled).toBe(true);
+    expect(isSkillAutoFireEnabled(asTree, 'as_dilie')).toBe(true);
   });
 });

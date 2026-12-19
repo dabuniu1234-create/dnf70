@@ -33,14 +33,42 @@ export const SWORDMASTER_LOADOUTS: readonly SkillLoadout[] = [
   {
     id: SWORDMASTER_DEFAULT_LOADOUT_ID,
     name: '基础页',
-    // 普攻 / 上挑 / 三段斩 / 裂波斩 / 拔刀斩 / 幻影剑舞 / 大拔刀 / 猛龙
-    slots: page(SM.uppercut, SM.triple, SM.wave, SM.badao, SM.jianwu, SM.dabadao, SM.menglong),
+    // X普攻 / A上挑 / S五段 / D破军 / F拔刀 / G瞬斩 / H幻影剑舞 / Q猛龙 / W流星落 / E破空斩 / R斩龙 / T暴风式 / Y万剑归宗 / Ctrl大拔刀
+    slots: page(
+      SM.uppercut,
+      SM.triple,
+      SM.pojun,
+      SM.badao,
+      SM.shunzhan,
+      SM.jianwu,
+      SM.menglong,
+      SM.liuxing,
+      SM.shenkong,
+      SM.zhanlong,
+      SM.baofeng,
+      SM.wanjian,
+      SM.dabadao,
+    ),
   },
   {
     id: SWORDMASTER_AWAKEN_LOADOUT_ID,
     name: '觉醒页',
-    // 破军升龙击 / 斩龙击 / 暴风式 / 破空斩 / 流星落 / 万剑归宗 / 鬼斩 / 银光落刃
-    slots: page(SM.pojun, SM.zhanlong, SM.baofeng, SM.shenkong, SM.liuxing, SM.wanjian, SM.ghostslash, SM.silver),
+    // 裂波斩 / 鬼斩 / 银光落刃 + 高阶主力复放，保证两页覆盖全部 16 个主动技能
+    slots: page(
+      SM.wave,
+      SM.ghostslash,
+      SM.silver,
+      SM.badao,
+      SM.shunzhan,
+      SM.jianwu,
+      SM.menglong,
+      SM.liuxing,
+      SM.shenkong,
+      SM.zhanlong,
+      SM.baofeng,
+      SM.wanjian,
+      SM.dabadao,
+    ),
   },
 ];
 

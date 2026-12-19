@@ -113,15 +113,15 @@ describe('技能树加点 / 指令锁 / 技能栏配置', () => {
 
   it('支持指令锁定与技能栏放置/交换/清空', () => {
     const tree = createInitialSkillTree('asura');
-    const lock1 = toggleCommandLock(tree, 'as_wave');
+    const lock1 = toggleCommandLock(tree, 'as_dilie');
     expect(lock1.locked).toBe(true);
-    const lock2 = toggleCommandLock(tree, 'as_wave');
+    const lock2 = toggleCommandLock(tree, 'as_dilie');
     expect(lock2.locked).toBe(false);
 
     expect(clearSkillSlot(tree, 5)).toBe(true);
     expect(tree.slots[5]).toBe('');
-    expect(placeSkillInSlot(tree, 5, 'as_wave').ok).toBe(true);
-    expect(tree.slots[5]).toBe('as_wave');
+    expect(placeSkillInSlot(tree, 5, 'as_dilie').ok).toBe(true);
+    expect(tree.slots[5]).toBe('as_dilie');
   });
 
   it('SP 随等级 1→70 提升，70 级达到最大且满足放弃一个 35/40 级技能后其余全部点满', () => {

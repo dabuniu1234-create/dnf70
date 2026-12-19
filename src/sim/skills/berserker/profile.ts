@@ -59,6 +59,8 @@ export interface BerserkerProfile {
   /** 血魔·弑天（85 二觉）：本次施放是否已触发落地核爆及核爆落点快照（表现层同步圆心用） */
   xuemoNukeSpawned: boolean;
   lastXuemoNuke: { tick: number; x: number; y: number } | null;
+  /** 最近一次技能柔化取消的 tick（表现层触发高亮金红残影用） */
+  lastSoftCancelTick: number;
 }
 
 export interface BerserkerStats {
@@ -105,6 +107,7 @@ export function createProfile(): BerserkerProfile {
     daxiHeld: false,
     xuemoNukeSpawned: false,
     lastXuemoNuke: null,
+    lastSoftCancelTick: -1,
   };
 }
 

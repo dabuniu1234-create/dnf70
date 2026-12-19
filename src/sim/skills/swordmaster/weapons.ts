@@ -9,7 +9,7 @@
  */
 
 import type { FrameData } from '../../core/frame-data';
-import type { AttackRange, ChargeSpec, HitSpec, ProjectileSpec, SkillDef } from '../../combat/skills';
+import type { AreaSpec, AttackRange, ChargeSpec, HitSpec, ProjectileSpec, SkillDef } from '../../combat/skills';
 import { WEAPON_NAMES, baseSkillIdOf, scaledPercent, variantIdOf, type WeaponType } from './common';
 import { JIANWU_BLUNT_SHOCKWAVE_PERCENT, JIANWU_SHORTSWORD_QI_PERCENT, MENGLONG_SHORTSWORD_STAGES, MENGLONG_SHORTSWORD_STAGE_PERCENTS } from './arts';
 
@@ -83,6 +83,7 @@ export interface WeaponPatch {
   hit?: Partial<HitSpec>;
   /** null = 去掉近战判定（例如短剑普攻只打剑气） */
   range?: Partial<AttackRange> | null;
+  area?: Partial<AreaSpec>;
   projectile?: ProjectileSpec;
   /** null = 去掉蓄力 */
   charge?: ChargeSpec | null;
@@ -135,13 +136,17 @@ export const SWORDMASTER_WEAPON_PATCHES: Readonly<Record<string, Readonly<Partia
   sm_shenkong: {
     light: { note: '光剑感电 1107 / 2s', hit: { debuffId: 'sm_electrocuted' } },
     blunt: { note: '钝器眩晕（※ 3s）', hit: { debuffId: 'sm_stun' } },
-    shortsword: { note: '吸怪放大爆炸（※ 范围 +40%）', range: { offset: -140, reach: 560, depth: 280 } },
+    shortsword: { note: '吸怪放大爆炸（※ 脱手范围再放大）', area: { offset: 210, radius: 350 } },
+  },
+  sm_shunzhan: {
+    light: { note: '光剑感电', hit: { debuffId: 'sm_electrocuted' } },
   },
 };
 
 /** 把补丁应用到基础技能，得到武器变体（id = 基础id@<weapon>） */
 export function applyWeaponPatch(base: SkillDef, weapon: WeaponType, patch: WeaponPatch): SkillDef {
   const range = patch.range === null ? undefined : patch.range && base.range ? { ...base.range, ...patch.range } : base.range;
+  const area = patch.area && base.area ? { ...base.area, ...patch.area } : base.area;
   const hit = patch.hit && base.hit ? { ...base.hit, ...patch.hit } : base.hit;
   return {
     ...base,
@@ -149,6 +154,7 @@ export function applyWeaponPatch(base: SkillDef, weapon: WeaponType, patch: Weap
     frame: patch.frame ? { ...base.frame, ...patch.frame } : base.frame,
     hit,
     range,
+    area,
     projectile: patch.projectile ?? base.projectile,
     charge: patch.charge === null ? undefined : patch.charge ?? base.charge,
     comboNext: patch.comboNext === null ? undefined : patch.comboNext ?? base.comboNext,

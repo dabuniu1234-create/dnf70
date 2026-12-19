@@ -137,6 +137,10 @@ export interface SimEvents extends Record<string, unknown> {
     /** 本次命中包含的附加伤害白字（如屠戮之刃 +30% 对出血附加伤害，已含在 damage 中；表现层独立弹小号白字） */
     whiteDamage?: number;
     whiteCrit?: boolean;
+    /** 本次命中是否触发破招（目标正处于攻击/施法前摇或有效帧） */
+    counter?: boolean;
+    /** 本次命中是否为背击（攻击者位于目标背后一侧） */
+    backAttack?: boolean;
   };
   /** 命中被无敌帧挡下（无伤害） */
   'combat:miss': { attackerId: number; targetId: number; skillId: string | null; x: number; y: number; z: number };

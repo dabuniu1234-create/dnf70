@@ -40,6 +40,7 @@ export interface SkillWindowScreenOptions extends ScreenOptions {
   tree?: SkillTreeState;
   slots?: SkillSlots;
   keybinds?: Keybinds;
+  getKeybinds?: () => Keybinds;
   keyMode: PanelKeyMode;
   onChange?: () => void;
   onSavePreset?: () => string;
@@ -52,7 +53,7 @@ export interface SkillWindowScreenHandle extends ScreenHandle {
 }
 
 export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillWindowScreenHandle {
-  const keybinds = options.keybinds ?? DEFAULT_KEYMAP;
+  const currentKeybinds = (): Keybinds => options.getKeybinds?.() ?? options.keybinds ?? DEFAULT_KEYMAP;
   const tree = options.tree ?? createInitialSkillTree(options.characterId, options.slots);
   const charDef = getCharacter(options.characterId);
   const catalog = skillCatalogFor(options.characterId);
@@ -180,6 +181,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
     if (selNode) renderDetail(detail, selNode);
 
     bar.replaceChildren();
+    const keybinds = currentKeybinds();
     const rows = buildBarRows(tree, keybinds);
     for (let slot = 0; slot < SLOT_COUNT; slot++) {
       const id = tree.slots[slot] ?? '';
@@ -438,7 +440,7 @@ export function showSkillWindowScreen(options: SkillWindowScreenOptions): SkillW
   if (options.keyMode === 'dom') {
     mount.addKeyHandler((event) => {
       if (event.target instanceof HTMLInputElement) return;
-      if (keybindsHave(keybinds, 'skillPanel', event.code) || isEscapeKey(event)) {
+      if (keybindsHave(currentKeybinds(), 'skillPanel', event.code) || isEscapeKey(event)) {
         event.preventDefault();
         close();
       }

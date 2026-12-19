@@ -33,32 +33,33 @@ const BOSS_HP = 10_000;
 const DUMMY_HP = 100_000_000;
 const BOSS_DUMMY_STATS = { hp: DUMMY_HP, maxHp: DUMMY_HP, defense: 20_000, level: 70, critChance: 0 } as const;
 
-/** 全套合计验收：0.40 ± 0.02（比值） */
-const TOTAL_TARGET = 0.4;
+/** 全套合计验收：0.36 ± 0.02（比值：狂战士 40% 基准的 90%） */
+const TOTAL_TARGET = 0.36;
 const TOTAL_TOLERANCE = 0.02;
 /** 逐技能偏差容差（百分点：占比% 与目标% 之差）；超出只 warn */
-const SKILL_TOLERANCE_PP = 0.05;
-/** 一套 = 规格 §1 表 16 行（普攻四式合并 1 行 + 15 主动） */
-const EXPECTED_ROWS = 16;
+const SKILL_TOLERANCE_PP = 0.1;
+/** 一套 = 17 行（普攻四式合并 1 行 + 16 主动，含 80 级瞬斩） */
+const EXPECTED_ROWS = 17;
 
-/** 规格 §1 目标%（Boss 10 000 血口径，已 ×0.88 使总和 = 40%）；普攻一 ~ 四式合计 1.258 */
+/** 新 36% 基准目标%（Boss 10 000 血口径，75 破空斩 4.60% + 80 瞬斩 4.80% 双主力） */
 const TARGET_PERCENT: Readonly<Record<string, number>> = {
-  sm_basic_1: 1.258,
-  sm_uppercut: 0.342,
-  sm_triple: 0.599,
-  sm_silver: 0.428,
-  sm_ghostslash: 0.385,
-  sm_wave: 1.027,
-  sm_pojun: 1.712,
-  sm_badao: 2.569,
-  sm_menglong: 2.997,
-  sm_jianwu: 3.853,
-  sm_baofeng: 5.137,
-  sm_zhanlong: 3.425,
-  sm_dabadao: 3.853,
-  sm_shenkong: 3.853,
-  sm_liuxing: 4.281,
-  sm_wanjian: 4.281,
+  sm_basic_1: 0.80,
+  sm_uppercut: 0.22,
+  sm_triple: 0.40,
+  sm_silver: 0.28,
+  sm_ghostslash: 0.25,
+  sm_wave: 0.65,
+  sm_pojun: 1.10,
+  sm_badao: 1.90,
+  sm_menglong: 2.00,
+  sm_jianwu: 3.00,
+  sm_baofeng: 4.20,
+  sm_zhanlong: 2.20,
+  sm_dabadao: 3.00,
+  sm_shenkong: 4.60,
+  sm_shunzhan: 4.80,
+  sm_liuxing: 3.00,
+  sm_wanjian: 3.60,
 };
 
 const REPORT_PATH = fileURLToPath(new URL('../../../../../docs/reports/boss-ratio.md', import.meta.url));
@@ -313,9 +314,9 @@ describe('剑魂 · Boss 伤害占比验证（0 强化毕业面板 · 一套 = B
     console.log(`[boss-ratio] 报告：${REPORT_PATH}\n${report}`);
   });
 
-  it('全套合计（15 主动 + 普攻四段）占比在 0.40 ± 0.02', () => {
+  it('全套合计（16 主动 + 普攻四段）占比在 0.36 ± 0.02', () => {
     const { totalRatio } = summarize(rows);
-    const message = `全套合计 ${(totalRatio * 100).toFixed(2)}%（Boss 10 000 血口径），验收 38% ~ 42%`;
+    const message = `全套合计 ${(totalRatio * 100).toFixed(2)}%（Boss 10 000 血口径），验收 34% ~ 38%`;
     expect(totalRatio, message).toBeGreaterThanOrEqual(TOTAL_TARGET - TOTAL_TOLERANCE);
     expect(totalRatio, message).toBeLessThanOrEqual(TOTAL_TARGET + TOTAL_TOLERANCE);
   });

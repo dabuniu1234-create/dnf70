@@ -65,4 +65,45 @@ describe('personal-preset · 个人键位与加点方案独立备份与恢复', 
     expect(parsePersonalPresetJson('{bad json').ok).toBe(false);
     expect(parsePersonalPresetJson('{}').ok).toBe(false);
   });
+
+  it('当本机 personal-preset.local.json 的 savedAt 比浏览器旧缓存更新时，自动选用更新后的本机方案', () => {
+    const storage = new MemoryStorage();
+    savePersonalPresetEntry(storage, {
+      classId: 'swordmaster',
+      keybinds: DEFAULT_KEYMAP,
+      slots: ['sm_basic_1', 'sm_uppercut', null, null, null, null, null, null, null, null, null, null, null, null],
+      skillLevels: { sm_badao: 10 },
+      commandLocks: {},
+      savedAt: 1700000000000,
+    });
+    const newerFallback = {
+      schemaVersion: 1 as const,
+      presets: {
+        swordmaster: {
+          classId: 'swordmaster',
+          keybinds: DEFAULT_KEYMAP,
+          slots: ['sm_basic_1', 'sm_uppercut', 'sm_triple', 'sm_pojun', 'sm_badao', 'sm_shunzhan', 'sm_jianwu', 'sm_menglong', 'sm_liuxing', 'sm_shenkong', 'sm_zhanlong', 'sm_baofeng', 'sm_wanjian', 'sm_dabadao'],
+          skillLevels: { sm_shunzhan: 20, sm_shenkong: 20 },
+          commandLocks: {},
+          savedAt: 1797720000000,
+        },
+      },
+    };
+    const picked = getPersonalPresetEntry(storage, 'swordmaster', newerFallback);
+    expect(picked?.slots[5]).toBe('sm_shunzhan');
+    expect(picked?.slots[13]).toBe('sm_dabadao');
+
+    // 随后玩家在游戏内再次点击「保存方案」（savedAt 更晚）→ 严格以游戏内最新保存为准
+    savePersonalPresetEntry(storage, {
+      classId: 'swordmaster',
+      keybinds: DEFAULT_KEYMAP,
+      slots: ['sm_basic_1', 'sm_uppercut', 'sm_triple', 'sm_pojun', 'sm_badao', 'sm_jianwu', 'sm_shunzhan', null, null, null, null, null, null, 'sm_dabadao'],
+      skillLevels: { sm_shunzhan: 20 },
+      commandLocks: {},
+      savedAt: 1797720005000,
+    });
+    const pickedAfterInGameSave = getPersonalPresetEntry(storage, 'swordmaster', newerFallback);
+    expect(pickedAfterInGameSave?.slots[5]).toBe('sm_jianwu');
+    expect(pickedAfterInGameSave?.slots[6]).toBe('sm_shunzhan');
+  });
 });

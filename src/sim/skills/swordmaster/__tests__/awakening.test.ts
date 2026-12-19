@@ -18,9 +18,9 @@ describe('极·鬼剑术（暴风式）· 一觉', () => {
     expect(rig.hero.superArmor).toBe(true);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 11, 260)).toBe(true);
     expect(hits.length).toBe(11);
-    expect(hits.slice(0, 2).map((hit) => hit.damage)).toEqual([pct(272), pct(272)]);
-    expect(hits.slice(2, 10).every((hit) => hit.damage === pct(181))).toBe(true);
-    expect(hits[10]?.damage).toBe(pct(1088));
+    expect(hits.slice(0, 2).map((hit) => hit.damage)).toEqual([pct(248), pct(248)]);
+    expect(hits.slice(2, 10).every((hit) => hit.damage === pct(165))).toBe(true);
+    expect(hits[10]?.damage).toBe(pct(985));
     expect(dummy.state).toBe('airborne');
     drive(rig.world, rig.hero, 40);
     expect(rig.world.areas.length).toBe(0);
@@ -35,12 +35,12 @@ describe('破军斩龙击 · 60EX', () => {
     rig.world.tryCast(rig.hero.id, 6);
     drive(rig.world, rig.hero, 17);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(pct(410));
+    expect(hits[0]?.damage).toBe(pct(293));
     expect(dummy.buffs.has('sm_stun_long')).toBe(true);
     // 首段在 drive 第 6 tick 命中并上 buff；随后 7 tick 顿帧冻结，第 14~17 tick 计时走 4 次 → 264 − 4 = 260
     expect(dummy.buffs.remainingOf('sm_stun_long')).toBe(260);
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 3, 90)).toBe(true);
-    expect(hits.map((hit) => hit.damage)).toEqual([pct(410), pct(616), pct(1026)]);
+    expect(hits.map((hit) => hit.damage)).toEqual([pct(293), pct(440), pct(734)]);
     expect(dummy.state).toBe('airborne');
   });
 
@@ -72,8 +72,8 @@ describe('破空拔刀斩 · 70EX', () => {
     // 剑气寿命 40 tick（顿帧期间不计时），穿透两目标后自然消散
     expect(driveUntil(rig.world, rig.hero, () => hits.length >= 2 && rig.world.projectiles.length === 0, 150)).toBe(true);
     expect(hits.map((hit) => hit.targetId).sort()).toEqual([near.id, far.id].sort());
-    // 面板物攻 = round(round(720 × 1.12) × (1 + 1800/250))（panel.ts 两处取整）；剑气固伤 7.66 × 1000 × 1.2 × 8.2
-    const expected = Math.round((1178 * BOSS_HP_SCALE / 100) * presetPanelAtk() + 7.66 * 1000 * BOSS_HP_SCALE * (1200 / 1000) * (1 + 1800 / 250));
+    // 面板物攻 = round(round(720 × 1.12) × (1 + 1800/250))（panel.ts 两处取整）；剑气固伤 6.62 × 1000 × 1.2 × 8.2
+    const expected = Math.round((1020 * BOSS_HP_SCALE / 100) * presetPanelAtk() + 6.62 * 1000 * BOSS_HP_SCALE * (1200 / 1000) * (1 + 1800 / 250));
     expect(hits.every((hit) => Math.abs(hit.damage - expected) <= 2)).toBe(true);
     expect(rig.world.projectiles.length).toBe(0);
 

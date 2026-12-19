@@ -13,6 +13,8 @@ import { GHOST_FRAME, ghostFrameFor, type GhostArt } from '../ghost-train-art';
 import type { CombatEntity } from '../../sim/core/entity';
 import type { MoveGait } from '../../sim/locomotion';
 import {
+  ASURA_FRAME,
+  ASURA_SHEET_KEY,
   BERSERKER_FRAME,
   BERSERKER_SHEET_KEY,
   HERO_IDLE_FRAME,
@@ -20,6 +22,8 @@ import {
   SWORDMASTER_COSTUME_PAD,
   SWORDMASTER_FRAME,
   SWORDMASTER_SHEET_KEY,
+  asuraFrameFor,
+  asuraIndexFor,
   baseSkillId,
   berserkerFrameFor,
   berserkerIndexFor,
@@ -139,6 +143,7 @@ export class ActorSprite {
   private hitShakeAmp = 3;
   private readonly sheetMode: boolean;
   private readonly berserkerSheetMode: boolean;
+  private readonly asuraSheetMode: boolean;
   private readonly idleSheetKey?: string;
   private readonly walkSheetKey?: string;
   private readonly moveSheetKey?: string;
@@ -163,6 +168,7 @@ export class ActorSprite {
     this.skin = skin;
     this.sheetMode = skin.id === 'swordmaster' && scene.textures.exists(SWORDMASTER_SHEET_KEY);
     this.berserkerSheetMode = skin.id === 'berserker' && scene.textures.exists(BERSERKER_SHEET_KEY);
+    this.asuraSheetMode = skin.id === 'asura' && scene.textures.exists(ASURA_SHEET_KEY);
     const npcId = skin.id.startsWith('npc:') ? skin.id.slice(4) : '';
     const npcKey = hasNpcArt(npcId) ? npcSheetKey(npcId) : '';
     const heroKey = hasHeroIdleArt(skin.id) ? heroIdleSheetKey(skin.id) : '';
@@ -207,6 +213,14 @@ export class ActorSprite {
         .setOrigin(0.5, BERSERKER_FRAME.anchorY / BERSERKER_FRAME.height)
         .setScale(this.baseScale);
       this.currentKey = BERSERKER_SHEET_KEY;
+    } else if (this.asuraSheetMode) {
+      this.shadowScale = skin.scale * 1.28;
+      this.baseScale = skin.scale * ASURA_FRAME.scale;
+      this.body = scene.add
+        .image(0, 0, ASURA_SHEET_KEY, 0)
+        .setOrigin(0.5, ASURA_FRAME.anchorY / ASURA_FRAME.height)
+        .setScale(this.baseScale);
+      this.currentKey = ASURA_SHEET_KEY;
     } else if (idleSpec) {
       this.shadowScale = skin.scale * idleSpec.shadowFactor;
       this.baseScale = skin.scale * idleSpec.frame.scale;
@@ -261,6 +275,10 @@ export class ActorSprite {
     }
     if (this.berserkerSheetMode) {
       this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerIndexFor(anim, frame));
+      return;
+    }
+    if (this.asuraSheetMode) {
+      this.setSheetTextureAndFrame(ASURA_SHEET_KEY, asuraIndexFor(anim, frame));
       return;
     }
     if (this.idleSheetKey) {
@@ -567,6 +585,15 @@ export class ActorSprite {
         // 猛龙化身苍蓝剑气巨龙来回前窜：本体化作电光虚影 + 霜蓝龙影残像
         this.lastAfterimageTick = tickKey;
         this.spawnAfterimage(-entity.facing * 12, tickKey % 6 === 0 ? 0xffffff : 0x70e4ff, 0.52);
+      } else if (baseId === 'sm_shunzhan' && f >= 8 && f <= 20 && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
+        // 80 级极·神剑术（瞬斩·护石）：超音速居合穿刺拖出密集纯白+冰蓝残影
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(-entity.facing * 14, tickKey % 4 === 0 ? 0xffffff : 0x5ce1ff, 0.64);
+      } else if (baseId === 'sm_shenkong' && f === 12 && tickKey !== this.lastAfterimageTick) {
+        // 75 级极·神剑术（破空斩·护石）：斩击瞬间在本体前后生成 2 个挥剑剑神残像
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(entity.facing * 32, 0x8be6ff, 0.72);
+        this.spawnAfterimage(-entity.facing * 26, 0xc8f4ff, 0.62);
       } else if (baseId === 'sm_triple' && f >= 6 && f <= 36 && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
         // 三段斩 / 五段斩：低身贴地疾冲密集银蓝残影拖尾（还原端游经典拖影拉丝感）
         this.lastAfterimageTick = tickKey;
@@ -576,7 +603,8 @@ export class ActorSprite {
           baseId === 'sm_triple' ||
           baseId === 'sm_pojun' ||
           baseId === 'sm_zhanlong' ||
-          baseId === 'sm_shenkong';
+          baseId === 'sm_shenkong' ||
+          baseId === 'sm_shunzhan';
         const dashOrSkill =
           (entity.state === 'move' && gait === 'run' && entity.stateTicks % 7 === 0) ||
           (fastSkill && tickKey % 3 === 0) ||
@@ -620,6 +648,22 @@ export class ActorSprite {
       } else if (isBackstep && f >= 2 && f <= 21 && f % 4 === 0 && tickKey !== this.lastAfterimageTick) {
         this.lastAfterimageTick = tickKey;
         this.spawnAfterimage(entity.facing * 6, 0x700c14, 0.34, this.currentSheetFrame, { durationMs: 160 });
+      }
+    } else if (this.asuraSheetMode) {
+      this.setSheetTextureAndFrame(ASURA_SHEET_KEY, asuraFrameFor(entity, cast, gait));
+      this.body.setScale(this.baseScale);
+      const tickKey = cast ? f : entity.stateTicks;
+      if (
+        (baseId === 'as_triple' || baseId === 'as_xieguang' || baseId === 'as_dilie_eye') &&
+        f >= 1 &&
+        tickKey % 3 === 0 &&
+        tickKey !== this.lastAfterimageTick
+      ) {
+        this.lastAfterimageTick = tickKey;
+        this.spawnAfterimage(-entity.facing * 10, tickKey % 6 === 0 ? 0xa8e8ff : 0x8b7cf6, 0.48, this.currentSheetFrame, {
+          durationMs: 200,
+          driftX: -entity.facing * 8,
+        });
       }
     } else if (this.idleSheetKey) {
       if (entity.state === 'move') {

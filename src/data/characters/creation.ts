@@ -16,6 +16,6 @@ export const CHARACTER_CREATION = {
   },
   asura: {
     story: '失去视力后，他曾靠听水滴落地练习辨位，后来连岩层下的震动也能察觉。近日，来自格兰之森的怪异波动打乱了这份平静。他循着震动来到艾尔文防线，打算亲自走进林中。',
-    skills: ['as_basic_1', 'as_wave', 'as_evil', 'as_burst', 'as_ice'],
+    skills: ['as_basic_1', 'as_dilie', 'as_bingren', 'as_baoyan', 'as_xieguang'],
   },
 } as const satisfies Record<CharacterId, { story: string; skills: PreviewSkills }>;

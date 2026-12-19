@@ -40,37 +40,38 @@ interface DocRow {
 }
 
 const DOC: Record<string, DocRow> = {
-  sm_basic_1: { name: '里·鬼剑术·一式', cd: 0, mp: 0, total: 154, hits: 1 },
-  sm_basic_2: { name: '里·鬼剑术·二式', cd: 0, mp: 0, total: 154, hits: 1 },
-  sm_basic_3: { name: '里·鬼剑术·三式', cd: 0, mp: 0, total: 206, hits: 1 },
-  sm_basic_4: { name: '里·鬼剑术·四式', cd: 0, mp: 0, total: 240, hits: 1 },
-  sm_uppercut: { name: '上挑', cd: 120, mp: 15, total: 207, hits: 1 },
-  sm_triple: { name: '五段斩', cd: 300, mp: 20, total: 72 * 5, hits: 5 },
+  sm_basic_1: { name: '里·鬼剑术·一式', cd: 0, mp: 0, total: 109, hits: 1 },
+  sm_basic_2: { name: '里·鬼剑术·二式', cd: 0, mp: 0, total: 109, hits: 1 },
+  sm_basic_3: { name: '里·鬼剑术·三式', cd: 0, mp: 0, total: 146, hits: 1 },
+  sm_basic_4: { name: '里·鬼剑术·四式', cd: 0, mp: 0, total: 170, hits: 1 },
+  sm_uppercut: { name: '上挑', cd: 120, mp: 15, total: 147, hits: 1 },
+  sm_triple: { name: '五段斩', cd: 300, mp: 20, total: 53 * 5, hits: 5 },
   sm_backstep: { name: '后跳', cd: 0, mp: 0, total: 0, hits: 0 },
   sm_backstep_slash: { name: '后跳斩', cd: 0, mp: 0, total: 300, hits: 1 },
   sm_block: { name: '格挡', cd: 120, mp: 10, total: 0, hits: 0 },
-  sm_silver: { name: '银光落刃', cd: 300, mp: 25, total: 256, hits: 1 },
-  sm_ghostslash: { name: '鬼斩', cd: 360, mp: 20, total: 232, hits: 1 },
-  sm_wave: { name: '裂波斩', cd: 420, mp: 25, total: 145 + 217 + 174, hits: 3, flatK: 5.4 },
+  sm_silver: { name: '银光落刃', cd: 300, mp: 25, total: 187, hits: 1 },
+  sm_ghostslash: { name: '鬼斩', cd: 360, mp: 20, total: 167, hits: 1 },
+  sm_wave: { name: '裂波斩', cd: 420, mp: 25, total: 102 + 153 + 123, hits: 3, flatK: 3.74 },
   sm_kazan: { name: '刀魂之卡赞', cd: 1800, mp: 40, total: 0, hits: 0 },
   sm_poji: { name: '破极兵刃', cd: 1800, mp: 60, total: 0, hits: 0 },
-  sm_pojun: { name: '破军升龙击', cd: 180, mp: 40, total: 230 * 2 + 346, hits: 3 },
-  sm_badao: { name: '拔刀斩', cd: 420, mp: 50, total: 1542, hits: 2 },
-  sm_menglong: { name: '猛龙断空斩', cd: 540, mp: 60, total: 355 + 435 + 489, hits: 3 },
-  sm_jianwu: { name: '幻影剑舞', cd: 2700, mp: 100, total: 85 * 20, hits: 20 },
-  sm_baofeng: { name: '极·鬼剑术（暴风式）', cd: 8700, mp: 200, total: 272 * 2 + 181 * 8 + 1088, hits: 11 },
-  sm_zhanlong: { name: '破军斩龙击', cd: 600, mp: 80, total: 410 + 616 + 1026, hits: 3 },
-  sm_dabadao: { name: '破空拔刀斩', cd: 3000, mp: 120, total: 1178, hits: 1, flatK: 7.66 },
-  sm_shenkong: { name: '极·神剑术（破空斩）', cd: 2100, mp: 120, total: 386 * 6, hits: 6 },
-  sm_liuxing: { name: '极·神剑术（流星落）', cd: 2700, mp: 150, total: 35 * 42, hits: 42, flatK: 1.05 + 6.3 },
-  sm_wanjian: { name: '万剑归宗', cd: 10800, mp: 300, total: 143 * 3 + 215 * 6 + 858, hits: 10 },
+  sm_pojun: { name: '破军升龙击', cd: 180, mp: 40, total: 148 * 2 + 222, hits: 3 },
+  sm_badao: { name: '拔刀斩', cd: 420, mp: 50, total: 1267, hits: 2 },
+  sm_menglong: { name: '猛龙断空斩', cd: 540, mp: 60, total: 230 + 282 + 320, hits: 3 },
+  sm_jianwu: { name: '幻影剑舞', cd: 2700, mp: 100, total: 67 * 20, hits: 20 },
+  sm_baofeng: { name: '极·鬼剑术（暴风式）', cd: 8700, mp: 200, total: 248 * 2 + 165 * 8 + 985, hits: 11 },
+  sm_zhanlong: { name: '破军斩龙击', cd: 600, mp: 80, total: 293 + 440 + 734, hits: 3 },
+  sm_dabadao: { name: '破空拔刀斩', cd: 3000, mp: 120, total: 1020, hits: 1, flatK: 6.62 },
+  sm_shenkong: { name: '极·神剑术（破空斩）', cd: 1200, mp: 120, total: 104 * 30, hits: 30 },
+  sm_shunzhan: { name: '极·神剑术（瞬斩）', cd: 1680, mp: 140, total: 93 * 29 + 503, hits: 30 },
+  sm_liuxing: { name: '极·神剑术（流星落）', cd: 2700, mp: 150, total: 25 * 42, hits: 42, flatK: 0.85 + 5.2 },
+  sm_wanjian: { name: '万剑归宗', cd: 10800, mp: 300, total: 133 * 3 + 200 * 6 + 802, hits: 10 },
 };
 
-describe('剑魂 · 全技能表驱动校验（重构规格 §2）', () => {
+describe('剑魂 · 全技能表驱动校验（36% 基准 + 75/80 护石）', () => {
   it('文档表覆盖全部主动技能，且流心系列已删除', () => {
     expect(Object.keys(DOC).sort()).toEqual([...SWORDMASTER_ACTIVE_SKILL_IDS].sort());
-    // 24 个主动型 SkillDef = 普攻链 4 式 + 技能页 15 个 + 页外 5 个（后跳 / 后跳斩 / 格挡 / 破极兵刃 / 卡赞）
-    expect(SWORDMASTER_ACTIVE_SKILL_IDS).toHaveLength(24);
+    // 25 个主动型 SkillDef = 普攻链 4 式 + 技能页 16 个（含 80 级瞬斩）+ 页外 5 个（后跳 / 后跳斩 / 格挡 / 破极兵刃 / 卡赞）
+    expect(SWORDMASTER_ACTIVE_SKILL_IDS).toHaveLength(25);
     for (const removed of ['sm_liuxin', 'sm_lx_ci', 'sm_lx_yue', 'sm_lx_sheng', 'sm_lx_kuang']) {
       expect(SWORDMASTER_SKILLS.some((skill) => skill.id === removed || skill.id.startsWith(`${removed}@`)), removed).toBe(false);
     }
@@ -160,25 +161,42 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(SWORDMASTER_BASIC).toBe('sm_basic_1');
     expect(SWORDMASTER_BASIC_CHAIN.map((skill) => skill.id)).toEqual(['sm_basic_1', 'sm_basic_2', 'sm_basic_3', 'sm_basic_4']);
-    // 页 1「基础」：普攻 / 上挑 / 三段斩 / 裂波斩 / 拔刀斩 / 幻影剑舞 / 大拔刀 / 猛龙
-    expect([...SWORDMASTER_SLOTS]).toEqual(['sm_basic_1', 'sm_uppercut', 'sm_triple', 'sm_wave', 'sm_badao', 'sm_jianwu', 'sm_dabadao', 'sm_menglong', ...Array<string | null>(SLOT_COUNT - 8).fill(null)]);
+    // 页 1「基础」：完整 14 格主力方案（W流星落 / E破空斩 / G瞬斩 / H幻影剑舞 / Ctrl大拔刀）
+    expect([...SWORDMASTER_SLOTS]).toEqual([
+      'sm_basic_1',
+      'sm_uppercut',
+      'sm_triple',
+      'sm_pojun',
+      'sm_badao',
+      'sm_shunzhan',
+      'sm_jianwu',
+      'sm_menglong',
+      'sm_liuxing',
+      'sm_shenkong',
+      'sm_zhanlong',
+      'sm_baofeng',
+      'sm_wanjian',
+      'sm_dabadao',
+    ]);
     expect(() => new SkillRuntime(SWORDMASTER_SLOTS)).not.toThrow();
   });
 
-  it('两页，严格按规格 §6 排列；每页 14 格且第 0 格是普攻；15 个主动技能全部在页内且不重复', () => {
+  it('两页覆盖全部 16 个主动技能（每页 14 格且第 0 格是普攻）', () => {
     expect(SWORDMASTER_LOADOUTS.map((loadout) => loadout.id)).toEqual(['sm_loadout_basic', 'sm_loadout_awaken']);
     const [basic, awaken] = SWORDMASTER_LOADOUTS;
-    expect(basic!.slots.slice(0, 8)).toEqual(['sm_basic_1', 'sm_uppercut', 'sm_triple', 'sm_wave', 'sm_badao', 'sm_jianwu', 'sm_dabadao', 'sm_menglong']);
-    expect(basic!.slots.slice(8).every((id) => id === null)).toBe(true);
-    expect(awaken!.slots.slice(0, 9)).toEqual(['sm_basic_1', 'sm_pojun', 'sm_zhanlong', 'sm_baofeng', 'sm_shenkong', 'sm_liuxing', 'sm_wanjian', 'sm_ghostslash', 'sm_silver']);
-    expect(awaken!.slots.slice(9).every((id) => id === null)).toBe(true);
+    expect(basic!.slots[5]).toBe('sm_shunzhan');
+    expect(basic!.slots[6]).toBe('sm_jianwu');
+    expect(basic!.slots[8]).toBe('sm_liuxing');
+    expect(basic!.slots[9]).toBe('sm_shenkong');
+    expect(basic!.slots[13]).toBe('sm_dabadao');
+    expect(awaken!.slots.slice(0, 4)).toEqual(['sm_basic_1', 'sm_wave', 'sm_ghostslash', 'sm_silver']);
     for (const loadout of SWORDMASTER_LOADOUTS) {
       expect(loadout.slots.length).toBe(SLOT_COUNT);
       expect(loadout.slots[0]).toBe(SWORDMASTER_BASIC);
     }
     const covered = swordmasterLoadoutSkillIds().filter((id) => id !== SWORDMASTER_BASIC);
-    expect(covered).toHaveLength(15);
-    expect(new Set(covered).size).toBe(15);
+    expect(covered).toHaveLength(16);
+    expect(new Set(covered).size).toBe(16);
     // 页外 SkillDef 只有：普攻链 2–4 式（经连段触发）+ 后跳 / 后跳斩 / 格挡 / 破极兵刃 / 卡赞
     const chain = new Set(SWORDMASTER_BASIC_CHAIN.map((skill) => skill.id));
     const offPage = SWORDMASTER_ACTIVE_SKILL_IDS.filter((id) => !covered.includes(id));
@@ -207,12 +225,12 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     expect(hasWeaponVariant('sm_lx_ci', 'blunt')).toBe(false);
   });
 
-  it('武器变体数值与规格 §2 同步：短剑猛龙 4 段冲刺 + 追踪龙卷风、短剑剑气 187、钝器冲击波 915', () => {
+  it('武器变体数值与 36% 基准同步：短剑猛龙 4 段冲刺 + 追踪龙卷风、短剑剑气 134、钝器冲击波 720', () => {
     const menglong = getSwordmasterSkill('sm_menglong@shortsword')!;
     expect(menglong.frame.hits).toBe(1);
-    expect(menglong.hit!.damagePercent).toBeCloseTo(355 * BOSS_HP_SCALE, 4);
-    expect(getSwordmasterSkill('sm_jianwu@shortsword')?.hit?.damagePercent).toBeCloseTo(187 * BOSS_HP_SCALE, 4);
-    expect(getSwordmasterSkill('sm_jianwu@blunt')?.hit?.damagePercent).toBeCloseTo(915 * BOSS_HP_SCALE, 3);
+    expect(menglong.hit!.damagePercent).toBeCloseTo(230 * BOSS_HP_SCALE, 4);
+    expect(getSwordmasterSkill('sm_jianwu@shortsword')?.hit?.damagePercent).toBeCloseTo(134 * BOSS_HP_SCALE, 4);
+    expect(getSwordmasterSkill('sm_jianwu@blunt')?.hit?.damagePercent).toBeCloseTo(720 * BOSS_HP_SCALE, 3);
     expect(getSwordmasterSkill('sm_jianwu@light')?.frame.hits).toBe(24);
   });
 
@@ -232,7 +250,7 @@ describe('剑魂 · 注册表 / 技能页 / 武器变体结构', () => {
     const hits = castAndDrive(rig, 60);
     expect(hits.length).toBe(2);
     const total = hits.reduce((sum, hit) => sum + hit.damage, 0);
-    expect(Math.abs(total - Math.round(scaled(1542) * 10 * MASTERY))).toBeLessThanOrEqual(2);
+    expect(Math.abs(total - Math.round(scaled(1267) * 10 * MASTERY))).toBeLessThanOrEqual(2);
     expect(FLAT_HERO.physicalAtk).toBe(1000);
   });
 });

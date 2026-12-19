@@ -112,7 +112,8 @@ export function resolveBgmTrack(config: BgmConfig, ctx: BgmContext): string | nu
   }
 }
 
-/** 将曲库文件名拼成可直接播放的相对 URL（自动编码中文与空格/特殊字符） */
+/** 将曲库文件名拼成可直接播放的相对 URL（使用 encodeURI 保留 & 等合法文件名字符以兼容 Vite 静态服务，并转义 ? / #） */
 export function bgmTrackUrl(filename: string): string {
-  return `${BGM_BASE_URL}${encodeURIComponent(filename)}`;
+  const encoded = encodeURI(filename).replace(/\?/g, '%3F').replace(/#/g, '%23');
+  return `${BGM_BASE_URL}${encoded}`;
 }

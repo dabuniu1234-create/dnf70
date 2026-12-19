@@ -113,7 +113,7 @@ describe('CombatWorld · 帧时序与顿帧', () => {
     expect(hits.length).toBe(0);
     drive(world, hero, 1);
     expect(hits.length).toBe(1);
-    expect(hits[0]?.damage).toBe(9); // 1000 物攻 × 普攻一式（文档值 154% × BOSS_HP_SCALE = 0.9419%）
+    expect(hits[0]?.damage).toBe(6); // 1000 物攻 × 普攻一式（文档值 109% × BOSS_HP_SCALE = 0.6000%）
     expect(hits[0]?.skillId).toBe('sm_basic_1');
     expect(hits[0]?.tick).toBe(4);
     expect(world.hitStopTicks).toBe(4);
@@ -359,7 +359,7 @@ describe('CombatWorld · 技能运行时', () => {
     expect(world.casts.get(hero.id)?.chargedTicks).toBe(40);
     drive(world, hero, 40);
     expect(hits.length).toBe(2);
-    const base = 9.4312 * 10; // 1000 物攻 × 拔刀斩总（文档值 1542% × BOSS_HP_SCALE = 9.4312%，两段合计）
+    const base = 6.9743 * 10; // 1000 物攻 × 拔刀斩总（文档值 1267% × BOSS_HP_SCALE = 6.9743%，两段合计）
     const chargedTotal = hits.reduce((sum, h) => sum + h.damage, 0);
     expect(Math.abs(chargedTotal - Math.round(base * 1.6))).toBeLessThanOrEqual(2);
     const { world: w2, events: e2 } = makeWorld();
@@ -481,7 +481,7 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
     const hits = collect<HitEvent>(events, 'combat:hit');
     world.tryCast(hero.id, 0);
     drive(world, hero, 10);
-    expect(hits[0]?.damage).toBe(14); // 9 × 1.5
+    expect(hits[0]?.damage).toBe(9); // 6 × 1.5
     world.tryCast(hero.id, 1);
     expect(hero.skills?.remaining('sm_uppercut')).toBe(60);
     expect(hero.mp).toBe(9000); // mpPct -100 → 免费
@@ -511,7 +511,7 @@ describe('CombatWorld · 修改器（异界套接口）', () => {
     const hits = collect<HitEvent>(events, 'combat:hit');
     world.tryCast(hero.id, 0);
     drive(world, hero, 6);
-    expect(hits[0]?.damage).toBe(94); // 一式 0.9419% × 100
+    expect(hits[0]?.damage).toBe(60); // 一式 0.6000% × 100
   });
 });
 

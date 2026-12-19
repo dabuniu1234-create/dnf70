@@ -521,4 +521,39 @@ describe('狂战士 · 主动技能与端游手感机制', () => {
     expect('rejected' in cancelCast).toBe(false);
     expect(world.casts.get(hero.id)?.skillId).toBe(BZ.bengshan);
   });
+
+  it('狂战士柔化倾泄：大崩拍地后立即柔化秒接魔煞血陨与血气之刃（柔化不断岩浆、血剑脱手必爆、记录柔化标记）', () => {
+    const { world, events, hero } = makeWorld([BZ.basic1, BZ.dabeng, BZ.moshaXueyun, BZ.xuejian, BZ.nuqi, null, null]);
+    const dummy = spawnDummy(world, 340);
+    const hits = collect<HitEvent>(events, 'combat:hit');
+
+    // 1. 大崩拍地（frame 14 生成岩浆）→ 走到柔化帧 frame >= 22 后立刻柔化切魔煞血陨
+    castOk(world, hero, 1);
+    tickUntil(world, hero, () => (world.casts.get(hero.id)?.frame ?? 0) >= 22);
+    expect(world.casts.get(hero.id)?.skillId).toBe(BZ.dabeng);
+    const toMeteor = world.tryCast(hero.id, 2);
+    expect('rejected' in toMeteor).toBe(false);
+    expect(world.casts.get(hero.id)?.skillId).toBe(BZ.moshaXueyun);
+    expect(world.profileOf(hero)?.lastSoftCancelTick).toBe(world.tick);
+
+    // 2. 魔煞血陨走到柔化帧 frame >= 11（刚脱手召球）→ 立刻柔化切血气之刃
+    tickUntil(world, hero, () => (world.casts.get(hero.id)?.frame ?? 0) >= 11);
+    const toXuejian = world.tryCast(hero.id, 3);
+    expect('rejected' in toXuejian).toBe(false);
+    expect(world.casts.get(hero.id)?.skillId).toBe(BZ.xuejian);
+
+    // 3. 血气之刃刺完（frame >= 13）→ 柔化切怒气爆发：血剑自动脱手必爆不吞伤害！
+    tickUntil(world, hero, () => (world.casts.get(hero.id)?.frame ?? 0) >= 13);
+    const toNuqi = world.tryCast(hero.id, 4);
+    expect('rejected' in toNuqi).toBe(false);
+    expect(world.profileOf(hero)?.xuejianExploded).toBe(true);
+    expect(world.profileOf(hero)?.lastXuejianExplosion).not.toBeNull();
+
+    // 4. 全部脱手区域（大崩岩浆 + 魔煞血陨 + 血剑必爆 + 怒气）完整跑完
+    drive(world, hero, 120);
+    const skillSet = new Set(hits.filter((h) => h.targetId === dummy.id).map((h) => h.skillId));
+    expect(skillSet.has(BZ.dabeng)).toBe(true);
+    expect(skillSet.has(BZ.moshaXueyun)).toBe(true);
+    expect(skillSet.has(BZ.xuejian)).toBe(true);
+  });
 });

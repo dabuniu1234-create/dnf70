@@ -6,11 +6,11 @@ import { itemIconFor } from '../data/icons';
 import { WEAPON_STEM_BY_TYPE } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
-  AURA_ART_IDS, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_HD_FX_NAMES, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
+  AURA_ART_IDS, ASURA_FRAME, ASURA_HD_FX_NAMES, ASURA_SHEET_KEY, ASURA_SHEET_PATH, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_HD_FX_NAMES, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
   HERO_IDLE_FRAME, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, GATE_BASE_KEY, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
-  auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, bzHdFxKey, bzHdFxPath, combatFxKey, combatFxPath,
+  asHdFxKey, asHdFxPath, auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, bzHdFxKey, bzHdFxPath, combatFxKey, combatFxPath,
   hasHeroIdleArt, hasHeroMoveArt, hasHeroWalkArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
   heroMoveSheetKey, heroMoveSheetPath, heroWalkSheetKey, heroWalkSheetPath, npcSheetKey, npcSheetPath,
   petFrameKey, petFramePath, smFxKey, smFxPath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
@@ -41,6 +41,7 @@ export function queueStageArt(scene: Phaser.Scene, themeId: string): void {
 export function queueHeroArt(scene: Phaser.Scene, characterId: string, moving = false): void {
   if (characterId === 'swordmaster') queueSheet(scene, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH, SWORDMASTER_FRAME);
   if (characterId === 'berserker') queueSheet(scene, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BERSERKER_FRAME);
+  if (characterId === 'asura') queueSheet(scene, ASURA_SHEET_KEY, ASURA_SHEET_PATH, ASURA_FRAME);
   if (hasHeroIdleArt(characterId)) queueSheet(scene, heroIdleSheetKey(characterId), heroIdleSheetPath(characterId), HERO_IDLE_FRAME);
   if (moving && hasHeroMoveArt(characterId)) {
     queueSheet(scene, heroMoveSheetKey(characterId), heroMoveSheetPath(characterId), HERO_IDLE_FRAME);
@@ -55,6 +56,9 @@ export function queueCombatFx(scene: Phaser.Scene): void {
   queueImage(scene, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH);
   for (const name of BERSERKER_HD_FX_NAMES) {
     queueImage(scene, bzHdFxKey(name), bzHdFxPath(name));
+  }
+  for (const name of ASURA_HD_FX_NAMES) {
+    queueImage(scene, asHdFxKey(name), asHdFxPath(name));
   }
   for (const name of COMBAT_FX_NAMES) {
     queueImage(scene, combatFxKey(name), combatFxPath(name));

@@ -145,7 +145,6 @@ export class DawnbreakFxController {
     const raw = baseSkillId(skillId);
     const id = raw.endsWith('_kb') ? raw.slice(0, -3) : raw;
     const sy = this.screenY(y, z + 28);
-    const ground = this.screenY(y, 0);
     const depth = Math.round(y) + 2.5;
     const front = x + facing * 54;
 
@@ -164,85 +163,8 @@ export class DawnbreakFxController {
       return;
     }
     if (id.startsWith('as_')) {
-      this.playAsuraFx(id, x, y, sy, ground, depth, facing, front);
-    }
-  }
-
-  private playAsuraFx(id: string, x: number, _y: number, sy: number, ground: number, depth: number, facing: 1 | -1, front: number): void {
-    const waveCol = 0xa892ff;
-    const iceCol = 0x7ae2ff;
-    const fireCol = 0xff7d38;
-    const thunderCol = 0x9ceeff;
-
-    if (id.startsWith('as_basic_')) {
-      this.spawn('slash', front, sy, depth, { flipX: facing === -1, scale: 0.34, tint: waveCol, dx: facing * 14, durationMs: 160 });
+      // 阿修罗全部技能已由 AsuraFxController 高清 GPU 预热特效体系独立编排，不再叠加旧占位贴图
       return;
-    }
-    if (id === 'as_wave') {
-      this.spawn('wave', front + facing * 12, ground, depth, { originY: 0.92, flipX: facing === -1, scale: 0.54, tint: waveCol, dx: facing * 96, durationMs: 340 });
-      return;
-    }
-    if (id === 'as_orb') {
-      this.spawn('darkorb', front, sy, depth, { scale: 0.42, tint: 0xc29cff, durationMs: 280 });
-      this.spawn('rune', front, sy, depth - 0.1, { scale: 0.48, tint: waveCol, durationMs: 300 });
-      return;
-    }
-    if (id === 'as_evil') {
-      this.after(90, () => {
-        this.spawn('wave', front + facing * 18, ground, depth, { originY: 0.92, flipX: facing === -1, scale: 0.78, tint: 0xc4a6ff, dx: facing * 120, durationMs: 380 });
-        this.spawn('slash', front + facing * 10, sy, depth + 0.1, { flipX: facing === -1, scale: 0.68, tint: thunderCol, durationMs: 280 });
-      });
-      return;
-    }
-    if (id === 'as_burst' || id === 'as_musou') {
-      this.spawn('shock', x, ground, depth - 0.2, { scaleX: 0.96, scaleY: 0.4, tint: waveCol, durationMs: 360 });
-      this.spawn('burst', x, sy, depth + 0.1, { scale: id === 'as_musou' ? 0.78 : 0.6, tint: thunderCol, durationMs: 320 });
-      return;
-    }
-    if (id === 'as_ice' || id === 'as_ice2') {
-      const count = id === 'as_ice2' ? 4 : 3;
-      for (let i = 0; i < count; i++) {
-        this.after(i * 110, () => {
-          this.spawn(i % 2 === 0 ? 'icespike' : 'icewall', front + facing * (i * 44), ground, depth, {
-            originY: 0.92,
-            flipX: facing === -1,
-            scale: id === 'as_ice2' ? 0.64 : 0.48,
-            tint: iceCol,
-            durationMs: 380,
-          });
-        });
-      }
-      this.spawn('frost', front + facing * 40, ground, depth - 0.2, { scaleX: 0.76, scaleY: 0.34, tint: iceCol, durationMs: 460 });
-      return;
-    }
-    if (id === 'as_fire') {
-      for (let i = 0; i < 3; i++) {
-        this.after(i * 120, () => {
-          this.spawn('flame', front + facing * (i * 48), ground, depth, { originY: 0.9, scale: 0.56 + i * 0.08, tint: fireCol, durationMs: 360 });
-          this.spawn('explosion', front + facing * (i * 48), sy, depth + 0.1, { scale: 0.52, tint: 0xffb347, durationMs: 280 });
-        });
-      }
-      return;
-    }
-    if (id === 'as_array' || id === 'as_fudo') {
-      const cx = front + facing * 28;
-      this.spawn('hexagram', cx, ground, depth - 0.4, { scaleX: 0.92, scaleY: 0.4, tint: waveCol, durationMs: 780 });
-      this.spawn('fudo', cx, sy - 10, depth, { scale: id === 'as_fudo' ? 0.72 : 0.56, tint: 0xd0b8ff, durationMs: 720 });
-      return;
-    }
-    if (id === 'as_thunder' || id === 'as_awaken') {
-      const cx = front + facing * 34;
-      this.spawn('as_vajra', x, sy - 64, depth + 0.3, { scale: 0.6, tint: thunderCol, durationMs: 640 });
-      this.spawn('as_raijin', cx, ground, depth - 0.2, { scaleX: 0.95, scaleY: 0.42, tint: waveCol, durationMs: 680 });
-      this.after(140, () => {
-        this.spawn('thunderbolt', cx, ground, depth + 0.2, { originY: 0.96, scale: 0.78, tint: thunderCol, durationMs: 420 });
-        this.spawn('lightning', cx + facing * 32, ground, depth + 0.2, { originY: 0.96, scale: 0.68, tint: 0xffffff, durationMs: 360 });
-      });
-      return;
-    }
-    if (id === 'as_mark') {
-      this.spawn('aura', x, ground, depth, { originY: 0.88, scale: 0.54, tint: waveCol, durationMs: 420 });
-      this.spawn('orb', x, sy - 16, depth + 0.2, { scale: 0.44, tint: thunderCol, durationMs: 360 });
     }
   }
 

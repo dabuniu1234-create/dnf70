@@ -20,9 +20,9 @@ import { SM, independentFlat, perHit, scaledPercent, sec } from './common';
 export const BAOFENG_ZHEN_HITS = 2;
 export const BAOFENG_WU_HITS = 8;
 export const BAOFENG_FINISH_HITS = 1;
-export const BAOFENG_ZHEN_PERCENT = 272;
-export const BAOFENG_WU_PERCENT = 181;
-export const BAOFENG_FINISH_PERCENT = 1088;
+export const BAOFENG_ZHEN_PERCENT = 248;
+export const BAOFENG_WU_PERCENT = 165;
+export const BAOFENG_FINISH_PERCENT = 985;
 export const BAOFENG_TOTAL_PERCENT = BAOFENG_ZHEN_PERCENT * BAOFENG_ZHEN_HITS + BAOFENG_WU_PERCENT * BAOFENG_WU_HITS + BAOFENG_FINISH_PERCENT * BAOFENG_FINISH_HITS;
 export const BAOFENG_HITS = BAOFENG_ZHEN_HITS + BAOFENG_WU_HITS + BAOFENG_FINISH_HITS;
 
@@ -47,10 +47,10 @@ export const SM_BAOFENG_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(BAOFENG_FINISH_PERCENT), hitstopTicks: 10, launchHeight: 110, knockdownTicks: 45, hitstunTicks: 26 },
 ];
 
-/** 破军斩龙击：去程霸体突进聚怪 410%（眩晕）→ 回程掉头折返聚怪 616% → 终点巨型重斩 1026%（高浮空） */
-export const ZHANLONG_STUN_PERCENT = 410;
-export const ZHANLONG_GATHER_PERCENT = 616;
-export const ZHANLONG_LAUNCH_PERCENT = 1026;
+/** 破军斩龙击：去程霸体突进聚怪 293%（眩晕）→ 回程掉头折返聚怪 440% → 终点巨型重斩 734%（总 1467%，占 Boss 2.20%，CD 10s） */
+export const ZHANLONG_STUN_PERCENT = 293;
+export const ZHANLONG_GATHER_PERCENT = 440;
+export const ZHANLONG_LAUNCH_PERCENT = 734;
 export const ZHANLONG_TOTAL_PERCENT = ZHANLONG_STUN_PERCENT + ZHANLONG_GATHER_PERCENT + ZHANLONG_LAUNCH_PERCENT;
 export const ZHANLONG_TURN_FRAME = 19;
 export const SM_ZHANLONG: SkillDef = {
@@ -83,9 +83,9 @@ export const SM_ZHANLONG_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(ZHANLONG_LAUNCH_PERCENT), debuffId: undefined, launchHeight: 120, knockdownTicks: 45, hitstunTicks: 20, knockbackDistance: 60 },
 ];
 
-/** 破空拔刀斩（大拔刀）：端游大圆圈居合拔刀，拔刀后自然扩散全屏（1178% + 独立×7.66，全程霸体，蓄力 +57%） */
-export const DABADAO_PERCENT = 1178;
-export const DABADAO_SWORD_QI_INDEPENDENT = 7.66;
+/** 破空拔刀斩（大拔刀）：端游大圆圈居合拔刀，拔刀后自然扩散全屏（1020% + 独立×6.62，占 Boss 3.00%，全程霸体，蓄力 +57%） */
+export const DABADAO_PERCENT = 1020;
+export const DABADAO_SWORD_QI_INDEPENDENT = 6.62;
 export const SM_DABADAO: SkillDef = {
   id: SM.dabadao,
   name: '破空拔刀斩',

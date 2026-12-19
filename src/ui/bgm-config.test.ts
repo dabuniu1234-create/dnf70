@@ -34,11 +34,14 @@ describe('BGM配置.txt 解析与路由', () => {
     expect(resolveBgmTrack(cfg, { kind: 'dungeon', dungeonId: 'ghost-train', dungeonName: '幽灵列车', isBoss: true })).toBe('DNF-根特外围领主.mp3');
   });
 
-  it('能正确编码含中文与空格、& 符号的曲目 URL', () => {
+  it('能正确编码含中文与空格、& 符号的曲目 URL（保留 & 兼容 Vite 静态服务）', () => {
     const url = bgmTrackUrl('DNF-列车上的海贼&特快列车追击战Boss.mp3');
     expect(url.startsWith('./assets/bgm/')).toBe(true);
-    expect(url).toContain('%26');
+    expect(url).toContain('&');
+    expect(url).not.toContain('%26');
     expect(bgmTrackUrl('DNF- 商城.mp3')).toContain('%20');
+    expect(bgmTrackUrl('a?b#c.mp3')).toContain('%3F');
+    expect(bgmTrackUrl('a?b#c.mp3')).toContain('%23');
   });
 
   it('项目实际的 public/assets/bgm/BGM配置.txt 中所有曲目文件均存在', () => {

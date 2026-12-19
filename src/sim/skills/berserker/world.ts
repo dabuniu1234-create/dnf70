@@ -535,21 +535,28 @@ export class BerserkerCombatWorld extends CombatWorld {
           if (rule?.maxHpPctToCast !== undefined && hpPctOf(caster) > rule.maxHpPctToCast) return { rejected: 'state', skillId: slotSkillId };
           if (rule?.hpCost && !this.canAfford(caster, rule.hpCost)) return { rejected: 'state', skillId: slotSkillId };
           // 狂战士在普攻 X 任意帧期间允许立刻柔化取消接任意技能（崩山击 / 大小抓头 / 怒气等），保障无脑猛打击手感
-          if (
-            isInBasic &&
-            !canCancelAt(current.def.frame, current.frame, 'skill') &&
-            (def.cooldownTicks <= 0 || (caster.skills?.remaining(def.id) ?? 0) <= 0) &&
-            caster.mp >= def.mpCost &&
-            (def.airOk || caster.onGround)
-          ) {
-            this.casts.delete(casterId);
-            setState(caster, caster.onGround ? 'idle' : 'jump');
-          }
+    // 普攻中被强制取消接技能时同样记录柔化标记并结清抓取
+    const prevBasic = isInBasic ? current : undefined;
+    if (
+      isInBasic &&
+      !canCancelAt(current.def.frame, current.frame, 'skill') &&
+      (def.cooldownTicks <= 0 || (caster.skills?.remaining(def.id) ?? 0) <= 0) &&
+      caster.mp >= def.mpCost &&
+      (def.airOk || caster.onGround)
+    ) {
+      this.casts.delete(casterId);
+      setState(caster, caster.onGround ? 'idle' : 'jump');
+      if (prevBasic) profile.lastSoftCancelTick = this.tick;
+    }
         }
       }
     }
+    const prevCast = this.casts.get(casterId);
     const result = super.tryCast(casterId, slot);
     if ('rejected' in result || !caster || !profile) return result;
+    if (prevCast && prevCast !== result) {
+      this.finalizeInterruptedCast(caster, profile, prevCast);
+    }
     const base = baseSkillId(result.skillId);
     const rule = BERSERKER_CAST_RULES[base];
     this.resetHitCounters(profile, base);
@@ -576,6 +583,24 @@ export class BerserkerCombatWorld extends CombatWorld {
     profile.watchedCast = { skillId: result.skillId, chargedTicks: 0, cast: result };
     behaviorOf(base)?.onCast?.(this, caster, result);
     return result;
+  }
+
+  /** 柔化取消结清被中断的旧技能：保证血剑脱手必爆、释放残留抓取、补发收尾 Buff 并记录柔化 tick */
+  private finalizeInterruptedCast(caster: CombatEntity, profile: BerserkerProfile, prevCast: ActiveCast): void {
+    const prevBase = baseSkillId(prevCast.skillId);
+    if (prevBase === BZ.daxi) {
+      profile.daxiHoldControlled = false;
+      profile.daxiHeld = false;
+    }
+    const prevRule = BERSERKER_CAST_RULES[prevBase];
+    if (prevRule?.buffOnFinish && prevCast.hitRegistered.size > 0) {
+      this.applyBuff(caster, caster, prevRule.buffOnFinish);
+    }
+    for (const other of this.entities) {
+      if (other.grabbedById === caster.id) other.grabbedById = undefined;
+    }
+    behaviorOf(prevBase)?.onCastFinished?.(this, caster, { chargedTicks: prevCast.chargedTicks, cast: prevCast });
+    profile.lastSoftCancelTick = this.tick;
   }
 
   private resetHitCounters(profile: BerserkerProfile, base: string): void {

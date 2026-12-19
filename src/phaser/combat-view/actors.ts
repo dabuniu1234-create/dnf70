@@ -26,6 +26,7 @@ export { skinFromGreybox } from '../pixel/actor';
 export class HeroView {
   readonly body: Phaser.GameObjects.Image;
   private readonly sprite: ActorSprite;
+  private readonly afterimages: Phaser.GameObjects.Image[] = [];
 
   constructor(
     scene: Phaser.Scene,
@@ -42,6 +43,43 @@ export class HeroView {
     return this.sprite;
   }
 
+  /** 在当前人物姿态位置留下一道半透明高速残影（同屏上限 6 道，零卡顿） */
+  spawnAfterimage(tint = 0xe82834, alpha = 0.52, durationMs = 210, scaleMul = 1.02): void {
+    const body = this.body;
+    const scene = body.scene;
+    if (!scene || !body.visible || !body.texture) return;
+    while (this.afterimages.length >= 6) {
+      const oldest = this.afterimages.shift();
+      if (oldest) {
+        scene.tweens.killTweensOf(oldest);
+        if (oldest.scene) oldest.destroy();
+      }
+    }
+    const ghost = scene.add
+      .image(body.x, body.y, body.texture.key, body.frame?.name)
+      .setOrigin(body.originX, body.originY)
+      .setScale(body.scaleX * scaleMul, body.scaleY * scaleMul)
+      .setFlipX(body.flipX)
+      .setAngle(body.angle)
+      .setDepth(body.depth - 0.18)
+      .setTintFill(tint)
+      .setAlpha(alpha);
+    this.afterimages.push(ghost);
+    scene.tweens.add({
+      targets: ghost,
+      alpha: 0,
+      scaleX: ghost.scaleX * 1.04,
+      scaleY: ghost.scaleY * 1.04,
+      duration: durationMs,
+      ease: 'Quad.easeOut',
+      onComplete: () => {
+        const idx = this.afterimages.indexOf(ghost);
+        if (idx >= 0) this.afterimages.splice(idx, 1);
+        if (ghost.scene) ghost.destroy();
+      },
+    });
+  }
+
   /** 每帧同步：位置、朝向、动画、施放姿势、白闪 */
   sync(entity: CombatEntity, cast: CastPose | undefined, projection: StageProjection, gait?: MoveGait): void {
     this.sprite.sync(entity, cast, gait);
@@ -49,6 +87,13 @@ export class HeroView {
   }
 
   destroy(): void {
+    for (const ghost of this.afterimages) {
+      if (ghost.scene) {
+        ghost.scene.tweens.killTweensOf(ghost);
+        ghost.destroy();
+      }
+    }
+    this.afterimages.length = 0;
     this.sprite.destroy();
   }
 }

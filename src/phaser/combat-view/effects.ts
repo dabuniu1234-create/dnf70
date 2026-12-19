@@ -17,6 +17,8 @@ import { SM } from '../../sim/skills/swordmaster/common';
 import type { SwordmasterCombatWorld } from '../../sim/skills/swordmaster/world';
 import type { BerserkerCombatWorld } from '../../sim/skills/berserker/world';
 import { BZ_BUFF } from '../../data/characters/berserker';
+import { AS_BUFF } from '../../data/characters/asura';
+import { AsuraFxController } from '../fx/asura-fx';
 import { BerserkerFxController, shakeTierForBerserkerSkill } from '../fx/berserker-fx';
 import { DawnbreakFxController } from '../fx/dawnbreak-fx';
 import { FxTextureLibrary } from '../fx/library';
@@ -26,6 +28,13 @@ import { textResolutionFor } from '../pixel/stage';
 import { shakeCamera } from '../screen-shake';
 
 const FIELD_PHASE_STEPS = 8;
+const TEX_CRIT_BADGE = 'combat_fx_crit_jagged_badge_v1';
+const TEX_RADIANT_BURST = 'combat_fx_radiant_burst_v1';
+
+interface CalloutEntry {
+  readonly container: Phaser.GameObjects.Container;
+  readonly kind: 'counter' | 'back';
+}
 
 interface AreaSpriteEntry {
   img: Phaser.GameObjects.Image;
@@ -59,9 +68,16 @@ export class CombatEffects {
   private readonly lastXuejianTick = new Map<number, number>();
   private readonly lastMoyuFinisherTick = new Map<number, number>();
   private readonly lastXuemoNukeTick = new Map<number, number>();
+  /** 节流：重击放射爆闪 / 紫色「出血」字 / 右侧破招背击条幅 */
+  private lastBurstAt = 0;
+  private readonly lastBleedLabelAt = new Map<number, number>();
+  private readonly lastCalloutAt = new Map<'counter' | 'back', number>();
+  private readonly activeCallouts: CalloutEntry[] = [];
+  private readonly transientFx = new Set<Phaser.GameObjects.GameObject>();
   private readonly lib: FxTextureLibrary;
   private readonly swordFx: SwordmasterFxController;
   private readonly berserkerFx: BerserkerFxController;
+  private readonly asuraFx: AsuraFxController;
   private readonly dbFx: DawnbreakFxController;
 
   constructor(
@@ -73,19 +89,31 @@ export class CombatEffects {
     this.lib = new FxTextureLibrary(scene);
     this.swordFx = new SwordmasterFxController(scene, groundY);
     this.berserkerFx = new BerserkerFxController(scene, groundY);
+    this.asuraFx = new AsuraFxController(scene, groundY);
     this.dbFx = new DawnbreakFxController(scene, groundY);
+    this.ensureFeedbackTextures();
 
     this.unsub.push(
       events.on('combat:hit', (hit) => {
         const skillId = hit.skillId ?? undefined;
         const isBz = Boolean(skillId && baseSkillId(skillId).startsWith('bz_'));
+        const isAs = Boolean(skillId && baseSkillId(skillId).startsWith('as_'));
         const heavy = hit.crit || (isBz && shakeTierForBerserkerSkill(skillId) >= 3);
         hooks.onHit(hit.targetId, heavy);
         this.damageText(hit);
+        if (heavy) {
+          this.playRadiantBurst(hit.x, hit.y, hit.z, hit.crit, isBz);
+        }
+        if (hit.counter) this.pushSideCallout('counter');
+        else if (hit.backAttack) this.pushSideCallout('back');
         const facing: 1 | -1 = hit.attackerId <= hit.targetId ? 1 : -1;
         if (isBz) {
           this.berserkerFx.playBloodHit(hit.x, hit.y, hit.z, facing, hit.crit, skillId);
           this.berserkerFx.playMoyuBloodReturn(hit.attackerId, hit.x, hit.y, hit.z);
+          return;
+        }
+        if (isAs) {
+          this.asuraFx.playAsuraHit(hit.x, hit.y, hit.z, hit.crit, hit.element);
           return;
         }
         this.swordFx.playHitSpark(hit.x, hit.y, hit.z, hit.crit, hooks.weaponOf?.(hit.attackerId));
@@ -98,7 +126,7 @@ export class CombatEffects {
     );
     this.unsub.push(events.on('entity:died', (died) => hooks.onDied(died.id, died.kind)));
     this.unsub.push(events.on('weapon:proc', (ev) => this.dbFx.playWeaponProc(ev)));
-    // 监听怪物逐秒出血跳动（持续 5 秒、再次被击刷新）：不弹小数字，在怪物身上播放清晰鲜红飙血与下落血滴特效
+    // 监听怪物逐秒出血跳动（持续 5 秒、再次被击刷新）：不弹小数字，喷出鲜红飙血与下落血滴并弹独立紫色「出血」标签
     this.unsub.push(
       events.on('buff:tick', (ev) => {
         if (
@@ -109,6 +137,16 @@ export class CombatEffects {
           ev.buffId === 'sm_bleed'
         ) {
           this.berserkerFx.playBleedTick(ev.x, ev.y, ev.z);
+          this.playBleedLabel(ev.id, ev.x, ev.y, ev.z);
+        } else if (ev.buffId === AS_BUFF.shock) {
+          this.asuraFx.playStatusTick('shock', ev.x, ev.y, ev.z);
+          this.playStatusLabel(ev.id, ev.x, ev.y, ev.z, '感电', '#8ceeff', '#082c48');
+        } else if (ev.buffId === AS_BUFF.burn) {
+          this.asuraFx.playStatusTick('burn', ev.x, ev.y, ev.z);
+          this.playStatusLabel(ev.id, ev.x, ev.y, ev.z, '灼伤', '#ffaa52', '#4a1204');
+        } else if (ev.buffId === AS_BUFF.freeze) {
+          this.asuraFx.playStatusTick('freeze', ev.x, ev.y, ev.z);
+          this.playStatusLabel(ev.id, ev.x, ev.y, ev.z, '冰冻', '#a4f0ff', '#093058');
         }
       }),
     );
@@ -127,6 +165,7 @@ export class CombatEffects {
           return;
         }
         const base = baseSkillId(spawn.skillId);
+        if (base.startsWith('as_')) return;
         const ownerWeapon = hooks.weaponOf?.(spawn.ownerId);
         const isBigDabadao = base === 'sm_dabadao';
         const c = base === 'sm_ghostslash' ? FX_PALETTES.ghost : paletteForWeapon(ownerWeapon);
@@ -138,7 +177,7 @@ export class CombatEffects {
               : base === 'wpn_proc_cross'
                 ? combatFxKey('crossx')
                 : '';
-        const dbKey = wpnKey || (base === 'as_orb' ? combatFxKey('darkorb') : base.startsWith('as_') ? combatFxKey('wave') : '');
+        const dbKey = wpnKey;
         const useSmWave = isBigDabadao && this.scene.textures.exists(smFxKey('jianwu_wave'));
         const key = useSmWave
           ? smFxKey('jianwu_wave')
@@ -210,8 +249,8 @@ export class CombatEffects {
     this.unsub.push(
       events.on('area:spawn', (spawn) => {
         const base = baseSkillId(spawn.skillId);
-        // 破空拔刀斩与狂战士全技能均使用专属 GPU 预热编排，不叠加通用 CPU 法阵（杜绝首次施放卡顿）
-        if (base === 'sm_dabadao' || base.startsWith('bz_')) return;
+        // 破空拔刀斩、75 级破空斩护石、狂战士与阿修罗全技能均使用专属 GPU 预热编排，不叠加通用 CPU 法阵（杜绝首次施放卡顿与像素白圈）
+        if (base === 'sm_dabadao' || base === 'sm_shenkong' || base.startsWith('bz_') || base.startsWith('as_')) return;
         const isBz = base.startsWith('bz_');
         const palette = isBz
           ? FX_PALETTES.berserker
@@ -258,6 +297,8 @@ export class CombatEffects {
     const bzBase = base.endsWith('_kb') ? base.slice(0, -3) : base;
     if (bzBase.startsWith('bz_')) {
       this.berserkerFx.playCastStart(skillId, x, y, z, facing);
+    } else if (bzBase.startsWith('as_')) {
+      this.asuraFx.playCastStart(skillId, x, y, z, facing);
     } else {
       this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
       this.dbFx.playSkillStart(skillId, x, y, z, facing);
@@ -281,11 +322,14 @@ export class CombatEffects {
       case 'bz_xuemo_shitian':
         this.playBuffCutin('berserker', '血魔·弑天', 'center');
         break;
-      case 'as_mark':
-        this.playBuffCutin('asura', '波动刻印');
+      case 'as_kazan':
+        this.playBuffCutin('asura', '刀魂之卡赞');
         break;
-      case 'as_awaken':
-        this.playBuffCutin('asura', '暗天波动眼');
+      case 'as_antian':
+        this.playBuffCutin('asura', '暗天波动眼', 'center');
+        break;
+      case 'as_leishen_jiangshi':
+        this.playBuffCutin('asura', '雷神降世·裁决', 'center');
         break;
       default:
         break;
@@ -369,7 +413,7 @@ export class CombatEffects {
       for (let f = prevFrame + 1; f <= cast.frame; f++) {
         if (isBzSkill) {
           this.berserkerFx.playCastFrame(cast.skillId, f, caster.pos.x, caster.pos.y, caster.pos.z, caster.facing);
-        } else {
+        } else if (!baseSkillId(cast.skillId).startsWith('as_')) {
           this.swordFx.playCastFrame(
             cast.skillId,
             f,
@@ -455,6 +499,9 @@ export class CombatEffects {
       this.swordFx.playWanjianFinisher(fin.x, fin.y, fin.facing);
     }
 
+    // 同步阿修罗专属 GPU 常驻与脱手视觉（杀意轻雾 / 降魔雷云 / 波动刻印 / 红阵 / 扎热 / 旧版不动明王阵 / 棉花糖鬼印珠 / 一次性爆发事件）
+    this.asuraFx.sync(world);
+
     for (const projectile of world.projectiles) {
       const shot = this.enemyShots.get(projectile.id);
       if (shot) {
@@ -488,6 +535,302 @@ export class CombatEffects {
     }
   }
 
+  /** 预烘焙暴击锯齿爆发底徽与重击四层白炽辐射爆球（只生成一次，全走 WebGL 硬件叠加，不卡顿） */
+  private ensureFeedbackTextures(): void {
+    // 1. 暴击锯齿金红爆发底徽（220×92）
+    if (!this.scene.textures.exists(TEX_CRIT_BADGE)) {
+      const W = 220;
+      const H = 92;
+      const cx = W / 2;
+      const cy = H / 2;
+      const tex = this.scene.textures.createCanvas(TEX_CRIT_BADGE, W, H);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, W, H);
+        const drawStar = (rxOut: number, ryOut: number, rxIn: number, ryIn: number, spikes: number) => {
+          ctx.beginPath();
+          for (let i = 0; i < spikes * 2; i++) {
+            const ang = (i * Math.PI) / spikes;
+            const isOut = i % 2 === 0;
+            const rx = isOut ? rxOut : rxIn;
+            const ry = isOut ? ryOut : ryIn;
+            const px = cx + Math.cos(ang) * rx;
+            const py = cy + Math.sin(ang) * ry;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+        // 外层炽红锯齿
+        drawStar(98, 40, 62, 22, 14);
+        ctx.fillStyle = 'rgba(214, 24, 16, 0.88)';
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = 'rgba(72, 6, 4, 0.95)';
+        ctx.stroke();
+
+        // 中层橙金锐刺
+        drawStar(80, 31, 48, 17, 14);
+        const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, 80);
+        g.addColorStop(0, 'rgba(255, 244, 176, 0.96)');
+        g.addColorStop(0.55, 'rgba(255, 168, 28, 0.9)');
+        g.addColorStop(1, 'rgba(228, 42, 18, 0.72)');
+        ctx.fillStyle = g;
+        ctx.fill();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+
+    // 2. 重击 / 暴击四层辐射爆闪球（192×192：外圈炽红锯齿射线 → 橙金环 → 亮黄 → 纯白炽核）
+    if (!this.scene.textures.exists(TEX_RADIANT_BURST)) {
+      const S = 192;
+      const c = S / 2;
+      const tex = this.scene.textures.createCanvas(TEX_RADIANT_BURST, S, S);
+      if (tex) {
+        const ctx = tex.getContext();
+        ctx.clearRect(0, 0, S, S);
+        ctx.globalCompositeOperation = 'lighter';
+
+        // 20 道锐利锯齿放射血焰射线
+        const rays = 20;
+        for (let i = 0; i < rays; i++) {
+          const ang = (i / rays) * Math.PI * 2;
+          const len = i % 2 === 0 ? 84 : 66;
+          const half = i % 2 === 0 ? 0.11 : 0.08;
+          const rg = ctx.createRadialGradient(c, c, 6, c, c, len);
+          rg.addColorStop(0, 'rgba(255, 248, 210, 0.95)');
+          rg.addColorStop(0.32, 'rgba(255, 198, 42, 0.85)');
+          rg.addColorStop(0.68, 'rgba(236, 36, 28, 0.7)');
+          rg.addColorStop(1, 'rgba(180, 12, 18, 0)');
+          ctx.beginPath();
+          ctx.moveTo(c, c);
+          ctx.arc(c, c, len, ang - half, ang + half);
+          ctx.closePath();
+          ctx.fillStyle = rg;
+          ctx.fill();
+        }
+
+        // 中央同心炽红→金黄→白炽球核
+        const core = ctx.createRadialGradient(c, c, 2, c, c, 60);
+        core.addColorStop(0, 'rgba(255, 255, 250, 1)');
+        core.addColorStop(0.24, 'rgba(255, 240, 146, 0.96)');
+        core.addColorStop(0.52, 'rgba(255, 120, 22, 0.78)');
+        core.addColorStop(0.82, 'rgba(224, 24, 24, 0.42)');
+        core.addColorStop(1, 'rgba(180, 10, 16, 0)');
+        ctx.fillStyle = core;
+        ctx.beginPath();
+        ctx.arc(c, c, 60, 0, Math.PI * 2);
+        ctx.fill();
+
+        tex.refresh();
+        tex.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    }
+  }
+
+  /** 重击/暴击命中瞬间：白炽核 → 金黄 → 炽红锯齿辐射爆闪 */
+  private playRadiantBurst(x: number, y: number, z: number, crit: boolean, isBz: boolean): void {
+    const now = this.scene.time?.now ?? 0;
+    if (now - this.lastBurstAt < 45) return;
+    this.lastBurstAt = now;
+    if (!this.scene.textures.exists(TEX_RADIANT_BURST)) return;
+
+    const sy = this.groundY() + y - z - 16;
+    const baseScale = crit ? (isBz ? 0.56 : 0.48) : 0.44;
+    const burst = this.scene.add
+      .image(x, sy, TEX_RADIANT_BURST)
+      .setDepth(Math.round(y) + 5.2)
+      .setBlendMode(Phaser.BlendModes.ADD)
+      .setScale(baseScale * 0.52)
+      .setAngle(((x * 7 + y * 13) % 360))
+      .setAlpha(0.96);
+    this.transientFx.add(burst);
+    this.scene.tweens.add({
+      targets: burst,
+      scaleX: baseScale * 1.24,
+      scaleY: baseScale * 1.24,
+      angle: burst.angle + 22,
+      alpha: 0,
+      duration: crit ? 195 : 155,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.transientFx.delete(burst);
+        if (burst.scene) burst.destroy();
+      },
+    });
+  }
+
+  /** 怪物逐秒出血时在头顶上方弹独立紫色「出血」专字（不弹干扰小数字，按目标限流防叠字） */
+  private playBleedLabel(targetId: number, x: number, y: number, z: number): void {
+    const now = this.scene.time?.now ?? 0;
+    const prev = this.lastBleedLabelAt.get(targetId) ?? 0;
+    if (now - prev < 360) return;
+    this.lastBleedLabelAt.set(targetId, now);
+
+    const sy = this.groundY() + y - z - 18;
+    const label = this.scene.add
+      .text(x, sy, '出血', {
+        resolution: textResolutionFor(this.scene),
+        fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#e57dff',
+        stroke: '#240533',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(10002)
+      .setScale(1.18);
+    this.transientFx.add(label);
+    this.scene.tweens.add({
+      targets: label,
+      y: sy - 26,
+      scaleX: 1,
+      scaleY: 1,
+      alpha: 0,
+      duration: 620,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.transientFx.delete(label);
+        if (label.scene) label.destroy();
+      },
+    });
+  }
+
+  /** 阿修罗异常状态飘字标签（感电 / 冰冻 / 灼伤，按目标节流防刷屏） */
+  private playStatusLabel(targetId: number, x: number, y: number, z: number, textStr: string, color: string, stroke: string): void {
+    const now = this.scene.time?.now ?? 0;
+    const key = targetId * 10 + (textStr === '感电' ? 1 : textStr === '冰冻' ? 2 : 3);
+    if (now - (this.lastBleedLabelAt.get(key) ?? 0) < 900) return;
+    this.lastBleedLabelAt.set(key, now);
+    const sy = this.groundY() + y - z - 38;
+    const label = this.scene.add
+      .text(x, sy, textStr, {
+        resolution: textResolutionFor(this.scene),
+        fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color,
+        stroke,
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5, 1)
+      .setDepth(10002)
+      .setScale(1.14);
+    this.transientFx.add(label);
+    this.scene.tweens.add({
+      targets: label,
+      y: sy - 24,
+      scaleX: 1,
+      scaleY: 1,
+      alpha: 0,
+      duration: 580,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.transientFx.delete(label);
+        if (label.scene) label.destroy();
+      },
+    });
+  }
+
+  /** 屏幕右侧切入端游同款战斗反馈条幅（「破招 Counter」金橙条 / 「背击!」冰蓝条） */
+  private pushSideCallout(kind: 'counter' | 'back'): void {
+    const now = this.scene.time?.now ?? 0;
+    if (now - (this.lastCalloutAt.get(kind) ?? 0) < 360) return;
+    this.lastCalloutAt.set(kind, now);
+
+    const cam = this.scene.cameras?.main;
+    if (!cam) return;
+    // 在 960×540 逻辑视口（zoom 缩放下）换算右侧 HUD 屏幕坐标，避开右上角连击区
+    const viewW = cam.width / cam.zoom;
+    const viewH = cam.height / cam.zoom;
+    const rightEdge = cam.width / 2 + viewW / 2 - 14;
+    const baseTop = cam.height / 2 - viewH / 2 + 126;
+
+    // 最多保留 3 条，超出移除最旧一条
+    while (this.activeCallouts.length >= 3) {
+      const oldest = this.activeCallouts.shift();
+      if (oldest) {
+        this.scene.tweens.killTweensOf(oldest.container);
+        if (oldest.container.scene) oldest.container.destroy();
+      }
+    }
+
+    const isCounter = kind === 'counter';
+    const textStr = isCounter ? '破招 Counter' : '背击!';
+    const barW = isCounter ? 96 : 64;
+    const barH = 20;
+
+    const container = this.scene.add.container(rightEdge + 46, baseTop).setScrollFactor(0).setDepth(10050);
+    const bg = this.scene.add.graphics();
+    bg.fillStyle(isCounter ? 0x6b1e08 : 0x0b2a4d, 0.86);
+    bg.fillPoints(
+      [
+        { x: -barW + 8, y: -barH / 2 },
+        { x: 0, y: -barH / 2 },
+        { x: -6, y: barH / 2 },
+        { x: -barW, y: barH / 2 },
+      ],
+      true,
+    );
+    bg.lineStyle(1.4, isCounter ? 0xffc842 : 0x7fd4ff, 0.95);
+    bg.strokePoints(
+      [
+        { x: -barW + 8, y: -barH / 2 },
+        { x: 0, y: -barH / 2 },
+        { x: -6, y: barH / 2 },
+        { x: -barW, y: barH / 2 },
+      ],
+      true,
+    );
+    const txt = this.scene.add
+      .text(-barW / 2 - 1, 0, textStr, {
+        resolution: textResolutionFor(this.scene),
+        fontFamily: '"Microsoft YaHei UI", "Microsoft YaHei", sans-serif',
+        fontSize: '11px',
+        fontStyle: 'bold',
+        color: isCounter ? '#ffe47a' : '#d6f2ff',
+        stroke: isCounter ? '#4a0c04' : '#061930',
+        strokeThickness: 2.5,
+      })
+      .setOrigin(0.5, 0.5);
+    container.add([bg, txt]);
+
+    const entry: CalloutEntry = { container, kind };
+    this.activeCallouts.push(entry);
+    // 已有条幅整体下移一行，新条幅滑入顶行
+    for (let i = 0; i < this.activeCallouts.length; i++) {
+      const idxFromTop = this.activeCallouts.length - 1 - i;
+      const item = this.activeCallouts[i]!;
+      item.container.y = baseTop + idxFromTop * 23;
+    }
+
+    this.scene.tweens.add({
+      targets: container,
+      x: rightEdge,
+      duration: 110,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (!container.scene) return;
+        this.scene.tweens.add({
+          targets: container,
+          alpha: 0,
+          x: rightEdge + 18,
+          delay: 420,
+          duration: 180,
+          ease: 'Quad.easeIn',
+          onComplete: () => {
+            const idx = this.activeCallouts.indexOf(entry);
+            if (idx >= 0) this.activeCallouts.splice(idx, 1);
+            if (container.scene) container.destroy();
+          },
+        });
+      },
+    });
+  }
+
   private damageText(hit: SimEvents['combat:hit']): void {
     const crit = hit.crit;
     const whiteDmg = hit.whiteDamage && hit.whiteDamage > 0 && hit.damage > hit.whiteDamage ? hit.whiteDamage : 0;
@@ -495,28 +838,54 @@ export class CombatEffects {
     const style: Phaser.Types.GameObjects.Text.TextStyle = {
       resolution: textResolutionFor(this.scene),
       fontFamily: '"Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif',
-      fontSize: crit ? '24px' : '16px',
+      fontSize: crit ? '27px' : '16px',
       fontStyle: crit ? 'bold' : 'normal',
-      color: crit ? '#ffd27a' : '#ffffff',
-      stroke: '#000000',
-      strokeThickness: crit ? 4 : 3,
+      color: crit ? '#ffe761' : '#ffffff',
+      stroke: crit ? '#7c0f06' : '#000000',
+      strokeThickness: crit ? 5 : 3,
     };
     const label = crit ? `${mainDmg.toLocaleString('en-US')}!` : mainDmg.toLocaleString('en-US');
     const baseY = this.groundY() + hit.y - hit.z - 8;
+    const drift = hit.attackerId < hit.targetId ? 1 : -1;
+
+    // 暴击锯齿金红爆发底徽：衬托大号暴击数字，清晰拉开普攻/暴击视觉层次
+    if (crit && this.scene.textures.exists(TEX_CRIT_BADGE)) {
+      const badgeW = Math.min(132, Math.max(66, label.length * 16 + 24));
+      const badge = this.scene.add
+        .image(hit.x, baseY - 14, TEX_CRIT_BADGE)
+        .setDepth(9999.5)
+        .setDisplaySize(badgeW * 1.22, 46)
+        .setAlpha(0.9);
+      this.transientFx.add(badge);
+      this.scene.tweens.add({
+        targets: badge,
+        y: badge.y - 58,
+        x: badge.x + drift * 12,
+        scaleX: badge.scaleX * 0.86,
+        scaleY: badge.scaleY * 0.86,
+        alpha: 0,
+        duration: 620,
+        ease: 'Cubic.easeOut',
+        onComplete: () => {
+          this.transientFx.delete(badge);
+          if (badge.scene) badge.destroy();
+        },
+      });
+    }
+
     const text = this.scene.add
       .text(hit.x, baseY, label, style)
       .setOrigin(0.5, 1)
       .setDepth(10000);
-    if (crit) text.setScale(1.32);
-    const drift = hit.attackerId < hit.targetId ? 1 : -1;
+    if (crit) text.setScale(1.42);
     this.scene.tweens.add({
       targets: text,
-      y: text.y - (crit ? 58 : 42),
+      y: text.y - (crit ? 62 : 42),
       x: text.x + drift * 12,
       scaleX: 1,
       scaleY: 1,
       alpha: 0,
-      duration: crit ? 820 : 620,
+      duration: crit ? 840 : 620,
       ease: 'Cubic.easeOut',
       onComplete: () => {
         if (text.scene) text.destroy();
@@ -559,8 +928,21 @@ export class CombatEffects {
     this.lastXuejianTick.clear();
     this.lastMoyuFinisherTick.clear();
     this.lastXuemoNukeTick.clear();
+    this.lastBleedLabelAt.clear();
+    this.lastCalloutAt.clear();
+    for (const entry of this.activeCallouts) {
+      this.scene.tweens.killTweensOf(entry.container);
+      if (entry.container.scene) entry.container.destroy();
+    }
+    this.activeCallouts.length = 0;
+    for (const obj of this.transientFx) {
+      this.scene.tweens.killTweensOf(obj);
+      if (obj.scene) obj.destroy();
+    }
+    this.transientFx.clear();
     this.swordFx.destroy();
     this.berserkerFx.destroy();
+    this.asuraFx.destroy();
     this.dbFx.destroy();
     for (const img of this.projectiles.values()) {
       if (img.scene) img.destroy();

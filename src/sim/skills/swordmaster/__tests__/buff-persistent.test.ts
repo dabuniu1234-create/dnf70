@@ -139,7 +139,7 @@ describe('Buff 常驻 · 技能页 / 开关', () => {
     const inPages = swordmasterLoadoutSkillIds();
     expect(inPages).not.toContain('sm_poji');
     expect(inPages).not.toContain('sm_kazan');
-    expect(SWORDMASTER_LOADOUTS.flatMap((loadout) => loadout.slots).filter((id) => id !== null)).toHaveLength(17); // 15 主动 + 两页各自的普攻头
+    expect(SWORDMASTER_LOADOUTS.flatMap((loadout) => loadout.slots).filter((id) => id !== null)).toHaveLength(28); // 两页均填满 14 格，去重覆盖全部 16 主动 + 普攻头
     const rig = makeRig({ slots: slotsWith('sm_kazan') });
     const cast = rig.world.tryCast(rig.hero.id, 6);
     expect('rejected' in cast).toBe(false);

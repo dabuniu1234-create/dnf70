@@ -18,6 +18,75 @@ export const SWORDMASTER_SHEET_PATH = './assets/actors/swordmaster-c.png';
 /** 狂战士完整 20 帧战斗动作精灵表（4 列 × 5 行 = 1024×720，256×144 宽幅单元格，大开大合挥剑不缩水不裁切、零内置弧光） */
 export const BERSERKER_SHEET_KEY = 'actor:berserker-c';
 export const BERSERKER_SHEET_PATH = './assets/actors/berserker-c.png';
+/** 阿修罗完整 20 帧战斗动作精灵表（4 列 × 5 行 = 1024×720，256×144 宽幅单元格，含单手推掌释放波动阵与握拳引爆姿态） */
+export const ASURA_SHEET_KEY = 'actor:asura-c';
+export const ASURA_SHEET_PATH = './assets/actors/asura-c.png';
+export const ASURA_FRAME = {
+  width: 256,
+  height: 144,
+  anchorX: 128,
+  anchorY: 134,
+  scale: 0.94,
+} as const;
+/** 阿修罗端游 1:1 复刻高清透明 PNG 特效贴图清单（public/assets/fx/as_*.png） */
+export const ASURA_HD_FX_NAMES = [
+  'as_kazan_ring',
+  'as_xieguang_crescent',
+  'as_xieguang_gold',
+  'as_dilie_wave',
+  'as_fire_blaze',
+  'as_jibing_blast',
+  'as_guiyin_marshmallow',
+  'as_guiyin_vortex',
+  'as_shayi_aura',
+  'as_zhare_bind',
+  'as_baofa_ring',
+  'as_wushuang_dome',
+  'as_wushuang_vortex',
+  'as_tianlei_star',
+  'as_tianlei_orb',
+  'as_tianlei_beam',
+  'as_vajra_rune',
+  'as_antian_redeye',
+  'as_tianzhao_pillar',
+  'as_leishen_blue_ring',
+  'as_leishen_beam',
+  'as_ice_spike',
+  'as_fire_pillar',
+  'as_fire_orb',
+  'as_zhare_ring',
+  'as_budong_ring',
+  'as_budong_orb',
+  'as_budong_boom',
+  'as_tianlei_blast',
+  'as_lightning_bolt',
+  'as_jiangmo_cloud',
+  'as_jiangmo_sword',
+  'as_antian_eye',
+  'as_antian_wheel',
+  'as_leishen_ring',
+  'as_leishen_god',
+  'as_leishen_ink',
+  'as_leishen_ink_orb',
+  'as_leishen_body',
+  'as_leishen_arm_l',
+  'as_leishen_arm_r',
+  'as_antian_wing',
+  'as_antian_claw',
+  'as_antian_spear',
+  'as_antian_wheel_red',
+  'as_screen_shatter',
+] as const;
+
+export type AsuraHdFxName = (typeof ASURA_HD_FX_NAMES)[number];
+
+export function asHdFxKey(name: AsuraHdFxName): string {
+  return `ashd:${name}`;
+}
+
+export function asHdFxPath(name: AsuraHdFxName): string {
+  return `./assets/fx/${name}.png`;
+}
 /** 魔狱血刹一绝高清魔幻巨剑贴图（竖直剑尖朝下，透明底 PNG） */
 export const BZ_MOYU_SWORD_KEY = 'fx:bz_moyu_sword_hd';
 export const BZ_MOYU_SWORD_PATH = './assets/fx/bz_moyu_sword.png';
@@ -279,13 +348,18 @@ function castFrameFor(entity: CombatEntity, cast: CastPose | undefined, stateTic
     return seq[Math.floor(f / 5) % seq.length]!;
   }
 
-  // 二觉破空斩：6 道大开大合凌厉连斩 → 终结星芒横斩爆炸
+  // 75 级破空斩（护石脱手版）：极速蓄势（0..11）→ 三残像齐斩出鞘（12..19）→ 潇洒脱手收刀
   if (id === 'sm_shenkong') {
-    if (cast.phase === 'startup') return FRAMES.windup;
-    if (cast.phase === 'recovery' || cast.phase === 'done') return f < 76 ? FRAMES.drawSlash : FRAMES.recovery;
-    if (f >= 60) return FRAMES.drawSlash;
-    const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.drawSlash];
-    return seq[Math.floor(f / 5) % seq.length]!;
+    if (f < 12) return FRAMES.windup;
+    if (f <= 19) return FRAMES.drawSlash;
+    return FRAMES.recovery;
+  }
+
+  // 80 级瞬斩（护石极速版）：极速纳刀准备 -40%（0..7）→ 超音速居合穿刺（8..18）→ 背身立剑收刀（命中可中断转向）
+  if (id === 'sm_shunzhan') {
+    if (f < 8) return FRAMES.windup;
+    if (f <= 18) return FRAMES.drawSlash;
+    return FRAMES.recovery;
   }
 
   // 二觉流星落：极速冲天起跳（0..10）→ 高空双手托天悬停（11..136）→ 极速瞬落回地（137..146）
@@ -480,6 +554,97 @@ function berserkerCastFrameFor(entity: CombatEntity, cast: CastPose | undefined,
   }
 
   if (cast.style === 'cast') return FRAMES.cast;
+  if (cast.phase === 'startup') return FRAMES.windup;
+  if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+  return FRAMES.slashFore;
+}
+
+/** 阿修罗静态动画帧 → 20 帧精灵表索引（MenuScene / TownScene） */
+export function asuraIndexFor(anim: ActorAnim, frame: number): number {
+  return swordmasterIndexFor(anim, frame);
+}
+
+/** 阿修罗规则状态 + 施放阶段 + 技能 ID → 20 帧战斗动作精确映射（格 14 = 单手前推波动掌 / 格 15 = 握拳引爆） */
+export function asuraFrameFor(entity: CombatEntity, cast?: CastPose, gait?: 'idle' | 'walk' | 'run'): number {
+  const t = entity.stateTicks;
+  switch (entity.state) {
+    case 'move':
+      return FRAMES.move[Math.floor(t / (gait === 'walk' ? 9 : 5)) % FRAMES.move.length]!;
+    case 'jump':
+      return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
+    case 'hit':
+      return FRAMES.hit;
+    case 'airborne':
+      return FRAMES.fall;
+    case 'down':
+    case 'dead':
+      return FRAMES.down;
+    case 'attack':
+    case 'skill':
+      return asuraCastFrameFor(entity, cast, t);
+    default:
+      return FRAMES.idle[Math.floor(t / 14) % FRAMES.idle.length]!;
+  }
+}
+
+function asuraCastFrameFor(entity: CombatEntity, cast: CastPose | undefined, stateTicks: number): number {
+  if (!cast) {
+    return stateTicks < 5 ? FRAMES.windup : stateTicks < 13 ? FRAMES.slashFore : FRAMES.recovery;
+  }
+  const raw = baseSkillId(cast.skillId ?? '');
+  const id = raw.endsWith('_eye') ? raw.slice(0, -4) : raw;
+  const f = cast.frame ?? stateTicks;
+
+  // 普攻三段：正手横斩 → 反手斜斩 → 水平刺枪
+  if (id === 'as_basic_1') {
+    return cast.phase === 'startup' ? FRAMES.windup : cast.phase === 'active' ? FRAMES.slashFore : FRAMES.recovery;
+  }
+  if (id === 'as_basic_2') {
+    return cast.phase === 'startup' ? FRAMES.windup : cast.phase === 'active' ? FRAMES.slashBack : FRAMES.recovery;
+  }
+  if (id === 'as_basic_3') {
+    return cast.phase === 'startup' ? FRAMES.windup : cast.phase === 'active' ? FRAMES.thrust : FRAMES.recovery;
+  }
+  // 后跳
+  if (id === 'as_backstep' || id === 'cb_backstep') {
+    if (!entity.onGround) return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
+    return f < 3 ? FRAMES.jump : FRAMES.recovery;
+  }
+  // 三段斩
+  if (id === 'as_triple') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return f % 4 < 2 ? FRAMES.slashFore : FRAMES.slashBack;
+  }
+  // 旧版不动明王阵：单手前推掌展开并维持 0.5s 强控 + 2.0s 旋转（FRAMES.drawSlash = 格 14）→ 旋转结束瞬间切握拳引爆（FRAMES.cast = 格 15）！
+  if (id === 'as_budong') {
+    if (f < 5) return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done' || f >= 152) return FRAMES.cast;
+    return FRAMES.drawSlash;
+  }
+  // 单手前推波动掌类技能：鬼印珠 / 扎热 / 波动爆发 / 刀魂之卡赞
+  if (id === 'as_guiyin' || id === 'as_xieguang_bodong' || id === 'as_bodong_baofa' || id === 'as_kazan') {
+    if (f < 4) return FRAMES.windup;
+    return FRAMES.drawSlash;
+  }
+  // 握拳爆发 / 觉醒类技能：天雷波动剑 / 降魔杵主动巨剑 / 一觉暗天波动眼 / 二觉雷神降世
+  if (id === 'as_tianlei_bodong' || id === 'as_tianlei_jiangmo' || id === 'as_antian' || id === 'as_leishen_jiangshi') {
+    if (f < 5) return FRAMES.drawSlash;
+    return FRAMES.cast;
+  }
+  // 修罗邪光斩：蓄力阶段蓄势（windup）→ 放出大横斩（slashFore）
+  if (id === 'as_xieguang') {
+    if (f === 0 || cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return FRAMES.slashFore;
+  }
+  // 地裂 / 大小冰刃 / 大小爆炎：蓄力 → 剑刃上挑/前斩释放波动剑气
+  if (id === 'as_dilie' || id === 'as_bingren' || id === 'as_jibing' || id === 'as_baoyan' || id === 'as_jiyan') {
+    if (cast.phase === 'startup') return FRAMES.windup;
+    if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
+    return id === 'as_dilie' || id === 'as_baoyan' || id === 'as_jiyan' ? FRAMES.uppercut : FRAMES.slashFore;
+  }
+  if (cast.style === 'cast') return FRAMES.drawSlash;
   if (cast.phase === 'startup') return FRAMES.windup;
   if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
   return FRAMES.slashFore;

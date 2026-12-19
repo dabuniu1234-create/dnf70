@@ -158,32 +158,32 @@ describe('三职业被动与永久 Buff 真实增伤与无限持续校验', () =
       stats: { ...baseStats, block: passiveBlock },
     });
     for (let i = 0; i < 5; i++) {
-      world.applyBuff(buffedHero, buffedHero, AS.mark, { permanent: true });
+      world.applyBuff(buffedHero, buffedHero, AS.bodongKeyin, { permanent: true });
     }
-    world.applyBuff(buffedHero, buffedHero, AS.mind, { permanent: true });
+    world.applyBuff(buffedHero, buffedHero, AS.shayi, { permanent: true });
 
     const dummy1 = world.spawn({ kind: 'dummy', name: '木桩1', pos: { x: 160, y: 70 }, stats: BOSS_DUMMY_STATS });
     const dummy2 = world.spawn({ kind: 'dummy', name: '木桩2', pos: { x: 160, y: 70 }, stats: BOSS_DUMMY_STATS });
-    const wave = SKILL_REGISTRY.get(AS.wave)!;
+    const wave = SKILL_REGISTRY.get(AS.dilie)!;
 
     const bareOut = world.applyHit(bareHero, dummy1, wave.hit!, wave, NO_MODIFIERS, 0, 0, 1);
     const fullOut = world.applyHit(buffedHero, dummy2, wave.hit!, wave, NO_MODIFIERS, 0, 0, 1);
 
-    // 挫折意志 (+180智 / +120独立 / +8%伤) + 5层波动刻印 (+30%伤 / +15%暴) + 杀意波动 (+12%伤 / +10%暴) 应拉高 > +50% 伤害
+    // 板甲专精 + 5层波动刻印 (+15%伤 / +7.5%暴) + 杀意波动 (+12%伤 / +15%暴) 应显著拉高伤害
     const gainPct = (fullOut.damage.amount - bareOut.damage.amount) / bareOut.damage.amount;
-    console.log(`[实测·阿修罗 地裂波动剑] 无Buff=${bareOut.damage.amount} → 全开(挫折意志+5层刻印+杀意波动)=${fullOut.damage.amount} (+${(gainPct * 100).toFixed(1)}%)`);
-    expect(gainPct).toBeGreaterThan(0.5);
-    expect(buffedHero.buffs.stacksOf(AS.mark)).toBe(5);
+    console.log(`[实测·阿修罗 地裂波动剑] 无Buff=${bareOut.damage.amount} → 全开(板甲专精+5层刻印+杀意波动)=${fullOut.damage.amount} (+${(gainPct * 100).toFixed(1)}%)`);
+    expect(gainPct).toBeGreaterThan(0.25);
+    expect(buffedHero.buffs.stacksOf(AS.bodongKeyin)).toBe(5);
 
     // 推进 36000 tick（10 分钟）后满层刻印与杀意波动永不衰减
     for (let i = 0; i < 36_000; i++) {
       buffedHero.buffs.tick(world.buffs);
     }
-    expect(buffedHero.buffs.stacksOf(AS.mark)).toBe(5);
-    expect(buffedHero.buffs.has(AS.mind)).toBe(true);
+    expect(buffedHero.buffs.stacksOf(AS.bodongKeyin)).toBe(5);
+    expect(buffedHero.buffs.has(AS.shayi)).toBe(true);
     expect(buffedHero.buffs.all().every((b) => b.permanent === true)).toBe(true);
     world.step(DT);
-    expect(buffedHero.buffs.stacksOf(AS.mark)).toBe(5);
-    expect(buffedHero.buffs.has(AS.mind)).toBe(true);
+    expect(buffedHero.buffs.stacksOf(AS.bodongKeyin)).toBe(5);
+    expect(buffedHero.buffs.has(AS.shayi)).toBe(true);
   });
 });

@@ -183,7 +183,7 @@ export class SwordmasterFxController {
     this.playJobCutin(smFxKey('sm_cutin'), title, '#e8f8ff', '#0a192f', side);
   }
 
-  /** 三职业通用高清 Cut-in 插画演出（进图自动 Buff / 手动核心 Buff / 觉醒统一入口） */
+  /** 三职业通用高清 Cut-in 插画演出（统一遵循 AGENTS.md 左下血条/血球正上方安全区铁律，不贴边、不挡技能） */
   playJobCutin(
     texKey: string,
     title: string,
@@ -192,14 +192,15 @@ export class SwordmasterFxController {
     side: 'left' | 'center' = 'left',
     holdMs = 680,
   ): void {
+    void side;
     swordmasterSfx.awakenCutin();
     const cam = this.scene.cameras.main;
-    const baseScale = Math.min(0.86, Math.max(0.56, (cam.height * 0.68) / 520));
-    const targetX = side === 'center' ? cam.width * 0.48 : Math.max(150, cam.width * 0.22);
-    const y = cam.height * 0.52;
+    const baseScale = Math.min(0.46, Math.max(0.34, (cam.height * 0.34) / 520));
+    const targetX = Math.max(138, cam.width * 0.145);
+    const y = Math.max(165, cam.height - Math.max(288, cam.height * 0.405));
 
     if (this.scene.textures.exists(texKey)) {
-      const startX = targetX - 96;
+      const startX = targetX - 64;
       const img = this.track(this.scene.add.image(startX, y, texKey))
         .setScrollFactor(0)
         .setDepth(CUTIN_DEPTH)
@@ -208,18 +209,18 @@ export class SwordmasterFxController {
       this.scene.tweens.add({
         targets: img,
         x: targetX,
-        alpha: 0.95,
+        alpha: 0.94,
         scale: baseScale,
-        duration: 200,
+        duration: 190,
         ease: 'Cubic.easeOut',
         onComplete: () => {
           this.after(holdMs, () => {
             if (!img.scene) return;
             this.scene.tweens.add({
               targets: img,
-              x: targetX + 42,
+              x: targetX - 26,
               alpha: 0,
-              duration: 260,
+              duration: 240,
               ease: 'Quad.easeIn',
               onComplete: () => this.dispose(img),
             });
@@ -228,12 +229,13 @@ export class SwordmasterFxController {
       });
     }
 
-    // 飘逸细长技能名印记
+    // 紧随立绘底部、清清楚楚悬于左下血球顶框之上的技能名印记（零重叠）
+    const labelY = Math.min(cam.height - 184, y + Math.round(215 * baseScale) + 10);
     const label = this.track(
       this.scene.add
-        .text(targetX - 18, Math.min(cam.height - 54, cam.height * 0.79), title, {
+        .text(targetX - 18, labelY, title, {
           fontFamily: '"Microsoft YaHei UI", "PingFang SC", serif',
-          fontSize: '20px',
+          fontSize: '18px',
           fontStyle: 'bold',
           color: accentColor,
           stroke: strokeColor,
@@ -248,7 +250,7 @@ export class SwordmasterFxController {
     this.scene.tweens.add({
       targets: label,
       alpha: 0.96,
-      x: targetX + 10,
+      x: targetX,
       duration: 180,
       ease: 'Cubic.easeOut',
       onComplete: () => {
@@ -1382,6 +1384,19 @@ export class SwordmasterFxController {
         swordmasterSfx.unsheathe();
         this.spawnSwordMotes(x + facing * 10, sy - 32, depth + 0.2, 8, 42, 34, 0xd4f4ff);
         break;
+      case 'sm_shenkong':
+        // 75 级破空斩（护石）：霸体聚剑气 + 双残像蓄势
+        this.armorPulse(x, sy, depth - 0.1);
+        swordmasterSfx.unsheathe();
+        this.spawnSwordMotes(x + facing * 14, sy - 36, depth + 0.2, 12, 58, 46, 0xffe4a3);
+        break;
+      case 'sm_shunzhan':
+        // 80 级瞬斩（护石准备时间 -40%）：极速纳刀爆出凝练金白闪光
+        this.armorPulse(x, sy, depth - 0.1);
+        swordmasterSfx.unsheathe();
+        this.spawnStarlightBeam(x - 28, sy - 36, x + 28, sy - 36, depth + 0.5, 6, 0xffffff, 0xffd670, 140);
+        this.spawnStarlightBeam(x, sy - 64, x, sy - 8, depth + 0.5, 6, 0xffffff, 0xffd670, 140);
+        break;
       case 'sm_kazan': {
         const key = this.lib.ring(52, 20, 3, FX_PALETTES.kazan);
         this.spawnSprite(key, x, this.screenY(y, 2), depth - 0.4, { blendAdd: true, durationMs: 280, targetScaleX: 1.5, targetScaleY: 1.5 });
@@ -2017,51 +2032,210 @@ export class SwordmasterFxController {
         }
         break;
 
-      // 极·神剑术（破空斩 · 复刻视频 00:24 / 00:53 / 01:14）：蓄力瞬闪 → 全屏 16 道水墨月白碎屏斩线 → 空间爆裂星芒
+      // 75 级极·神剑术（破空斩 · 护石形态）：本体 + 2 剑神残像三剑齐出（X 轴 +25%）→ 脱手前方 3 处空间星芒裂隙齐爆
       case 'sm_shenkong':
-        if (castFrame === 14) {
-          this.darkenScreen(720, 0.48);
-          this.spawnInkCloud(x + facing * 56, y, facing, 0.88, 0.84, 480);
-          this.playScreenCrackNet(x + facing * 80, sy - 42, depth + 0.8, 16);
-        }
-        if (castFrame >= 16 && castFrame <= 64 && (castFrame - 16) % 10 === 0) {
-          const i = (castFrame - 16) / 10;
-          swordmasterSfx.slash(i >= 4);
-          const angRad = (((i * 59 + 18) % 160) - 80) * (Math.PI / 180);
-          const cx = x + facing * 96 + ((i % 3) - 1) * 44;
-          const cy = sy - 38 + ((i % 2) * 26 - 13);
-          this.spawnStarlightBeam(
-            cx - Math.cos(angRad) * 210,
-            cy - Math.sin(angRad) * 140,
-            cx + Math.cos(angRad) * 210,
-            cy + Math.sin(angRad) * 140,
-            depth + 0.5,
-            9.5,
-            0xffffff,
-            0x9ee6ff,
-            240,
-          );
-          shakeCamera(this.scene, 70, 0.003);
-        }
-        if (castFrame === 69) {
-          swordmasterSfx.screenCrack();
-          this.screenFlash(0.6, 130);
-          this.playScreenCrackNet(x + facing * 90, sy - 38, depth + 0.9, 18);
-          if (this.hasSmTex('starburst_ray')) {
-            this.spawnSprite(smFxKey('starburst_ray'), x + facing * 86, sy - 34, depth + 1, {
-              scaleX: 0.4,
-              scaleY: 0.4,
-              targetScaleX: 1.78,
-              targetScaleY: 1.78,
-              blendAdd: true,
-              alpha: 1,
-              holdMs: 140,
-              durationMs: 460,
-              ease: 'Cubic.easeOut',
+        if (castFrame === 12) {
+          swordmasterSfx.badao(true);
+          this.darkenScreen(760, 0.44);
+          this.spawnInkCloud(x + facing * 56, y, facing, 0.92, 0.84, 460);
+
+          // 1) 生成 2 个同步挥剑的剑神残像光影 + 本体共三路超长炽金/月白穿透斩痕（X 轴覆盖 +25% 达 490px）
+          const origins = [
+            { ox: x + facing * 16, oy: sy - 72, mainColor: 0xffe08a, arcColor: 0x9ce8ff },
+            { ox: x, oy: sy - 34, mainColor: 0xffffff, arcColor: 0xffc864 },
+            { ox: x - facing * 12, oy: sy + 6, mainColor: 0xaef0ff, arcColor: 0xffe08a },
+          ];
+          const riftNodes = [
+            { rx: x + facing * 225, ry: sy - 82 },
+            { rx: x + facing * 315, ry: sy - 34 },
+            { rx: x + facing * 245, ry: sy + 14 },
+          ];
+          for (let i = 0; i < origins.length; i++) {
+            const orig = origins[i]!;
+            const node = riftNodes[i]!;
+            // 护石核心视觉：上下 2 个真实挥剑剑神残像（半透明银蓝剑神重影同步挥斩）+ 剑气弧光
+            if (i !== 1) {
+              if (this.scene.textures.exists('actor:swordmaster-c')) {
+                const ghost = this.track(
+                  this.scene.add.image(orig.ox - facing * 16, orig.oy + 28, 'actor:swordmaster-c', 14),
+                )
+                  .setOrigin(0.5, 0.88)
+                  .setFlipX(flip)
+                  .setScale(0.76)
+                  .setTint(i === 0 ? 0xa8ecff : 0xffe49c)
+                  .setBlendMode(Phaser.BlendModes.ADD)
+                  .setAlpha(0.86)
+                  .setDepth(depth + (i === 0 ? -0.1 : 0.35));
+                this.scene.tweens.add({
+                  targets: ghost,
+                  x: orig.ox + facing * 34,
+                  alpha: 0,
+                  duration: 460,
+                  ease: 'Cubic.easeOut',
+                  onComplete: () => this.dispose(ghost),
+                });
+              }
+              this.needleArc(orig.ox + facing * 42, orig.oy, depth + 0.35, 0.88, 0.58, flip, i === 2, (i === 0 ? -16 : 16) * facing, 0xa8ecff, 280);
+            }
+            // 三道超长炽金+月白穿透斩痕（横扫前方 490px）
+            const endX = orig.ox + facing * 490;
+            const endY = node.ry + (i - 1) * 14;
+            this.spawnStarlightBeam(orig.ox - facing * 18, orig.oy, endX, endY, depth + 0.55, i === 1 ? 11 : 8.5, 0xffffff, orig.mainColor, 260);
+            this.spawnStarlightBeam(orig.ox, orig.oy + 6, endX, endY - 10, depth + 0.5, 5, 0xfff8dc, orig.arcColor, 220);
+          }
+          this.needleArc(x + facing * 64, sy - 34, depth + 0.48, 1.15, 0.72, flip, false, -6 * facing, 0xfff0c4, 280);
+
+          // 2) 前方 3 处空间裂隙 1.0 秒内脱手高频连爆（10 波 × 3 裂隙 = 呼应 1 秒 30 次狂暴斩击，全 GPU 光束零卡顿）
+          for (let wave = 0; wave < 10; wave++) {
+            this.after(95 + wave * 82, () => {
+              if (wave % 2 === 0) swordmasterSfx.slash(wave === 8);
+              for (let n = 0; n < riftNodes.length; n++) {
+                const { rx, ry } = riftNodes[n]!;
+                const ang = ((wave * 37 + n * 41) % 150 - 75) * (Math.PI / 180);
+                const len = 105 + (wave % 3) * 22;
+                this.spawnStarlightBeam(
+                  rx - Math.cos(ang) * len,
+                  ry - Math.sin(ang) * len * 0.68,
+                  rx + Math.cos(ang) * len,
+                  ry + Math.sin(ang) * len * 0.68,
+                  depth + 0.7,
+                  wave >= 8 ? 9.5 : 6.5,
+                  0xffffff,
+                  (wave + n) % 2 === 0 ? 0x8be6ff : 0xffd268,
+                  160,
+                );
+              }
+              if (wave % 3 === 0) shakeCamera(this.scene, 48, 0.0022);
             });
           }
-          this.spawnSwordMotes(x + facing * 86, sy - 34, depth + 1.1, 28, 320, 200, 0xf2fbff);
-          shakeCamera(this.scene, 185, 0.0066);
+
+          // 3) 第 1 秒终结时刻 3 处裂隙齐爆成炽亮月白+淡紫红十字空间爆裂冲击波（复刻护石动图三点紫白爆裂）
+          this.after(940, () => {
+            swordmasterSfx.screenCrack();
+            this.screenFlash(0.46, 115);
+            for (const { rx, ry } of riftNodes) {
+              // 横向空间裂纹强光 + 垂直冲击光刃
+              this.spawnStarlightBeam(rx - 220, ry, rx + 220, ry, depth + 0.95, 11, 0xffffff, 0xff8ce8, 320);
+              this.spawnStarlightBeam(rx, ry - 92, rx, ry + 92, depth + 0.9, 8, 0xffffff, 0x8ce2ff, 280);
+              if (this.hasSmTex('starburst_ray')) {
+                this.spawnSprite(smFxKey('starburst_ray'), rx, ry, depth + 1, {
+                  scaleX: 0.34,
+                  scaleY: 0.34,
+                  targetScaleX: 1.28,
+                  targetScaleY: 1.28,
+                  tint: 0xf4c8ff,
+                  blendAdd: true,
+                  alpha: 0.96,
+                  holdMs: 90,
+                  durationMs: 360,
+                  ease: 'Cubic.easeOut',
+                });
+              }
+            }
+            this.spawnSwordMotes(x + facing * 265, sy - 34, depth + 1.1, 26, 360, 180, 0xf2fbff);
+            shakeCamera(this.scene, 165, 0.0058);
+          });
+        }
+        break;
+
+      // 80 级极·神剑术（瞬斩 · 护石形态）：准备 -40% → X 轴 +1/3 超长穿背（348px）+ 全 Y 轴纵深 1 秒 30 连斩光瀑
+      case 'sm_shunzhan':
+        if (castFrame === 8) {
+          swordmasterSfx.badao(true);
+          this.darkenScreen(1050, 0.54);
+          const cam = this.scene.cameras.main;
+          const midX = x + facing * 174;
+          const endX = x + facing * 348;
+          const centerY = sy - 36;
+          // Y 轴全覆盖 3 纵深带（走廊上 / 中 / 下全覆盖）
+          const laneYs = [this.screenY(24, 24), this.screenY(103, 24), this.screenY(182, 24)];
+
+          // 1) 全屏高速冰蓝速度流线（覆盖全 Y 轴，复刻端游瞬斩超音速背景线）
+          const viewLeft = cam.scrollX - 40;
+          const viewRight = cam.scrollX + cam.width + 40;
+          for (let line = 0; line < 10; line++) {
+            const ly = cam.scrollY + 55 + ((cam.height - 110) * line) / 9;
+            this.spawnStarlightBeam(
+              viewLeft,
+              ly,
+              viewRight,
+              ly,
+              depth - 0.6,
+              line % 3 === 0 ? 5.5 : 3.2,
+              0xd8f6ff,
+              0x2da8ff,
+              280,
+            );
+          }
+          // 穿刺路径主体纯白+冰蓝长虹（X 轴加长 1/3）
+          this.spawnStarlightBeam(x - facing * 28, centerY, endX + facing * 34, centerY, depth + 0.6, 18, 0xffffff, 0x62d8ff, 260);
+          this.spawnInkCloud(x, y, facing, 0.92, 0.82, 340);
+
+          // 2) 1.0 秒内高频爆发 10 波覆盖全 Y 轴的 30 斩级金白+冰蓝交叉一闪光瀑（挂世界坐标，中断后摇转身也不打断演出）
+          this.after(80, () => {
+            // 穿背终点剑身双蓝十字闪光
+            this.spawnStarlightBeam(endX - 46, centerY - 62, endX + 46, centerY + 62, depth + 0.85, 7, 0xffffff, 0x6cd8ff, 280);
+            this.spawnStarlightBeam(endX - 46, centerY + 62, endX + 46, centerY - 62, depth + 0.85, 7, 0xffffff, 0x6cd8ff, 280);
+            if (this.hasSmTex('slash_gold_crescent')) {
+              this.spawnSprite(smFxKey('slash_gold_crescent'), midX, centerY, depth + 0.78, {
+                flipX: flip,
+                scaleX: 1.48,
+                scaleY: 1.24,
+                targetScaleX: 1.88,
+                targetScaleY: 1.52,
+                blendAdd: true,
+                holdMs: 60,
+                durationMs: 360,
+                ease: 'Cubic.easeOut',
+              });
+            }
+          });
+          for (let wave = 0; wave < 10; wave++) {
+            this.after(85 + wave * 82, () => {
+              if (wave % 2 === 0) swordmasterSfx.slash(wave === 8);
+              if (wave === 0) this.screenFlash(0.38, 85);
+              for (let l = 0; l < laneYs.length; l++) {
+                const rad = ((((wave * 43 + l * 53) % 150) - 75) * Math.PI) / 180;
+                const len = 165 + ((wave + l) % 2) * 58;
+                const ox = midX + (((wave + l) % 3) - 1) * 76;
+                const oy = laneYs[l]!;
+                this.spawnStarlightBeam(
+                  ox - Math.cos(rad) * len,
+                  oy - Math.sin(rad) * len * 0.7,
+                  ox + Math.cos(rad) * len,
+                  oy + Math.sin(rad) * len * 0.7,
+                  depth + 0.88 + l * 0.02,
+                  (wave + l) % 2 === 0 ? 11 : 7.5,
+                  0xfffef5,
+                  (wave + l) % 2 === 0 ? 0xffc652 : 0x6cd8ff,
+                  185,
+                );
+              }
+              if (wave % 3 === 0) shakeCamera(this.scene, 55, 0.0026);
+            });
+          }
+
+          // 3) 第 1 秒终结裂空星爆冲击波 + 金白剑屑飘散
+          this.after(920, () => {
+            swordmasterSfx.screenCrack();
+            this.screenFlash(0.42, 100);
+            if (this.hasSmTex('starburst_ray')) {
+              this.spawnSprite(smFxKey('starburst_ray'), midX, laneYs[1]!, depth + 1.05, {
+                scaleX: 0.48,
+                scaleY: 0.48,
+                targetScaleX: 1.92,
+                targetScaleY: 1.92,
+                tint: 0xffe4a0,
+                blendAdd: true,
+                alpha: 1,
+                holdMs: 90,
+                durationMs: 380,
+                ease: 'Cubic.easeOut',
+              });
+            }
+            this.spawnSwordMotes(midX, laneYs[1]!, depth + 1.15, 28, 360, 210, 0xfff3c8);
+            shakeCamera(this.scene, 155, 0.0058);
+          });
         }
         break;
 

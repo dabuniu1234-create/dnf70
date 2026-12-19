@@ -42,6 +42,7 @@ import {
   downloadPersonalPresetJson,
   fetchLocalPersonalPreset,
   getPersonalPresetEntry,
+  loadPersonalPresetFile,
   mergePersonalPresetFile,
   parsePersonalPresetJson,
   pickPersonalPresetFile,
@@ -62,7 +63,7 @@ import { showPauseScreen } from './screens/PauseScreen';
 import { showResultScreen, type RunOutcome, type RunResult } from './screens/ResultScreen';
 import type { ScreenHandle } from './screens/screen';
 import { showSkillWindowScreen } from './screens/SkillWindowScreen';
-import { createInitialSkillTree, isSkillAutoFireEnabled, syncSkillTreeLevel, type SkillTreeState } from './skill-tree-data';
+import { createInitialSkillTree, isSkillAutoFireEnabled, skillCatalogFor, syncSkillTreeLevel, type SkillTreeState } from './skill-tree-data';
 import { showTitleScreen, type TitleAction } from './screens/TitleScreen';
 import { showTownScreen, type TownScreenHandle } from './screens/TownScreen';
 import { showWeaponCodexScreen } from './screens/WeaponCodexScreen';
@@ -215,8 +216,43 @@ class FlowController {
     // 启动时同步存档中的屏幕抖动偏好（默认关闭）
     setScreenShakeEnabled(this.save.data.settings.screenShake === true);
     // 静默预热本机私有配置文件（仅本机存在时加载，不入库、无报错、不影响协作者）
+    // 严格遵守「以最后一次为准」：仅当本地 personal-preset.local.json 的 savedAt 严格大于浏览器里最近一次保存的时间，才同步并应用一次
     void fetchLocalPersonalPreset().then((file) => {
-      if (file) this.localPresetFile = file;
+      if (!file) return;
+      this.localPresetFile = file;
+      const existing = loadPersonalPresetFile(this.save.storage).presets;
+      const storage = this.save.storage;
+      const appliedKey = 'dnf70.personal-preset.applied-ts.v1';
+      let appliedMap: Record<string, number> = {};
+      try {
+        const raw = storage?.getItem(appliedKey);
+        if (raw) appliedMap = JSON.parse(raw) as Record<string, number>;
+      } catch {
+        appliedMap = {};
+      }
+      let dirtyApplied = false;
+      for (const [classId, entry] of Object.entries(file.presets)) {
+        const prev = existing[classId];
+        const prevSavedAt = prev?.savedAt ?? 0;
+        const latestKnown = Math.max(prevSavedAt, appliedMap[classId] ?? 0);
+        // 只有本机 JSON 的时间戳严格晚于浏览器内最近一次保存/应用，才视为更新的方案
+        if (entry.savedAt > latestKnown) {
+          savePersonalPresetEntry(this.save.storage, entry);
+          for (const ch of this.save.data.characters) {
+            if (ch.classId !== classId) continue;
+            const cid = ch.classId as CharacterId;
+            this.applyPresetEntry(ch.id, cid, entry);
+          }
+          appliedMap[classId] = entry.savedAt;
+          dirtyApplied = true;
+        }
+      }
+      if (dirtyApplied) {
+        try {
+          storage?.setItem(appliedKey, JSON.stringify(appliedMap));
+        } catch {}
+        this.panel?.refresh?.();
+      }
     });
     const self = this;
     this.rngView = {
@@ -291,6 +327,7 @@ class FlowController {
     const classId = this.classFor(saveId);
     const keybinds = this.keybindsFor(characterId);
     const tree = this.skillTreeFor(characterId);
+    const now = Date.now();
     const file = savePersonalPresetEntry(this.save.storage, {
       classId,
       keybinds,
@@ -298,8 +335,16 @@ class FlowController {
       skillLevels: { ...tree.levels },
       commandLocks: { ...tree.cmdLocked },
       autoFire: { ...tree.autoFire },
-      savedAt: Date.now(),
+      savedAt: now,
     });
+    // 同步记录为最新已应用时间，确保游戏内保存优先于旧版 personal-preset.local.json
+    try {
+      const appliedKey = 'dnf70.personal-preset.applied-ts.v1';
+      const raw = this.save.storage?.getItem(appliedKey);
+      const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      map[classId] = Math.max(map[classId] ?? 0, now);
+      this.save.storage?.setItem(appliedKey, JSON.stringify(map));
+    } catch {}
     this.flushProgress();
     if (downloadFile) downloadPersonalPresetJson(file);
     return '已保存个人键位与加点方案（独立备份 + 已导出 personal-preset.local.json）';
@@ -326,11 +371,25 @@ class FlowController {
   importPersonalPresetJson(characterId: CharacterId, jsonText: string): string {
     const parsed = parsePersonalPresetJson(jsonText);
     if (!parsed.ok) return parsed.reason;
-    mergePersonalPresetFile(this.save.storage, parsed.file);
+    const now = Date.now();
+    const stampedPresets: Record<string, (typeof parsed.file.presets)[string]> = {};
+    for (const [k, v] of Object.entries(parsed.file.presets)) {
+      stampedPresets[k] = { ...v, savedAt: Math.max(v.savedAt, now) };
+    }
+    mergePersonalPresetFile(this.save.storage, { schemaVersion: 1, presets: stampedPresets });
     const saveId = this.saveIdFor(characterId);
     const classId = this.classFor(saveId);
-    const entry = parsed.file.presets[classId] ?? Object.values(parsed.file.presets)[0];
+    const entry = stampedPresets[classId] ?? Object.values(stampedPresets)[0];
     if (!entry) return '导入的文件中没有可用预设。';
+    try {
+      const appliedKey = 'dnf70.personal-preset.applied-ts.v1';
+      const raw = this.save.storage?.getItem(appliedKey);
+      const map = raw ? (JSON.parse(raw) as Record<string, number>) : {};
+      for (const [k, v] of Object.entries(stampedPresets)) {
+        map[k] = Math.max(map[k] ?? 0, v.savedAt);
+      }
+      this.save.storage?.setItem(appliedKey, JSON.stringify(map));
+    } catch {}
     this.applyPresetEntry(saveId, characterId, entry);
     return `已导入并恢复「${entry.classId}」的个人键位与加点方案！`;
   }
@@ -349,13 +408,35 @@ class FlowController {
     const slots = entry.slots.map((s) => s || null);
     this.save.setKeybinds(saveId, { characterId: saveId, keybinds: entry.keybinds, slots });
     this.keybindCache.delete(saveId);
-    const tree = this.skillTreeFor(characterId);
-    tree.levels = { ...tree.levels, ...entry.skillLevels };
+    const level = this.save.progressOf(saveId)?.level ?? LEVEL_CAP;
+    const catalog = skillCatalogFor(characterId);
+    const nextLevels: Record<string, number> = {};
+    for (const node of catalog) {
+      nextLevels[node.id] = entry.skillLevels[node.id] ?? node.minLv;
+    }
+    let tree = this.skillTrees.get(saveId);
+    if (!tree) {
+      tree = createInitialSkillTree(characterId, slots, level);
+      this.skillTrees.set(saveId, tree);
+    }
+    tree.levels = nextLevels;
     tree.cmdLocked = { ...entry.commandLocks };
     if (entry.autoFire) tree.autoFire = { ...entry.autoFire };
     tree.slots = slots.map((s) => s ?? '');
-    const level = this.save.progressOf(saveId)?.level ?? LEVEL_CAP;
     syncSkillTreeLevel(tree, level);
+    // 直接 patch 目标 saveId，保证选角前后台同步或跨角色恢复都立即落盘
+    if (this.save.progressOf(saveId)) {
+      this.save.patch(
+        saveId,
+        structuredClone({
+          sp: tree.sp,
+          skillLevels: tree.levels,
+          slots,
+          commandLocks: tree.cmdLocked,
+          autoFire: tree.autoFire,
+        }),
+      );
+    }
     if (this.session && Array.isArray(this.session.slots)) {
       const target = this.session.slots as (string | null)[];
       for (let i = 0; i < target.length && i < slots.length; i++) target[i] = slots[i] ?? null;
@@ -577,6 +658,7 @@ class FlowController {
         ...common,
         characterId,
         tree,
+        getKeybinds: () => this.keybindsFor(characterId),
         onSavePreset: () => this.savePersonalPreset(characterId, true),
         onRestorePreset: () => this.restorePersonalPreset(characterId),
         onChange: () => {

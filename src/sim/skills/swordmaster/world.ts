@@ -41,7 +41,16 @@ import {
 } from './arts';
 import { TRIPLE_CHAIN_WINDOW_TICKS, TRIPLE_MAX_STAGES } from './guards';
 import { SM_BAOFENG_PHASES, SM_ZHANLONG_PHASES, ZHANLONG_TURN_FRAME } from './awakening';
-import { SHENKONG_EXPLOSION_FLAT, SM_LIUXING_PHASES, SM_WANJIAN_PHASES, WANJIAN_CHUANYUN_PERCENT, WANJIAN_WANJIUE_PERCENT } from './second';
+import {
+  SHENKONG_EXPLOSION_FLAT,
+  SHENKONG_HITS,
+  SM_LIUXING_PHASES,
+  SM_SHENKONG_PHASES,
+  SM_SHUNZHAN_PHASES,
+  SM_WANJIAN_PHASES,
+  WANJIAN_CHUANYUN_PERCENT,
+  WANJIAN_WANJIUE_PERCENT,
+} from './second';
 import { jixianExtraFlatBase, quickhandProcOnSwitch, tryQuickGetup } from './passives';
 import { buffDefList, createSwordmasterRules, type SwordmasterRules } from './rules';
 import { SWORDMASTER_DEFAULT_LOADOUT_ID, buildSwordmasterSlots, getSwordmasterLoadout, type SkillLoadout } from './loadouts';
@@ -63,6 +72,8 @@ export const SWORDMASTER_HIT_PHASES: Readonly<Record<string, readonly Partial<Hi
   [SM.menglong]: SM_MENGLONG_PHASES,
   [SM.baofeng]: SM_BAOFENG_PHASES,
   [SM.zhanlong]: SM_ZHANLONG_PHASES,
+  [SM.shenkong]: SM_SHENKONG_PHASES,
+  [SM.shunzhan]: SM_SHUNZHAN_PHASES,
   [SM.liuxing]: SM_LIUXING_PHASES,
   [SM.wanjian]: SM_WANJIAN_PHASES,
 };
@@ -206,7 +217,7 @@ export function resolveSwordmasterHitSpec(
     const phase = phaseSpecForHit(phases, hitIndex, skill.frame.hits);
     if (phase) out = { ...out, ...phase };
   }
-  const hits = hitCountOf(skill.frame);
+  const hits = base === SM.shenkong ? SHENKONG_HITS : hitCountOf(skill.frame);
   const jixianFlat = jixianExtraFlatBase(base, rules.levels);
   if (jixianFlat > 0) out = { ...out, damageFlat: (out.damageFlat ?? 0) + jixianFlat / hits };
   const chargedFlat = chargeBonusPct > 0 ? (CHARGED_LAST_HIT_FLAT[base] ?? 0) : 0;
@@ -247,6 +258,19 @@ export class SwordmasterCombatWorld extends CombatWorld {
   private readonly pojunCarried = new Map<number, Set<number>>();
   /** 破军斩龙击来回两次突进期间被聚拢拖曳在身前的目标集合（按施放者 id） */
   private readonly zhanlongCarried = new Map<number, Set<number>>();
+  /** 极·神剑术（瞬斩·护石）：记录本次瞬斩是否已命中敌人，用于开放命中强制中断后摇 + 自动转向衔接转职技能 */
+  private readonly shunzhanHitLanded = new Map<number, boolean>();
+  /** 瞬斩提前强制中断后摇时，残留于目标身上的 1 秒 30 连斩脱手延爆队列（每 2 tick 爆 1 段） */
+  private readonly pendingShunzhanSlashes: {
+    readonly casterId: number;
+    readonly targetId: number;
+    readonly def: SkillDef;
+    readonly hit: HitSpec;
+    readonly facing: 1 | -1;
+    nextHitIndex: number;
+    readonly totalHits: number;
+    cooldown: number;
+  }[] = [];
   /** 最近一帧方向输入（供猛龙 / 五段斩转向与斜冲读取） */
   private inputDir: { x: -1 | 0 | 1; y: -1 | 0 | 1 } = { x: 0, y: 0 };
 
@@ -342,6 +366,73 @@ export class SwordmasterCombatWorld extends CombatWorld {
       return { rejected: 'cooldown', skillId: slotSkillId };
     }
 
+    // 80 级极·神剑术（瞬斩·护石）：拔剑斩击命中敌人后，可强制中断后摇并自动转换方向施放任意转职技能
+    if (
+      caster &&
+      slot > 0 &&
+      slotSkillId &&
+      curCastForWanjian &&
+      baseSkillIdOf(curCastForWanjian.skillId) === SM.shunzhan &&
+      curCastForWanjian.frame >= 14 &&
+      this.shunzhanHitLanded.get(casterId)
+    ) {
+      const nextBase = baseSkillIdOf(slotSkillId);
+      const nextDef = this.skills.get(slotSkillId);
+      const isJobSkill =
+        nextBase !== SM.shunzhan &&
+        nextBase !== SM.backstep &&
+        nextBase !== SM.backstepSlash &&
+        nextBase !== SM.block &&
+        !nextBase.startsWith('sm_basic_');
+      const readyAndAffordable =
+        !!nextDef &&
+        (nextDef.cooldownTicks <= 0 || (caster.skills?.remaining(slotSkillId) ?? 0) <= 0) &&
+        caster.mp >= nextDef.mpCost;
+      if (isJobSkill && readyAndAffordable) {
+        // 中断前将瞬斩尚未结算的剩余段数转为脱手延时连斩（每 2 tick 1 斩），在 1 秒内逐段爆满 30 斩不亏伤害
+        if (curCastForWanjian.def.hit) {
+          for (const [tid, hitSet] of curCastForWanjian.hitRegistered) {
+            const target = this.get(tid);
+            if (!target || !isAlive(target)) continue;
+            let firstPending = curCastForWanjian.hits;
+            for (let hi = 0; hi < curCastForWanjian.hits; hi++) {
+              if (!hitSet.has(hi)) {
+                firstPending = hi;
+                break;
+              }
+            }
+            if (firstPending < curCastForWanjian.hits) {
+              this.pendingShunzhanSlashes.push({
+                casterId,
+                targetId: tid,
+                def: curCastForWanjian.def,
+                hit: curCastForWanjian.def.hit,
+                facing: caster.facing,
+                nextHitIndex: firstPending,
+                totalHits: curCastForWanjian.hits,
+                cooldown: 1,
+              });
+            }
+          }
+        }
+        this.casts.delete(casterId);
+        this.shunzhanHitLanded.delete(casterId);
+        // 护石核心机制：中断后摇瞬间自动转换角色方向（回头面向刚穿过的目标）
+        caster.facing = caster.facing === 1 ? -1 : 1;
+        caster.vel.x = 0;
+        caster.vel.y = 0;
+        caster.state = caster.onGround ? 'idle' : 'jump';
+        // 防止下方猛龙/五段斩首次起手逻辑用旧方向键把自动转向覆盖掉
+        const savedDir = this.inputDir;
+        this.inputDir = { x: 0, y: savedDir.y };
+        try {
+          return this.tryCast(casterId, slot);
+        } finally {
+          this.inputDir = savedDir;
+        }
+      }
+    }
+
     // 猛龙断空斩：1 秒等待窗内（或上一段冲刺末期）再次按键 → 结合当前方向键转向发动下一段，不重复耗 MP
     if (caster && slotSkillId && baseSkillIdOf(slotSkillId) === SM.menglong) {
       const existing = this.menglongCombos.get(casterId);
@@ -425,6 +516,8 @@ export class SwordmasterCombatWorld extends CombatWorld {
       const base = baseSkillIdOf(attempt.skillId);
       if (base === SM.wanjian && this.buffs.has(SM.wanjianAura)) {
         this.applyBuff(caster, caster, SM.wanjianAura);
+      } else if (base === SM.shunzhan) {
+        this.shunzhanHitLanded.set(casterId, false);
       } else if (base === SM.menglong) {
         const maxStages = attempt.skillId.endsWith('@shortsword') ? MENGLONG_SHORTSWORD_STAGES : MENGLONG_MAX_STAGES;
         const fullCd = caster.skills?.remaining(attempt.skillId) ?? attempt.def.cooldownTicks;
@@ -686,6 +779,26 @@ export class SwordmasterCombatWorld extends CombatWorld {
       }
     }
 
+    // 推进瞬斩强制中断后残留在敌身上的 1 秒 30 连斩脱手延爆
+    for (let i = this.pendingShunzhanSlashes.length - 1; i >= 0; i--) {
+      const entry = this.pendingShunzhanSlashes[i]!;
+      entry.cooldown--;
+      if (entry.cooldown > 0) continue;
+      const caster = this.get(entry.casterId);
+      const target = this.get(entry.targetId);
+      if (!caster || !isAlive(caster) || !target || !isAlive(target) || entry.nextHitIndex >= entry.totalHits) {
+        this.pendingShunzhanSlashes.splice(i, 1);
+        continue;
+      }
+      this.applyHit(caster, target, entry.hit, entry.def, NO_MODIFIERS, 0, entry.nextHitIndex, entry.facing);
+      entry.nextHitIndex++;
+      if (entry.nextHitIndex >= entry.totalHits) {
+        this.pendingShunzhanSlashes.splice(i, 1);
+      } else {
+        entry.cooldown = 2;
+      }
+    }
+
     // 推进猛龙巨型白色追踪龙卷风（自动追怪 + 小范围聚怪 + 持续多段切割伤）
     this.stepMenglongTornadoes(dt);
 
@@ -791,6 +904,12 @@ export class SwordmasterCombatWorld extends CombatWorld {
       const cast = this.casts.get(casterId);
       if (!cast || baseSkillIdOf(cast.skillId) !== SM.zhanlong) {
         this.zhanlongCarried.delete(casterId);
+      }
+    }
+    for (const casterId of [...this.shunzhanHitLanded.keys()]) {
+      const cast = this.casts.get(casterId);
+      if (!cast || baseSkillIdOf(cast.skillId) !== SM.shunzhan) {
+        this.shunzhanHitLanded.delete(casterId);
       }
     }
   }
@@ -1028,6 +1147,10 @@ export class SwordmasterCombatWorld extends CombatWorld {
     if (swordmaster && !outcome.missed && !outcome.skipped) {
       // 终结段（浮空且不再抓取）释放抓取，避免目标被浮空后仍跟随抓取者
       if ((resolved.launchHeight ?? 0) > 0 && !(resolved.grabTicks && resolved.grabTicks > 0)) target.grabbedById = undefined;
+      // 极·神剑术（瞬斩·护石）：记录拔剑斩击命中，开放后摇强制中断 + 自动转向衔接转职技能
+      if (skill && baseSkillIdOf(skill.id) === SM.shunzhan && attacker.team !== target.team) {
+        this.shunzhanHitLanded.set(attacker.id, true);
+      }
       // 极·鬼剑术（斩铁式）：暴击时给目标叠 1 层减防（10s，最多 10 层）
       if (outcome.damage.crit && this.rules.hasPassive('sm_zhantie') && attacker.team !== target.team && isAlive(target)) {
         this.applyBuff(target, attacker, SM.zhantie);
@@ -1111,7 +1234,11 @@ export class SwordmasterCombatWorld extends CombatWorld {
   /** 当前施放是否已进入取消窗（场景用来决定能否接技能 / 普攻） */
   canCancelNow(entity: CombatEntity, target: 'attack' | 'skill' | 'jump' | 'move' = 'skill'): boolean {
     const cast = this.casts.get(entity.id);
-    return cast ? canCancelAt(cast.def.frame, cast.frame, target) : true;
+    if (!cast) return true;
+    if (target === 'skill' && baseSkillIdOf(cast.skillId) === SM.shunzhan && cast.frame >= 14 && this.shunzhanHitLanded.get(entity.id)) {
+      return true;
+    }
+    return canCancelAt(cast.def.frame, cast.frame, target);
   }
 }
 

@@ -899,6 +899,11 @@ export class CombatWorld {
       killed = true;
     }
 
+    const backAttack =
+      attacker.kind === 'player' &&
+      target.kind !== 'player' &&
+      ((target.facing === 1 && attacker.pos.x < target.pos.x - 4) ||
+        (target.facing === -1 && attacker.pos.x > target.pos.x + 4));
     this.lastHit = { attackerId: attacker.id, targetId: target.id, damage: damage.amount, crit: damage.crit, tick: this.tick };
     this.events?.emit('combat:hit', {
       attackerId: attacker.id,
@@ -915,6 +920,8 @@ export class CombatWorld {
       element: damage.breakdown?.element ?? null,
       whiteDamage: damage.breakdown && damage.breakdown.white > 0 ? Math.min(damage.amount, damage.breakdown.white) : undefined,
       whiteCrit: damage.breakdown?.whiteCrit || undefined,
+      counter: counter || undefined,
+      backAttack: backAttack || undefined,
     });
     handleWeaponOnHit(this, attacker, target, skill, hitIndex, counter);
     return { skipped: false, missed: false, damage, killed, hitstopTicks, armorBroken, targetState: target.state };

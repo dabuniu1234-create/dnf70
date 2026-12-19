@@ -59,6 +59,7 @@ export const SM = Object.freeze({
   dabadao: 'sm_dabadao',
   shenkong: 'sm_shenkong',
   liuxing: 'sm_liuxing',
+  shunzhan: 'sm_shunzhan',
   wanjian: 'sm_wanjian',
   // —— buff id（与技能同名的沿用同一 id；sm_poji / sm_bleed 已在 src/data/buffs.ts） ——
   bleed: 'sm_bleed',
@@ -101,12 +102,12 @@ export function variantIdOf(baseId: string, weapon: WeaponType): string {
  * 缩放后百分比很小（拔刀斩 1542% → 9.43%），HitSpec.damagePercent 为 number，直接用小数（保留 4 位）。
  */
 export const BOSS_HP = 10_000;
-export const ONE_SET_TARGET_PERCENT = 40;
-/** 一套目标伤害 = Boss 血量 × 40% */
+export const ONE_SET_TARGET_PERCENT = 36;
+/** 一套目标伤害 = Boss 血量 × 36%（狂战士 40% 基准的 90%，剑魂靠短 CD 循环取胜） */
 export const ONE_SET_TARGET_DAMAGE = BOSS_HP * ONE_SET_TARGET_PERCENT / 100;
 /** 二次校准前（文档值）一套实测伤害（毕业预设面板、无 buff、2 万防木桩；balance.test.ts 守护） */
 export const ONE_SET_DOC_DAMAGE = 654_000;
-/** 文档值 → Boss 10_000 血口径 的统一缩放系数（= 4000 / 654000 ≈ 0.006116） */
+/** 文档值 → Boss 10_000 血口径 的统一缩放系数（= 3600 / 654000 ≈ 0.005505） */
 export const BOSS_HP_SCALE = ONE_SET_TARGET_DAMAGE / ONE_SET_DOC_DAMAGE;
 
 /** 百分比缩放（文档值 → HitSpec.damagePercent），保留 4 位小数 */

@@ -27,7 +27,7 @@ export const SM_UPPERCUT: SkillDef = {
   frame: { startup: 5, active: 3, recovery: 14, cancelFrom: 10, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(2),
   mpCost: 15,
-  hit: { damagePercent: scaledPercent(207), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 20, launchHeight: 90, knockdownTicks: 40 },
+  hit: { damagePercent: scaledPercent(147), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 20, knockbackDistance: 20, launchHeight: 90, knockdownTicks: 40 },
   range: { offset: -24, reach: 88, depth: 76, z0: 0, z1: 140 },
   source: 'S01 提及 上挑（文档 cb_uppercut）※ 满级 207%（重构规格 §2，原 300%）+ 浮空 / CD 2s / MP 15',
 };
@@ -37,7 +37,7 @@ export const TRIPLE_KNOCKBACK = 20;
 /** 剑魂五段斩：5 段逐段斩击（支持按住连发 + 方向键实时转向 + 攻速挂钩），单段 285px × 5 = 1425px 横跨整图，CD 5s */
 export const TRIPLE_HITS = 5;
 export const TRIPLE_MAX_STAGES = 5;
-export const TRIPLE_PERCENT_PER_HIT = 72;
+export const TRIPLE_PERCENT_PER_HIT = 53;
 export const TRIPLE_STAGE_DISTANCE = 285;
 /** 单段结束后的连段等待窗（0.6s = 36 tick），窗内续按或副本按住连发可转向接下一段，超时自动进 5s CD */
 export const TRIPLE_CHAIN_WINDOW_TICKS = 36;
@@ -111,7 +111,7 @@ export const SM_SILVER: SkillDef = {
   frame: { startup: 8, active: 3, recovery: 12, cancelFrom: 12, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(5),
   mpCost: 25,
-  hit: { damagePercent: scaledPercent(256), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 50 },
+  hit: { damagePercent: scaledPercent(187), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 18, knockbackDistance: 50 },
   range: { offset: -48, reach: 150, depth: 120, z0: 0, z1: 140 },
   airOk: true,
   source: '常识 银光落刃（文档 cb_silver）※ 满级跳斩 256%（重构规格 §2，原 400%）/ CD 5s / MP 25',
@@ -126,22 +126,20 @@ export const SM_GHOSTSLASH: SkillDef = {
   frame: { startup: 6, active: 3, recovery: 10, cancelFrom: 10, cancelInto: ['skill', 'jump'] },
   cooldownTicks: sec(6),
   mpCost: 20,
-  hit: { damagePercent: scaledPercent(232), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 16, knockbackDistance: 20, launchHeight: 50, knockdownTicks: 30 },
+  hit: { damagePercent: scaledPercent(167), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 16, knockbackDistance: 20, launchHeight: 50, knockdownTicks: 30 },
   range: { offset: -24, reach: 100, depth: 82, z0: 0, z1: 130 },
   source: '常识 鬼斩（文档 cb_ghostslash）※ 满级 232%（重构规格 §2，原 350%）/ CD 6s / MP 20',
   stub: true,
 };
 
 /** 裂波斩三段：上斩 145% / 下斩 217% / 波动 174%（重构规格 §2，原 526 / 788 / 630）→ 均摊 */
-export const WAVE_TOTAL_PERCENT = 145 + 217 + 174;
+export const WAVE_TOTAL_PERCENT = 102 + 153 + 123;
 /**
- * 裂波斩固伤（重构规格 §2 写作「独立×19.7 → 独立×5.4」，系数 0.274 与百分比段 0.276 一致）。
- * 旧代码按「1970 字面值」结算（非 k × 1000 口径，见原注释「待确认」），规格 §1 的 4.35% 实测基线即含此值；
- * 为与 §1 目标 1.2% 对齐，这里沿用同一字面口径并按系数等比缩放：1970 × 0.276 ≈ 544（三段均摊，见 hit.damageFlat）。
+ * 裂波斩固伤（36% 基准重算：百分比 378% + 固伤 374 → 占 10,000 血 Boss 0.65%）。
  */
 export const WAVE_FLAT_LEGACY = 1970;
-/** 文档口径固伤（字面值 544，见上）；进 HitSpec 时乘 BOSS_HP_SCALE 折算到 Boss 10_000 血口径 */
-export const WAVE_FLAT = 544;
+/** 文档口径固伤（字面值 374）；进 HitSpec 时乘 BOSS_HP_SCALE 折算到 Boss 10_000 血口径 */
+export const WAVE_FLAT = 374;
 export const WAVE_FLAT_SCALED = scaledPercent(WAVE_FLAT);
 export const SM_WAVE: SkillDef = {
   id: SM.wave,

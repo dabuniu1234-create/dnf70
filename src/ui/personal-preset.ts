@@ -123,8 +123,11 @@ export function getPersonalPresetEntry(
   localFallback?: PersonalPresetFile | null,
 ): CharacterPresetEntry | undefined {
   const local = loadPersonalPresetFile(storage).presets[classId];
-  if (local) return local;
-  return localFallback?.presets[classId];
+  const fallback = localFallback?.presets[classId];
+  if (local && fallback) {
+    return fallback.savedAt > local.savedAt ? fallback : local;
+  }
+  return local ?? fallback;
 }
 
 export function parsePersonalPresetJson(text: string): { ok: true; file: PersonalPresetFile } | { ok: false; reason: string } {
@@ -148,7 +151,7 @@ export function serializePersonalPresetFile(file: PersonalPresetFile): string {
 export async function fetchLocalPersonalPreset(): Promise<PersonalPresetFile | null> {
   if (typeof fetch !== 'function') return null;
   try {
-    const res = await fetch(LOCAL_PRESET_URL, { cache: 'no-store' });
+    const res = await fetch(`${LOCAL_PRESET_URL}?t=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return null;
     const text = await res.text();
     const parsed = parsePersonalPresetJson(text);

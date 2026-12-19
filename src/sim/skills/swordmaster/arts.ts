@@ -24,9 +24,9 @@ export const SM_POJI: SkillDef = {
   source: 'S01 破极兵刃 LV20 物攻 +252 / 暴击 +15% / 武器耐久消耗 +200% / 持续 120s / CD 30s / MP 60（※ 帧数据；重构规格 §4 常驻：出生自动施加、到期自动续，不在技能页）',
 };
 
-/** 破军升龙击：肩撞 230% ×2 + 上挑 346%，全程霸体前冲 200px + 升龙浮空 */
-export const POJUN_SHOULDER_PERCENT = 230;
-export const POJUN_UPPERCUT_PERCENT = 346;
+/** 破军升龙击：肩撞 148% ×2 + 上挑 222%（总 518% + 极限境界固伤 ≈ 占 Boss 1.10%），全程霸体前冲 200px + 升龙浮空 */
+export const POJUN_SHOULDER_PERCENT = 148;
+export const POJUN_UPPERCUT_PERCENT = 222;
 export const POJUN_TOTAL_PERCENT = POJUN_SHOULDER_PERCENT * 2 + POJUN_UPPERCUT_PERCENT;
 export const POJUN_DASH_DISTANCE = 200;
 export const SM_POJUN: SkillDef = {
@@ -58,10 +58,10 @@ export const SM_POJUN_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(POJUN_UPPERCUT_PERCENT), launchHeight: 120, knockdownTicks: 40, hitstunTicks: 20, knockbackDistance: 64 },
 ];
 
-/** 拔刀斩：利落 0.5s 居合双段斩（主刀 1028% + 返手追击 514% = 1542%，可蓄力 +60%） */
-export const BADAO_PERCENT = 1542;
-export const BADAO_FIRST_PERCENT = 1028;
-export const BADAO_SECOND_PERCENT = 514;
+/** 拔刀斩：利落 0.5s 居合双段斩（主刀 845% + 返手追击 422% = 1267%，占 Boss 1.90%，可蓄力 +60%） */
+export const BADAO_PERCENT = 1267;
+export const BADAO_FIRST_PERCENT = 845;
+export const BADAO_SECOND_PERCENT = 422;
 export const BADAO_HITS = 2;
 export const SM_BADAO: SkillDef = {
   id: SM.badao,
@@ -89,8 +89,8 @@ export const SM_BADAO_PHASES: readonly Partial<HitSpec>[] = [
  * - 单段位移 480px（≈ 1/2 屏幕），全程霸体、穿透怪物不推飞；
  * - 第 1 段起手即刻进入 9 秒冷却；第 1 / 2 段结束后开启 1 秒（60 tick）等待窗，期间再次按键可结合方向键转向发出下一段（不重置已开始的冷却）。
  */
-export const MENGLONG_STAGE_PERCENTS = [355, 435, 489] as const;
-export const MENGLONG_SHORTSWORD_STAGE_PERCENTS = [355, 435, 435, 475] as const;
+export const MENGLONG_STAGE_PERCENTS = [230, 282, 320] as const;
+export const MENGLONG_SHORTSWORD_STAGE_PERCENTS = [230, 282, 282, 310] as const;
 /** 猛龙每段生成的巨型白色追踪龙卷风：宽度 +50%，移速/攻速翻倍（持续 150 tick / 每 15 tick 1 跳，共 10 跳） */
 export const MENGLONG_TORNADO_TICK_PERCENT = 16;
 export const MENGLONG_TORNADO_LIFETIME_TICKS = 150;
@@ -98,8 +98,8 @@ export const MENGLONG_TORNADO_HIT_INTERVAL = 15;
 export const MENGLONG_TORNADO_RADIUS = 192;
 export const MENGLONG_TORNADO_PULL_RADIUS = 262;
 export const MENGLONG_TORNADO_SPEED = 330;
-export const MENGLONG_DASH_PERCENT = 355;
-export const MENGLONG_FINISH_PERCENT = 489;
+export const MENGLONG_DASH_PERCENT = 230;
+export const MENGLONG_FINISH_PERCENT = 320;
 export const MENGLONG_DASH_HITS = 2;
 export const MENGLONG_MAX_STAGES = 3;
 export const MENGLONG_SHORTSWORD_STAGES = 4;
@@ -145,13 +145,13 @@ export const SM_MENGLONG_SHORTSWORD_PHASES: readonly Partial<HitSpec>[] = [
   { damagePercent: scaledPercent(MENGLONG_SHORTSWORD_STAGE_PERCENTS[3]), launchHeight: 85, knockdownTicks: 40, hitstunTicks: 22, knockbackDistance: 24 },
 ];
 
-/** 幻影剑舞（太刀口径：20 斩 × 85%） */
-export const JIANWU_SLASH_PERCENT = 85;
+/** 幻影剑舞（太刀口径：20 斩 × 67% = 1340% + 极限境界影子固伤 ≈ 占 Boss 3.00%） */
+export const JIANWU_SLASH_PERCENT = 67;
 export const JIANWU_HITS_KATANA = 20;
-/** 短剑剑气：170%~204% 取中值（重构规格 §2） */
-export const JIANWU_SHORTSWORD_QI_PERCENT = 187;
-/** 钝器冲击波（重构规格 §2，原 7160） */
-export const JIANWU_BLUNT_SHOCKWAVE_PERCENT = 915;
+/** 短剑剑气：134% × 10 = 1340% */
+export const JIANWU_SHORTSWORD_QI_PERCENT = 134;
+/** 钝器冲击波 */
+export const JIANWU_BLUNT_SHOCKWAVE_PERCENT = 720;
 export const SM_JIANWU: SkillDef = {
   id: SM.jianwu,
   name: '幻影剑舞',
