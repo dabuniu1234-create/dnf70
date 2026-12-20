@@ -271,6 +271,21 @@ export class SwordmasterCombatWorld extends CombatWorld {
     readonly totalHits: number;
     cooldown: number;
   }[] = [];
+  /** 幻影剑舞末斩同步放出的 3 重远端满月剑气浪波前（对近身未命中的 160~380px 远端目标按波前实时结算，不改变贴脸 20 斩基线） */
+  private readonly jianwuWaves: {
+    readonly casterId: number;
+    readonly def: SkillDef;
+    readonly facing: 1 | -1;
+    x: number;
+    readonly y: number;
+    readonly speed: number;
+    delayTicks: number;
+    remainingTicks: number;
+    readonly excludedTargets: Set<number>;
+    readonly hitTargets: Set<number>;
+  }[] = [];
+  /** 记录已发射终结剑气浪的幻影剑舞施放 key，防止重复生成 */
+  private readonly jianwuWaveSpawned = new Set<string>();
   /** 最近一帧方向输入（供猛龙 / 五段斩转向与斜冲读取） */
   private inputDir: { x: -1 | 0 | 1; y: -1 | 0 | 1 } = { x: 0, y: 0 };
 
@@ -410,7 +425,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
                 facing: caster.facing,
                 nextHitIndex: firstPending,
                 totalHits: curCastForWanjian.hits,
-                cooldown: 1,
+                cooldown: 2,
               });
             }
           }
@@ -799,6 +814,40 @@ export class SwordmasterCombatWorld extends CombatWorld {
       }
     }
 
+    // 推进幻影剑舞末斩 3 重满月剑气浪波前（与视觉 520ms Linear 前推 320px 1:1 咬合）
+    for (let i = this.jianwuWaves.length - 1; i >= 0; i--) {
+      const w = this.jianwuWaves[i]!;
+      if (w.delayTicks > 0) {
+        w.delayTicks--;
+        continue;
+      }
+      const caster = this.get(w.casterId);
+      if (!caster || !isAlive(caster)) {
+        this.jianwuWaves.splice(i, 1);
+        continue;
+      }
+      w.x += w.facing * w.speed * dt;
+      w.remainingTicks--;
+      const waveSpec: HitSpec = {
+        damagePercent: scaledPercent(110),
+        damageType: 'physical',
+        hitstopTicks: 0,
+        hitstunTicks: 18,
+        knockbackDistance: 24,
+      };
+      for (const target of this.entities) {
+        if (target.team === caster.team || !isAlive(target)) continue;
+        if (w.excludedTargets.has(target.id) || w.hitTargets.has(target.id)) continue;
+        if (Math.abs(target.pos.x - w.x) <= 58 + target.body.hw && Math.abs(target.pos.y - w.y) <= 96 + target.body.hd && target.pos.z <= 190) {
+          w.hitTargets.add(target.id);
+          this.applyHit(caster, target, waveSpec, w.def, NO_MODIFIERS, 0, 0, w.facing);
+        }
+      }
+      if (w.remainingTicks <= 0) {
+        this.jianwuWaves.splice(i, 1);
+      }
+    }
+
     // 推进猛龙巨型白色追踪龙卷风（自动追怪 + 小范围聚怪 + 持续多段切割伤）
     this.stepMenglongTornadoes(dt);
 
@@ -859,7 +908,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
         }
       }
 
-      // 2. 极·神剑术（流星落）：极速拔地起飞（0..10 帧）→ 高空双手托天悬停压制控场（11..136 帧，不飘移不掉落）→ 极速瞬落回地（137..146 帧）
+      // 2. 极·神剑术（流星落）：极速拔地起飞（0..10 帧）→ 高空双手托天悬停压制控场（11..135 帧）→ 极速瞬落回地（136..145 帧，第 145 帧触地与第 42 段砸地大伤 1:1 同步）
       if (base === SM.liuxing) {
         caster.vel.x = 0;
         caster.vel.y = 0;
@@ -868,7 +917,7 @@ export class SwordmasterCombatWorld extends CombatWorld {
           const t = cast.frame / 10;
           caster.pos.z = Math.round(175 * (1 - (1 - t) * (1 - t)));
           caster.onGround = false;
-        } else if (cast.frame <= 136) {
+        } else if (cast.frame <= 134) {
           caster.pos.z = 175;
           caster.onGround = false;
           // 剑雨期间将覆盖圈内的非霸体目标轻柔拉向剑雨中心并持续压制硬直，体现控场打击感
@@ -883,13 +932,39 @@ export class SwordmasterCombatWorld extends CombatWorld {
               }
             }
           }
-        } else if (cast.frame <= 146) {
-          const t = (cast.frame - 136) / 10;
+        } else if (cast.frame <= 144) {
+          const t = (cast.frame - 134) / 10;
           caster.pos.z = Math.max(0, Math.round(175 * (1 - t * t)));
           caster.onGround = caster.pos.z === 0;
         } else {
           caster.pos.z = 0;
           caster.onGround = true;
+        }
+      }
+
+      // 3. 幻影剑舞末斩：非钝器武器在最后一斩帧同步发射 3 重满月剑气浪波前（精准对齐视觉 520ms Linear 前推 320px）
+      if (base === SM.jianwu && !cast.skillId.endsWith('@blunt')) {
+        const stride = cast.def.frame.active + (cast.def.frame.hitInterval ?? 0);
+        const lastHitFrame = cast.def.frame.startup + Math.max(0, cast.hits - 1) * stride;
+        const waveKey = `${cast.startTick}:${casterId}`;
+        if (cast.frame >= lastHitFrame && !this.jianwuWaveSpawned.has(waveKey)) {
+          this.jianwuWaveSpawned.add(waveKey);
+          if (this.jianwuWaveSpawned.size > 32) this.jianwuWaveSpawned.clear();
+          const excluded = new Set<number>(cast.hitRegistered.keys());
+          for (let k = 0; k < 3; k++) {
+            this.jianwuWaves.push({
+              casterId,
+              def: cast.def,
+              facing: caster.facing,
+              x: caster.pos.x + caster.facing * (66 + k * 18),
+              y: caster.pos.y,
+              speed: 615,
+              delayTicks: k * 5,
+              remainingTicks: 31,
+              excludedTargets: excluded,
+              hitTargets: new Set(),
+            });
+          }
         }
       }
     }

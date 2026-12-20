@@ -96,8 +96,8 @@ export const SM_DABADAO: SkillDef = {
   superArmorTicks: 46,
   charge: { maxTicks: 40, damageBonusPctPerTick: Math.round((57 / 40) * 1000) / 1000 },
   hit: { damagePercent: scaledPercent(DABADAO_PERCENT), damageFlat: independentFlat(DABADAO_SWORD_QI_INDEPENDENT), damageType: 'physical', hitstopTicks: 5, hitstunTicks: 24, knockbackDistance: 130 },
-  // 与视觉全屏大圆圈（endRx: 780, aspect: 0.42）1:1 对齐：由 160px 扩散至 780px、覆盖全走廊纵深与高空
-  area: { startRadius: 160, radius: 780, depthRatio: 0.45, ticks: 32, hitInterval: 2, z0: 0, z1: 240, followCaster: false, hitOncePerTarget: true },
+  // 与视觉全屏仙气纤锋大圆圈（120→780px, 1200ms Linear 优雅缓扩）1:1 对齐：覆盖全走廊纵深与高空
+  area: { startRadius: 120, radius: 780, depthRatio: 0.45, ticks: 72, hitInterval: 2, z0: 0, z1: 240, followCaster: false, hitOncePerTarget: true },
   source: 'S01 破空拔刀斩 LV8 1178% + 独立×7.66，全程霸体，蓄力 +57%（端游大圆圈拔刀自然扩散全屏）',
 };
 

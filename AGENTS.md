@@ -56,7 +56,7 @@ OhMyGame 预览 / 发布由 OhMyGame 自己执行 `dev`（注入 HOST / PORT）�
 - **职业立绘 / 觉醒插画（Cut-in）统一布局铁律**：
   - 所有职业的进图 Buff、主动 Buff、一觉 / 二觉等 Cut-in 立绘插画，**一律统一放置在左下角血条（HP/MP 球）正上方安全区域（不要贴边，立绘中心对齐血球上方约 `x ≈ 14%~15%`、底边留出与血球顶部的缓冲间距，缩放到紧凑不遮挡血球与中央主战斗/大招演出视野）**，技能名印记紧跟立绘底部（血球正上方）；
   - **禁止**将任何职业的 Cut-in 插画摆放在画面正中央或大招演出中心，避免遮挡角色本体与技能特效。
-- **全职业技能视觉 1:1 高清美术绘制标准（硬规则，所有职业统一遵守）**：
+- **全职业技能视觉 1:1 高清美术绘制标准（硬规则，所有职业统一遵守；完整标杆拆解与体检自查清单见 [vfx-gold-standard.md](docs/design/70/vfx-gold-standard.md)）**：
   1. **严禁廉价 Canvas 几何涂鸦替代核心特效**：凡具象技能特效（月牙斩、火焰波浪/烈焰墙、冰刺/冰霜爆炸、法阵、能量漩涡、球形护罩、天雷光柱、雷球、法身/召唤物、邪眼、武器坠击等），一律使用高清透明美术 PNG（`public/assets/fx/<职业前缀>_*.png`，注册于 `src/phaser/assets.ts`），禁止用 Canvas 2D 线条/折线/圆形/梯形硬画代替美术资产；
   2. **端游参考拆帧 + 纯黑底生成 + 发光反预乘抠图**：先对端游参考视频/GIF 抽帧比对，再在纯黑底（`#000000`，四周留足安全边距防裁切）批量生成高清 2D 街机特效原图；发光能量类采用「最大通道亮度平滑映射 Alpha + RGB 反预乘提亮 + 边缘羽化」抠图，实色/深轮廓类（如写实魔眼、水墨法身、武器）保留暗部细节仅去黑底；新资产须叠在模拟实战木地板暖棕底色上拼接触表**逐张肉眼审图**，不合格当场返工；
   3. **2.5D 地面法阵防翘起结构**：地面圆形法阵、漩涡、冲击环在旋转时，禁止直接对压扁（`scaleY < scaleX`）的 `Image` 施加 `angle` 旋转；统一使用「外层 `Container` 固定 `scaleY ≈ 0.40~0.44` 透视压扁 + 内层正圆 `Image` 自由自转」；
@@ -74,3 +74,18 @@ OhMyGame 预览 / 发布由 OhMyGame 自己执行 `dev`（注入 HOST / PORT）�
 
 Node v26（`E:\Tools\Node.js`）、pnpm 12（设置在 `pnpm-workspace.yaml`）、npm 只走 npmmirror（`.npmrc`）。
 本机代理 karing 常没开，访问 GitHub / npmjs 会立刻失败；镜像直连可用。
+
+## 7. 工作区空间与临时缓存清理硬机制（防止工作区无限膨胀）
+
+为避免本地工作区反复膨胀到 2GB+，所有代理与脚本必须遵守以下 4 条防膨胀规则：
+
+1. **禁止在工作区 `out/` 下创建 Chrome 用户目录（`--user-data-dir`）**：
+   - 验证脚本（Playwright / CDP / Headless Chrome）必须将 `--user-data-dir` 指向系统临时目录（`os.tmpdir()` / `%TEMP%`），并追加 `--disable-component-update --disable-background-networking`（阻止 Chrome 自动下载 35MB 的 `optimization_guide_model_store/model.tflite`）；
+   - Windows 下结束 Chrome 进程后须等待 `500~1000ms`（待 GPU/Crashpad 子进程释放文件锁）再 `rmSync(..., { recursive: true, force: true, maxRetries: 5, retryDelay: 250 })`，禁止用空 `catch {}` 静默遗留 40~76MB 的 `out/chrome-*` 垃圾目录。
+2. **一次性验证产物用完即清（`out/` 零残留）**：
+   - 临时截屏、录屏、GIF、接触表优先写入代理会话 `scratch/` 目录，不堆在工作区 `out/`；
+   - 若脚本必须在 `out/` 产出临时文件或根目录临时日志（`out-*.txt`），验收完成交付前**必须清理**，避免 `out/` 长期留存上百 MB 历史验证截图。
+3. **`dist/` 按需保留，禁止当作长期缓存堆积**：
+   - `vite build` 会将整份 `public/assets/`（约 200MB）完整复制进 `dist/`；日常跑 `pnpm dev` 不依赖 `dist/`。仅在需要发布静态包或 `pnpm preview` 时保留 `dist/`，其余验证构建后可按需清理。
+4. **Git 中断废包定期巡检（`.git/objects/pack/tmp_pack_*`）**：
+   - 本机若遇网络波动或进程中断，`git` 会在 `.git/objects/pack/` 残留带 Windows 只读属性的 `tmp_pack_*` 废包（几十 MB 且不会自动回收）；当 `.git` 异常膨胀时，确认无并发 Git 写入后去掉只读位清理陈旧 `tmp_pack_*` 或执行 `git gc`。

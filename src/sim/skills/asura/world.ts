@@ -16,7 +16,7 @@
  * 12. 雷神之息：全技能光属性 + 命中必挂感电 + 对感电目标周期性降下垂直青白天雷。
  */
 
-import { DEFAULT_BOUNDS } from '../../core/body';
+import { DEFAULT_BOUNDS, knockbackVelocityFor } from '../../core/body';
 import type { BuffDef } from '../../core/buffs';
 import { canCancelAt, phaseAt } from '../../core/frame-data';
 import { isAlive, type CombatEntity, type EntitySpawn } from '../../core/entity';
@@ -44,6 +44,7 @@ import {
   type AsuraProfile,
   type AsuraPulseZone,
   type AsuraTripleComboState,
+  type AsuraZoneMode,
 } from './profile';
 
 export interface AsuraWorldOptions extends CombatWorldOptions {
@@ -528,20 +529,34 @@ export class AsuraCombatWorld extends CombatWorld {
       return;
     }
     if (cast.spawned) return;
-    const nextInfo = phaseAt(cast.def.frame, cast.frame + 1, cast.hits);
-    if (nextInfo.phase !== 'active') return;
+    const speedScale = cast.def.scaleWithAspd ? this.attackSpeedScaleOf(entity) : 1;
+    const nextProgress = cast.def.scaleWithAspd ? (cast.frameProgress ?? cast.frame) + speedScale : cast.frame + 1;
+    const targetFrame = cast.def.scaleWithAspd ? Math.floor(nextProgress) : cast.frame + 1;
+    let entersActive = false;
+    for (let f = cast.frame + 1; f <= targetFrame; f++) {
+      if (phaseAt(cast.def.frame, f, cast.hits).phase === 'active') {
+        entersActive = true;
+        break;
+      }
+    }
+    if (!entersActive) return;
 
     const id = cast.skillId;
     const base = asuraBaseSkillId(id);
-    // 一觉暗天波动眼期间平 X 第 3 段：额外向前方推出多段滚压的「波动眼·转轮」
-    if (id === AS.basic3 && entity.buffs.has(AS_BUFF.antian)) {
+    // 一觉暗天波动眼期间平 X 第 3 段：额外向前方推出多段滚压的「波动眼·滚轮」（移动实体碰撞窗与视觉 680ms 同步）
+    if (base === AS.basic3 && entity.buffs.has(AS_BUFF.antian)) {
       cast.spawned = true;
       this.spawnPulseZone(profile, entity, {
         skillId: AS.basic3,
+        mode: 'moving_box',
         reach: 380,
         depth: 112,
         totalPulses: 4,
-        intervalTicks: 8,
+        intervalTicks: 6,
+        travelTicks: 40,
+        boxHalfW: 82,
+        startOffset: 56,
+        perTargetIntervalTicks: 6,
       });
       this.pushFx(profile, {
         kind: 'antian_wheel',
@@ -558,63 +573,122 @@ export class AsuraCombatWorld extends CombatWorld {
 
     if (id === AS.dilie || id === AS.dilieEye) {
       const isEye = id === AS.dilieEye;
-      this.spawnPulseZone(profile, entity, {
-        skillId: id,
-        reach: isEye ? 340 : 260,
-        depth: isEye ? 148 : 112,
-        totalPulses: isEye ? 3 : 2,
-        intervalTicks: isEye ? 4 : 4,
-      });
+      if (isEye) {
+        // 一觉「波动眼·光翼」：双光翼高速向前横扫（移动窗口与视觉同步）
+        this.spawnPulseZone(profile, entity, {
+          skillId: id,
+          mode: 'moving_box',
+          reach: 310,
+          depth: 136,
+          totalPulses: 3,
+          intervalTicks: 4,
+          travelTicks: 16,
+          boxHalfW: 110,
+          startOffset: 48,
+          perTargetIntervalTicks: 4,
+        });
+      } else {
+        // 常态地裂·波动剑：前方 2.5×1.5 身位 (155×95) 扇形波前推进，命中击倒或击退 1 个身位
+        this.spawnPulseZone(profile, entity, {
+          skillId: id,
+          mode: 'wavefront',
+          reach: ASURA_NUMBERS.dilie.reach,
+          depth: ASURA_NUMBERS.dilie.depth,
+          totalPulses: ASURA_NUMBERS.dilie.hits,
+          intervalTicks: ASURA_NUMBERS.dilie.hitIntervalTicks,
+          travelTicks: ASURA_NUMBERS.dilie.travelTicks,
+          lingerTicks: ASURA_NUMBERS.dilie.lingerTicks,
+          waveBand: ASURA_NUMBERS.dilie.reach,
+          fanShape: true,
+          perTargetIntervalTicks: ASURA_NUMBERS.dilie.hitIntervalTicks,
+        });
+      }
       return;
     }
 
     if (id === AS.bingren || id === AS.bingrenEye || id === AS.jibing) {
       const isBig = id === AS.jibing;
+      const isEye = id === AS.bingrenEye;
+      // 全部切换 wavefront 波前推进：特效冰柱/闪击光刃真正推到怪物坐标那一帧才触发伤害与冰冻！
       this.spawnPulseZone(profile, entity, {
         skillId: id,
+        mode: 'wavefront',
         reach: id === AS.bingren ? ASURA_NUMBERS.ice.smallLength : ASURA_NUMBERS.ice.length,
-        depth: isBig ? ASURA_NUMBERS.ice.bigDepth : id === AS.bingrenEye ? 156 : ASURA_NUMBERS.ice.smallDepth,
+        depth: isBig ? ASURA_NUMBERS.ice.bigDepth : isEye ? 156 : ASURA_NUMBERS.ice.smallDepth,
         totalPulses: isBig ? ASURA_NUMBERS.ice.bigHits : ASURA_NUMBERS.ice.smallHits,
-        // 小冰放慢推进（interval 15），配合 26 根紧凑冰柱在 1.0s 内无缝推进至 3/4 屏幕！
-        intervalTicks: isBig ? 6 : id === AS.bingrenEye ? 6 : 15,
+        intervalTicks: isBig ? ASURA_NUMBERS.ice.bigPerTargetInterval : isEye ? 5 : ASURA_NUMBERS.ice.smallPerTargetInterval,
+        travelTicks: isBig ? ASURA_NUMBERS.ice.bigTravelTicks : isEye ? 28 : ASURA_NUMBERS.ice.smallTravelTicks,
+        lingerTicks: isBig ? ASURA_NUMBERS.ice.bigLingerTicks : isEye ? 24 : ASURA_NUMBERS.ice.smallLingerTicks,
+        waveBand: isBig ? 320 : 240,
+        perTargetIntervalTicks: isBig ? ASURA_NUMBERS.ice.bigPerTargetInterval : isEye ? 5 : ASURA_NUMBERS.ice.smallPerTargetInterval,
       });
       return;
     }
 
     if (id === AS.baoyan || id === AS.baoyanEye) {
-      this.spawnPulseZone(profile, entity, {
-        skillId: id,
-        reach: ASURA_NUMBERS.fire.length,
-        depth: id === AS.baoyanEye ? 148 : ASURA_NUMBERS.fire.smallDepth,
-        totalPulses: ASURA_NUMBERS.fire.smallHits,
-        // 小火速度降至 0.8×（interval 6 → 8）
-        intervalTicks: id === AS.baoyanEye ? 6 : 8,
-      });
+      const isEye = id === AS.baoyanEye;
+      if (isEye) {
+        // 一觉「波动眼·刺枪」：5 根电光神兵长枪高速向前贯穿齐射（移动碰撞窗）
+        this.spawnPulseZone(profile, entity, {
+          skillId: id,
+          mode: 'moving_box',
+          reach: ASURA_NUMBERS.fire.length,
+          depth: 148,
+          totalPulses: ASURA_NUMBERS.fire.smallHits,
+          intervalTicks: 5,
+          travelTicks: 20,
+          boxHalfW: 120,
+          startOffset: 64,
+          perTargetIntervalTicks: 5,
+        });
+      } else {
+        // 小爆炎：600ms 波前推进（对标端游原版 GIF 速度，烈焰浪推到怪物脚下才灼伤爆燃！）
+        this.spawnPulseZone(profile, entity, {
+          skillId: id,
+          mode: 'wavefront',
+          reach: ASURA_NUMBERS.fire.length,
+          depth: ASURA_NUMBERS.fire.smallDepth,
+          totalPulses: ASURA_NUMBERS.fire.smallHits,
+          intervalTicks: ASURA_NUMBERS.fire.smallPerTargetInterval,
+          travelTicks: ASURA_NUMBERS.fire.smallTravelTicks,
+          lingerTicks: ASURA_NUMBERS.fire.smallLingerTicks,
+          waveBand: 220,
+          perTargetIntervalTicks: ASURA_NUMBERS.fire.smallPerTargetInterval,
+        });
+      }
       return;
     }
 
     if (id === AS.jiyan) {
+      // 极炎·裂波剑（大火）：三幕精准定时（挥斩 → 焦黑熔岩裂地 5 段灼烧 → 1467ms 通天火柱核爆！）
       this.spawnPulseZone(profile, entity, {
         skillId: id,
+        mode: 'delayed',
         reach: ASURA_NUMBERS.fire.length,
         depth: ASURA_NUMBERS.fire.bigDepth,
-        totalPulses: 2 + ASURA_NUMBERS.fire.bigFieldHits, // 1 撞击 + 5 火焰地带 + 1 终结爆裂 = 7 段
-        intervalTicks: 8,
+        totalPulses: ASURA_NUMBERS.fire.bigScheduleTicks.length,
+        intervalTicks: 12,
+        scheduleTicks: ASURA_NUMBERS.fire.bigScheduleTicks,
       });
       return;
     }
 
     if (base === AS.xieguang) {
-      // 取消蓄力，按一下直接满大小发射（X 0.8 屏 / Y 全覆盖 / 0.5× 慢推）！
+      // 取消蓄力直接满大小发射：移动实体碰撞窗严格跟随 1840ms 慢推金色新月！
       const full = true;
       const reach = ASURA_NUMBERS.xieguang.fullReach;
       const depth = ASURA_NUMBERS.xieguang.fullDepth;
       this.spawnPulseZone(profile, entity, {
         skillId: id,
+        mode: 'moving_box',
         reach,
         depth,
         totalPulses: ASURA_NUMBERS.xieguang.fullHits,
-        intervalTicks: ASURA_NUMBERS.xieguang.fullIntervalTicks,
+        intervalTicks: ASURA_NUMBERS.xieguang.perTargetIntervalTicks,
+        travelTicks: ASURA_NUMBERS.xieguang.fullTravelTicks,
+        boxHalfW: ASURA_NUMBERS.xieguang.boxHalfW,
+        startOffset: 56,
+        perTargetIntervalTicks: ASURA_NUMBERS.xieguang.perTargetIntervalTicks,
         fullCharged: full,
       });
       this.pushFx(profile, {
@@ -692,12 +766,14 @@ export class AsuraCombatWorld extends CombatWorld {
       const cx = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, entity.pos.x + entity.facing * ASURA_NUMBERS.tianlei.offset));
       this.spawnPulseZone(profile, entity, {
         skillId: id,
+        mode: 'delayed',
         originX: cx,
         originY: entity.pos.y,
         reach: ASURA_NUMBERS.tianlei.reach,
         depth: ASURA_NUMBERS.tianlei.depth,
-        totalPulses: ASURA_NUMBERS.tianlei.chainHits + 1,
+        totalPulses: ASURA_NUMBERS.tianlei.scheduleTicks.length,
         intervalTicks: ASURA_NUMBERS.tianlei.intervalTicks,
+        scheduleTicks: ASURA_NUMBERS.tianlei.scheduleTicks,
         centered: true,
       });
       this.pushFx(profile, {
@@ -716,14 +792,16 @@ export class AsuraCombatWorld extends CombatWorld {
       const cx = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, entity.pos.x + entity.facing * ASURA_NUMBERS.jiangmo.slamOffset));
       this.spawnPulseZone(profile, entity, {
         skillId: id,
+        mode: 'delayed',
         originX: cx,
         originY: entity.pos.y,
         reach: ASURA_NUMBERS.jiangmo.slamRadius * 2,
         depth: Math.round(ASURA_NUMBERS.jiangmo.slamRadius * 2 * ASURA_NUMBERS.jiangmo.slamDepthRatio),
         radius: ASURA_NUMBERS.jiangmo.slamRadius,
         depthRatio: ASURA_NUMBERS.jiangmo.slamDepthRatio,
-        totalPulses: 2, // 第 1 段巨剑砸击 + 第 2 段剧烈爆炸
+        totalPulses: ASURA_NUMBERS.jiangmo.slamScheduleTicks.length, // 233ms 巨剑砸击 + 317ms 剧烈爆炸
         intervalTicks: 10,
+        scheduleTicks: ASURA_NUMBERS.jiangmo.slamScheduleTicks,
         centered: true,
       });
       this.pushFx(profile, {
@@ -741,14 +819,16 @@ export class AsuraCombatWorld extends CombatWorld {
       const cx = Math.max(DEFAULT_BOUNDS.minX, Math.min(DEFAULT_BOUNDS.maxX, entity.pos.x + entity.facing * ASURA_NUMBERS.leishenSkill.offset));
       this.spawnPulseZone(profile, entity, {
         skillId: id,
+        mode: 'delayed',
         originX: cx,
         originY: entity.pos.y,
         reach: ASURA_NUMBERS.leishenSkill.radius * 2,
         depth: Math.round(ASURA_NUMBERS.leishenSkill.radius * 2 * ASURA_NUMBERS.leishenSkill.depthRatio),
         radius: ASURA_NUMBERS.leishenSkill.radius,
         depthRatio: ASURA_NUMBERS.leishenSkill.depthRatio,
-        totalPulses: 6, // 4 段天雷 + 1 雷神重砸 + 1 裁决终结
+        totalPulses: ASURA_NUMBERS.leishenSkill.scheduleTicks.length, // 4 段天雷 + 3533ms 抱拳重砸 + 3733ms 裁决终结
         intervalTicks: ASURA_NUMBERS.leishenSkill.intervalTicks,
+        scheduleTicks: ASURA_NUMBERS.leishenSkill.scheduleTicks,
         centered: true,
       });
       this.pushFx(profile, {
@@ -1029,6 +1109,7 @@ export class AsuraCombatWorld extends CombatWorld {
     entity: CombatEntity,
     cfg: {
       skillId: string;
+      mode?: AsuraZoneMode;
       originX?: number;
       originY?: number;
       reach: number;
@@ -1038,10 +1119,19 @@ export class AsuraCombatWorld extends CombatWorld {
       radius?: number;
       depthRatio?: number;
       fullCharged?: boolean;
+      travelTicks?: number;
+      lingerTicks?: number;
+      waveBand?: number;
+      boxHalfW?: number;
+      startOffset?: number;
+      fanShape?: boolean;
+      perTargetIntervalTicks?: number;
+      scheduleTicks?: readonly number[];
       centered?: boolean;
       boundTargetIds?: Set<number>;
     },
   ): void {
+    const mode: AsuraZoneMode = cfg.mode ?? 'instant';
     profile.pulseZones.push({
       id: this.seq++,
       ownerId: entity.id,
@@ -1056,9 +1146,19 @@ export class AsuraCombatWorld extends CombatWorld {
       radius: cfg.radius,
       depthRatio: cfg.depthRatio,
       fullCharged: cfg.fullCharged,
+      mode,
+      travelTicks: cfg.travelTicks,
+      lingerTicks: cfg.lingerTicks,
+      waveBand: cfg.waveBand,
+      boxHalfW: cfg.boxHalfW,
+      startOffset: cfg.startOffset,
+      fanShape: cfg.fanShape,
+      perTargetIntervalTicks: cfg.perTargetIntervalTicks,
+      scheduleTicks: cfg.scheduleTicks,
+      targetHits: new Map(),
       elapsedTicks: 0,
       pulsesDone: 0,
-      counter: cfg.intervalTicks, // 首拍立刻生效，杜绝手感延迟
+      counter: mode === 'instant' ? cfg.intervalTicks : 0,
       centered: cfg.centered,
       boundTargetIds: cfg.boundTargetIds,
     });
@@ -1112,6 +1212,40 @@ export class AsuraCombatWorld extends CombatWorld {
         }
       }
 
+      // 模式 1：推进波前（小冰刃/大冰刃/小爆炎/地裂/一觉闪击）—— 特效波前推进碰到怪物那一帧才触发伤害与冰冻/灼伤/击倒！
+      if (zone.mode === 'wavefront') {
+        const travel = Math.max(1, zone.travelTicks ?? 24);
+        const linger = Math.max(0, zone.lingerTicks ?? 18);
+        this.resolveWavefrontTick(entity, profile, zone, travel);
+        if (zone.elapsedTicks >= travel + linger) {
+          profile.pulseZones.splice(i, 1);
+        }
+        continue;
+      }
+
+      // 模式 2：移动实体窗口（修罗邪光斩/一觉滚轮/一觉光翼/一觉刺枪）—— 碰撞框随视觉实体同步移动！
+      if (zone.mode === 'moving_box') {
+        const travel = Math.max(1, zone.travelTicks ?? 30);
+        this.resolveMovingBoxTick(entity, profile, zone, travel);
+        if (zone.elapsedTicks >= travel + 6) {
+          profile.pulseZones.splice(i, 1);
+        }
+        continue;
+      }
+
+      // 模式 3：精准时刻表爆破（大火/天雷4球齐爆/降魔杵砸地/一觉碎屏终爆/二觉抱拳砸地）
+      if (zone.mode === 'delayed' && zone.scheduleTicks && zone.scheduleTicks.length > 0) {
+        while (zone.pulsesDone < zone.scheduleTicks.length && zone.elapsedTicks >= zone.scheduleTicks[zone.pulsesDone]!) {
+          const pulseIdx = zone.pulsesDone++;
+          this.resolvePulseZoneHit(entity, profile, zone, pulseIdx);
+        }
+        if (zone.pulsesDone >= zone.scheduleTicks.length) {
+          profile.pulseZones.splice(i, 1);
+        }
+        continue;
+      }
+
+      // 模式 4：常规周期领域（扎热等即时展开领域）
       zone.counter++;
       if (zone.counter >= zone.intervalTicks) {
         zone.counter = 0;
@@ -1124,54 +1258,67 @@ export class AsuraCombatWorld extends CombatWorld {
     }
   }
 
-  private resolvePulseZoneHit(entity: CombatEntity, profile: AsuraProfile, zone: AsuraPulseZone, pulseIdx: number): void {
-    const def = this.skills.get(zone.skillId);
-    if (!def) return;
+  private buildPulseHitSpec(def: SkillDef, zone: AsuraPulseZone, pulseIdx: number): HitSpec {
     const base = asuraBaseSkillId(zone.skillId);
     let spec: HitSpec = def.hit ?? { damageFlat: 5, damageType: 'fixed', fixedScale: 'int', element: 'light', hitstunTicks: 18 };
-
+    if (base === AS.dilie && !zone.skillId.endsWith('_eye')) {
+      return {
+        ...spec,
+        damageFlat: ASURA_NUMBERS.dilie.hitFlat,
+        hitstopTicks: pulseIdx === 0 ? 3 : 0,
+        hitstunTicks: 20,
+        // 第 1 段小幅挑起退半身位，第 2 段推足完整 1 个身位 (~60px) 并落地直接倒地，避免第 2 段把 vel.x 清零截停
+        knockbackDistance: pulseIdx === 0 ? 44 : 52,
+        launchHeight: pulseIdx === 0 ? 32 : 18,
+        knockdownTicks: ASURA_NUMBERS.dilie.knockdownTicks,
+      };
+    }
     if (base === AS.xieguang) {
-      spec = {
+      return {
         ...spec,
         damageFlat: zone.fullCharged ? ASURA_NUMBERS.xieguang.fullHitFlat : ASURA_NUMBERS.xieguang.unChargedHitFlat,
         hitstopTicks: pulseIdx === 0 ? 3 : 0,
         knockbackDistance: 24,
       };
-    } else if (base === AS.jiyan) {
+    }
+    if (base === AS.jiyan) {
       const isImpact = pulseIdx === 0;
       const isEnd = pulseIdx === zone.totalPulses - 1;
-      spec = {
+      return {
         ...spec,
         damageFlat: isImpact
           ? ASURA_NUMBERS.fire.bigImpactFlat
           : isEnd
             ? ASURA_NUMBERS.fire.bigExplodeFlat
             : ASURA_NUMBERS.fire.bigFieldFlat,
-        hitstopTicks: isEnd ? 4 : isImpact ? 2 : 0,
-        launchHeight: isEnd ? 48 : 0,
-        knockbackDistance: isEnd ? 28 : 4,
+        hitstopTicks: isEnd ? 5 : isImpact ? 2 : 0,
+        launchHeight: isEnd ? 56 : 0,
+        knockbackDistance: isEnd ? 34 : 4,
       };
-    } else if (base === AS.tianleiBodong) {
+    }
+    if (base === AS.tianleiBodong) {
       const isNuke = pulseIdx === zone.totalPulses - 1;
-      spec = {
+      return {
         ...spec,
         damageFlat: isNuke ? ASURA_NUMBERS.tianlei.nukeFlat : ASURA_NUMBERS.tianlei.chainFlat,
         hitstopTicks: isNuke ? 5 : 0,
         launchHeight: isNuke ? 64 : 0,
         knockbackDistance: isNuke ? 38 : 4,
       };
-    } else if (base === AS.tianleiJiangmo) {
+    }
+    if (base === AS.tianleiJiangmo) {
       const isExplode = pulseIdx === zone.totalPulses - 1;
-      spec = {
+      return {
         ...spec,
         damageFlat: isExplode ? ASURA_NUMBERS.jiangmo.slamExplodeFlat : ASURA_NUMBERS.jiangmo.slamImpactFlat,
         hitstopTicks: isExplode ? 5 : 3,
         launchHeight: isExplode ? 58 : 16,
         knockbackDistance: isExplode ? 28 : 4,
       };
-    } else if (base === AS.antian) {
+    }
+    if (base === AS.antian) {
       const isBurst = pulseIdx === zone.totalPulses - 1;
-      spec = {
+      return {
         ...spec,
         damageFlat: isBurst ? ASURA_NUMBERS.antian.finisherBurstFlat : ASURA_NUMBERS.antian.finisherBeamFlat,
         hitstopTicks: isBurst ? 6 : 0,
@@ -1179,10 +1326,11 @@ export class AsuraCombatWorld extends CombatWorld {
         knockbackDistance: isBurst ? 24 : 0,
         debuffId: AS_BUFF.blind,
       };
-    } else if (base === AS.leishenJiangshi) {
+    }
+    if (base === AS.leishenJiangshi) {
       const isVerdict = pulseIdx === zone.totalPulses - 1;
       const isSlam = pulseIdx === zone.totalPulses - 2;
-      spec = {
+      return {
         ...spec,
         damageFlat: isVerdict
           ? ASURA_NUMBERS.leishenSkill.verdictFlat
@@ -1193,8 +1341,9 @@ export class AsuraCombatWorld extends CombatWorld {
         launchHeight: isVerdict ? 68 : 0,
         knockbackDistance: isVerdict ? 30 : 4,
       };
-    } else if (base === AS.xieguangBodong) {
-      spec = {
+    }
+    if (base === AS.xieguangBodong) {
+      return {
         ...spec,
         damageFlat: ASURA_NUMBERS.zhare.hitFlat,
         hitstopTicks: 0,
@@ -1202,6 +1351,102 @@ export class AsuraCombatWorld extends CombatWorld {
         knockbackDistance: 0,
         launchHeight: 0,
       };
+    }
+    return spec;
+  }
+
+  /** 推进波前判定：只有当波前推进真正接触到怪物所在 X 区间时，才开始出伤与冰冻/灼伤/击倒 */
+  private resolveWavefrontTick(entity: CombatEntity, profile: AsuraProfile, zone: AsuraPulseZone, travelTicks: number): void {
+    const def = this.skills.get(zone.skillId);
+    if (!def) return;
+    const mods = this.modsOf(def.id);
+    const rangeMul = 1 + mods.rangePct / 100;
+    const effReach = zone.reach * rangeMul;
+    const progress = Math.min(1, zone.elapsedTicks / travelTicks);
+    const frontDist = effReach * progress;
+    const band = (zone.waveBand ?? effReach) * rangeMul;
+    const tailDist = zone.elapsedTicks <= travelTicks ? Math.max(0, frontDist - band) : Math.max(0, effReach - band * 1.35);
+    const minInterval = Math.max(1, zone.perTargetIntervalTicks ?? zone.intervalTicks);
+    const isNormalDilie = zone.skillId === AS.dilie;
+
+    const prevScale = profile.activeMarkScale;
+    profile.activeMarkScale = 1;
+    try {
+      for (const target of this.entities) {
+        if (target.team === entity.team || !isAlive(target)) continue;
+        const rec = zone.targetHits.get(target.id);
+        if (rec && (rec.count >= zone.totalPulses || zone.elapsedTicks - rec.lastTick < minInterval)) continue;
+
+        const relX = (target.pos.x - zone.originX) * zone.facing;
+        const enemyNear = relX - target.body.hw;
+        const enemyFar = relX + target.body.hw;
+        // 波前尚未推到怪物身前，或者波尾已经完全走过怪物身后，绝不命中！
+        if (enemyNear > frontDist || enemyFar < tailDist || enemyFar < 0 || enemyNear > effReach) continue;
+
+        // 扇形宽度（地裂·波动剑近端略窄、远端展开至 1.5 身位）或常规矩形纵深
+        const frac = Math.min(1, Math.max(0, relX / Math.max(1, effReach)));
+        const effHalfDepth = (zone.fanShape ? zone.depth * (0.48 + 0.52 * frac) : zone.depth) * 0.5 * rangeMul;
+        if (Math.abs(target.pos.y - zone.originY) > effHalfDepth + target.body.hd) continue;
+
+        const hitIdx = rec ? rec.count : 0;
+        const spec = this.buildPulseHitSpec(def, zone, hitIdx);
+        const wasSuperArmor = target.superArmor;
+        const outcome = this.applyHit(entity, target, spec, def, mods, 0, hitIdx, zone.facing);
+        if (outcome.missed || outcome.skipped) continue;
+        // 地裂·波动剑专属：不可倒地的霸体怪/领主（非无敌）首段仍被稳定击退 1 个身位（60px），但不强制倒地
+        if (isNormalDilie && hitIdx === 0 && wasSuperArmor && !outcome.armorBroken) {
+          target.vel.x = knockbackVelocityFor(ASURA_NUMBERS.dilie.knockback, this.stepMs / 1000) * zone.facing;
+        }
+        zone.targetHits.set(target.id, { count: hitIdx + 1, lastTick: zone.elapsedTicks });
+      }
+    } finally {
+      profile.activeMarkScale = prevScale;
+    }
+  }
+
+  /** 移动实体碰撞窗判定（修罗邪光斩 / 一觉滚轮 / 一觉光翼 / 一觉刺枪）：碰撞盒随视觉实体同步移动 */
+  private resolveMovingBoxTick(entity: CombatEntity, profile: AsuraProfile, zone: AsuraPulseZone, travelTicks: number): void {
+    const def = this.skills.get(zone.skillId);
+    if (!def) return;
+    const mods = this.modsOf(def.id);
+    const rangeMul = 1 + mods.rangePct / 100;
+    const effReach = zone.reach * rangeMul;
+    const progress = Math.min(1, zone.elapsedTicks / travelTicks);
+    const curDist = (zone.startOffset ?? 48) + effReach * progress;
+    const halfW = (zone.boxHalfW ?? 96) * rangeMul;
+    const effHalfDepth = zone.depth * 0.5 * rangeMul;
+    const minInterval = Math.max(1, zone.perTargetIntervalTicks ?? zone.intervalTicks);
+
+    const prevScale = profile.activeMarkScale;
+    profile.activeMarkScale = 1;
+    try {
+      for (const target of this.entities) {
+        if (target.team === entity.team || !isAlive(target)) continue;
+        const rec = zone.targetHits.get(target.id);
+        if (rec && (rec.count >= zone.totalPulses || zone.elapsedTicks - rec.lastTick < minInterval)) continue;
+
+        const relX = (target.pos.x - zone.originX) * zone.facing;
+        if (Math.abs(relX - curDist) > halfW + target.body.hw) continue;
+        if (Math.abs(target.pos.y - zone.originY) > effHalfDepth + target.body.hd) continue;
+
+        const hitIdx = rec ? rec.count : 0;
+        const spec = this.buildPulseHitSpec(def, zone, hitIdx);
+        const outcome = this.applyHit(entity, target, spec, def, mods, 0, hitIdx, zone.facing);
+        if (outcome.missed || outcome.skipped) continue;
+        zone.targetHits.set(target.id, { count: hitIdx + 1, lastTick: zone.elapsedTicks });
+      }
+    } finally {
+      profile.activeMarkScale = prevScale;
+    }
+  }
+
+  private resolvePulseZoneHit(entity: CombatEntity, profile: AsuraProfile, zone: AsuraPulseZone, pulseIdx: number): void {
+    const def = this.skills.get(zone.skillId);
+    if (!def) return;
+    const base = asuraBaseSkillId(zone.skillId);
+    const spec = this.buildPulseHitSpec(def, zone, pulseIdx);
+
+    if (base === AS.xieguangBodong) {
       this.pushFx(profile, {
         kind: 'zhare_pulse',
         x: zone.originX,
@@ -1261,14 +1506,16 @@ export class AsuraCombatWorld extends CombatWorld {
     entity.skills?.startCooldown(AS.antian, def.cooldownTicks);
     this.spawnPulseZone(profile, entity, {
       skillId: AS.antian,
+      mode: 'delayed',
       originX: entity.pos.x,
       originY: entity.pos.y,
       reach: ASURA_NUMBERS.antian.finisherRadius * 2,
       depth: 520,
       radius: ASURA_NUMBERS.antian.finisherRadius,
       depthRatio: 1,
-      totalPulses: 5, // 4 段满屏蓝瞳激光 + 1 段终结爆裂
+      totalPulses: ASURA_NUMBERS.antian.finisherScheduleTicks.length, // 4 段满屏魔眼压制/碎屏 + 第 80 tick (1333ms) 崩爆终结
       intervalTicks: ASURA_NUMBERS.antian.finisherIntervalTicks,
+      scheduleTicks: ASURA_NUMBERS.antian.finisherScheduleTicks,
       centered: true,
     });
     this.pushFx(profile, {

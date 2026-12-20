@@ -192,6 +192,16 @@ describe('幻影剑舞', () => {
     expect(blunt.length).toBe(1);
     expect(blunt[0]?.damage).toBe(pct(720));
   });
+
+  it('末斩 3 重满月剑气浪波前真实命中前方 260px 远端目标（不改变贴脸 20 斩基线）', () => {
+    const rig = makeRig({ slots: slotsWith('sm_jianwu') });
+    const farMob = spawnDummy(rig.world, rig.hero.pos.x + 260);
+    const hits = collect<HitEvent>(rig.events, 'combat:hit');
+    rig.world.tryCast(rig.hero.id, 6);
+    drive(rig.world, rig.hero, 160);
+    const farHits = hits.filter((h) => h.targetId === farMob.id);
+    expect(farHits.length).toBe(3);
+  });
 });
 
 describe('极限境界 · 剑舞影子 / 后跳斩剑气', () => {

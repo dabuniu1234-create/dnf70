@@ -72,7 +72,10 @@ export interface AsuraBudongState {
   capturedAngles: Map<number, number>;
 }
 
-/** 脱手波浪 / 区域脉冲事件（大小冰刃、大小爆炎、修罗邪光斩、扎热、天雷波动剑、二觉） */
+/** 脱手波浪 / 区域脉冲物理碰撞模式（确保判定与视觉波前/爆点 1:1 严密同步，杜绝抢跑出伤或提前冰冻） */
+export type AsuraZoneMode = 'instant' | 'wavefront' | 'moving_box' | 'delayed';
+
+/** 脱手波浪 / 区域脉冲事件（地裂、大小冰刃、大小爆炎、修罗邪光斩、扎热、天雷波动剑、降魔杵、一觉、二觉） */
 export interface AsuraPulseZone {
   readonly id: number;
   readonly ownerId: number;
@@ -88,6 +91,25 @@ export interface AsuraPulseZone {
   readonly depthRatio?: number;
   /** 满蓄/柔化修罗邪光斩标记 */
   readonly fullCharged?: boolean;
+  /** 物理同步模式：instant 瞬时领域 | wavefront 推进波前 | moving_box 移动实体窗口 | delayed 精确时刻表爆破 */
+  readonly mode: AsuraZoneMode;
+  /** wavefront / moving_box：从 originX 推满 reach 的总 tick 数（与视觉动画同源） */
+  readonly travelTicks?: number;
+  /** wavefront：波前推至终点后的留存 tick（保证远端怪吃满多段） */
+  readonly lingerTicks?: number;
+  /** wavefront：波前有效活性带宽度（px） */
+  readonly waveBand?: number;
+  /** moving_box：移动实体碰撞半宽（px）与起点偏移（px） */
+  readonly boxHalfW?: number;
+  readonly startOffset?: number;
+  /** wavefront：是否为前宽后窄扇形（地裂·波动剑专用） */
+  readonly fanShape?: boolean;
+  /** wavefront / moving_box：单目标多段命中最小间隔 tick */
+  readonly perTargetIntervalTicks?: number;
+  /** delayed：每段伤害精确触发的 elapsedTicks 时刻表（严格对齐视觉触地/引爆毫秒帧） */
+  readonly scheduleTicks?: readonly number[];
+  /** wavefront / moving_box：按目标独立追踪命中次数与上次受击 tick */
+  readonly targetHits: Map<number, { count: number; lastTick: number }>;
   elapsedTicks: number;
   pulsesDone: number;
   counter: number;

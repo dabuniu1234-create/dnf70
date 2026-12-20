@@ -124,7 +124,9 @@ describe('极·神剑术（流星落）', () => {
     expect(Math.abs(hits[0]!.damage - hits[1]!.damage - jump)).toBeLessThanOrEqual(1);
     expect(Math.abs(hits[41]!.damage - hits[1]!.damage - fall)).toBeLessThanOrEqual(1);
     expect(hits[1]!.damage).toBe(Math.round((25 * BOSS_HP_SCALE / 100) * presetPanelAtk())); // 中间段只有 25%（文档值）
-    // 末段下坠浮空：卡在第 42 段命中当拍（约 0.6s 后落地转倒地）
+    // 末段下坠浮空：卡在第 42 段命中当拍时人物已精准落地 z=0（杜绝人在高空砸地伤抢跑）
+    expect(rig.hero.pos.z).toBe(0);
+    expect(rig.hero.onGround).toBe(true);
     expect(hits[41]?.targetState).toBe('airborne');
     expect(dummy.state).toBe('airborne');
     drive(rig.world, rig.hero, 200);

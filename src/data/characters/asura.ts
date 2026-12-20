@@ -127,7 +127,20 @@ export const ASURA_NUMBERS = Object.freeze({
     boltFlat: 2.2,
     boltRadius: 72,
   },
-  /** 修罗邪光斩：按住 0.5s (30 tick) 满蓄；柔化触发自地裂/大小冰刃/大小爆炎 */
+  /** 地裂·波动剑：短 CD 无霸体起手，前方 2.5×1.5 身位扇形波动剑气，命中击倒或击退 1 个身位 */
+  dilie: {
+    reach: 155, // ≈ 2.5 个人物身位 (2.5 × 60 = 150)
+    depth: 95, // ≈ 1.5 个人物身位 (1.5 × 60 = 90)
+    knockback: ASURA_BODY_STEP, // 60px = 1 个身位
+    knockdownTicks: 42,
+    launchHeight: 16,
+    travelTicks: 14, // ~233ms 扇形波前推出
+    lingerTicks: 10,
+    hits: 2,
+    hitIntervalTicks: 4,
+    hitFlat: 6.3026, // 2 段合 ~100
+  },
+  /** 修罗邪光斩：取消蓄力直接满大小发射（X 0.8 屏 / Y 全覆盖 / 0.5× 慢推）；柔化触发自地裂/大小冰刃/大小爆炎 */
   xieguang: {
     chargeFullTicks: 30,
     unChargedReach: 340,
@@ -137,28 +150,43 @@ export const ASURA_NUMBERS = Object.freeze({
     fullDepth: ASURA_FULL_Y_DEPTH, // 460
     unChargedHits: 3,
     fullHits: 5,
-    unChargedIntervalTicks: 8, // 速度降至 0.5×
-    fullIntervalTicks: 20, // 速度降至 0.5×，5 段跨越 ~1.67s 慢推压迫感
+    unChargedIntervalTicks: 8,
+    fullIntervalTicks: 20,
+    /** 移动碰撞窗与视觉 1840ms 慢推 1:1 同步 */
+    fullTravelTicks: 110, // 1833ms
+    boxHalfW: 115,
+    perTargetIntervalTicks: 6,
     unChargedHitFlat: 5.8824, // 3段合 ~140
     fullHitFlat: 6.3026, // 5段合 ~250
     softCancelSources: [AS.dilie, AS.bingren, AS.jibing, AS.baoyan, AS.jiyan] as readonly string[],
   },
-  /** 大小冰刃：小冰长 3/4 屏 (720px) 无缝渐进；大冰保持 0.8 屏 (768px) */
+  /** 大小冰刃：小冰长 3/4 屏 (720px) 无缝渐进（1.25s 波前推进）；大冰保持 0.8 屏 (768px) */
   ice: {
-    length: Math.round(ASURA_SCREEN_W * 0.8), // 768（大冰与一觉穿爪）
+    length: Math.round(ASURA_SCREEN_W * 0.8), // 768（大冰与一觉闪击）
     smallLength: Math.round(ASURA_SCREEN_W * 0.75), // 720（小冰：从人物到结束正好屏幕 3/4）
     smallDepth: 112,
     bigDepth: 176,
+    smallTravelTicks: 75, // 1.25s 逐根推进（24 根 × 52ms）
+    smallLingerTicks: 34, // 冰柱留存窗口确保末端怪吃满 5 段
+    smallPerTargetInterval: 6,
+    bigTravelTicks: 24, // 400ms 楔形推进
+    bigLingerTicks: 30,
+    bigPerTargetInterval: 4,
     smallHits: 5,
     smallHitFlat: 4.5378, // 5段合 ~180
     bigHits: 7,
     bigHitFlat: 5.2221, // 7段合 ~290
   },
-  /** 大小爆炎：技能长度 0.5 个屏幕 (480px) */
+  /** 大小爆炎：技能长度 0.5 个屏幕 (480px)；小火 600ms 推进对齐端游原版 GIF，大火三幕核爆对齐 1637133373 GIF */
   fire: {
     length: Math.round(ASURA_SCREEN_W * 0.5), // 480
     smallDepth: 120,
     bigDepth: 184,
+    smallTravelTicks: 36, // 600ms 推进（对标 1747964848336.jpg 原版 780ms→1380ms）
+    smallLingerTicks: 34,
+    smallPerTargetInterval: 8,
+    /** 大火三幕时刻表：第 6 帧挥斩 → 18..74 帧焦黑熔岩裂地 5 段灼烧 → 第 88 帧 (1467ms) 通天火柱核爆！ */
+    bigScheduleTicks: [6, 18, 32, 46, 60, 74, 88] as readonly number[],
     vsFreezeBonusPct: 20,
     smallHits: 3,
     smallHitFlat: 8.4034, // 3段合 ~200
@@ -220,8 +248,10 @@ export const ASURA_NUMBERS = Object.freeze({
     reach: Math.round(ASURA_SCREEN_W * 0.8), // 768 (+60%)
     depth: ASURA_FULL_Y_DEPTH, // 460
     offset: 320,
-    ticks: 54, // 0.9~1.0s 演出节奏：3 段螺旋丸蓄能连电 + 1 段 4 球同时核爆
+    ticks: 54,
     intervalTicks: 16,
+    /** 3 段螺旋丸充能连电 + 第 41 tick (683ms) 精准对齐 4 球同时核爆 */
+    scheduleTicks: [12, 24, 34, 41] as readonly number[],
     chainHits: 3,
     chainFlat: 10.0,
     nukeFlat: 43.0, // 3 段连电 + 终结核爆（含自身触发感电 +8%）精准 ~620 (6.20% Boss 血)
@@ -236,10 +266,12 @@ export const ASURA_NUMBERS = Object.freeze({
     slamOffset: ASURA_BODY_STEP * 4, // 240
     slamRadius: 210,
     slamDepthRatio: 0.72,
+    /** 第 14 tick (233ms) 精准对齐降魔杵触地砸击，第 19 tick (317ms) 对齐炽金雷暴大爆炸 */
+    slamScheduleTicks: [14, 19] as readonly number[],
     slamImpactFlat: 13.597,
     slamExplodeFlat: 28.0, // 合计 41.597 → 精准 330
   },
-  /** 暗天波动眼（一觉）：30s 变身 + 二次按键放慢演出（14 只红眼怒睁 → 原版全屏裂屏 → 碎屏爆炸） */
+  /** 暗天波动眼（一觉）：30s 变身 + 二次按键三幕演出（满屏怒睁 → 750ms 真实裂镜碎屏 → 1320ms 碎屏崩飞核爆） */
   antian: {
     durationTicks: 30 * S,
     finisherMinDelayTicks: 15,
@@ -247,18 +279,22 @@ export const ASURA_NUMBERS = Object.freeze({
     openFlat: 7.4202,
     finisherRadius: 620,
     finisherTicks: 84,
-    finisherIntervalTicks: 18, // 4 段满屏魔眼压制 + 第 5 段裂屏崩爆终结（总伤不变 = 400）
+    finisherIntervalTicks: 18,
+    /** 4 段开眼压制/碎屏震颤 + 第 80 tick (1333ms) 精准对齐碎屏崩飞大核爆 */
+    finisherScheduleTicks: [12, 28, 46, 62, 80] as readonly number[],
     finisherBeamFlat: 5.5, // 4×5.5 = 22.0
-    finisherBurstFlat: 19.2, // 配合 2s 放慢演出期 DOT 精准对齐总套 4,000 定标区间
+    finisherBurstFlat: 15.5, // 配合全套完整 3 段普攻与演化期 DOT 精准对齐总套 4,000 定标区间
     eyeVariantBonusPct: 28,
   },
-  /** 雷神降世·裁决（二觉，脱手 5.0 秒水墨骨骼完整演出：2.1s 张臂聚怪 → 1.25s 高举抱拳蓄力 → 砸地大爆炸） */
+  /** 雷神降世·裁决（二觉，脱手 5.0 秒水墨骨骼完整演出：2.1s 张臂聚怪 → 1.25s 高举抱拳蓄力 → 3.56s 砸地大爆炸） */
   leishenSkill: {
     offset: 180,
     radius: 360,
     depthRatio: 0.8,
     ticks: 270,
-    intervalTicks: 45, // 4 段聚怪落雷 + 1 段抱拳重砸 + 1 段全屏裁决（总伤害不变 = 460）
+    intervalTicks: 45,
+    /** 4 段聚怪落雷 + 第 212 tick (3533ms) 双拳触地重砸 + 第 224 tick (3733ms) 裁决全屏光束引爆 */
+    scheduleTicks: [42, 72, 102, 132, 212, 224] as readonly number[],
     boltFlat: 5.2, // 4×5.2 = 20.8
     slamFlat: 14.2,
     verdictFlat: 22.9836, // 20.8 + 14.2 + 22.9836 = 57.9836 → 精准 460
@@ -474,7 +510,7 @@ export const ASURA_SKILLS: readonly SkillDef[] = [
     name: '波动斩·一式',
     type: 'melee',
     scaleWithAspd: true,
-    frame: { startup: 4, active: 3, recovery: 8, cancelFrom: 6, cancelInto: ['attack', 'skill', 'jump'] },
+    frame: { startup: 4, active: 3, recovery: 12, cancelFrom: 4, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
     dash: { distance: 12, frames: 4 },
@@ -489,7 +525,7 @@ export const ASURA_SKILLS: readonly SkillDef[] = [
     name: '波动斩·二式',
     type: 'melee',
     scaleWithAspd: true,
-    frame: { startup: 4, active: 3, recovery: 9, cancelFrom: 6, cancelInto: ['attack', 'skill', 'jump'] },
+    frame: { startup: 4, active: 3, recovery: 12, cancelFrom: 4, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 0,
     mpCost: 0,
     dash: { distance: 12, frames: 4 },
@@ -550,7 +586,7 @@ export const ASURA_SKILLS: readonly SkillDef[] = [
   },
 
   // —— 下排快捷栏 A S D F G H ——
-  // A: 地裂·波动剑（3s，不叠刻印，2 段合 ~100 伤害 = 1.00%）
+  // A: 地裂·波动剑（3s 无霸体短 CD 起手，不叠刻印，X 2.5 身位 155px / Y 1.5 身位 95px 扇形，击倒或击退 1 身位，2 段合 ~100 伤害）
   {
     id: AS.dilie,
     name: '地裂·波动剑',
@@ -558,9 +594,20 @@ export const ASURA_SKILLS: readonly SkillDef[] = [
     frame: { startup: 5, active: 4, recovery: 11, hits: 2, hitInterval: 4, cancelFrom: 10, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 3 * S,
     mpCost: 18,
-    hit: { damageFlat: 6.3026, damageType: 'fixed', fixedScale: 'int', element: 'light', hitstopTicks: 2, hitstunTicks: 18, knockbackDistance: 46, launchHeight: 36, debuffId: AS_BUFF.shock },
-    range: { reach: 260, depth: 112, z0: 0, z1: 80 },
-    source: '地裂·波动剑（CD 3s，不叠刻印，可柔化瞬发修罗邪光斩；一觉变身变「光翼」）',
+    hit: {
+      damageFlat: ASURA_NUMBERS.dilie.hitFlat,
+      damageType: 'fixed',
+      fixedScale: 'int',
+      element: 'light',
+      hitstopTicks: 3,
+      hitstunTicks: 20,
+      knockbackDistance: ASURA_NUMBERS.dilie.knockback,
+      launchHeight: ASURA_NUMBERS.dilie.launchHeight,
+      knockdownTicks: ASURA_NUMBERS.dilie.knockdownTicks,
+      debuffId: AS_BUFF.shock,
+    },
+    range: { reach: ASURA_NUMBERS.dilie.reach, depth: ASURA_NUMBERS.dilie.depth, z0: 0, z1: 80 },
+    source: '地裂·波动剑（CD 3s 无霸体起手，前方 2.5×1.5 身位扇形波动剑气，命中击倒或击退 1 身位，不叠刻印，可柔化邪光斩；一觉变「光翼」）',
   },
   // D: 冰刃·波动剑（小冰刃，5s，+1 印，长 0.8 屏 = 768px，冰+光，5 段合 ~180 伤害 = 1.80%）
   {
@@ -744,25 +791,25 @@ export const ASURA_SKILLS: readonly SkillDef[] = [
   },
   {
     id: AS.bingrenEye,
-    name: '波动眼·穿爪',
+    name: '波动眼·闪击',
     type: 'area',
     frame: { startup: 5, active: 4, recovery: 10, cancelFrom: 9, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 4 * S,
     mpCost: 32,
     hit: { damageFlat: 6.2, damageType: 'fixed', fixedScale: 'int', elements: ['ice', 'light'], hitstopTicks: 2, hitstunTicks: 20, knockbackDistance: 12, debuffId: AS_BUFF.freeze },
     range: { reach: ASURA_NUMBERS.ice.length, depth: 148, z0: 0, z1: 180 },
-    source: '暗天波动眼变身期冰刃演变：破地冲天连环猩红穿爪突刺',
+    source: '暗天波动眼变身期冰刃演变：破土连环冲天刺出 4 道纯白电光锯齿闪击光刃柱',
   },
   {
     id: AS.baoyanEye,
-    name: '波动眼·闪枪',
+    name: '波动眼·刺枪',
     type: 'area',
     frame: { startup: 5, active: 4, recovery: 10, cancelFrom: 9, cancelInto: ['attack', 'skill', 'jump'] },
     cooldownTicks: 5 * S,
     mpCost: 40,
     hit: { damageFlat: 10.8, damageType: 'fixed', fixedScale: 'int', elements: ['fire', 'light'], hitstopTicks: 3, hitstunTicks: 20, knockbackDistance: 24, launchHeight: 36, debuffId: AS_BUFF.burn },
     range: { reach: ASURA_NUMBERS.fire.length, depth: 148, z0: 0, z1: 140 },
-    source: '暗天波动眼变身期爆炎演变：极速贯穿连射猩红闪枪魔矛',
+    source: '暗天波动眼变身期爆炎演变：极速贯穿齐射 5 根纯白电光神兵刺枪',
   },
 
   // —— 页外兼容技能（保留注册表以完整兼容黑山 9 / 虚空 6，并可在 K 技能窗口拖入快捷栏） ——

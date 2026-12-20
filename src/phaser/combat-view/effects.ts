@@ -12,7 +12,7 @@ import { drawVillageShot, villageImpact } from './village-fx';
 import type { SimEventBus, SimEvents } from '../../sim/events';
 import type { CombatWorld } from '../../sim/combat/combat';
 import { SLOT_KEYS } from '../../sim/combat/skills';
-import { baseSkillId, combatFxKey, smFxKey } from '../assets';
+import { baseSkillId, combatFxKey, smFxKey, smHdFxKey } from '../assets';
 import { SM } from '../../sim/skills/swordmaster/common';
 import type { SwordmasterCombatWorld } from '../../sim/skills/swordmaster/world';
 import type { BerserkerCombatWorld } from '../../sim/skills/berserker/world';
@@ -72,6 +72,8 @@ export class CombatEffects {
   private lastBurstAt = 0;
   private readonly lastBleedLabelAt = new Map<number, number>();
   private readonly lastCalloutAt = new Map<'counter' | 'back', number>();
+  /** 75 级破空斩 / 80 级瞬斩按受击目标统计多段命中序（与伤害跳数 1:1 严格对齐，替换怪物身上圆光球为棱形多段爆炸） */
+  private readonly diamondHitSeq = new Map<string, { count: number; lastAt: number }>();
   private readonly activeCallouts: CalloutEntry[] = [];
   private readonly transientFx = new Set<Phaser.GameObjects.GameObject>();
   private readonly lib: FxTextureLibrary;
@@ -96,16 +98,28 @@ export class CombatEffects {
     this.unsub.push(
       events.on('combat:hit', (hit) => {
         const skillId = hit.skillId ?? undefined;
-        const isBz = Boolean(skillId && baseSkillId(skillId).startsWith('bz_'));
-        const isAs = Boolean(skillId && baseSkillId(skillId).startsWith('as_'));
+        const base = skillId ? baseSkillId(skillId) : '';
+        const isBz = Boolean(base.startsWith('bz_'));
+        const isAs = Boolean(base.startsWith('as_'));
+        const isDiamondSkill = base === 'sm_shenkong' || base === 'sm_shunzhan';
         const heavy = hit.crit || (isBz && shakeTierForBerserkerSkill(skillId) >= 3);
         hooks.onHit(hit.targetId, heavy);
         this.damageText(hit);
+        if (hit.counter) this.pushSideCallout('counter');
+        else if (hit.backAttack) this.pushSideCallout('back');
+        if (isDiamondSkill) {
+          // 破空斩 / 瞬斩：删除怪物身上原有圆光球爆炸，改由每跳伤害 1:1 在受击怪物中心爆发棱形多段交叉斩爆！
+          const now = this.scene.time?.now ?? 0;
+          const seqKey = `${hit.targetId}:${base}`;
+          const prev = this.diamondHitSeq.get(seqKey);
+          const count = prev && now - prev.lastAt < 1350 && prev.count < 30 ? prev.count + 1 : 1;
+          this.diamondHitSeq.set(seqKey, { count, lastAt: now });
+          this.swordFx.playDiamondHitBurst(base, hit.x, hit.y, hit.z, hit.crit, count, count >= 30);
+          return;
+        }
         if (heavy) {
           this.playRadiantBurst(hit.x, hit.y, hit.z, hit.crit, isBz);
         }
-        if (hit.counter) this.pushSideCallout('counter');
-        else if (hit.backAttack) this.pushSideCallout('back');
         const facing: 1 | -1 = hit.attackerId <= hit.targetId ? 1 : -1;
         if (isBz) {
           this.berserkerFx.playBloodHit(hit.x, hit.y, hit.z, facing, hit.crit, skillId);
@@ -178,14 +192,17 @@ export class CombatEffects {
                 ? combatFxKey('crossx')
                 : '';
         const dbKey = wpnKey;
-        const useSmWave = isBigDabadao && this.scene.textures.exists(smFxKey('jianwu_wave'));
+        const useSmWave = isBigDabadao && this.scene.textures.exists(smHdFxKey('sm_jianwu_wave'));
+        const useSmBasicQi = base.startsWith('sm_basic_') && this.scene.textures.exists(smHdFxKey('sm_slash_arc_light'));
         const key = useSmWave
-          ? smFxKey('jianwu_wave')
-          : dbKey && this.scene.textures.exists(dbKey)
-            ? dbKey
-            : isBigDabadao
-              ? this.lib.crescent(96, 112, true, c)
-              : this.lib.crescent(52, 60, true, c);
+          ? smHdFxKey('sm_jianwu_wave')
+          : useSmBasicQi
+            ? smHdFxKey('sm_slash_arc_light')
+            : dbKey && this.scene.textures.exists(dbKey)
+              ? dbKey
+              : isBigDabadao
+                ? this.lib.crescent(96, 112, true, c)
+                : this.lib.crescent(52, 60, true, c);
         const img = this.scene.add
           .image(spawn.x, this.groundY() + spawn.y - spawn.z - 28, key)
           .setOrigin(0.5, 0.5)
@@ -193,7 +210,9 @@ export class CombatEffects {
           .setDepth(Math.round(spawn.y) + 0.9)
           .setBlendMode(Phaser.BlendModes.ADD);
         if (useSmWave) {
-          img.setScale(0.95, 0.85);
+          img.setScale(0.62, 0.58);
+        } else if (useSmBasicQi) {
+          img.setScale(0.28, 0.24);
         } else if (base === 'wpn_proc_guangyan' && this.scene.textures.exists(dbKey)) {
           img.setScale(0.42).setTint(0xffdf7a);
         } else if (base === 'wpn_proc_juguang' && this.scene.textures.exists(dbKey)) {
@@ -249,8 +268,17 @@ export class CombatEffects {
     this.unsub.push(
       events.on('area:spawn', (spawn) => {
         const base = baseSkillId(spawn.skillId);
-        // 破空拔刀斩、75 级破空斩护石、狂战士与阿修罗全技能均使用专属 GPU 预热编排，不叠加通用 CPU 法阵（杜绝首次施放卡顿与像素白圈）
-        if (base === 'sm_dabadao' || base === 'sm_shenkong' || base.startsWith('bz_') || base.startsWith('as_')) return;
+        // 剑魂（大拔刀/破空斩/暴风式/流星落）、狂战士与阿修罗均使用专属高清 2.5D 旋转大阵，不叠加通用像素白圈
+        if (
+          base === 'sm_dabadao' ||
+          base === 'sm_shenkong' ||
+          base === 'sm_baofeng' ||
+          base === 'sm_liuxing' ||
+          base.startsWith('bz_') ||
+          base.startsWith('as_')
+        ) {
+          return;
+        }
         const isBz = base.startsWith('bz_');
         const palette = isBz
           ? FX_PALETTES.berserker
@@ -425,6 +453,7 @@ export class CombatEffects {
             cast.def.range?.reach ?? 64,
             menglongFinal,
             tripleStage,
+            cast.hits,
           );
         }
       }

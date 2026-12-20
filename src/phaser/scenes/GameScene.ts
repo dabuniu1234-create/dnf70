@@ -665,7 +665,7 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       } else if (attackPressed) {
         if (frame.moveX !== 0 && !curCast) this.hero.facing = frame.moveX;
         this.world.tryCast(this.hero.id, 0);
-      } else if (inDungeon && frame.held.has('attack')) {
+      } else if (panelClosed && frame.held.has('attack')) {
         const readyToStart = canAct(this.hero) && !curCast;
         const readyToChain = !!curCast && curCast.slot === 0 && canCancelAt(curCast.def.frame, curCast.frame, 'attack');
         if (readyToStart || readyToChain) {

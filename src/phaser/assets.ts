@@ -76,6 +76,17 @@ export const ASURA_HD_FX_NAMES = [
   'as_antian_spear',
   'as_antian_wheel_red',
   'as_screen_shatter',
+  // Round-2 黄金标杆 1:1 精绘资产（地裂扇形 / 大火三幕 / 一觉光翼闪击刺枪滚轮 / 真实全屏碎镜与崩飞玻璃）
+  'as_dilie_fan',
+  'as_jiyan_fissure',
+  'as_jiyan_eruption',
+  'as_jiyan_crater',
+  'as_antian_wing_hd',
+  'as_antian_shanji',
+  'as_antian_spear_hd',
+  'as_antian_wheel_hd',
+  'as_shatter_glass',
+  'as_shatter_shards',
 ] as const;
 
 export type AsuraHdFxName = (typeof ASURA_HD_FX_NAMES)[number];
@@ -303,11 +314,18 @@ function castFrameFor(entity: CombatEntity, cast: CastPose | undefined, stateTic
     return seq[Math.floor(f / 5) % seq.length]!;
   }
 
-  // 破军升龙击 / 破军斩龙击：起手蓄力 → 前段肩撞突刺 → 后段升龙上挑
-  if (id === 'sm_pojun' || id === 'sm_zhanlong') {
+  // 破军升龙击：全前冲期（0..12 帧）收刀在后、左肩前顶固定霸体硬朗前冲 → 冲至最大距离（13..20 帧）挥剑向 2 点钟方向帅气上挑重斩 → 收刀
+  if (id === 'sm_pojun') {
+    if (f < 13) return FRAMES.move[0]!;
+    if (f <= 20) return FRAMES.slashBack;
+    return FRAMES.recovery;
+  }
+
+  // 破军斩龙击：起手蓄力 → 前段肩撞突刺 → 后段升龙上挑
+  if (id === 'sm_zhanlong') {
     if (cast.phase === 'startup') return FRAMES.windup;
     if (cast.phase === 'recovery' || cast.phase === 'done') return FRAMES.recovery;
-    return f >= 14 ? FRAMES.uppercut : FRAMES.thrust;
+    return f >= 37 ? FRAMES.slashBack : FRAMES.thrust;
   }
 
   // 猛龙断空斩：前段化身苍蓝巨龙高速来回前窜 → 末段昂首升龙上挑
@@ -342,12 +360,13 @@ function castFrameFor(entity: CombatEntity, cast: CastPose | undefined, stateTic
     return FRAMES.thrust;
   }
 
-  // 一觉暴风式：起手举剑立 16 把神剑阵（0..38）→ 中段剑阵折线高速乱舞（38..154）→ 末段聚剑破天上挑终结
+  // 一觉暴风式：起手举剑立 16 把神剑阵（0..35）→ 腾空逐把取剑高速穿梭连斩（36..156）→ 末段聚巨剑从天劈爆（157..165）
   if (id === 'sm_baofeng') {
-    if (f < 38) return FRAMES.cast;
-    if (f >= 154) return FRAMES.uppercut;
+    if (f < 36) return FRAMES.cast;
+    if (f >= 157 && f <= 164) return FRAMES.uppercut;
+    if (f >= 165) return FRAMES.drawSlash;
     const seq = [FRAMES.slashFore, FRAMES.slashBack, FRAMES.drawSlash];
-    return seq[Math.floor(f / 5) % seq.length]!;
+    return seq[Math.floor((f - 36) / 4) % seq.length]!;
   }
 
   // 75 级破空斩（护石脱手版）：极速蓄势（0..11）→ 三残像齐斩出鞘（12..19）→ 潇洒脱手收刀
@@ -871,6 +890,47 @@ export function smFxKey(name: SwordmasterFxName): string {
 
 export function smFxPath(name: SwordmasterFxName): string {
   return `./assets/fx/swordmaster/${name}.webp`;
+}
+
+/** 剑魂黄金标杆 1:1 高清透明 PNG 特效贴图清单（public/assets/fx/sm_*.png） */
+export const SWORDMASTER_HD_FX_NAMES = [
+  'sm_baofeng_ring',
+  'sm_sacred_sword_ice',
+  'sm_sacred_sword_gold',
+  'sm_baofeng_finisher_sword',
+  'sm_jianwu_wave',
+  'sm_slash_crack_boom',
+  'sm_meteor_ring',
+  'sm_meteor_flame_pillar',
+  'sm_meteor_impact_boom',
+  'sm_sky_halo',
+  'sm_wanjian_wing',
+  'sm_wanjian_moon',
+  'sm_badao_ring_hd',
+  'sm_dabadao_ring_hd',
+  'sm_menglong_dragon',
+  'sm_menglong_tornado',
+  'sm_tornado_base_ring',
+  'sm_wave_vortex',
+  'sm_slash_cross_burst',
+  'sm_rift_slash_tear',
+  'sm_rift_detonate',
+  'sm_shunzhan_flash_arc',
+  'sm_charge_shield',
+  'sm_slash_arc_light',
+  'sm_ghost_slash',
+  'sm_block_shield',
+  'sm_ground_shock_gold',
+] as const;
+
+export type SwordmasterHdFxName = (typeof SWORDMASTER_HD_FX_NAMES)[number];
+
+export function smHdFxKey(name: SwordmasterHdFxName): string {
+  return `smhd:${name}`;
+}
+
+export function smHdFxPath(name: SwordmasterHdFxName): string {
+  return `./assets/fx/${name}.png`;
 }
 
 /** 角色换装挂载配件 / 光环 / 宠物纹理清单 */

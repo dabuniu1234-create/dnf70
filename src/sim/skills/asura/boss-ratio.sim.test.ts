@@ -124,7 +124,7 @@ describe('阿修罗（天帝）Boss 10,000 血 40% 定标与核心机制', () =>
       world.tryCastSkillId(hero.id, AS.guiyin);
     }, 180, 280);
     const dmgZhare = measure(() => { world.tryCastSkillId(hero.id, AS.xieguangBodong); }, 210, 320);
-    const dmgJiyan = measure(() => { world.tryCastSkillId(hero.id, AS.jiyan); }, 100, 360);
+    const dmgJiyan = measure(() => { world.tryCastSkillId(hero.id, AS.jiyan); }, 120, 360);
     const dmgBudong = measure(() => { world.tryCastSkillId(hero.id, AS.budong); }, 200, 320);
     const dmgTianlei = measure(() => { world.tryCastSkillId(hero.id, AS.tianleiBodong); }, 90, 460);
     const dmgJiangmo = measure(() => { world.tryCastSkillId(hero.id, AS.tianleiJiangmo); }, 60, 440);
@@ -193,17 +193,94 @@ describe('阿修罗（天帝）Boss 10,000 血 40% 定标与核心机制', () =>
     expect(currentMarksOf(hero)).toBe(0);
   });
 
-  it('绝对感知柔化：地裂/大小冰刃/大小爆炎期间按修罗邪光斩立即柔化瞬发满蓄气（X 0.8 屏 / Y 全覆盖 / 慢推）', () => {
+  it('绝对感知柔化：地裂/大小冰刃/大小爆炎期间按修罗邪光斩立即柔化瞬发满蓄气（X 0.8 屏 / Y 全覆盖 / 慢推波前同步）', () => {
     const { world, hero, boss } = setupWorld({ persistentBuffs: false, enemyX: 940, enemyY: 200 });
     hero.pos.x = 200;
     hero.pos.y = 10;
     world.tryCastSkillId(hero.id, AS.dilie);
     stepFrames(world, 3);
-    // 柔化瞬发 G（无需按住 0.5s 蓄力）
+    // 柔化瞬发 G（无需蓄力直接满大小发射）
     world.tryCastSkillId(hero.id, AS.xieguang);
-    stepFrames(world, 65);
-    // 740px 横向距离（< 0.8 屏 = 768px）且 Y 轴跨越整条走廊（10 → 200），全覆盖命中！
+    // 刚发射 20 帧时月牙尚未飞到 740px 远的怪物身上，绝不抢跑扣血！
+    stepFrames(world, 20);
+    expect(boss.hp).toBe(BOSS_HP);
+    // 月牙推进抵达后（总 130 帧），740px (< 0.8 屏 768px) 且 Y 轴跨越整条走廊全覆盖命中！
+    stepFrames(world, 110);
     expect(boss.hp).toBeLessThan(BOSS_HP);
+  });
+
+  it('地裂·波动剑 2.5×1.5 身位扇形范围、无霸体、非霸体怪倒地击退 1 身位、不可倒地霸体 Boss 击退 1 身位且无敌免疫', () => {
+    const dilieDef = SKILL_REGISTRY.get(AS.dilie)!;
+    expect(dilieDef.superArmorTicks).toBeUndefined();
+    expect(dilieDef.range?.reach).toBe(ASURA_NUMBERS.dilie.reach);
+    expect(dilieDef.range?.depth).toBe(ASURA_NUMBERS.dilie.depth);
+
+    // 1. 普通非霸体怪物：命中后击退约 1 个身位 (60px) 并进入倒地状态
+    const { world, hero, boss } = setupWorld({ persistentBuffs: false, enemyX: 290, enemyY: 100 });
+    hero.pos.x = 200;
+    const initX = boss.pos.x;
+    world.tryCastSkillId(hero.id, AS.dilie);
+    let sawDownOrAir = false;
+    for (let i = 0; i < 45; i++) {
+      world.step(DT);
+      if (boss.state === 'down' || boss.state === 'airborne') sawDownOrAir = true;
+    }
+    expect(boss.hp).toBeLessThan(BOSS_HP);
+    expect(sawDownOrAir).toBe(true);
+    expect(boss.pos.x - initX).toBeGreaterThanOrEqual(45);
+
+    // 2. 无法倒地的霸体 Boss（如哥布林王高格）：不强制倒地，但稳定被击退约 1 个身位
+    hero.skills?.clearCooldown(AS.dilie);
+    resetBoss(boss, 290, 100);
+    boss.superArmorBase = true;
+    boss.superArmor = true;
+    const bossStartX = boss.pos.x;
+    world.tryCastSkillId(hero.id, AS.dilie);
+    stepFrames(world, 40);
+    expect(boss.state).not.toBe('down');
+    expect(boss.pos.x - bossStartX).toBeGreaterThanOrEqual(45);
+
+    // 3. 超过 2.5 身位 (155px) 范围外的怪物不会被地裂打到
+    hero.skills?.clearCooldown(AS.dilie);
+    resetBoss(boss, 430, 100);
+    boss.superArmorBase = false;
+    boss.superArmor = false;
+    world.tryCastSkillId(hero.id, AS.dilie);
+    stepFrames(world, 40);
+    expect(boss.hp).toBe(BOSS_HP);
+  });
+
+  it('全技能判定与视觉波前/爆点 1:1 同步：小冰刃与小爆炎未推进碰到远端怪时绝不提前扣血或冰冻', () => {
+    // 小冰刃：怪物位于前方 460px（在 720px 射程内），前 30 帧冰柱尚未推到，必须 0 伤且未冰冻；推进抵达后才扣血并冰冻！
+    const { world, hero, boss } = setupWorld({ persistentBuffs: false, enemyX: 660, enemyY: 100 });
+    hero.pos.x = 200;
+    world.tryCastSkillId(hero.id, AS.bingren);
+    stepFrames(world, 25);
+    expect(boss.hp).toBe(BOSS_HP);
+    expect(boss.buffs.has(AS_BUFF.freeze)).toBe(false);
+    stepFrames(world, 95);
+    expect(boss.hp).toBeLessThan(BOSS_HP);
+    expect(boss.buffs.has(AS_BUFF.freeze)).toBe(true);
+
+    // 小爆炎：怪物位于前方 360px（在 480px 射程内），前 16 帧火浪尚未推到，必须 0 伤且未灼伤；推进抵达后才扣血并灼伤！
+    hero.skills?.clearCooldown(AS.baoyan);
+    resetBoss(boss, 560, 100);
+    world.tryCastSkillId(hero.id, AS.baoyan);
+    stepFrames(world, 16);
+    expect(boss.hp).toBe(BOSS_HP);
+    expect(boss.buffs.has(AS_BUFF.burn)).toBe(false);
+    stepFrames(world, 75);
+    expect(boss.hp).toBeLessThan(BOSS_HP);
+    expect(boss.buffs.has(AS_BUFF.burn)).toBe(true);
+
+    // 天雷·波动剑：前 10 帧（166ms）螺旋丸刚开始凝聚，绝不抢跑扣血；41 tick (683ms) 齐爆后完整出伤！
+    hero.skills?.clearCooldown(AS.tianleiBodong);
+    resetBoss(boss, 460, 100);
+    world.tryCastSkillId(hero.id, AS.tianleiBodong);
+    stepFrames(world, 10);
+    expect(boss.hp).toBe(BOSS_HP);
+    stepFrames(world, 60);
+    expect(BOSS_HP - boss.hp).toBeGreaterThanOrEqual(580);
   });
 
   it('核心范围验证：鬼印珠有印可放/每多1印+20%/1.5s打30段后爆炸、扎热固定怪物每0.5s受1次伤、不动原地爆、降魔并行', () => {

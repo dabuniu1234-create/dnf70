@@ -498,24 +498,37 @@ export class ActorSprite {
         baseId === 'bz_xuemo_shitian' ||
         baseId === 'bz_basic_3' ||
         baseId === 'bz_basic_4');
-    // 暴风式剑阵高速瞬移：角色本体在 16 把插地剑阵内折线瞬闪（42..154 帧，共 12 次大幅折线穿刺）
-    const isBaofengBlink = baseId === 'sm_baofeng' && f >= 42 && f <= 154;
-    const blinkStep = isBaofengBlink ? Math.floor((f - 42) / 9) : 0;
-    const blinkX = isBaofengBlink ? Math.cos(blinkStep * 1.9) * 124 : 0;
-    const blinkY = isBaofengBlink ? Math.sin(blinkStep * 2.3) * 32 : 0;
+    // 暴风式腾空取剑高速穿梭（36..156 帧，每 8 帧取 1 把外圈竖剑飞掠过阵心，共 16 次与外圈 16 剑逐把减少 1:1 同步）
+    const isBaofengBlink = baseId === 'sm_baofeng' && f >= 36 && f <= 156;
+    const baofengStep = isBaofengBlink ? Math.min(15, Math.floor((f - 36) / 8)) : 0;
+    const baofengSub = isBaofengBlink ? ((f - 36) % 8) / 7 : 0;
+    const swordIdx = (baofengStep * 5) % 16;
+    const swordAng = (swordIdx / 16) * Math.PI * 2;
+    const oppAng = swordAng + Math.PI * 0.92;
+    // 从当前所取外圈竖剑坐标腾空飞掠贯穿阵心到对侧
+    const blinkX = isBaofengBlink
+      ? Math.cos(swordAng) * 192 * (1 - baofengSub) + Math.cos(oppAng) * 138 * baofengSub
+      : 0;
+    const blinkY = isBaofengBlink
+      ? Math.sin(swordAng) * 68 * (1 - baofengSub) + Math.sin(oppAng) * 44 * baofengSub
+      : 0;
 
     const isBackstep = baseId.endsWith('_backstep');
-    // 突进前倾 + 全职业后跳空中后仰弧线 + 怪物高浮空受击后仰（强化大蹦拍地浮空 / 怒气顶浮打击感）
+    // 突进前倾 + 破军升龙击前冲固定硬朗倾角（冲至最大距离第 13 帧瞬间挺身向 2 点钟方向重斩）+ 后跳空中后仰弧线
     const lean =
-      baseId === 'sm_triple'
-        ? Math.max(0, Math.min(f / 8, 1, (44 - f) / 10))
-        : baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_xuemo_shitian'
-          ? 0.85
-          : baseId === 'bz_dabeng' && f >= 12 && f <= 20
-            ? 1.15
-            : isBackstep && f >= 1 && f <= 23
-              ? -1.05 * Math.sin((f / 23) * Math.PI)
-              : 0;
+      baseId === 'sm_pojun'
+        ? f < 13
+          ? 0.52
+          : 0
+        : baseId === 'sm_triple'
+          ? Math.max(0, Math.min(f / 8, 1, (44 - f) / 10))
+          : baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_xuemo_shitian'
+            ? 0.85
+            : baseId === 'bz_dabeng' && f >= 12 && f <= 20
+              ? 1.15
+              : isBackstep && f >= 1 && f <= 23
+                ? -1.05 * Math.sin((f / 23) * Math.PI)
+                : 0;
     const airborneTilt = entity.state === 'airborne' && entity.pos.z > 6 ? -entity.facing * Math.min(20, 6 + entity.pos.z * 0.14) : 0;
 
     // 受击高频水平抖动（顿帧重击肉感）
@@ -526,8 +539,13 @@ export class ActorSprite {
     }
 
     const visualXOffset = (isActiveThrust ? entity.facing * 4 : 0) + blinkX + shakeOffset;
-    // 狂战士大蹦（高弧跃起拍地）& 崩山击（前跃下砸）视觉抛物线；剑魂暴风式终结跃起
-    let visualZOffset = baseId === 'sm_baofeng' && f >= 155 && f <= 168 ? 58 : 0;
+    // 狂战士大蹦 / 崩山击抛物线；剑魂暴风式 36..156 帧腾空飞掠取剑（z=54..82px），157..164 帧高空聚巨剑（z→96px），165 帧砸落归地！
+    let visualZOffset = 0;
+    if (isBaofengBlink) {
+      visualZOffset = Math.round(54 + 28 * Math.sin(baofengSub * Math.PI));
+    } else if (baseId === 'sm_baofeng' && f >= 157 && f <= 164) {
+      visualZOffset = Math.round(96 * Math.sin(((f - 156) / 9) * Math.PI));
+    }
     if (baseId === 'bz_dabeng' && f >= 1 && f <= 14) {
       visualZOffset = Math.sin((f / 14) * Math.PI) * 80;
     } else if (baseId === 'bz_bengshan' && f >= 1 && f <= 10) {
@@ -578,9 +596,9 @@ export class ActorSprite {
         this.lastAfterimageTick = tickKey;
         this.spawnAfterimage(-22 * entity.facing, 0x162436, 0.58);
         this.spawnAfterimage(20 * entity.facing, 0x8be6ff, 0.5, Math.max(8, (this.currentSheetFrame + 1) % 15));
-      } else if (baseId === 'sm_baofeng' && f >= 42 && f <= 154 && tickKey % 3 === 0 && tickKey !== this.lastAfterimageTick) {
+      } else if (baseId === 'sm_baofeng' && f >= 36 && f <= 156 && tickKey % 2 === 0 && tickKey !== this.lastAfterimageTick) {
         this.lastAfterimageTick = tickKey;
-        this.spawnAfterimage(0, tickKey % 6 === 0 ? 0xe8f9ff : 0x6cd8ff, 0.54);
+        this.spawnAfterimage(0, tickKey % 4 === 0 ? 0xe8f9ff : 0x6cd8ff, 0.56);
       } else if (baseId === 'sm_menglong' && f >= 7 && f <= 54 && tickKey % 3 === 0 && tickKey !== this.lastAfterimageTick) {
         // 猛龙化身苍蓝剑气巨龙来回前窜：本体化作电光虚影 + 霜蓝龙影残像
         this.lastAfterimageTick = tickKey;

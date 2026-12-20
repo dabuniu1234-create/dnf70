@@ -6,14 +6,14 @@ import { itemIconFor } from '../data/icons';
 import { WEAPON_STEM_BY_TYPE } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
-  AURA_ART_IDS, ASURA_FRAME, ASURA_HD_FX_NAMES, ASURA_SHEET_KEY, ASURA_SHEET_PATH, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_HD_FX_NAMES, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES,
+  AURA_ART_IDS, ASURA_FRAME, ASURA_HD_FX_NAMES, ASURA_SHEET_KEY, ASURA_SHEET_PATH, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_HD_FX_NAMES, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES, SWORDMASTER_HD_FX_NAMES,
   HERO_IDLE_FRAME, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, GATE_BASE_KEY, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
   asHdFxKey, asHdFxPath, auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, bzHdFxKey, bzHdFxPath, combatFxKey, combatFxPath,
   hasHeroIdleArt, hasHeroMoveArt, hasHeroWalkArt, hasStageArt, heroIdleSheetKey, heroIdleSheetPath,
   heroMoveSheetKey, heroMoveSheetPath, heroWalkSheetKey, heroWalkSheetPath, npcSheetKey, npcSheetPath,
-  petFrameKey, petFramePath, smFxKey, smFxPath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
+  petFrameKey, petFramePath, smFxKey, smFxPath, smHdFxKey, smHdFxPath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
   weaponArtKey,
 } from './assets';
 
@@ -65,6 +65,9 @@ export function queueCombatFx(scene: Phaser.Scene): void {
   }
   for (const name of SWORDMASTER_FX_NAMES) {
     queueImage(scene, smFxKey(name), smFxPath(name));
+  }
+  for (const name of SWORDMASTER_HD_FX_NAMES) {
+    queueImage(scene, smHdFxKey(name), smHdFxPath(name));
   }
 }
 

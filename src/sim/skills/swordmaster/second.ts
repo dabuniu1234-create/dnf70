@@ -95,8 +95,8 @@ export const SM_LIUXING: SkillDef = {
   id: SM.liuxing,
   name: '极·神剑术（流星落）',
   type: 'area',
-  // 飞天悬停全程（0..145 帧）禁止被 X 普攻或连发打断掉落，第 146 帧落地瞬间立即开放无缝衔接其他攻击
-  frame: { startup: 12, active: 2, recovery: 138, cancelFrom: 146, cancelInto: ['attack', 'skill', 'jump'] },
+  // 飞天悬停全程（0..145 帧）禁止被 X 普攻或连发打断掉落，第 145 帧落地瞬间同步第 42 段下坠砸地大伤并开放无缝衔接
+  frame: { startup: 20, active: 2, recovery: 126, cancelFrom: 146, cancelInto: ['attack', 'skill', 'jump'] },
   cooldownTicks: sec(45),
   mpCost: 150,
   area: { radius: 340, ticks: LIUXING_SWORD_HITS * 3, hitInterval: 3, z0: 0, z1: 240, followCaster: true },

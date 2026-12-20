@@ -182,7 +182,7 @@ export class AsuraFxController {
 
     // 1. 普攻三段 / 三段斩：
     //    常态：高清炽金宽剑弧 + 冰青短波动弧；
-    //    一觉暗天波动眼期间：1/2 段为猩红暗天剑弧，第 3 段由规则层 antian_wheel 事件推出巨大高速旋转猩红「波动眼·转轮」！
+    //    一觉暗天波动眼期间（原视频雷神之息光属性美学）：1/2 段为纯白电光冰蓝斩弧，第 3 段由规则层 antian_wheel 推出高速旋转「波动眼·滚轮」！
     if (id.startsWith('as_basic_') || id === AS.triple) {
       const ang = id === AS.basic2 ? -20 : id === AS.basic3 ? 4 : 18;
       const sx = id === AS.basic3 ? 0.56 : 0.44;
@@ -192,7 +192,7 @@ export class AsuraFxController {
         angle: facing * ang,
         scaleX: sx,
         scaleY: sx * 0.9,
-        tint: inAntian ? 0xff3242 : undefined,
+        tint: inAntian ? 0x7ce8ff : undefined,
         blendAdd: true,
         dx: facing * 18,
         durationMs: 175,
@@ -200,10 +200,10 @@ export class AsuraFxController {
       this.spawnImg(this.hdKey('as_xieguang_crescent'), x + facing * 66, sy - 4, depth + 0.2, {
         flipX: facing === -1,
         angle: facing * (ang * 0.4),
-        scaleX: sx * 0.52,
-        scaleY: sx * 0.56,
-        tint: inAntian ? 0xff2c3e : undefined,
-        alpha: 0.78,
+        scaleX: sx * 0.54,
+        scaleY: sx * 0.58,
+        tint: inAntian ? 0xd8f8ff : undefined,
+        alpha: inAntian ? 0.92 : 0.78,
         blendAdd: true,
         dx: facing * 58,
         durationMs: 205,
@@ -211,66 +211,108 @@ export class AsuraFxController {
       return;
     }
 
-    // 2. 地裂·波动剑（A）：常态贴地火焰波浪；若处于一觉暗天波动眼期自动走「波动眼·光翼」双翼交叉斩！
+    // 2. 地裂·波动剑（A）：短 CD 起手，1:1 图标同款「贴地扇形锯齿金色波动剑气 + 外缘冰蓝电弧」as_dilie_fan（X 2.5 身位 155px / Y 1.5 身位 95px）
     if (id === AS.dilie && !this.antianActive) {
-      this.spawnImg(smFxKey('slash_gold_crescent'), x + facing * 34, sy + 2, depth + 0.15, {
+      this.spawnImg(smFxKey('slash_gold_crescent'), x + facing * 28, sy + 4, depth + 0.15, {
         flipX: facing === -1,
-        angle: facing * 30,
-        scaleX: 0.48,
-        scaleY: 0.48,
+        angle: facing * 34,
+        scaleX: 0.46,
+        scaleY: 0.46,
         blendAdd: true,
-        durationMs: 165,
+        durationMs: 170,
       });
-      this.spawnImg(this.hdKey('as_dilie_wave'), x + facing * 74, gy - 22, depth + 0.28, {
-        flipX: facing === -1,
-        scaleX: 0.56,
-        scaleY: 0.6,
-        targetScaleX: 0.86,
-        targetScaleY: 0.78,
-        alpha: 1,
-        blendAdd: true,
-        dx: facing * 215,
-        durationMs: 310,
-        ease: 'Quad.easeOut',
-      });
-      this.spawnImg(combatFxKey('spark'), x + facing * 110, gy - 18, depth + 0.35, {
-        scaleX: 0.72,
-        scaleY: 0.72,
-        targetScaleX: 1.12,
-        targetScaleY: 1.12,
-        tint: 0x7ce8ff,
-        blendAdd: true,
-        dx: facing * 72,
-        durationMs: 220,
-      });
+      // 主角资产：110ms 极速张开推满 2.5 身位扇面 → 满尺寸高潮定格 140ms 清晰可读 → 160ms 干脆淡出！
+      const fanKey = this.hdKey('as_dilie_fan');
+      if (this.scene.textures.exists(fanKey)) {
+        const fan = this.scene.add
+          .image(x + facing * 14, gy - 16, fanKey)
+          .setOrigin(facing === 1 ? 0.1 : 0.9, 0.54)
+          .setFlipX(facing === -1)
+          .setDepth(depth + 0.34)
+          .setScale(0.18, 0.22)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setAlpha(1);
+        this.transients.add(fan);
+        this.scene.tweens.add({
+          targets: fan,
+          x: x + facing * 26,
+          scaleX: 0.44,
+          scaleY: 0.38,
+          duration: 110,
+          ease: 'Cubic.easeOut',
+          onComplete: () => {
+            this.after(140, () => {
+              if (!fan.scene) return;
+              this.scene.tweens.add({
+                targets: fan,
+                x: fan.x + facing * 16,
+                scaleX: 0.48,
+                scaleY: 0.34,
+                alpha: 0,
+                duration: 160,
+                ease: 'Quad.easeOut',
+                onComplete: () => {
+                  this.transients.delete(fan);
+                  if (fan.scene) fan.destroy();
+                },
+              });
+            });
+          },
+        });
+      }
+      this.shake(110, 0.0022);
       return;
     }
 
-    // 3. 一觉变身「波动眼·光翼（地裂演变）」：高清猩红双翼交叉张开并向前高速横扫斩击！
+    // 3. 一觉变身「波动眼·光翼（地裂演变）」：原视频纯白极亮弧刃 + 高饱和电光冰蓝交叉双光翼 as_antian_wing_hd 高速横扫！
     if (id === AS.dilieEye || (id === AS.dilie && this.antianActive)) {
-      for (let i = 0; i < 2; i++) {
-        this.after(i * 75, () => {
-          this.spawnImg(this.hdKey('as_antian_wing'), x + facing * (64 + i * 52), sy - 8, depth + 0.38 + i * 0.05, {
-            flipX: facing === -1,
-            angle: facing * (i === 0 ? -10 : 12),
-            scaleX: 0.52,
-            scaleY: 0.48,
-            targetScaleX: 0.92,
-            targetScaleY: 0.86,
-            blendAdd: true,
-            dx: facing * (195 + i * 40),
-            durationMs: 290,
-            ease: 'Cubic.easeOut',
+      const wingKey = this.hdKey('as_antian_wing_hd');
+      if (this.scene.textures.exists(wingKey)) {
+        for (let i = 0; i < 2; i++) {
+          this.after(i * 75, () => {
+            const wing = this.scene.add
+              .image(x + facing * (46 + i * 32), sy - 8, wingKey)
+              .setFlipX(facing === -1)
+              .setAngle(facing * (i === 0 ? -7 : 9))
+              .setDepth(depth + 0.42 + i * 0.05)
+              .setScale(0.56, 0.52)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setAlpha(1);
+            this.transients.add(wing);
+            // 前 220ms 全亮高速横扫放大，随后 170ms 利落收束淡出，空中双翼清晰耀眼！
+            this.scene.tweens.add({
+              targets: wing,
+              x: wing.x + facing * (180 + i * 35),
+              scaleX: 0.94,
+              scaleY: 0.86,
+              duration: 220,
+              ease: 'Cubic.easeOut',
+              onComplete: () => {
+                if (!wing.scene) return;
+                this.scene.tweens.add({
+                  targets: wing,
+                  x: wing.x + facing * 45,
+                  alpha: 0,
+                  duration: 170,
+                  ease: 'Quad.easeOut',
+                  onComplete: () => {
+                    this.transients.delete(wing);
+                    if (wing.scene) wing.destroy();
+                  },
+                });
+              },
+            });
           });
-        });
+        }
       }
-      this.spawnImg(this.hdKey('as_baofa_ring'), x + facing * 48, gy + 2, depth + 0.15, {
-        scaleX: 0.36,
-        scaleY: 0.16,
-        targetScaleX: 0.78,
-        targetScaleY: 0.34,
+      this.spawnImg(this.hdKey('as_zhare_bind'), x + facing * 42, gy + 2, depth + 0.15, {
+        scaleX: 0.34,
+        scaleY: 0.15,
+        targetScaleX: 0.76,
+        targetScaleY: 0.32,
+        tint: 0x8ceeff,
         blendAdd: true,
-        durationMs: 250,
+        durationMs: 260,
       });
       return;
     }
@@ -280,16 +322,17 @@ export class AsuraFxController {
       return;
     }
 
-    // 5. 冰刃·波动剑（D，总长精准屏幕 3/4 = 720px）：整体缩小至原 1/3，加密为 26 根紧凑冰柱逐根破土无缝咬合推进（总推进 1.0s）！
+    // 5. 冰刃·波动剑（D，总长精准屏幕 3/4 = 720px）：1/3 紧凑无缝冰柱，24 根每 52ms 逐根破土（总推进 1.25s 与规则层 wavefront 1:1 严密同步！）
     if (id === AS.bingren && !this.antianActive) {
-      const count = 26;
-      const startOff = 36;
-      const span = ASURA_NUMBERS.ice.smallLength - startOff; // 684px，到 720px (3/4 屏) 止
-      const stepX = span / (count - 1); // ≈ 27.36px，小于单柱底宽 (~52px)，确保相邻冰柱紧密咬合零缝隙！
+      const count = 24;
+      const startOff = 34;
+      const span = ASURA_NUMBERS.ice.smallLength - startOff; // 686px，精准到 720px (3/4 屏) 止
+      const stepX = span / (count - 1); // ≈ 29.8px < 单柱底宽 (~52px)，紧密无缝咬合
+      const stepMs = Math.round((ASURA_NUMBERS.ice.smallTravelTicks * (1000 / 60)) / Math.max(1, count - 1)); // ≈ 54ms
       for (let i = 0; i < count; i++) {
-        this.after(i * 40, () => {
+        this.after(i * stepMs, () => {
           const px = x + facing * (startOff + i * stepX);
-          const sc = 0.145 + (i % 3) * 0.016; // 精确缩小为原 0.44~0.52 的 1/3！
+          const sc = 0.145 + (i % 3) * 0.016;
           if (i % 2 === 0) {
             this.spawnImg(combatFxKey('frost'), px, gy + 3, depth - 0.15, {
               scaleX: 0.28,
@@ -298,7 +341,7 @@ export class AsuraFxController {
               targetScaleY: 0.18,
               blendAdd: true,
               alpha: 0.68,
-              holdMs: 420,
+              holdMs: 460,
               durationMs: 420,
             });
           }
@@ -320,7 +363,7 @@ export class AsuraFxController {
               duration: 130,
               ease: 'Back.easeOut',
               onComplete: () => {
-                this.after(420, () => {
+                this.after(460, () => {
                   if (!spike.scene) return;
                   this.scene.tweens.add({
                     targets: spike,
@@ -422,46 +465,205 @@ export class AsuraFxController {
       return;
     }
 
-    // 6. 一觉变身「波动眼·穿爪（冰刃演变）」：沿 0.8 屏地面破土连环冲天刺出 6 组猩红暗黑魔爪尖刺 + 穿刺猩红光柱！
+    // 6. 一觉变身「波动眼·闪击（小冰刃演变，1:1 复刻原视频 00:46~00:47）」：
+    //    沿前方 0.8 屏地面先后亮起 4 处青白阵斑 → 由近及远破土直冲天际刺出 4 道极锐锯齿纯白—电光冰蓝光刃柱 as_antian_shanji！
     if (id === AS.bingrenEye || (id === AS.bingren && this.antianActive)) {
-      const count = 6;
-      const stepX = ASURA_NUMBERS.ice.length / count;
+      const count = 4;
+      const startOff = 78;
+      const span = ASURA_NUMBERS.ice.length - 120;
+      const stepX = span / (count - 1);
       for (let i = 0; i < count; i++) {
-        this.after(i * 68, () => {
-          const px = x + facing * (66 + i * stepX);
-          const sc = 0.48 + (i % 2) * 0.08;
-          this.spawnImg(this.hdKey('as_antian_claw'), px, gy + 10, depth + 0.38 + i * 0.01, {
-            originY: 0.9,
-            flipX: facing === -1,
-            angle: facing * 12,
-            scaleX: sc * 0.88,
-            scaleY: sc * 0.22,
-            targetScaleX: sc * 1.12,
-            targetScaleY: sc * 1.24,
-            blendAdd: false,
+        const px = x + facing * (startOff + i * stepX);
+        const pyOff = (i % 2 === 0 ? -1 : 1) * 14;
+        const py = gy + pyOff;
+        // 提前 60ms 在地面亮起青白阵点预兆
+        this.after(i * 110, () => {
+          this.spawnImg(this.hdKey('as_zhare_bind'), px, py + 4, depth + 0.18, {
+            scaleX: 0.34,
+            scaleY: 0.15,
+            targetScaleX: 0.72,
+            targetScaleY: 0.31,
+            tint: 0x9ef8ff,
+            blendAdd: true,
             holdMs: 260,
-            durationMs: 300,
+            durationMs: 260,
           });
-          if (i % 2 === 0) {
-            this.spawnImg(this.hdKey('as_tianzhao_pillar'), px, gy + 14, depth + 0.46, {
-              originY: 0.94,
-              scaleX: 0.46,
-              scaleY: 0.72,
-              targetScaleX: 0.72,
-              targetScaleY: 0.98,
-              blendAdd: true,
-              alpha: 0.82,
-              holdMs: 110,
-              durationMs: 260,
+        });
+        // 冲天破土刺出极锐锯齿纯白电光冰蓝光刃柱（顶部尖矛直穿高空！）
+        this.after(55 + i * 110, () => {
+          const sc = 0.62 + (i % 2) * 0.08;
+          const bladeKey = this.hdKey('as_antian_shanji');
+          if (this.scene.textures.exists(bladeKey)) {
+            const blade = this.scene.add
+              .image(px, py + 24, bladeKey)
+              .setOrigin(0.5, 0.88)
+              .setFlipX(facing === -1 || i % 2 === 1)
+              .setDepth(depth + 0.44 + i * 0.02)
+              .setScale(sc * 0.85, sc * 0.16)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setAlpha(1);
+            this.transients.add(blade);
+            this.scene.tweens.add({
+              targets: blade,
+              scaleX: sc * 1.06,
+              scaleY: sc * 1.18,
+              duration: 115,
+              ease: 'Back.easeOut',
+              onComplete: () => {
+                this.after(260, () => {
+                  if (!blade.scene) return;
+                  this.scene.tweens.add({
+                    targets: blade,
+                    scaleX: sc * 1.24,
+                    scaleY: sc * 0.96,
+                    alpha: 0,
+                    duration: 280,
+                    ease: 'Quad.easeOut',
+                    onComplete: () => {
+                      this.transients.delete(blade);
+                      if (blade.scene) blade.destroy();
+                    },
+                  });
+                });
+              },
             });
           }
-          this.spawnImg(this.hdKey('as_baofa_ring'), px, gy + 2, depth + 0.18, {
-            scaleX: 0.36,
-            scaleY: 0.16,
-            targetScaleX: 0.74,
-            targetScaleY: 0.32,
+          // 顶部星芒与收束白蓝电光余焰
+          this.spawnImg(this.hdKey('as_tianlei_blast'), px, py - 42, depth + 0.5, {
+            scaleX: 0.28,
+            scaleY: 0.42,
+            targetScaleX: 0.68,
+            targetScaleY: 0.92,
+            tint: 0x9cf0ff,
             blendAdd: true,
-            durationMs: 260,
+            alpha: 0.68,
+            durationMs: 280,
+          });
+        });
+      }
+      this.shake(170, 0.003);
+      return;
+    }
+
+    // 7. 爆炎·波动剑（F，0.5 屏 480px）：1:1 复刻端游 GIF (1747964848336.jpg) 600ms 沉稳推进厚重烈焰爆柱 + 持续焦黑红炭余火！
+    //    一觉变身「波动眼·刺枪（爆炎演变，1:1 复刻视频 01:28）」：身前交错召唤 5 根纯白电光神兵光枪 as_antian_spear_hd 水平极速贯射！
+    if (id === AS.baoyan || id === AS.baoyanEye) {
+      const isEye = id === AS.baoyanEye || this.antianActive;
+      this.spawnImg(smFxKey('slash_gold_crescent'), x + facing * 38, sy - 6, depth + 0.2, {
+        flipX: facing === -1,
+        angle: facing * (isEye ? 0 : 12),
+        scaleX: isEye ? 0.6 : 0.48,
+        scaleY: isEye ? 0.34 : 0.46,
+        tint: isEye ? 0x8ceeff : 0xff5428,
+        blendAdd: true,
+        dx: facing * (isEye ? 110 : 22),
+        durationMs: 185,
+      });
+      if (isEye) {
+        // 一觉「波动眼·刺枪」：5 根纯白极亮核心 + 电光冰蓝螺旋光枪上下交错全亮疾射贯穿前方 0.5 屏！
+        const spearKey = this.hdKey('as_antian_spear_hd');
+        const yOffsets = [-36, 10, -14, 26, -4];
+        if (this.scene.textures.exists(spearKey)) {
+          for (let i = 0; i < yOffsets.length; i++) {
+            this.after(i * 46, () => {
+              const oy = yOffsets[i]!;
+              const spear = this.scene.add
+                .image(x + facing * 64, sy + oy, spearKey)
+                .setFlipX(facing === -1)
+                .setDepth(depth + 0.46 + i * 0.02)
+                .setScale(0.56, 0.54)
+                .setBlendMode(Phaser.BlendModes.ADD)
+                .setAlpha(1);
+              this.transients.add(spear);
+              // 前 240ms 满亮度极速贯穿，随后 160ms 收束淡出，每一根神兵光枪都清晰锐利！
+              this.scene.tweens.add({
+                targets: spear,
+                x: spear.x + facing * (ASURA_NUMBERS.fire.length * 0.74),
+                scaleX: 0.8,
+                scaleY: 0.62,
+                duration: 240,
+                ease: 'Cubic.easeOut',
+                onComplete: () => {
+                  if (!spear.scene) return;
+                  this.scene.tweens.add({
+                    targets: spear,
+                    x: spear.x + facing * 55,
+                    alpha: 0,
+                    duration: 160,
+                    ease: 'Quad.easeOut',
+                    onComplete: () => {
+                      this.transients.delete(spear);
+                      if (spear.scene) spear.destroy();
+                    },
+                  });
+                },
+              });
+            });
+          }
+        }
+        this.after(260, () => {
+          this.spawnImg(this.hdKey('as_tianlei_blast'), x + facing * (ASURA_NUMBERS.fire.length * 0.68), sy - 6, depth + 0.58, {
+            scaleX: 0.46,
+            scaleY: 0.34,
+            targetScaleX: 1.08,
+            targetScaleY: 0.72,
+            tint: 0x9cf0ff,
+            blendAdd: true,
+            durationMs: 280,
+          });
+        });
+        this.shake(160, 0.003);
+        return;
+      }
+      // 常态小爆炎：6 浪 × 100ms = ~600ms 沉稳推进（与规则层 36 tick wavefront 1:1 严格同步），高大白芯金橙厚焰 + 地面持久焦黑红炭残火！
+      const count = 6;
+      const startOff = 48;
+      const stepX = (ASURA_NUMBERS.fire.length - startOff) / (count - 1);
+      const waveIntervalMs = Math.round((ASURA_NUMBERS.fire.smallTravelTicks * (1000 / 60)) / (count - 1)); // ≈ 120ms，首到末 600ms
+      for (let i = 0; i < count; i++) {
+        this.after(i * waveIntervalMs, () => {
+          const px = x + facing * (startOff + i * stepX);
+          const sc = 0.44 + i * 0.065;
+          // 随火浪推进逐段在地面留下持久焦黑灼烧红炭带（留存 ~1.1s，复刻原版 GIF 残火！）
+          if (i % 2 === 0 || i === count - 1) {
+            this.spawnImg(bzHdFxKey('bz_crater_lava'), px, gy + 7, depth - 0.36, {
+              flipX: facing === -1,
+              scaleX: 0.46 + i * 0.03,
+              scaleY: 0.22,
+              targetScaleX: 0.52 + i * 0.03,
+              targetScaleY: 0.24,
+              blendAdd: false,
+              alpha: 0.9,
+              holdMs: 920,
+              durationMs: 420,
+            });
+          }
+          // 高耸厚重主烈焰柱（白芯金黄橙边斜冲喷发）
+          this.spawnImg(this.hdKey('as_fire_blaze'), px, gy + 18, depth + 0.25 + i * 0.02, {
+            originX: facing === 1 ? 0.34 : 0.66,
+            originY: 0.88,
+            flipX: facing === -1,
+            scaleX: sc * 0.94,
+            scaleY: sc * 0.84,
+            targetScaleX: sc * 1.24,
+            targetScaleY: sc * 1.28,
+            blendAdd: true,
+            alpha: 0.98,
+            holdMs: 220,
+            durationMs: 420,
+          });
+          // 底层高亮度白炽核焰增强对比感
+          this.spawnImg(this.hdKey('as_fire_pillar'), px + facing * 8, gy + 12, depth + 0.32 + i * 0.02, {
+            originY: 0.9,
+            scaleX: sc * 0.58,
+            scaleY: sc * 0.72,
+            targetScaleX: sc * 0.76,
+            targetScaleY: sc * 1.08,
+            tint: 0xffe9a6,
+            blendAdd: true,
+            alpha: 0.76,
+            holdMs: 160,
+            durationMs: 360,
           });
         });
       }
@@ -469,245 +671,155 @@ export class AsuraFxController {
       return;
     }
 
-    // 7. 爆炎·波动剑（F，0.5 屏 480px）：立体焦黑灼烧地面 + 斜冲喷涌的真实熊熊烈焰浪墙 as_fire_blaze
-    //    一觉变身「波动眼·闪枪（爆炎演变）」：向前方 0.5 屏极速连续贯穿疾射 5 根猩红神兵魔枪 as_antian_spear！
-    if (id === AS.baoyan || id === AS.baoyanEye) {
-      const isEye = id === AS.baoyanEye || this.antianActive;
-      this.spawnImg(smFxKey('slash_gold_crescent'), x + facing * 38, sy - 6, depth + 0.2, {
-        flipX: facing === -1,
-        angle: facing * (isEye ? 0 : 12),
-        scaleX: isEye ? 0.62 : 0.48,
-        scaleY: isEye ? 0.32 : 0.46,
-        tint: 0xff3b28,
-        blendAdd: true,
-        dx: facing * (isEye ? 110 : 22),
-        durationMs: 185,
-      });
-      if (isEye) {
-        // 一觉「波动眼·闪枪」：5 根极锐猩红魔枪交错高度极速贯穿前方 0.5 屏并炸裂！
-        const yOffsets = [-28, 6, -12, 22, -4];
-        for (let i = 0; i < yOffsets.length; i++) {
-          this.after(i * 48, () => {
-            const oy = yOffsets[i]!;
-            this.spawnImg(this.hdKey('as_antian_spear'), x + facing * 82, sy + oy, depth + 0.46 + i * 0.02, {
-              flipX: facing === -1,
-              scaleX: 0.56,
-              scaleY: 0.46,
-              targetScaleX: 0.92,
-              targetScaleY: 0.52,
-              blendAdd: false,
-              alpha: 0.98,
-              dx: facing * (ASURA_NUMBERS.fire.length * 0.78),
-              durationMs: 260,
-              ease: 'Quad.easeOut',
-            });
-            this.spawnImg(this.hdKey('as_tianlei_beam'), x + facing * 130, sy + oy, depth + 0.42, {
-              angle: facing === 1 ? 90 : -90,
-              scaleX: 0.34,
-              scaleY: 0.92,
-              targetScaleX: 0.52,
-              targetScaleY: 1.25,
-              tint: 0xff2e40,
-              blendAdd: true,
-              dx: facing * 180,
-              durationMs: 220,
-            });
-          });
-        }
-        this.after(220, () => {
-          this.spawnImg(this.hdKey('as_tianlei_blast'), x + facing * (ASURA_NUMBERS.fire.length * 0.65), sy - 6, depth + 0.58, {
-            scaleX: 0.42,
-            scaleY: 0.32,
-            targetScaleX: 0.98,
-            targetScaleY: 0.66,
-            tint: 0xff3c4c,
-            blendAdd: true,
-            durationMs: 260,
-          });
-        });
-        this.shake(150, 0.0028);
-        return;
-      }
-      // 常态小爆炎：立体焦黑红炭灼烧地面 + 斜冲烈焰浪墙（0.8× 速度）
-      this.spawnImg(bzHdFxKey('bz_crater_lava'), x + facing * (ASURA_NUMBERS.fire.length * 0.5), gy + 6, depth - 0.38, {
-        flipX: facing === -1,
-        scaleX: 0.78,
-        scaleY: 0.34,
-        targetScaleX: 0.84,
-        targetScaleY: 0.36,
-        blendAdd: false,
-        alpha: 0.86,
-        holdMs: 540,
-        durationMs: 420,
-      });
-      const count = 4;
-      const stepX = ASURA_NUMBERS.fire.length / count;
-      const waveIntervalMs = 78;
-      for (let i = 0; i < count; i++) {
-        this.after(i * waveIntervalMs, () => {
-          const px = x + facing * (64 + i * stepX);
-          const sc = 0.42 + i * 0.11;
-          this.spawnImg(this.hdKey('as_fire_blaze'), px, gy + 18, depth + 0.25 + i * 0.02, {
-            originX: facing === 1 ? 0.34 : 0.66,
-            originY: 0.88,
-            flipX: facing === -1,
-            scaleX: sc * 0.92,
-            scaleY: sc * 0.78,
-            targetScaleX: sc * 1.18,
-            targetScaleY: sc * 1.18,
-            blendAdd: true,
-            alpha: 0.96,
-            holdMs: 190,
-            durationMs: 390,
-          });
-          this.spawnImg(this.hdKey('as_fire_orb'), px + facing * 14, gy - 22 - i * 14, depth + 0.36, {
-            scaleX: sc * 0.42,
-            scaleY: sc * 0.42,
-            targetScaleX: sc * 0.72,
-            targetScaleY: sc * 0.72,
-            blendAdd: true,
-            alpha: 0.64,
-            dy: -34,
-            durationMs: 350,
-          });
-        });
-      }
-      this.shake(130, 0.0024);
-      return;
-    }
-
-    // 8. 极炎·裂波剑（H 大火，彻底区别于小火斜冲烈焰墙！）：
-    //    阶段 1：前方展开广域 2.5D 椭圆沸腾熔岩法阵（焦黑大坑 + 炽橙熔岩符文环）+ 阵内喷涌竖直熔岩炎柱
-    //    阶段 2：火阵正中升起不断蓄能膨胀、高速旋转的超级烈日火球（配炽橙火焰漩涡）
-    //    阶段 3（660ms）：超级烈日火球轰然引爆！全阵炽白金橙熔岩核爆 + 6 柱环绕冲天熔岩炎柱齐喷！
+    // 8. 极炎·裂波剑（H 大火，1:1 复刻端游 1637133373_571511.gif 超高黑白橙对比三幕核爆大招！）：
+    //    幕 1（0~220ms）：霸体蓄力重挥炽红弧形焰斩（对应规则第 6 tick = 100ms）；
+    //    幕 2（200~1460ms）：前方轰然裂开极深炭黑焦土龟裂 + 极亮白橙岩浆脉络大阵 as_jiyan_fissure（NORMAL 实色强黑白橙反差！）持续 5 段熔岩灼烧；
+    //    幕 3（1460~2450ms）：整片裂地猛然爆发铺满屏幕高度的纯白炽核 + 金黄炽红 + 翻卷漆黑浓烟通天核爆火柱 as_jiyan_eruption（精准对齐第 88 tick = 1467ms），散去后留下深邃焦黑裂地坑 as_jiyan_crater！
     if (base === AS.jiyan) {
       const cx = x + facing * (ASURA_NUMBERS.fire.length * 0.52);
-      // 阶段 1：广域 2.5D 椭圆熔岩法阵
-      this.spawnImg(bzHdFxKey('bz_crater_lava'), cx, gy + 8, depth - 0.42, {
+
+      // 幕 1（0~220ms）：霸体蓄力重挥巨大炽红火焰弧斩
+      this.spawnImg(smFxKey('slash_gold_crescent'), x + facing * 48, sy - 10, depth + 0.45, {
         flipX: facing === -1,
-        scaleX: 1.05,
-        scaleY: 0.46,
-        targetScaleX: 1.15,
-        targetScaleY: 0.5,
-        blendAdd: false,
-        alpha: 0.92,
-        holdMs: 900,
-        durationMs: 420,
+        angle: facing * 18,
+        scaleX: 0.88,
+        scaleY: 0.96,
+        tint: 0xff4c1a,
+        blendAdd: true,
+        dx: facing * 54,
+        durationMs: 220,
       });
-      const lavaRing = this.createGroundRing(this.hdKey('as_kazan_ring'), cx, gy + 4, true);
-      lavaRing.container.setDepth(depth - 0.28).setScale(1, 0.42);
-      lavaRing.disc.setScale(0.74, 0.74).setTint(0xff9428).setAlpha(0.92);
-      this.transients.add(lavaRing.container);
-      this.scene.tweens.add({
-        targets: lavaRing.disc,
-        scaleX: 1.08,
-        scaleY: 1.08,
-        angle: 140,
-        duration: 720,
-        ease: 'Sine.easeOut',
-        onComplete: () => {
-          if (!lavaRing.container.scene) return;
+
+      // 幕 2（200~1480ms）：广域 2.5D 椭圆极深炭黑焦土岩浆裂地网（NORMAL 实色渲染，保留强烈黑白橙反差！）
+      this.after(180, () => {
+        const fissureKey = this.hdKey('as_jiyan_fissure');
+        if (this.scene.textures.exists(fissureKey)) {
+          const fissure = this.createGroundRing(fissureKey, cx, gy + 6, false);
+          fissure.container.setDepth(depth - 0.34).setScale(1, 0.44);
+          fissure.disc.setScale(0.32, 0.32).setAlpha(0.25);
+          this.transients.add(fissure.container);
           this.scene.tweens.add({
-            targets: lavaRing.disc,
-            scaleX: 1.28,
-            scaleY: 1.28,
-            alpha: 0,
-            duration: 340,
+            targets: fissure.disc,
+            scaleX: 1.06,
+            scaleY: 1.06,
+            alpha: 0.98,
+            duration: 240,
+            ease: 'Back.easeOut',
             onComplete: () => {
-              this.transients.delete(lavaRing.container);
-              if (lavaRing.container.scene) lavaRing.container.destroy();
+              if (!fissure.container.scene) return;
+              // 熔岩脉络呼吸蓄能 1.0s 后交棒给核爆与陨石坑
+              this.scene.tweens.add({
+                targets: fissure.disc,
+                scaleX: 1.14,
+                scaleY: 1.14,
+                duration: 1020,
+                ease: 'Sine.easeIn',
+                onComplete: () => {
+                  if (!fissure.container.scene) return;
+                  this.scene.tweens.add({
+                    targets: fissure.disc,
+                    alpha: 0,
+                    duration: 220,
+                    onComplete: () => {
+                      this.transients.delete(fissure.container);
+                      if (fissure.container.scene) fissure.container.destroy();
+                    },
+                  });
+                },
+              });
             },
           });
-        },
-      });
-
-      // 阵内先竖直喷涌 4 道蓄势熔岩炎柱
-      for (let i = 0; i < 4; i++) {
-        this.after(i * 95, () => {
-          const ang = (Math.PI * 2 * i) / 4 + 0.4;
-          const px = cx + Math.cos(ang) * 115;
-          const py = gy + Math.sin(ang) * 44;
-          this.spawnImg(this.hdKey('as_fire_pillar'), px, py + 10, Math.round(y + Math.sin(ang) * 44) + 2.6, {
-            originY: 0.9,
-            scaleX: 0.48,
-            scaleY: 0.54,
-            targetScaleX: 0.64,
-            targetScaleY: 0.84,
-            blendAdd: true,
-            holdMs: 140,
-            durationMs: 280,
-          });
-        });
-      }
-
-      // 阶段 2（110ms ~ 660ms）：正中升起高速旋转膨胀的超级烈日火球 + 炽橙熔岩漩涡环！
-      this.after(110, () => {
-        this.spawnImg(this.hdKey('as_fire_orb'), cx, gy - 54, depth + 0.55, {
-          scaleX: 0.44,
-          scaleY: 0.44,
-          targetScaleX: 1.28,
-          targetScaleY: 1.28,
-          angle: 0,
-          targetAngle: facing * 320,
-          blendAdd: true,
-          alpha: 0.98,
-          dy: -24,
-          holdMs: 360,
-          durationMs: 260,
-        });
-        this.spawnImg(this.hdKey('as_guiyin_vortex'), cx, gy - 54, depth + 0.62, {
-          scaleX: 0.42,
-          scaleY: 0.42,
-          targetScaleX: 1.06,
-          targetScaleY: 1.06,
-          tint: 0xff8c24,
-          angle: 0,
-          targetAngle: -facing * 420,
-          blendAdd: true,
-          alpha: 0.88,
-          dy: -24,
-          holdMs: 320,
-          durationMs: 260,
-        });
-      });
-
-      // 阶段 3（660ms）：超级烈日火球终结核爆！炽白金橙熔岩大爆炸 + 6 道环绕冲天熔岩暴柱齐喷！
-      this.after(660, () => {
-        this.spawnImg(this.hdKey('as_tianlei_blast'), cx, gy - 32, depth + 0.92, {
-          scaleX: 0.62,
-          scaleY: 0.42,
-          targetScaleX: 1.65,
-          targetScaleY: 1.02,
-          tint: 0xff9a36,
-          blendAdd: true,
-          holdMs: 110,
-          durationMs: 380,
-        });
-        this.spawnImg(this.hdKey('as_fire_orb'), cx, gy - 44, depth + 0.96, {
-          scaleX: 0.72,
-          scaleY: 0.72,
-          targetScaleX: 1.56,
-          targetScaleY: 1.56,
-          tint: 0xffe49c,
-          blendAdd: true,
-          durationMs: 340,
-        });
-        for (let i = 0; i < 6; i++) {
-          const ang = (Math.PI * 2 * i) / 6;
-          const px = cx + Math.cos(ang) * 145;
-          const py = gy + Math.sin(ang) * 56;
-          this.spawnImg(this.hdKey('as_fire_pillar'), px, py + 12, Math.round(y + Math.sin(ang) * 56) + 3.1, {
-            originY: 0.9,
-            scaleX: 0.56,
-            scaleY: 0.68,
-            targetScaleX: 0.76,
-            targetScaleY: 1.12,
-            blendAdd: true,
-            holdMs: 120,
-            durationMs: 320,
+        }
+        // 裂地灼烧期：阵内翻涌 5 波滚烫熔岩喷焰 + 轻震屏（对齐 18~74 tick 5 段熔岩跳字）
+        for (let i = 0; i < 5; i++) {
+          this.after(80 + i * 220, () => {
+            const ang = (Math.PI * 2 * i) / 5 + 0.35;
+            const px = cx + Math.cos(ang) * (92 + (i % 2) * 44);
+            const py = gy + Math.sin(ang) * 42;
+            this.spawnImg(this.hdKey('as_fire_pillar'), px, py + 12, Math.round(y + Math.sin(ang) * 42) + 2.7, {
+              originY: 0.9,
+              scaleX: 0.42,
+              scaleY: 0.48,
+              targetScaleX: 0.62,
+              targetScaleY: 0.88,
+              blendAdd: true,
+              alpha: 0.9,
+              holdMs: 120,
+              durationMs: 260,
+            });
+            this.shake(90, 0.0018);
           });
         }
-        this.shake(240, 0.004);
+      });
+
+      // 幕 3（1460ms，精准对齐规则层第 88 tick = 1467ms 终结核爆！）：120ms 极速冲天喷发 → 全尺寸高潮定格 380ms → 380ms 淡出！
+      this.after(1460, () => {
+        const erKey = this.hdKey('as_jiyan_eruption');
+        if (this.scene.textures.exists(erKey)) {
+          const er = this.scene.add
+            .image(cx, gy + 28, erKey)
+            .setOrigin(0.5, 0.92)
+            .setDepth(depth + 0.96)
+            .setScale(0.84, 0.38)
+            .setAlpha(1);
+          this.transients.add(er);
+          this.scene.tweens.add({
+            targets: er,
+            scaleX: 1.32,
+            scaleY: 1.38,
+            duration: 120,
+            ease: 'Back.easeOut',
+            onComplete: () => {
+              this.after(380, () => {
+                if (!er.scene) return;
+                this.scene.tweens.add({
+                  targets: er,
+                  scaleX: 1.44,
+                  scaleY: 1.48,
+                  alpha: 0,
+                  duration: 380,
+                  ease: 'Quad.easeOut',
+                  onComplete: () => {
+                    this.transients.delete(er);
+                    if (er.scene) er.destroy();
+                  },
+                });
+              });
+            },
+          });
+        }
+        // 叠加中心强光爆冲增强瞬间炸裂冲击力（置底于火柱之下避免遮住黑烟对比）
+        this.spawnImg(this.hdKey('as_tianlei_blast'), cx, gy - 46, depth + 0.88, {
+          scaleX: 0.68,
+          scaleY: 0.52,
+          targetScaleX: 1.78,
+          targetScaleY: 1.22,
+          tint: 0xffb44c,
+          blendAdd: true,
+          alpha: 0.82,
+          durationMs: 360,
+        });
+        // 核爆底部瞬间烙下深邃焦黑裂地陨石坑 as_jiyan_crater（NORMAL 实色 2.5D 椭圆，余烬渐散）
+        const craterKey = this.hdKey('as_jiyan_crater');
+        if (this.scene.textures.exists(craterKey)) {
+          const crater = this.createGroundRing(craterKey, cx, gy + 8, false);
+          crater.container.setDepth(depth - 0.38).setScale(1, 0.44);
+          crater.disc.setScale(1.16, 1.16).setAlpha(0.95);
+          this.transients.add(crater.container);
+          this.after(950, () => {
+            if (!crater.container.scene) return;
+            this.scene.tweens.add({
+              targets: crater.disc,
+              alpha: 0,
+              duration: 520,
+              onComplete: () => {
+                this.transients.delete(crater.container);
+                if (crater.container.scene) crater.container.destroy();
+              },
+            });
+          });
+        }
+        this.shake(320, 0.0052);
       });
       return;
     }
@@ -761,12 +873,12 @@ export class AsuraFxController {
 
   sync(world: CombatWorld): void {
     const asWorld = world as Partial<AsuraCombatWorld>;
-    if (typeof asWorld.profileOf !== 'function') return;
+    if (typeof asWorld.isAsura !== 'function' || typeof asWorld.profileOf !== 'function') return;
 
     for (const entity of world.entities) {
-      if (entity.kind !== 'player') continue;
+      if (entity.kind !== 'player' || !asWorld.isAsura(entity)) continue;
       const profile = asWorld.profileOf(entity);
-      if (!profile) continue;
+      if (!profile || !Array.isArray(profile.guiyinOrbs)) continue;
       let vis = this.visuals.get(entity.id);
       if (!vis) {
         vis = {
@@ -1648,45 +1760,60 @@ export class AsuraFxController {
         break;
 
       case 'antian_wheel': {
-        // 一觉平 X 第 3 段「波动眼·转轮」：向前方滚动推出一颗高速旋转的巨大猩红暗纹火焰车轮！
+        // 一觉平 X 第 3 段「波动眼·滚轮（1:1 复刻视频 00:37~00:42）」：前 500ms 满亮度高速旋转滚压，末尾 200ms 利落收束！
         const travel = ev.reach ?? 380;
         const startX = ev.x + ev.facing * 56;
-        const wheelY = gy - 48;
-        this.spawnImg(this.hdKey('as_antian_wheel_red'), startX, wheelY, depth + 0.48, {
-          scaleX: 0.48,
-          scaleY: 0.48,
-          targetScaleX: 0.66,
-          targetScaleY: 0.66,
-          angle: 0,
-          targetAngle: ev.facing * 720,
-          blendAdd: true,
-          alpha: 0.98,
-          dx: ev.facing * travel,
-          durationMs: 680,
-          ease: 'Linear',
-        });
-        this.spawnImg(this.hdKey('as_guiyin_vortex'), startX, wheelY, depth + 0.42, {
-          scaleX: 0.36,
-          scaleY: 0.36,
-          targetScaleX: 0.56,
-          targetScaleY: 0.56,
-          tint: 0xff2c3e,
-          angle: 0,
-          targetAngle: -ev.facing * 540,
-          blendAdd: true,
-          alpha: 0.62,
-          dx: ev.facing * travel,
-          durationMs: 680,
-          ease: 'Linear',
-        });
+        const wheelY = gy - 50;
+        const wKey = this.hdKey('as_antian_wheel_hd');
+        if (this.scene.textures.exists(wKey)) {
+          const core = this.scene.add
+            .image(startX, wheelY, wKey)
+            .setDepth(depth + 0.52)
+            .setScale(0.52, 0.52)
+            .setAlpha(1);
+          const glow = this.scene.add
+            .image(startX, wheelY, wKey)
+            .setDepth(depth + 0.54)
+            .setBlendMode(Phaser.BlendModes.ADD)
+            .setScale(0.54, 0.54)
+            .setAlpha(0.58);
+          this.transients.add(core);
+          this.transients.add(glow);
+          for (const spr of [core, glow]) {
+            this.scene.tweens.add({
+              targets: spr,
+              x: startX + ev.facing * (travel * 0.78),
+              scaleX: 0.68,
+              scaleY: 0.68,
+              angle: ev.facing * 560,
+              duration: 500,
+              ease: 'Linear',
+              onComplete: () => {
+                if (!spr.scene) return;
+                this.scene.tweens.add({
+                  targets: spr,
+                  x: startX + ev.facing * travel,
+                  angle: ev.facing * 760,
+                  alpha: 0,
+                  duration: 200,
+                  ease: 'Quad.easeOut',
+                  onComplete: () => {
+                    this.transients.delete(spr);
+                    if (spr.scene) spr.destroy();
+                  },
+                });
+              },
+            });
+          }
+        }
         break;
       }
 
       case 'antian_finisher': {
-        // 一觉二次释放开眼终结（放慢至 ~2.2s 震撼三幕 + 1:1 端游原版「全屏裂屏」效果！）：
-        //   幕 1（0~820ms）：暗黑天幕中 14 只写实黑框白底猩红魔眼分波缓缓怒睁并定格凝视屏幕；
-        //   幕 2（820~1520ms）：瞬间红白破镜强闪 → 整块视口正中炸开全屏蛛网玻璃碎裂 as_screen_shatter 并剧烈震屏定格！
-        //   幕 3（1520~2200ms）：整面裂屏碎裂崩解引爆全屏猩红白光终结核爆！
+        // 一觉二次释放开眼终结（~2.1s 震撼三幕 + 真实立体玻璃碎屏，彻底杜绝面条细线与细柱！）：
+        //   幕 1（0~750ms）：暗黑压幕 + 14 只写实魔眼逐波怒睁凝视 + 中心紫蓝空间引力漩涡高速收缩蓄压；
+        //   幕 2（750~1320ms，精准对齐第 46 tick）：冷白强闪 → 全屏真实立体裂镜碎屏 as_shatter_glass 轰然炸裂并高频震颤定格；
+        //   幕 3（1320~2150ms，精准对齐第 80 tick 终爆高伤）：几十块立体棱镜玻璃碎片 as_shatter_shards 向四周高速崩飞 + 中心纯白炽核电光金蓝大核爆！
         const cam = this.scene.cameras.main;
         const eyeKey = this.hdKey('as_antian_redeye');
         const eyeCoords: readonly [number, number][] = [
@@ -1694,19 +1821,19 @@ export class AsuraFxController {
           [-265, -130], [-130, -148], [10, -126], [145, -146], [280, -128],
           [-195, -52], [20, -48], [215, -54],
         ];
-        // 终结期独立暗黑压幕（确保解除变身 Buff 后演出期间依旧暗黑震撼）
+        // 终结期独立暗黑压幕（确保暗黑底色衬出极致璀璨的真实裂镜反光！）
         const finDim = this.scene.add
-          .rectangle(0, 0, cam.width + 200, cam.height + 200, 0x050208, 0.56)
+          .rectangle(0, 0, cam.width + 200, cam.height + 200, 0x04030c, 0.62)
           .setOrigin(0, 0)
           .setScrollFactor(0)
           .setDepth(9050);
         this.transients.add(finDim);
-        this.after(1580, () => {
+        this.after(1520, () => {
           if (!finDim.scene) return;
           this.scene.tweens.add({
             targets: finDim,
             alpha: 0,
-            duration: 520,
+            duration: 540,
             onComplete: () => {
               this.transients.delete(finDim);
               if (finDim.scene) finDim.destroy();
@@ -1714,33 +1841,51 @@ export class AsuraFxController {
           });
         });
 
-        // 幕 1（0~820ms）：14 只写实猩红魔眼逐批缓缓怒睁并威慑凝视
+        // 幕 1（0~750ms）：14 只写实魔眼怒睁 + 中心空间引力漩涡收缩蓄压
+        const pullRing = this.createGroundRing(this.hdKey('as_guiyin_vortex'), ev.x, gy - 40, true);
+        pullRing.container.setDepth(9080).setScale(1, 0.85);
+        pullRing.disc.setScale(1.85, 1.85).setTint(0x88dcff).setAlpha(0.75);
+        this.transients.add(pullRing.container);
+        this.scene.tweens.add({
+          targets: pullRing.disc,
+          scaleX: 0.24,
+          scaleY: 0.24,
+          angle: -540,
+          alpha: 0.96,
+          duration: 740,
+          ease: 'Cubic.easeIn',
+          onComplete: () => {
+            this.transients.delete(pullRing.container);
+            if (pullRing.container.scene) pullRing.container.destroy();
+          },
+        });
+
         if (this.scene.textures.exists(eyeKey)) {
           for (let i = 0; i < eyeCoords.length; i++) {
             const [ox, oy] = eyeCoords[i]!;
-            this.after((i % 5) * 90, () => {
-              const sc = 0.3 + (i % 3) * 0.08;
+            this.after((i % 5) * 75, () => {
+              const sc = 0.28 + (i % 3) * 0.08;
               const eye = this.scene.add
                 .image(ev.x + ox, gy + oy, eyeKey)
                 .setDepth(9100 + i * 0.1)
                 .setScale(sc * 0.82, sc * 0.06)
-                .setAlpha(0.96);
+                .setAlpha(0.95);
               this.transients.add(eye);
               this.scene.tweens.add({
                 targets: eye,
-                scaleX: sc * 1.1,
-                scaleY: sc * 1.1,
-                duration: 210,
+                scaleX: sc * 1.08,
+                scaleY: sc * 1.08,
+                duration: 185,
                 ease: 'Back.easeOut',
                 onComplete: () => {
-                  this.after(880, () => {
+                  this.after(680, () => {
                     if (!eye.scene) return;
                     this.scene.tweens.add({
                       targets: eye,
-                      scaleX: sc * 1.35,
-                      scaleY: sc * 1.35,
+                      scaleX: sc * 1.32,
+                      scaleY: sc * 1.32,
                       alpha: 0,
-                      duration: 360,
+                      duration: 300,
                       ease: 'Quad.easeOut',
                       onComplete: () => {
                         this.transients.delete(eye);
@@ -1754,11 +1899,10 @@ export class AsuraFxController {
           }
         }
 
-        // 幕 2（820ms）：原版全屏「裂屏」效果炸开！
-        this.after(820, () => {
-          // 瞬间破镜猩红闪光
+        // 幕 2（750~1320ms）：冷白破镜瞬闪 + 真实立体全屏镜面碎屏 as_shatter_glass 轰然炸开并定格震颤！
+        this.after(750, () => {
           const flash = this.scene.add
-            .rectangle(0, 0, cam.width + 100, cam.height + 100, 0xffd8de, 0.55)
+            .rectangle(0, 0, cam.width + 100, cam.height + 100, 0xe8f8ff, 0.58)
             .setOrigin(0, 0)
             .setScrollFactor(0)
             .setDepth(9380);
@@ -1766,79 +1910,135 @@ export class AsuraFxController {
           this.scene.tweens.add({
             targets: flash,
             alpha: 0,
-            duration: 200,
+            duration: 180,
             onComplete: () => {
               this.transients.delete(flash);
               if (flash.scene) flash.destroy();
             },
           });
 
-          const shatterKey = this.hdKey('as_screen_shatter');
-          if (this.scene.textures.exists(shatterKey)) {
+          const glassKey = this.hdKey('as_shatter_glass');
+          if (this.scene.textures.exists(glassKey)) {
             const sx = cam.width / 1280;
             const sy2 = cam.height / 720;
-            const crack = this.scene.add
-              .image(cam.width * 0.5, cam.height * 0.5, shatterKey)
+            const glass = this.scene.add
+              .image(cam.width * 0.5, cam.height * 0.5, glassKey)
               .setScrollFactor(0)
-              .setDepth(9350)
-              .setScale(sx * 0.78, sy2 * 0.78)
+              .setDepth(9340)
+              .setScale(sx * 0.88, sy2 * 0.88)
               .setAlpha(0.98);
-            this.transients.add(crack);
-            // 骤然炸满全屏并震颤定格 620ms，随后碎屏崩解飞散！
-            this.scene.tweens.add({
-              targets: crack,
-              scaleX: sx * 1.02,
-              scaleY: sy2 * 1.02,
-              duration: 110,
-              ease: 'Back.easeOut',
-              onComplete: () => {
-                this.after(620, () => {
-                  if (!crack.scene) return;
-                  this.scene.tweens.add({
-                    targets: crack,
-                    scaleX: sx * 1.28,
-                    scaleY: sy2 * 1.28,
-                    alpha: 0,
-                    duration: 480,
-                    ease: 'Cubic.easeIn',
-                    onComplete: () => {
-                      this.transients.delete(crack);
-                      if (crack.scene) crack.destroy();
-                    },
+            const glassGlow = this.scene.add
+              .image(cam.width * 0.5, cam.height * 0.5, glassKey)
+              .setScrollFactor(0)
+              .setDepth(9345)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(sx * 0.88, sy2 * 0.88)
+              .setAlpha(0.68);
+            this.transients.add(glass);
+            this.transients.add(glassGlow);
+            for (const layer of [glass, glassGlow]) {
+              this.scene.tweens.add({
+                targets: layer,
+                scaleX: sx * 1.02,
+                scaleY: sy2 * 1.02,
+                duration: 95,
+                ease: 'Back.easeOut',
+                onComplete: () => {
+                  this.after(475, () => {
+                    if (!layer.scene) return;
+                    this.scene.tweens.add({
+                      targets: layer,
+                      scaleX: sx * 1.18,
+                      scaleY: sy2 * 1.18,
+                      alpha: 0,
+                      duration: 240,
+                      ease: 'Cubic.easeIn',
+                      onComplete: () => {
+                        this.transients.delete(layer);
+                        if (layer.scene) layer.destroy();
+                      },
+                    });
                   });
-                });
-              },
-            });
+                },
+              });
+            }
           }
-          this.shake(320, 0.0052);
+          this.shake(300, 0.0048);
         });
 
-        // 幕 3（1520ms）：整面裂屏崩解瞬间引爆全屏猩红白光终结核爆！
-        this.after(1520, () => {
-          for (let i = 0; i < 5; i++) {
-            const ox = (i - 2) * 145;
-            this.spawnImg(this.hdKey('as_tianzhao_pillar'), ev.x + ox, gy + 16, 9220, {
-              originY: 0.94,
-              scaleX: 0.56,
-              scaleY: 0.92,
-              targetScaleX: 0.94,
-              targetScaleY: 1.18,
-              blendAdd: true,
-              holdMs: 140,
-              durationMs: 420,
-            });
+        // 幕 3（1320~2150ms，精准对齐第 80 tick 终结核爆！）：立体棱镜玻璃碎片高速崩飞 + 纯白炽核电光空间大核爆！
+        this.after(1320, () => {
+          const sx = cam.width / 1280;
+          const sy2 = cam.height / 720;
+          const shardsKey = this.hdKey('as_shatter_shards');
+          if (this.scene.textures.exists(shardsKey)) {
+            const shards = this.scene.add
+              .image(cam.width * 0.5, cam.height * 0.5, shardsKey)
+              .setScrollFactor(0)
+              .setDepth(9360)
+              .setScale(sx * 0.78, sy2 * 0.78)
+              .setAlpha(1);
+            const shardsAdd = this.scene.add
+              .image(cam.width * 0.5, cam.height * 0.5, shardsKey)
+              .setScrollFactor(0)
+              .setDepth(9365)
+              .setBlendMode(Phaser.BlendModes.ADD)
+              .setScale(sx * 0.82, sy2 * 0.82)
+              .setAlpha(0.75);
+            this.transients.add(shards);
+            this.transients.add(shardsAdd);
+            for (const layer of [shards, shardsAdd]) {
+              this.scene.tweens.add({
+                targets: layer,
+                scaleX: sx * 1.42,
+                scaleY: sy2 * 1.42,
+                alpha: 0,
+                duration: 680,
+                ease: 'Cubic.easeOut',
+                onComplete: () => {
+                  this.transients.delete(layer);
+                  if (layer.scene) layer.destroy();
+                },
+              });
+            }
           }
-          this.spawnImg(this.hdKey('as_tianlei_blast'), ev.x, gy - 26, 9260, {
-            scaleX: 0.82,
-            scaleY: 0.54,
-            targetScaleX: 2.1,
-            targetScaleY: 1.32,
-            tint: 0xff5a68,
-            blendAdd: true,
-            holdMs: 140,
-            durationMs: 520,
+          // 全屏爆发瞬间强白蓝闪光 + 中心震撼星芒冲击波（零细柱面条感！）
+          const nukeFlash = this.scene.add
+            .rectangle(0, 0, cam.width + 100, cam.height + 100, 0xf2fbff, 0.52)
+            .setOrigin(0, 0)
+            .setScrollFactor(0)
+            .setDepth(9390);
+          this.transients.add(nukeFlash);
+          this.scene.tweens.add({
+            targets: nukeFlash,
+            alpha: 0,
+            duration: 280,
+            onComplete: () => {
+              this.transients.delete(nukeFlash);
+              if (nukeFlash.scene) nukeFlash.destroy();
+            },
           });
-          this.shake(360, 0.0054);
+          this.spawnImg(this.hdKey('as_budong_boom'), ev.x, gy - 46, 9260, {
+            scaleX: 0.78,
+            scaleY: 0.78,
+            targetScaleX: 2.25,
+            targetScaleY: 2.25,
+            tint: 0x9ceeff,
+            blendAdd: true,
+            holdMs: 90,
+            durationMs: 560,
+          });
+          this.spawnImg(this.hdKey('as_tianlei_blast'), ev.x, gy - 32, 9280, {
+            scaleX: 0.86,
+            scaleY: 0.58,
+            targetScaleX: 2.3,
+            targetScaleY: 1.48,
+            tint: 0xdcf6ff,
+            blendAdd: true,
+            holdMs: 110,
+            durationMs: 580,
+          });
+          this.shake(380, 0.0058);
         });
         break;
       }
