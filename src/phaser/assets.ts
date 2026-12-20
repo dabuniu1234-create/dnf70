@@ -124,6 +124,8 @@ export const BERSERKER_HD_FX_NAMES = [
   'bz_nuke_mushroom',
   'bz_nuke_ring',
   'bz_nuke_wave',
+  'bz_grab_claw',
+  'bz_shihun_jet',
 ] as const;
 
 export type BerserkerHdFxName = (typeof BERSERKER_HD_FX_NAMES)[number];

@@ -728,16 +728,46 @@ export class BerserkerFxController {
         });
         break;
       }
-      case 'bz_shihun_zhishou':
+      case 'bz_shihun_zhishou': {
+        if (this.scene.textures.exists(bzHdFxKey('bz_grab_claw'))) {
+          this.spawnHd('bz_grab_claw', x + facing * 48, sy - 10, depth + 0.25, {
+            originX: facing === 1 ? 0.35 : 0.65,
+            flipX: facing === -1,
+            alpha: 1,
+            scale: 0.48,
+            targetScale: 0.6,
+            dx: facing * 32,
+            holdMs: 185,
+            durationMs: 210,
+          });
+        } else {
+          this.spawnFx('bloodhand', x + facing * 54, sy - 6, depth + 0.2, {
+            flipX: facing === -1,
+            alpha: 1,
+            scale: 0.58,
+            targetScale: 0.68,
+            dx: facing * 28,
+            holdMs: 180,
+            durationMs: 220,
+          });
+        }
+        this.spawnKey(TEX.ringBlood, x, ground, depth - 0.2, {
+          alpha: 0.85,
+          scale: 0.24,
+          targetScale: 0.42,
+          holdMs: 520,
+          durationMs: 240,
+        });
+        break;
+      }
       case 'bz_miehun_zhishou': {
-        const big = id === 'bz_miehun_zhishou';
         this.spawnFx('bloodhand', x + facing * 54, sy - 6, depth + 0.2, {
           flipX: facing === -1,
           alpha: 1,
-          scale: big ? 0.72 : 0.58,
-          targetScale: big ? 0.84 : 0.68,
+          scale: 0.72,
+          targetScale: 0.84,
           dx: facing * 28,
-          holdMs: big ? 260 : 180,
+          holdMs: 260,
           durationMs: 220,
         });
         this.spawnKey(TEX.ringBlood, x, ground, depth - 0.2, {
@@ -1060,38 +1090,60 @@ export class BerserkerFxController {
       }
     }
 
-    // 7. 噬魂之手（小抓头）：第 23 帧向前轰出浓烈鲜血喷射流 + 飙血粒子群 + 尖刺血爆
+    // 7. 噬魂之手（小抓头）：第 23 帧高清高压鲜血喷束（bz_shihun_jet）+ 飙血粒子群 + 尖刺血爆
     if (id === 'bz_shihun_zhishou' && frame === 23) {
+      const nozzleX = x + facing * 38;
+      const nozzleY = sy - 14;
       const bx = x + facing * 66;
       this.spawnGroundCrackAndRing(bx, y, 128, 340);
       this.spawnNuqiBurst(bx, y, 0.62, 0.68, 260, facing === -1);
-      // 两层高压鲜血喷流朝前方爆发喷射
-      this.spawnKey(TEX.bloodJet, x + facing * 42, sy - 10, depth + 0.35, {
-        originX: facing === 1 ? 0.08 : 0.92,
-        flipX: facing === -1,
-        alpha: 1,
-        scaleX: 0.48,
-        scaleY: 0.85,
-        targetScaleX: 1.15,
-        targetScaleY: 1.08,
-        dx: facing * 34,
-        holdMs: 95,
-        durationMs: 240,
-      });
-      this.spawnKey(TEX.bloodJet, x + facing * 52, sy - 8, depth + 0.4, {
-        originX: facing === 1 ? 0.08 : 0.92,
-        flipX: facing === -1,
-        alpha: 0.9,
-        tint: BLOOD_CORE,
-        blendAdd: true,
-        scaleX: 0.38,
-        scaleY: 0.56,
-        targetScaleX: 1.05,
-        targetScaleY: 0.72,
-        dx: facing * 42,
-        holdMs: 70,
-        durationMs: 210,
-      });
+      if (this.scene.textures.exists(bzHdFxKey('bz_shihun_jet'))) {
+        // 主层：纯白高压爆口向右狂暴轰出鲜血暗红撕裂焰流
+        this.spawnHd('bz_shihun_jet', nozzleX, nozzleY, depth + 0.38, {
+          originX: facing === 1 ? 0.16 : 0.84,
+          originY: 0.5,
+          flipX: facing === -1,
+          alpha: 1,
+          scaleX: 0.45,
+          scaleY: 0.56,
+          targetScaleX: 0.96,
+          targetScaleY: 0.82,
+          dx: facing * 28,
+          holdMs: 95,
+          durationMs: 230,
+          ease: 'Cubic.easeOut',
+        });
+        // 次层：错位翻转加亮高压鲜血余冲，强化炸裂冲击感
+        this.after(55, () => {
+          this.spawnHd('bz_shihun_jet', nozzleX + facing * 12, nozzleY - 2, depth + 0.42, {
+            originX: facing === 1 ? 0.16 : 0.84,
+            originY: 0.5,
+            flipX: facing === -1,
+            flipY: true,
+            alpha: 0.86,
+            scaleX: 0.58,
+            scaleY: 0.52,
+            targetScaleX: 1.06,
+            targetScaleY: 0.72,
+            dx: facing * 36,
+            holdMs: 55,
+            durationMs: 200,
+          });
+        });
+      } else {
+        this.spawnKey(TEX.bloodJet, x + facing * 42, sy - 10, depth + 0.35, {
+          originX: facing === 1 ? 0.08 : 0.92,
+          flipX: facing === -1,
+          alpha: 1,
+          scaleX: 0.48,
+          scaleY: 0.85,
+          targetScaleX: 1.15,
+          targetScaleY: 1.08,
+          dx: facing * 34,
+          holdMs: 95,
+          durationMs: 240,
+        });
+      }
       // 14 颗高速前喷血气颗粒
       for (let i = 0; i < 14; i++) {
         const py = sy - 12 + ((i % 5) - 2) * 9;

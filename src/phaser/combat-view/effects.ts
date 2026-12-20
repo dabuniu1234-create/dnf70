@@ -492,15 +492,17 @@ export class CombatEffects {
       }
     }
 
-    // 万剑诀二段「悬空吊起控制 → 大批量流星剑穿插狂轰 → 苍蓝满月终结大爆炸」3.3s 完整演出
+    // 万剑诀二段「悬空吊起控制 → 大批量精雕圣剑穿心 → 苍蓝满月终结大爆炸」规则 tick 1:1 驱动（免疫顿帧漂移）
+    this.swordFx.syncWanjianFinisher(smWorld.activeWanjianFinisher ?? null);
     const fin = smWorld.lastWanjianFinisher;
     if (fin && fin.id !== this.lastWanjianFinisherId) {
       this.lastWanjianFinisherId = fin.id;
-      this.swordFx.playWanjianFinisher(fin.x, fin.y, fin.facing);
     }
 
-    // 同步阿修罗专属 GPU 常驻与脱手视觉（杀意轻雾 / 降魔雷云 / 波动刻印 / 红阵 / 扎热 / 旧版不动明王阵 / 棉花糖鬼印珠 / 一次性爆发事件）
-    this.asuraFx.sync(world);
+    // 同步阿修罗专属 GPU 常驻与脱手视觉（仅在阿修罗世界执行，防止误把狂战士/剑魂 profile 当成 AsuraProfile 导致 guiyinOrbs 崩溃）
+    if (typeof (world as { isAsura?: unknown }).isAsura === 'function') {
+      this.asuraFx.sync(world);
+    }
 
     for (const projectile of world.projectiles) {
       const shot = this.enemyShots.get(projectile.id);
