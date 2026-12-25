@@ -8,6 +8,10 @@ import type { BuffDef } from '../sim/core/buffs';
 import { SWORDMASTER_BUFFS } from '../sim/skills/swordmaster/buffs';
 import { BERSERKER_BUFFS } from './characters/berserker';
 import { ASURA_BUFFS } from './characters/asura';
+import { SOUL_BENDER_BUFFS } from './characters/soul-bender';
+import { GHOSTBLADE_BUFFS } from './characters/ghostblade';
+import { LAUNCHER_BUFFS } from './characters/launcher';
+import { ELEMENTALIST_BUFFS } from './characters/elementalist';
 import { BASE_PROFESSION_BUFFS } from './skills/base';
 import { WEAPON_STATUS_BUFFS } from '../sim/combat/weapon-effects';
 
@@ -15,6 +19,10 @@ export const BUFFS: readonly BuffDef[] = [
   ...SWORDMASTER_BUFFS, // 剑魂专属 buff（斩铁式 / 眩晕 / 感电 / 卡赞 / 格挡 / 疾影手），t6
   ...BERSERKER_BUFFS,
   ...ASURA_BUFFS,
+  ...SOUL_BENDER_BUFFS,
+  ...GHOSTBLADE_BUFFS,
+  ...LAUNCHER_BUFFS,
+  ...ELEMENTALIST_BUFFS,
   ...BASE_PROFESSION_BUFFS,
   ...WEAPON_STATUS_BUFFS,
   {

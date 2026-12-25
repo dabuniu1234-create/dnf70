@@ -302,10 +302,12 @@ export function showCharacterStatusScreen(options: CharacterStatusOptions): Char
   }
 
   function renderStageVisual(stage: HTMLElement): void {
-    // 角色页与装备栏对照；仅覆盖预览，保留装扮页和场景的实际穿戴状态。
+    // 角色页展示真实穿戴防具与武器本体；装扮/宠物页保留完整时装、光环与宠物预览。
+    const isEquipTab = activePaperTab === 'character';
     const appearance = resolveAppearance(
-      options.characterId, options.bag, options.wardrobe, undefined,
-      activePaperTab === 'character' ? { weaponCosmetic: null } : undefined,
+      options.characterId, options.bag, options.wardrobe,
+      isEquipTab ? {} : undefined,
+      isEquipTab ? { weaponCosmetic: null, auraId: null, petId: null } : undefined,
       options.modelId,
     );
     previewHandle = renderHeroPreview({

@@ -26,6 +26,10 @@ const AURA_THEME: Readonly<Record<CharacterId, { core: number; floor: number; sp
   swordmaster: { core: 0x5ce1ff, floor: 0x9fe8ff, spark: 0x7ae8ff },
   berserker: { core: 0xe63946, floor: 0xff758f, spark: 0xff6b6b },
   asura: { core: 0x9b72ff, floor: 0xc2a8ff, spark: 0xa68cff },
+  'soul-bender': { core: 0x7b4dff, floor: 0xb08cff, spark: 0xc896ff },
+  ghostblade: { core: 0x4ad8d0, floor: 0x88f0e2, spark: 0x7ae8ff },
+  launcher: { core: 0xe4a74c, floor: 0xffcc70, spark: 0x57d4ff },
+  elementalist: { core: 0xb47cff, floor: 0xffc864, spark: 0xd8a8ff },
 };
 
 interface EmberParticle {

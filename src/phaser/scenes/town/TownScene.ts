@@ -251,11 +251,15 @@ export class TownScene extends Phaser.Scene {
     this.actors.push(this.heroSprite);
     this.heroAppearance = new HeroAppearanceOverlay(this, this.heroSprite, this.projection, this.heroPos);
     this.heroLabel = this.add.text(0, 0, this.characterName || def?.name || '', {
-      ...LABEL_STYLE,
       resolution: textResolutionFor(this),
-      fontFamily: '"STSong", "Songti SC", "SimSun", "Noto Serif CJK SC", serif',
-      fontSize: '14px',
-      color: '#f5d99a',
+      fontFamily: UI_FONT_FAMILY,
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#ffe8a8',
+      stroke: '#160d08',
+      strokeThickness: 4,
+      padding: { x: 4, y: 2 },
+      shadow: { offsetX: 0, offsetY: 2, color: '#000000', blur: 4, fill: true, stroke: true },
     }).setOrigin(0.5, 1).setDepth(1000);
   }
 

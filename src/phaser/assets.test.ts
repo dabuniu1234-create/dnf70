@@ -26,6 +26,10 @@ import {
   stageFloorPath,
   swordmasterFrameFor,
   swordmasterPoseScale,
+  berserkerFrameFor,
+  asuraFrameFor,
+  walkFrameIndex,
+  WALK_TICKS_PER_FRAME,
 } from './assets';
 import { stageThemesForDungeon, themeForDungeonRoom } from './pixel/themes';
 import { createEntity, type CombatEntity } from '../sim/core/entity';
@@ -74,9 +78,9 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
 
   it('多阶段技能按 cast.frame 正确切换动作段', () => {
     const e = entity({ state: 'skill' });
-    // 破军升龙击：前段突刺 (13) → 后段上挑 (12)
-    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 8 })).toBe(13);
-    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 16 })).toBe(12);
+    // 破军升龙击：前冲期 (4) → 挥剑上挑 (10)
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 8 })).toBe(4);
+    expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_pojun', frame: 16 })).toBe(10);
     // 猛龙断空斩：前段突进交替 → 末段上挑 (12)
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 10 })).toBe(14);
     expect(swordmasterFrameFor(e, { phase: 'active', style: 'melee', skillId: 'sm_menglong@light', frame: 50 })).toBe(12);
@@ -102,8 +106,8 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     expect(hasNpcArt('unknown')).toBe(false);
   });
 
-  it('狂战士与阿修罗 4 帧待机及奔跑资源清单配置完整且路径合规', () => {
-    for (const id of ['berserker', 'asura']) {
+  it('狂战士、阿修罗与四个新开放转职 4 帧待机及奔跑资源清单配置完整且路径合规', () => {
+    for (const id of ['berserker', 'asura', 'soul-bender', 'ghostblade', 'launcher', 'elementalist']) {
       expect(hasHeroIdleArt(id)).toBe(true);
       expect(heroIdleSheetKey(id)).toBe(`actor:${id}-idle`);
       expect(heroIdleSheetPath(id)).toBe(`./assets/actors/${id}-idle.png`);
@@ -115,13 +119,23 @@ describe('swordmaster assets · 武器后缀剥离与多段动作帧映射', () 
     expect(hasHeroMoveArt('swordmaster')).toBe(false);
   });
 
-  it('三职业 4 帧走动资源清单配置完整且路径合规', () => {
-    for (const id of ['swordmaster', 'berserker', 'asura']) {
+  it('已开放职业 4 帧走动资源清单配置完整且路径合规', () => {
+    for (const id of ['swordmaster', 'berserker', 'asura', 'soul-bender', 'ghostblade', 'launcher', 'elementalist']) {
       expect(hasHeroWalkArt(id)).toBe(true);
       expect(heroWalkSheetKey(id)).toBe(`actor:${id}-walk`);
       expect(heroWalkSheetPath(id)).toBe(`./assets/actors/${id}-walk.png`);
     }
     expect(hasHeroWalkArt('unknown')).toBe(false);
+  });
+
+  it('走动步频与三职业走/跑帧映射正确区分步态', () => {
+    expect(WALK_TICKS_PER_FRAME).toBe(7);
+    expect([0, 7, 14, 21, 28].map(walkFrameIndex)).toEqual([0, 1, 2, 3, 0]);
+    const moving = entity({ state: 'move', stateTicks: 7 });
+    expect(berserkerFrameFor(moving, undefined, 'walk')).toBe(5);
+    expect(berserkerFrameFor(moving, undefined, 'run')).toBe(5);
+    expect(asuraFrameFor(entity({ state: 'move', stateTicks: 5 }), undefined, 'walk')).toBe(4);
+    expect(asuraFrameFor(entity({ state: 'move', stateTicks: 5 }), undefined, 'run')).toBe(5);
   });
 
   it('城镇传送阵像素资源键与相对路径配置正确', () => {

@@ -106,6 +106,10 @@ export const CLASS_PALETTES: Readonly<Record<import('../../data/characters').Cha
     weapon: 'shortsword',
     accessories: ['eyepatch', 'armband'],
   },
+  'soul-bender': paletteFromGreybox(0x7b4dff, 0x1e1338, 0xc896ff, 'katana'),
+  ghostblade: paletteFromGreybox(0x314965, 0x1b2738, 0x88f0e2, 'katana'),
+  launcher: paletteFromGreybox(0xc28a3d, 0x3b2d1b, 0x57d4ff, 'staff'),
+  elementalist: paletteFromGreybox(0xb47cff, 0x3b1f6b, 0xffc864, 'staff'),
 };
 
 /** 由灰盒三色（body / dark / accent）拼一个人形配色：怪物 / NPC 用 */

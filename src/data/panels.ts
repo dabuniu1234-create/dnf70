@@ -20,7 +20,7 @@
  */
 
 import { entityStatsFromBlock, computePanel, type EntityStatsFromBlock } from '../sim/stats/panel';
-import { addLayers, createBlock, withLayer } from '../sim/stats/block';
+import { addLayers, createBlock, withLayer, withWeaponElement } from '../sim/stats/block';
 import type { StatBlock, StatKey, StatPanel } from '../sim/stats/types';
 import { graduationBlock, growthLayer, type GraduationTemplate } from '../sim/stats/growth';
 import { applyLoadout, computeLoadout, type EquipmentRegistry, type Loadout } from '../sim/equipment';
@@ -33,7 +33,7 @@ import { buildLoadout, EQUIPMENT_REGISTRY, type LoadoutSpec } from './equipment/
 import type { CharacterId, LegacyCharacterId } from './characters';
 import { BASE_PROFESSION_LIST, baseProfessionBaseLayer, baseProfessionBlock, isBaseProfessionId, mapBaseProfessions } from './characters/base-professions';
 export type { CharacterId } from './characters';
-const CHARACTER_IDS: readonly LegacyCharacterId[] = ['swordmaster', 'berserker', 'asura'];
+const CHARACTER_IDS: readonly LegacyCharacterId[] = ['swordmaster', 'berserker', 'asura', 'soul-bender', 'ghostblade', 'launcher', 'elementalist'];
 
 function isCharacterId(value: unknown): value is CharacterId {
   return isBaseProfessionId(value) || (typeof value === 'string' && (CHARACTER_IDS as readonly string[]).includes(value));
@@ -44,6 +44,10 @@ const SEEDS: Readonly<Record<LegacyCharacterId, { str: number; int: number; vit:
   swordmaster: { str: 70, int: 40, vit: 60, spr: 45, hp: 1050, mp: 420 },
   berserker: { str: 78, int: 35, vit: 68, spr: 40, hp: 1250, mp: 380 },
   asura: { str: 50, int: 75, vit: 55, spr: 60, hp: 1000, mp: 520 },
+  'soul-bender': { str: 45, int: 78, vit: 52, spr: 64, hp: 960, mp: 560 },
+  ghostblade: { str: 74, int: 40, vit: 58, spr: 44, hp: 1050, mp: 420 },
+  launcher: { str: 68, int: 50, vit: 50, spr: 46, hp: 960, mp: 480 },
+  elementalist: { str: 38, int: 84, vit: 46, spr: 66, hp: 860, mp: 640 },
 });
 
 /**
@@ -124,6 +128,98 @@ export const GRADUATION_TEMPLATES: Readonly<Record<CharacterId, GraduationTempla
     weaponElement: 'light',
     source: 'formulas.md §7 天帝（※ 设计值）',
   },
+  'soul-bender': {
+    id: 'soul-bender',
+    name: '黑暗君主',
+    level: 70,
+    str: 860,
+    int: 2300,
+    vit: 430,
+    spr: 620,
+    hp: 16500,
+    mp: 17000,
+    weaponPhys: 540,
+    weaponMag: 780,
+    independent: 1420,
+    ignoreAtk: 0,
+    pcrit: 10,
+    mcrit: 45,
+    elStrong: { dark: 65, ice: 25 },
+    aspd: 18,
+    cast: 38,
+    mspd: 14,
+    weaponElement: 'dark',
+    source: '鬼泣（黑暗君主）70 级 0 增幅毕业模板',
+  },
+  ghostblade: {
+    id: 'ghostblade',
+    name: '夜见罗刹',
+    level: 70,
+    str: 1850,
+    int: 650,
+    vit: 450,
+    spr: 350,
+    hp: 18000,
+    mp: 9000,
+    weaponPhys: 720,
+    weaponMag: 540,
+    independent: 1200,
+    ignoreAtk: 0,
+    pcrit: 50,
+    mcrit: 10,
+    elStrong: { dark: 60 },
+    aspd: 30,
+    cast: 10,
+    mspd: 12,
+    weaponElement: 'dark',
+    source: '剑影（夜见罗刹）70 级 0 增幅毕业模板',
+  },
+  launcher: {
+    id: 'launcher',
+    name: '毁灭者',
+    level: 70,
+    str: 2100,
+    int: 750,
+    vit: 460,
+    spr: 380,
+    hp: 20000,
+    mp: 10000,
+    weaponPhys: 820,
+    weaponMag: 520,
+    independent: 1400,
+    ignoreAtk: 0,
+    pcrit: 40,
+    mcrit: 10,
+    elStrong: { fire: 45, light: 45 },
+    aspd: 18,
+    cast: 12,
+    mspd: 8,
+    weaponElement: 'fire',
+    source: '枪炮师（毁灭者）70 级 0 增幅毕业模板',
+  },
+  elementalist: {
+    id: 'elementalist',
+    name: '元素圣灵',
+    level: 70,
+    str: 680,
+    int: 2350,
+    vit: 420,
+    spr: 620,
+    hp: 15500,
+    mp: 18500,
+    weaponPhys: 520,
+    weaponMag: 780,
+    independent: 1350,
+    ignoreAtk: 0,
+    pcrit: 8,
+    mcrit: 45,
+    elStrong: { fire: 55, ice: 55, light: 55, dark: 55 },
+    aspd: 10,
+    cast: 45,
+    mspd: 14,
+    weaponElement: 'fire',
+    source: '元素师（元素圣灵）70 级 0 增幅毕业模板',
+  },
 });
 
 // ———————————————————————— 毕业配装 ————————————————————————
@@ -149,10 +245,29 @@ const blueGear = (armor: 'light' | 'heavy' | 'plate'): LoadoutSpec => ({
  * 武器是 65 粉毕业武器（数值反推自 §7 面板，见 equipment/weapons.ts）；换任意一件，buildGraduationBlock 的面板都会变。
  * LOADOUT_PRESETS.graduate65（equipment/index.ts）用同一处方另建一套实例给背包演示。
  */
+const growthGear = (armor: 'cloth' | 'leather'): LoadoutSpec => ({
+  top: `growth_60_${armor}_top`,
+  shoulder: `growth_60_${armor}_shoulder`,
+  bottom: `growth_60_${armor}_bottom`,
+  shoes: `growth_60_${armor}_shoes`,
+  belt: `growth_60_${armor}_belt`,
+  necklace: 'acc_blue60_necklace',
+  bracelet1: 'acc_blue60_bracelet',
+  bracelet2: 'acc_blue60_bracelet',
+  ring1: 'acc_blue60_ring',
+  ring2: 'acc_blue60_ring',
+  support: 'sup_blue60',
+  stone: 'stone_purple65',
+});
+
 export const GRADUATION_LOADOUT_SPEC: Readonly<Record<LegacyCharacterId, LoadoutSpec>> = Object.freeze({
   swordmaster: { ...blueGear('light'), weapon: 'wp_hanguang' },
   berserker: { ...blueGear('heavy'), weapon: 'wp_lieyue' },
   asura: { ...blueGear('plate'), weapon: 'wp_youying' },
+  'soul-bender': { ...growthGear('cloth'), weapon: 'wp_guiming' },
+  ghostblade: { ...growthGear('leather'), weapon: 'wp_mingying' },
+  launcher: { ...blueGear('heavy'), weapon: 'wp_zhurong' },
+  elementalist: { ...growthGear('cloth'), weapon: 'wp_xingchen' },
 });
 
 /** 每角色一套毕业 Loadout（uid 前缀 grad_*） */
@@ -160,6 +275,10 @@ export const GRADUATION_LOADOUT: Readonly<Record<LegacyCharacterId, Loadout>> = 
   swordmaster: buildLoadout(GRADUATION_LOADOUT_SPEC.swordmaster, 'grad_sm'),
   berserker: buildLoadout(GRADUATION_LOADOUT_SPEC.berserker, 'grad_bz'),
   asura: buildLoadout(GRADUATION_LOADOUT_SPEC.asura, 'grad_as'),
+  'soul-bender': buildLoadout(GRADUATION_LOADOUT_SPEC['soul-bender'], 'grad_sb'),
+  ghostblade: buildLoadout(GRADUATION_LOADOUT_SPEC.ghostblade, 'grad_gb'),
+  launcher: buildLoadout(GRADUATION_LOADOUT_SPEC.launcher, 'grad_ln'),
+  elementalist: buildLoadout(GRADUATION_LOADOUT_SPEC.elementalist, 'grad_el'),
 });
 
 /** 某角色 70 级裸身成长层（= GRADUATION_BLOCKS[id].base；heroStatsFor 也用它做 base） */
@@ -229,6 +348,7 @@ function buildBaselineBlock(id: LegacyCharacterId): StatBlock {
   if (Math.abs(want.hp - got.hp) >= 1) round2.hp = Math.round(want.hp - got.hp);
   if (Math.abs(want.mp - got.mp) >= 1) round2.mp = Math.round(want.mp - got.mp);
   if (Object.keys(round2).length > 0) block = withLayer(block, 'equipment', addLayers(block.equipment, round2));
+  if (template.weaponElement && !block.weaponElement) block = withWeaponElement(block, template.weaponElement);
   return block;
 }
 

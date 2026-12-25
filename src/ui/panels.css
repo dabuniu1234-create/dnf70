@@ -215,6 +215,7 @@
   height: 100%;
   min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 10px 12px;
   border: 1px solid var(--glass-border);
   border-radius: 12px;
@@ -223,6 +224,7 @@
 
 .character-paper {
   position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -256,6 +258,8 @@
 
 .character-stage {
   position: relative;
+  width: 100%;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -4539,7 +4543,7 @@
   min-height: 180px;
   display: grid;
   place-items: center;
-  overflow: visible;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -4549,10 +4553,12 @@
   left: 50%;
   transform: translateX(-50%);
   width: 158px;
+  max-width: 100%;
   height: 74px;
   object-fit: contain;
   z-index: 1;
   opacity: 0.94;
+  will-change: transform, opacity;
   animation: hero-aura-pulse 2.2s ease-in-out infinite;
 }
 
@@ -4564,14 +4570,15 @@
 .hero-preview-body-wrap {
   position: relative;
   z-index: 2;
-  height: 168px;
+  height: 150px;
   max-width: 100%;
+  justify-self: center;
   display: grid;
   place-items: center;
 }
 
 .hero-preview.is-compact .hero-preview-body-wrap {
-  height: 154px;
+  height: 144px;
 }
 
 .hero-preview-canvas {

@@ -7,6 +7,7 @@
 
 import Phaser from 'phaser';
 import type { MoveGait } from '../../sim/locomotion';
+import { drawArmorHelmetOnCanvas2D } from '../../render/armor-helmet';
 import { drawWeaponOnCanvas2D } from '../../render/held-weapon';
 import { equipmentAtlas } from '../combat-view/loot';
 import { equipmentFrame, itemIconFor } from '../../data/icons';
@@ -21,6 +22,7 @@ import {
   type ResolvedAppearance,
 } from '../../data/appearance';
 import {
+  armorHelmetPaletteOf,
   extractAndEraseHeroBlade,
   recolorSpriteSheetData,
   type BladeSpan,
@@ -58,6 +60,7 @@ export function getOrCreateCostumeSheet(
   scene: Phaser.Scene,
   spec: SheetSpec,
   appearance: ResolvedAppearance,
+  facing: 1 | -1 = 1,
 ): string {
   const { key: baseKey, frame } = spec;
   if (!scene.textures.exists(baseKey)) return baseKey;
@@ -89,7 +92,7 @@ export function getOrCreateCostumeSheet(
     appearance.weaponRarity !== null;
   if (!hasRecolor) return baseKey;
 
-  const cacheKey = costumeSheetKey(baseKey, appearance.bodyKey);
+  const cacheKey = costumeSheetKey(baseKey, `${appearance.bodyKey}${isSwordmasterSheet && facing === -1 ? ':L' : ''}`);
   if (scene.textures.exists(cacheKey)) return cacheKey;
 
   const baseTex = scene.textures.get(baseKey);
@@ -122,7 +125,7 @@ export function getOrCreateCostumeSheet(
           y: row * frame.height,
           width: frame.width,
           height: frame.height,
-        }, baseKey !== SWORDMASTER_SHEET_KEY ? 'walk' : row === 0 ? 'idle' : row === 1 ? 'move' : undefined);
+        }, baseKey !== SWORDMASTER_SHEET_KEY ? 'walk' : row === 0 ? 'idle' : row === 1 ? 'move' : undefined, facing);
         if (span) bladeSpans.push({ col, row, span });
       }
     }
@@ -148,8 +151,7 @@ export function getOrCreateCostumeSheet(
     expanded.height = rows * outFrameH;
     const ectx = expanded.getContext('2d');
     if (ectx) {
-      ectx.imageSmoothingEnabled = true;
-      ectx.imageSmoothingQuality = 'high';
+      ectx.imageSmoothingEnabled = false;
       for (let row = 0; row < rows; row++) {
         for (let col = 0; col < cols; col++) {
           ectx.drawImage(
@@ -226,7 +228,9 @@ export function getOrCreateCostumeSheet(
       idx += 1;
     }
   }
-  ct.setFilter(Phaser.Textures.FilterMode.LINEAR);
+  const isPixelArtSheet =
+    baseKey === SWORDMASTER_SHEET_KEY || baseKey === heroWalkSheetKey('swordmaster');
+  ct.setFilter(isPixelArtSheet ? Phaser.Textures.FilterMode.NEAREST : Phaser.Textures.FilterMode.LINEAR);
   return cacheKey;
 }
 
@@ -271,6 +275,7 @@ export class HeroAppearanceOverlay {
   private readonly petPlaced: Placed;
 
   private lastBodyKey = '';
+  private lastBodyFacing: 1 | -1 = 1;
   private petPos: { x: number; y: number } | null = null;
   private petFrameIndex = -1;
   private petLastId = '';
@@ -426,23 +431,28 @@ export class HeroAppearanceOverlay {
     isDead = false,
     gait: MoveGait = 'idle',
   ): void {
-    if (appearance.bodyKey !== this.lastBodyKey) {
+    const effModelId = appearance.modelId || appearance.characterId;
+    if (appearance.bodyKey !== this.lastBodyKey || (effModelId === 'swordmaster' && facing !== this.lastBodyFacing)) {
       this.lastBodyKey = appearance.bodyKey;
+      this.lastBodyFacing = facing;
       const overrides: Record<string, string> = {};
-      for (const spec of heroSheetSpecsFor(appearance.modelId || appearance.characterId)) {
-        overrides[spec.key] = getOrCreateCostumeSheet(this.scene, spec, appearance);
+      for (const spec of heroSheetSpecsFor(effModelId)) {
+        overrides[spec.key] = getOrCreateCostumeSheet(this.scene, spec, appearance, facing);
       }
       this.sprite.setSheetOverrides(overrides);
     }
 
     const anchor = heroAnchorFor(appearance.modelId || appearance.characterId, appearance.characterId);
     const running = !isDead && gait === 'run';
+    const walking = !isDead && gait === 'walk';
+    const walkOffset = walking ? this.sprite.walkOverlayOffset() : { bobZ: 0, tiltRad: 0 };
+    const effZ = z + walkOffset.bobZ;
     const effHead = running
       ? { headDx: anchor.headDx + anchor.runHeadDx, headDy: anchor.headDy + anchor.runHeadDy }
       : anchor;
     const effBackDx = running ? anchor.backDx + anchor.runBackDx : anchor.backDx;
     const effBackDy = running ? anchor.backDy + anchor.runBackDy : anchor.backDy;
-    const effTilt = running ? anchor.runHeadTiltRad : 0;
+    const effTilt = running ? anchor.runHeadTiltRad : walkOffset.tiltRad;
 
     // 1. 脚底光环
     if (!isDead && appearance.auraId && this.scene.textures.exists(auraArtKey(appearance.auraId))) {
@@ -460,13 +470,17 @@ export class HeroAppearanceOverlay {
     // 2. 背部翅膀
     this.wingsGfx.x = x + facing * effBackDx;
     this.wingsPlaced.y = y;
-    this.wingsPlaced.z = z - effBackDy;
+    this.wingsPlaced.z = effZ - effBackDy;
     this.drawWings(isDead ? null : appearance.wingStyle, facing, timeMs);
 
     // 3. 头/发/脸挂件
-    this.syncAccSlot(this.hairImg, this.hairPlaced, 'hair', appearance.hairSet, x, y, z, facing, effHead, effTilt, isDead);
-    this.syncAccSlot(this.faceImg, this.facePlaced, 'face', appearance.faceSet, x, y, z, facing, effHead, effTilt, isDead);
-    this.syncAccSlot(this.hatImg, this.hatPlaced, 'hat', appearance.hatSet, x, y, z, facing, effHead, effTilt, isDead);
+    this.syncAccSlot(this.hairImg, this.hairPlaced, 'hair', appearance.hairSet, x, y, effZ, facing, effHead, effTilt, isDead);
+    this.syncAccSlot(this.faceImg, this.facePlaced, 'face', appearance.faceSet, x, y, effZ, facing, effHead, effTilt, isDead);
+    if (appearance.hatSet) {
+      this.syncAccSlot(this.hatImg, this.hatPlaced, 'hat', appearance.hatSet, x, y, effZ, facing, effHead, effTilt, isDead);
+    } else {
+      this.syncArmorHelmet(appearance, x, y, effZ, facing, effHead, effTilt, isDead);
+    }
 
     // 4. 高强流光火花
     const enh = !isDead ? enhanceGlowStyle(Math.max(appearance.weaponEnhance, appearance.weaponAmplify)) : null;
@@ -475,7 +489,7 @@ export class HeroAppearanceOverlay {
       this.glowGfx.setVisible(true);
       this.glowGfx.x = x;
       this.glowPlaced.y = y;
-      this.glowPlaced.z = z;
+      this.glowPlaced.z = effZ;
       const count = enh.level >= 13 ? 5 : enh.level >= 12 ? 3 : 2;
       for (let i = 0; i < count; i++) {
         const phase = ((timeMs * 0.0018 + i / count) % 1 + 1) % 1;
@@ -517,6 +531,42 @@ export class HeroAppearanceOverlay {
     }
 
     this.projection.apply();
+  }
+
+  private syncArmorHelmet(
+    appearance: ResolvedAppearance,
+    x: number,
+    y: number,
+    z: number,
+    facing: 1 | -1,
+    anchor: { readonly headDx: number; readonly headDy: number },
+    tiltRad: number,
+    isDead: boolean,
+  ): void {
+    const helmPal = !isDead ? armorHelmetPaletteOf(appearance) : null;
+    if (!helmPal) {
+      this.hatImg.setVisible(false);
+      return;
+    }
+    const texKey = `armor-helm:${helmPal.primary.join(',')}:${helmPal.trim.join(',')}`;
+    if (!this.scene.textures.exists(texKey)) {
+      const c = document.createElement('canvas');
+      c.width = 48;
+      c.height = 36;
+      const ctx = c.getContext('2d');
+      if (ctx) drawArmorHelmetOnCanvas2D(ctx, 48, 36, helmPal);
+      const tex = this.scene.textures.addCanvas(texKey, c);
+      tex?.setFilter(Phaser.Textures.FilterMode.NEAREST);
+    }
+    if (this.hatImg.texture.key !== texKey) this.hatImg.setTexture(texKey);
+    this.hatImg
+      .setVisible(true)
+      .setScale(0.46)
+      .setFlipX(facing === -1)
+      .setRotation(facing * tiltRad);
+    this.hatImg.x = x + facing * anchor.headDx;
+    this.hatPlaced.y = y;
+    this.hatPlaced.z = z - anchor.headDy + 12;
   }
 
   destroy(): void {

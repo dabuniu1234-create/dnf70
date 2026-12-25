@@ -7,7 +7,7 @@ import { WEAPON_STEM_BY_TYPE } from '../data/appearance';
 import { hideLoading, showLoading } from '../ui/loading';
 import {
   AURA_ART_IDS, ASURA_FRAME, ASURA_HD_FX_NAMES, ASURA_SHEET_KEY, ASURA_SHEET_PATH, AVATAR_ACC_KEYS, BERSERKER_FRAME, BERSERKER_HD_FX_NAMES, BERSERKER_SHEET_KEY, BERSERKER_SHEET_PATH, BZ_MOYU_SWORD_KEY, BZ_MOYU_SWORD_PATH, COMBAT_FX_NAMES, SWORDMASTER_FX_NAMES, SWORDMASTER_HD_FX_NAMES,
-  HERO_IDLE_FRAME, NPC_FRAME,
+  HERO_IDLE_ART_IDS, HERO_IDLE_FRAME, HERO_MOVE_ART_IDS, HERO_WALK_ART_IDS, NPC_FRAME,
   PET_ART_IDS, SWORDMASTER_FRAME, SWORDMASTER_SHEET_KEY, SWORDMASTER_SHEET_PATH,
   TOWN_NPC_ART_IDS, GATE_BASE_KEY, TOWN_PORTAL_KEY, TOWN_PORTAL_PATH, TOWN_SKY_KEY, TOWN_SKY_PATH,
   asHdFxKey, asHdFxPath, auraArtKey, auraArtPath, avatarAccKey, avatarAccPath, bzHdFxKey, bzHdFxPath, combatFxKey, combatFxPath,
@@ -16,6 +16,10 @@ import {
   petFrameKey, petFramePath, smFxKey, smFxPath, smHdFxKey, smHdFxPath, stageBackdropKey, stageBackdropPath, stageFloorKey, stageFloorPath,
   weaponArtKey,
 } from './assets';
+import { SOUL_BENDER_HD_FX_NAMES, SB_CUTIN_KEY, SB_CUTIN_PATH, sbHdFxKey, sbHdFxPath } from './fx/soul-bender-fx';
+import { GHOSTBLADE_HD_FX_NAMES, GHOSTBLADE_CUTIN_KEY, GHOSTBLADE_CUTIN_PATH, gbFxKey, gbFxPath } from './fx/ghostblade-fx';
+import { LN_HD_FX_NAMES, CUTIN_LAUNCHER_KEY, CUTIN_LAUNCHER_PATH, lnHdFxKey, lnHdFxPath } from './fx/launcher-fx';
+import { ELEMENTALIST_HD_FX_NAMES, ELEMENTALIST_CUTIN_KEY, ELEMENTALIST_CUTIN_PATH, elHdFxKey, elHdFxPath } from './fx/elementalist-fx';
 
 function queueImage(scene: Phaser.Scene, key: string, path: string): void {
   if (!scene.textures.exists(key)) scene.load.image(key, path);
@@ -69,6 +73,22 @@ export function queueCombatFx(scene: Phaser.Scene): void {
   for (const name of SWORDMASTER_HD_FX_NAMES) {
     queueImage(scene, smHdFxKey(name), smHdFxPath(name));
   }
+  for (const name of SOUL_BENDER_HD_FX_NAMES) {
+    queueImage(scene, sbHdFxKey(name), sbHdFxPath(name));
+  }
+  queueImage(scene, SB_CUTIN_KEY, SB_CUTIN_PATH);
+  for (const name of GHOSTBLADE_HD_FX_NAMES) {
+    queueImage(scene, gbFxKey(name), gbFxPath(name));
+  }
+  queueImage(scene, GHOSTBLADE_CUTIN_KEY, GHOSTBLADE_CUTIN_PATH);
+  for (const name of LN_HD_FX_NAMES) {
+    queueImage(scene, lnHdFxKey(name), lnHdFxPath(name));
+  }
+  queueImage(scene, CUTIN_LAUNCHER_KEY, CUTIN_LAUNCHER_PATH);
+  for (const name of ELEMENTALIST_HD_FX_NAMES) {
+    queueImage(scene, elHdFxKey(name), elHdFxPath(name));
+  }
+  queueImage(scene, ELEMENTALIST_CUTIN_KEY, ELEMENTALIST_CUTIN_PATH);
 }
 
 export function queueAppearanceArt(scene: Phaser.Scene): void {
@@ -118,10 +138,30 @@ export function trackSceneLoading(scene: Phaser.Scene, label: string, ready?: ()
     hideLoading();
   };
   const complete = (): void => {
-    // 全部已加载纹理统一启用 WebGL 硬件双线性抗锯齿（涵盖人物 / 怪物 / NPC / 场景 / 技能 / 宠物 / 光环）
-    for (const key of textures.getTextureKeys()) {
-      if (key.startsWith('__')) continue;
-      textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+    // 仅对高清平滑精灵表与特效贴图启用 LINEAR 滤波，像素风场景/NPC/图标保持 NEAREST 锐利像素
+    for (const key of [
+      BERSERKER_SHEET_KEY,
+      ASURA_SHEET_KEY,
+      BZ_MOYU_SWORD_KEY,
+      ...BERSERKER_HD_FX_NAMES.map(bzHdFxKey),
+      ...ASURA_HD_FX_NAMES.map(asHdFxKey),
+      ...HERO_IDLE_ART_IDS.map(heroIdleSheetKey),
+      ...HERO_MOVE_ART_IDS.map(heroMoveSheetKey),
+      ...HERO_WALK_ART_IDS.filter((id) => id !== 'swordmaster').map(heroWalkSheetKey),
+      ...SWORDMASTER_FX_NAMES.map(smFxKey),
+      ...SWORDMASTER_HD_FX_NAMES.map(smHdFxKey),
+      ...SOUL_BENDER_HD_FX_NAMES.map(sbHdFxKey),
+      SB_CUTIN_KEY,
+      ...GHOSTBLADE_HD_FX_NAMES.map(gbFxKey),
+      GHOSTBLADE_CUTIN_KEY,
+      ...LN_HD_FX_NAMES.map(lnHdFxKey),
+      CUTIN_LAUNCHER_KEY,
+      ...ELEMENTALIST_HD_FX_NAMES.map(elHdFxKey),
+      ELEMENTALIST_CUTIN_KEY,
+      combatFxKey('cutin_berserker'),
+      combatFxKey('cutin_asura'),
+    ]) {
+      if (textures.exists(key)) textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
     cleanup();
     ready?.();

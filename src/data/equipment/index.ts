@@ -82,6 +82,61 @@ export const LOADOUT_PRESETS = Object.freeze({
   }, 'ov'),
   /** 毕业（剑神，0 增幅）：65 粉光剑「寒光幻影剑」+ 60 蓝轻甲 5 件 + 60 蓝首饰 / 辅助 + 65 紫魔法石 —— 与 GRADUATION_LOADOUT.swordmaster 同处方，是「一套 = Boss 40% 血」的基准配装 */
   graduate65: buildLoadout(GRADUATION_LOADOUT_SPEC.swordmaster, 'graduate'),
+  /** 毕业（鬼泣，0 增幅）：65 粉太刀「鬼冥魂灵刀」+ 60 蓝布甲 5 件 + 60 蓝首饰 / 辅助 + 65 紫魔法石 */
+  graduate_soul_bender: buildLoadout({
+    ...armorSet('growth_60_cloth'),
+    necklace: 'acc_blue60_necklace',
+    bracelet1: 'acc_blue60_bracelet',
+    bracelet2: 'acc_blue60_bracelet',
+    ring1: 'acc_blue60_ring',
+    ring2: 'acc_blue60_ring',
+    support: 'sup_blue60',
+    stone: 'stone_purple65',
+    weapon: 'wp_guiming',
+  }, 'grad_sb'),
+  /** 毕业（剑影，0 增幅）：65 粉太刀「冥影断魂刀」+ 60 蓝皮甲 5 件 + 60 蓝首饰 / 辅助 + 65 紫魔法石 */
+  graduate_ghostblade: buildLoadout({
+    ...armorSet('growth_60_leather'),
+    necklace: 'acc_blue60_necklace',
+    bracelet1: 'acc_blue60_bracelet',
+    bracelet2: 'acc_blue60_bracelet',
+    ring1: 'acc_blue60_ring',
+    ring2: 'acc_blue60_ring',
+    support: 'sup_blue60',
+    stone: 'stone_purple65',
+    weapon: 'wp_mingying',
+  }, 'grad_gb'),
+  /** 毕业（枪炮师，0 增幅）：65 粉手炮「炙炎重炮·祝融」+ 60 蓝重甲 5 件 + 60 蓝首饰 / 辅助 + 65 紫魔法石 */
+  graduate_launcher: buildLoadout({
+    ...armorSet('ar_blue60_heavy'),
+    necklace: 'acc_blue60_necklace',
+    bracelet1: 'acc_blue60_bracelet',
+    bracelet2: 'acc_blue60_bracelet',
+    ring1: 'acc_blue60_ring',
+    ring2: 'acc_blue60_ring',
+    support: 'sup_blue60',
+    stone: 'stone_purple65',
+    weapon: 'wp_zhurong',
+  }, 'grad_ln'),
+  /** 毕业（元素师，0 增幅）：65 粉法杖「星辰元素法杖」+ 60 蓝布甲 5 件 + 60 蓝首饰 / 辅助 + 65 紫魔法石 */
+  graduate_elementalist: buildLoadout({
+    ...armorSet('growth_60_cloth'),
+    necklace: 'acc_blue60_necklace',
+    bracelet1: 'acc_blue60_bracelet',
+    bracelet2: 'acc_blue60_bracelet',
+    ring1: 'acc_blue60_ring',
+    ring2: 'acc_blue60_ring',
+    support: 'sup_blue60',
+    stone: 'stone_purple65',
+    weapon: 'wp_xingchen',
+  }, 'grad_el'),
+});
+
+export const GRADUATION_WEAPON_PRESETS = Object.freeze({
+  'soul-bender': LOADOUT_PRESETS.graduate_soul_bender,
+  ghostblade: LOADOUT_PRESETS.graduate_ghostblade,
+  launcher: LOADOUT_PRESETS.graduate_launcher,
+  elementalist: LOADOUT_PRESETS.graduate_elementalist,
 });
 
 export type LoadoutPresetName = keyof typeof LOADOUT_PRESETS;

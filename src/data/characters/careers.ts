@@ -72,8 +72,8 @@ export const PROFESSIONS: readonly Profession[] = [
       { id: 'swordmaster', name: '剑魂', combatId: 'swordmaster', style: '切换武器改变剑招，以高速连段追击敌人。', skills: ['里·鬼剑术', '流心系列', '拔刀斩', '幻影剑舞', '万剑归宗'] },
       { id: 'berserker', name: '狂战士', combatId: 'berserker', style: '用血气强化近战，在血量压力下寻找爆发机会。', skills: ['血之狂暴', '暴走', '怒气爆发', '崩山裂地斩', '血魔·弑天'] },
       { id: 'asura', name: '阿修罗', combatId: 'asura', style: '积累波动刻印，交替使用波动控场与刻印终结。', skills: ['波动刻印', '鬼印珠', '冰刃·波动剑', '邪光波动阵', '不动明王阵'] },
-      { id: 'soul-bender', name: '鬼泣', style: '用鬼阵限制走位，把敌人集中到持续伤害区域。', skills: ['侵蚀之普戾蒙', '冰霜之萨亚', '鬼影鞭', '冥炎之卡洛', '第7鬼神：怖拉修'] },
-      { id: 'ghostblade', name: '剑影', style: '让幻鬼先行落位，配合本体突进和共鸣夹击。', skills: ['鬼步', '幻鬼：一闪', '幻鬼：连击', '共鸣：离魂一闪', '冥灵断魂斩'] },
+      { id: 'soul-bender', name: '鬼泣', combatId: 'soul-bender', style: '用鬼阵限制走位，把敌人集中到持续伤害区域。', skills: ['侵蚀之普戾蒙', '冰霜之萨亚', '鬼影鞭', '冥炎之卡洛', '第7鬼神：怖拉修'] },
+      { id: 'ghostblade', name: '剑影', combatId: 'ghostblade', style: '让幻鬼先行落位，配合本体突进和共鸣夹击。', skills: ['鬼步', '幻鬼：一闪', '幻鬼：连击', '共鸣：离魂一闪', '冥灵断魂斩'] },
     ],
   },
   {
@@ -102,7 +102,7 @@ export const PROFESSIONS: readonly Profession[] = [
     ],
     careers: [
       { id: 'ranger', name: '漫游枪手', style: '在中近距离交替使用左轮和枪刃，边射击边调整站位。', skills: ['花式枪术', '致命射击', '锁链截击', '枪舞', '移动射击'] },
-      { id: 'launcher', name: '枪炮师', style: '对准纵深，用贯穿重炮清理同一条线上的敌人。', skills: ['反坦克炮', '激光炮', '聚焦喷火器', '量子爆弹', '远古粒子炮'] },
+      { id: 'launcher', name: '枪炮师', combatId: 'launcher', style: '对准纵深，用贯穿重炮清理同一条线上的敌人。', skills: ['反坦克炮', '激光炮', '聚焦喷火器', '量子爆弹', '远古粒子炮'] },
       { id: 'mechanic', name: '机械师', style: '切换无人机维持输出，并在适当时机引爆部署装置。', skills: ['机械改良', '机械引爆', 'G-1 科罗纳', 'G-2 旋雷者', 'G-3 捕食者', '空投支援'] },
       { id: 'spitfire', name: '弹药专家', style: '按敌群选择弹种，配合空中投掷和异常效果。', skills: ['超负荷装填', '感电手雷', '冰冻手雷', '聚合弹', '凝固汽油弹'] },
       { id: 'paramedic', name: '协战师', style: '轮转战服模件，在护盾、净化和火力之间切换。', skills: ['军械强化', '保护模件', '战服·护盾冲击', '战服·开拓射线', '系统·区域防御'] },
@@ -133,7 +133,7 @@ export const PROFESSIONS: readonly Profession[] = [
       { id: 'base_mage_phase', skillDefId: 'mg_phase', name: '替身草人', category: '脱身', mp: 20, cooldown: '30秒', command: '受击中 Space', description: '受击或倒地时瞬间瞬移脱身，原地留下替身草人并获得短暂无敌，拾取草人还可获得移速与攻速加成。' },
     ],
     careers: [
-      { id: 'elementalist', name: '元素师', style: '轮转四种元素，先聚怪再施放大范围魔法。', skills: ['元素点燃', '烈焰冲击', '冰墙', '天雷', '湮灭黑洞', '极冰盛宴'] },
+      { id: 'elementalist', name: '元素师', combatId: 'elementalist', style: '轮转四种元素，先聚怪再施放大范围魔法。', skills: ['元素点燃', '烈焰冲击', '冰墙', '天雷', '湮灭黑洞', '极冰盛宴'] },
       { id: 'summoner', name: '召唤师', style: '维持精灵和契约兽，标记目标使召唤物集中火力。', skills: ['下级精灵召唤', '魔力印记', '召唤兽狂化', '精灵献祭', '伊伽贝拉'] },
       { id: 'battle-mage', name: '战斗法师', style: '以矛棍贴身连击生成炫纹，积累后集中引爆。', skills: ['炫纹', '圆舞棍', '碎霸', '炫纹强压', '煌龙偃月'] },
       { id: 'witch', name: '魔道学者', style: '骑扫把变换位置，以药剂和实验装置持续封锁区域。', skills: ['扫把掌握', '熔岩药瓶', '魔道酸雨云', '电鳗碰撞机', '冰霜钻孔车'] },

@@ -11,6 +11,14 @@ import Phaser from 'phaser';
 import { BUFF_REGISTRY } from '../../data/buffs';
 import { AS, asuraPassiveLayer } from '../../data/characters/asura';
 import { asuraBaseSkillId, createAsuraWorld, type AsuraCombatWorld } from '../../sim/skills/asura';
+import { SB, soulBenderPassiveLayer } from '../../data/characters/soul-bender';
+import { createSoulBenderWorld, soulBenderBaseSkillId, type SoulBenderCombatWorld } from '../../sim/skills/soul-bender';
+import { GB } from '../../data/characters/ghostblade';
+import { createGhostbladeWorld, type GhostbladeCombatWorld } from '../../sim/skills/ghostblade';
+import { LAUNCHER_PASSIVE_LAYER, LN } from '../../data/characters/launcher';
+import { createLauncherWorld, launcherBaseSkillId, type LauncherCombatWorld } from '../../sim/skills/launcher';
+import { EL, ELEMENTALIST_PASSIVE_LAYER } from '../../data/characters/elementalist';
+import { createElementalistWorld, elementalistBaseSkillId, type ElementalistCombatWorld } from '../../sim/skills/elementalist';
 import { EQUIPMENT_REGISTRY, heroStatsFor } from '../../data/equipment';
 import { skillIconFor } from '../../data/icons';
 import { GRADUATION_STATS } from '../../data/panels';
@@ -165,6 +173,14 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
   private berserker?: BerserkerCombatWorld;
   /** 阿修罗（天帝）专用世界（其它角色为 undefined；波动刻印 / 雷神之息全技能附光 / 绝对感知柔化 / 旧版不动 / 常驻降魔雷云） */
   private asura?: AsuraCombatWorld;
+  /** 鬼泣（黑暗君主）专用世界 */
+  private soulBender?: SoulBenderCombatWorld;
+  /** 剑影（夜见罗刹）专用世界 */
+  private ghostblade?: GhostbladeCombatWorld;
+  /** 枪炮师（毁灭者）专用世界 */
+  private launcher?: LauncherCombatWorld;
+  /** 元素师（元素圣灵）专用世界 */
+  private elementalist?: ElementalistCombatWorld;
   /** 阿修罗手搓指令时间戳（→+Space 刀魂之卡赞 / ←+→+Space 暗天波动眼 / ↓+Space 降魔杵巨剑） */
   private asLastLeftPressMs = -10_000;
   private asLastRightPressMs = -10_000;
@@ -290,6 +306,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       if (launch.characterId === 'swordmaster') return baseSkillIdOf(skillId);
       if (launch.characterId === 'berserker') return baseSkillId(skillId);
       if (launch.characterId === 'asura') return asuraBaseSkillId(skillId);
+      if (launch.characterId === 'soul-bender') return soulBenderBaseSkillId(skillId);
+      if (launch.characterId === 'launcher') return launcherBaseSkillId(skillId);
+      if (launch.characterId === 'elementalist') return elementalistBaseSkillId(skillId);
       return skillId;
     };
     const equipmentModifiers = (skillId: string) => {
@@ -315,7 +334,19 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
             specialIdsProvider: () => new Set(bag.loadoutResult().specials.map((s) => s.effect.id)),
           })
         : undefined;
-    this.world = this.swordmaster ?? this.berserker ?? this.asura ?? new CombatWorld(worldOptions);
+    this.soulBender = launch.characterId === 'soul-bender' ? createSoulBenderWorld(worldOptions) : undefined;
+    this.ghostblade = launch.characterId === 'ghostblade' ? createGhostbladeWorld(worldOptions) : undefined;
+    this.launcher = launch.characterId === 'launcher' ? createLauncherWorld(worldOptions) : undefined;
+    this.elementalist = launch.characterId === 'elementalist' ? createElementalistWorld(worldOptions) : undefined;
+    this.world =
+      this.swordmaster ??
+      this.berserker ??
+      this.asura ??
+      this.soulBender ??
+      this.ghostblade ??
+      this.launcher ??
+      this.elementalist ??
+      new CombatWorld(worldOptions);
     this.input.mouse?.disableContextMenu();
     this.pendingLoadoutIndex = undefined;
     this.pendingWeapon = undefined;
@@ -346,6 +377,12 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, passiveLayer));
       } else if (launch.characterId === 'asura') {
         heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, asuraPassiveLayer()));
+      } else if (launch.characterId === 'soul-bender') {
+        heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, soulBenderPassiveLayer()));
+      } else if (launch.characterId === 'launcher') {
+        heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, LAUNCHER_PASSIVE_LAYER));
+      } else if (launch.characterId === 'elementalist') {
+        heroBlock = withLayer(heroBlock, 'buff', addLayers(heroBlock.buff, ELEMENTALIST_PASSIVE_LAYER));
       }
       const equippedWeapon = bag.loadout.weapon;
       if (equippedWeapon) {
@@ -530,6 +567,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     if (this.asura && frame.pressed.has('recover')) {
       this.asura.recover(this.hero);
     }
+    if (this.elementalist && frame.pressed.has('recover')) {
+      this.elementalist.recover(this.hero);
+    }
     // t13：背包 / 技能窗口 / 状态窗口 / 武器图鉴（I / K / M / J）→ DOM 覆盖层面板；战斗不暂停，面板开着时 Esc = 先关面板（flow 处理）
     const panelAction = PANEL_ACTIONS.find((action) => frame.pressed.has(action));
     if (panelAction) {
@@ -547,7 +587,21 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
       frame.pressed.has('jump') &&
       (frame.moveY > 0 || this.keys.held.has('down'))
     ) {
-      const backstepId = this.berserker ? BZ.backstep : this.swordmaster ? 'sm_backstep' : this.asura ? AS.backstep : 'cb_backstep';
+      const backstepId = this.berserker
+        ? BZ.backstep
+        : this.swordmaster
+          ? 'sm_backstep'
+          : this.asura
+            ? AS.backstep
+            : this.soulBender
+              ? SB.backstep
+              : this.ghostblade
+                ? GB.backstep
+                : this.launcher
+                  ? LN.backstep
+                  : this.elementalist
+                    ? EL.backstep
+                    : 'cb_backstep';
       const res = this.world.tryCastSkillId(this.hero.id, backstepId);
       if (!('rejected' in res)) {
         triggeredCommonBackstep = true;
@@ -570,7 +624,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
         ? this.berserker.tuningFor(this.hero, this.resolved)
         : this.asura
           ? this.asura.tuningFor(this.hero, this.resolved)
-          : this.resolved;
+          : this.launcher
+            ? this.launcher.tuningFor(this.hero, this.resolved)
+            : this.resolved;
       stepPlayer(this.hero, moveFrame, moveTuning, dt, DEFAULT_BOUNDS, this.simEvents, speedScale);
       if (
         (this.heroGait.autoRunDir === -1 && this.hero.pos.x <= DEFAULT_BOUNDS.minX + 0.5) ||
@@ -627,6 +683,9 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
           this.asPendingCmdSkill = undefined;
           this.tryCastOrBuffer(undefined, cmdSkill, frame.moveX);
         }
+      }
+      if (this.soulBender) {
+        this.soulBender.setInputDirection(frame.moveX, frame.moveY);
       }
       const inDungeon = this.dungeonRun !== null && flow.currentScreen === 'game' && flow.currentPanel === null;
       const panelClosed = flow.currentScreen === 'game' && flow.currentPanel === null;
@@ -1447,6 +1506,16 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     } else if (this.asura) {
       this.asura.applyPermanentOpeningBuffs(this.hero);
       title = '波动刻印 · 杀意波动 · 降魔雷云';
+    } else if (this.soulBender) {
+      title = '残影之凯贾 · 鬼神契约';
+    } else if (this.ghostblade) {
+      title = '双魂共鸣 · 幻鬼降临';
+    } else if (this.launcher) {
+      this.launcher.applyPermanentOpeningBuffs(this.hero);
+      title = '潜能爆发 · 卫星定位';
+    } else if (this.elementalist) {
+      this.elementalist.applyPermanentOpeningBuffs(this.hero);
+      title = '元素点燃 · 魔法秀';
     } else if (characterId === 'asura') {
       title = '波动刻印 · 杀意波动';
     }
@@ -1483,6 +1552,10 @@ export class GameScene extends Phaser.Scene implements PlaytestTarget {
     this.swordmaster = undefined;
     this.berserker = undefined;
     this.asura = undefined;
+    this.soulBender = undefined;
+    this.ghostblade = undefined;
+    this.launcher = undefined;
+    this.elementalist = undefined;
     this.asPendingCmdSkill = undefined;
     this.asLastSoftCancelGhostTick = -1;
     this.berserkerPageIndex = 0;

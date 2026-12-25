@@ -21,9 +21,17 @@ import { AS_BUFF } from '../../data/characters/asura';
 import { AsuraFxController } from '../fx/asura-fx';
 import { BerserkerFxController, shakeTierForBerserkerSkill } from '../fx/berserker-fx';
 import { DawnbreakFxController } from '../fx/dawnbreak-fx';
+import { ElementalistFxController, ELEMENTALIST_CUTIN_KEY } from '../fx/elementalist-fx';
+import { GhostbladeFxController, GHOSTBLADE_CUTIN_KEY } from '../fx/ghostblade-fx';
+import { LauncherFxController, CUTIN_LAUNCHER_KEY } from '../fx/launcher-fx';
 import { FxTextureLibrary } from '../fx/library';
 import { FX_PALETTES, paletteForWeapon } from '../fx/palettes';
+import { SoulBenderFxController, SB_CUTIN_KEY } from '../fx/soul-bender-fx';
 import { SwordmasterFxController } from '../fx/swordmaster-fx';
+import { SoulBenderCombatWorld } from '../../sim/skills/soul-bender';
+import { GhostbladeCombatWorld } from '../../sim/skills/ghostblade';
+import { LauncherCombatWorld } from '../../sim/skills/launcher';
+import { ElementalistCombatWorld } from '../../sim/skills/elementalist';
 import { textResolutionFor } from '../pixel/stage';
 import { shakeCamera } from '../screen-shake';
 
@@ -80,6 +88,10 @@ export class CombatEffects {
   private readonly swordFx: SwordmasterFxController;
   private readonly berserkerFx: BerserkerFxController;
   private readonly asuraFx: AsuraFxController;
+  private readonly soulBenderFx: SoulBenderFxController;
+  private readonly ghostbladeFx: GhostbladeFxController;
+  private readonly launcherFx: LauncherFxController;
+  private readonly elementalistFx: ElementalistFxController;
   private readonly dbFx: DawnbreakFxController;
 
   constructor(
@@ -92,6 +104,10 @@ export class CombatEffects {
     this.swordFx = new SwordmasterFxController(scene, groundY);
     this.berserkerFx = new BerserkerFxController(scene, groundY);
     this.asuraFx = new AsuraFxController(scene, groundY);
+    this.soulBenderFx = new SoulBenderFxController(scene, groundY);
+    this.ghostbladeFx = new GhostbladeFxController(scene, groundY);
+    this.launcherFx = new LauncherFxController(scene, groundY);
+    this.elementalistFx = new ElementalistFxController(scene, groundY);
     this.dbFx = new DawnbreakFxController(scene, groundY);
     this.ensureFeedbackTextures();
 
@@ -179,7 +195,7 @@ export class CombatEffects {
           return;
         }
         const base = baseSkillId(spawn.skillId);
-        if (base.startsWith('as_')) return;
+        if (base.startsWith('as_') || base.startsWith('sb_') || base.startsWith('gb_') || base.startsWith('ln_') || base.startsWith('el_')) return;
         const ownerWeapon = hooks.weaponOf?.(spawn.ownerId);
         const isBigDabadao = base === 'sm_dabadao';
         const c = base === 'sm_ghostslash' ? FX_PALETTES.ghost : paletteForWeapon(ownerWeapon);
@@ -275,7 +291,11 @@ export class CombatEffects {
           base === 'sm_baofeng' ||
           base === 'sm_liuxing' ||
           base.startsWith('bz_') ||
-          base.startsWith('as_')
+          base.startsWith('as_') ||
+          base.startsWith('sb_') ||
+          base.startsWith('gb_') ||
+          base.startsWith('ln_') ||
+          base.startsWith('el_')
         ) {
           return;
         }
@@ -327,6 +347,10 @@ export class CombatEffects {
       this.berserkerFx.playCastStart(skillId, x, y, z, facing);
     } else if (bzBase.startsWith('as_')) {
       this.asuraFx.playCastStart(skillId, x, y, z, facing);
+    } else if (bzBase.startsWith('sb_')) {
+      this.soulBenderFx.playCastStart(skillId, x, y, z, facing);
+    } else if (bzBase.startsWith('gb_') || bzBase.startsWith('ln_') || bzBase.startsWith('el_')) {
+      // 剑影 / 枪炮师 / 元素师技能视觉由各自 FxController.sync(world) 经 fxEvents 精确驱动
     } else {
       this.swordFx.playCastStart(skillId, x, y, z, facing, weapon);
       this.dbFx.playSkillStart(skillId, x, y, z, facing);
@@ -372,6 +396,22 @@ export class CombatEffects {
     }
     if (characterId === 'asura') {
       this.swordFx.playJobCutin(combatFxKey('cutin_asura'), title, '#f4e8ff', '#25104a', side, 820);
+      return;
+    }
+    if (characterId === 'soul-bender') {
+      this.swordFx.playJobCutin(SB_CUTIN_KEY, title, '#e6d4ff', '#1c0f38', side, 820);
+      return;
+    }
+    if (characterId === 'ghostblade') {
+      this.swordFx.playJobCutin(GHOSTBLADE_CUTIN_KEY, title, '#c8fff4', '#0e2836', side, 820);
+      return;
+    }
+    if (characterId === 'launcher') {
+      this.swordFx.playJobCutin(CUTIN_LAUNCHER_KEY, title, '#ffe8c2', '#3a1b08', side, 820);
+      return;
+    }
+    if (characterId === 'elementalist') {
+      this.swordFx.playJobCutin(ELEMENTALIST_CUTIN_KEY, title, '#f2e0ff', '#2a124a', side, 820);
       return;
     }
     this.swordFx.playJobCutin(smFxKey('sm_cutin'), title, '#e8f8ff', '#0a192f', side, 820);
@@ -439,9 +479,16 @@ export class CombatEffects {
       const menglongFinal = !!ml && ml.stage >= ml.maxStages;
       const tripleStage = smWorld.tripleStateOf?.(casterId)?.stage ?? 1;
       for (let f = prevFrame + 1; f <= cast.frame; f++) {
+        const bId = baseSkillId(cast.skillId);
         if (isBzSkill) {
           this.berserkerFx.playCastFrame(cast.skillId, f, caster.pos.x, caster.pos.y, caster.pos.z, caster.facing);
-        } else if (!baseSkillId(cast.skillId).startsWith('as_')) {
+        } else if (
+          !bId.startsWith('as_') &&
+          !bId.startsWith('sb_') &&
+          !bId.startsWith('gb_') &&
+          !bId.startsWith('ln_') &&
+          !bId.startsWith('el_')
+        ) {
           this.swordFx.playCastFrame(
             cast.skillId,
             f,
@@ -528,9 +575,17 @@ export class CombatEffects {
       this.lastWanjianFinisherId = fin.id;
     }
 
-    // 同步阿修罗专属 GPU 常驻与脱手视觉（仅在阿修罗世界执行，防止误把狂战士/剑魂 profile 当成 AsuraProfile 导致 guiyinOrbs 崩溃）
+    // 同步阿修罗 / 鬼泣 / 剑影 / 枪炮师 / 元素师专属 GPU 常驻与脱手视觉
     if (typeof (world as { isAsura?: unknown }).isAsura === 'function') {
       this.asuraFx.sync(world);
+    } else if (world instanceof SoulBenderCombatWorld) {
+      this.soulBenderFx.sync(world);
+    } else if (world instanceof GhostbladeCombatWorld) {
+      this.ghostbladeFx.sync(world, 16.67);
+    } else if (world instanceof LauncherCombatWorld) {
+      this.launcherFx.sync(world);
+    } else if (world instanceof ElementalistCombatWorld) {
+      this.elementalistFx.sync(world);
     }
 
     for (const projectile of world.projectiles) {
@@ -974,6 +1029,10 @@ export class CombatEffects {
     this.swordFx.destroy();
     this.berserkerFx.destroy();
     this.asuraFx.destroy();
+    this.soulBenderFx.destroy();
+    this.ghostbladeFx.destroy();
+    this.launcherFx.destroy();
+    this.elementalistFx.destroy();
     this.dbFx.destroy();
     for (const img of this.projectiles.values()) {
       if (img.scene) img.destroy();

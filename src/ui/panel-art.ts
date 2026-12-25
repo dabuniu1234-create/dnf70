@@ -87,6 +87,10 @@ const art: Readonly<Record<string, readonly [string, readonly [number, number, n
   swordmaster: ['swordmaster-c.png', [56, 4, 102, 134], [78, 19, 35, 35]],
   berserker: ['berserker-idle.png', [92, 48, 194, 224], [176, 54, 68, 68]],
   asura: ['asura-idle.png', [83, 38, 220, 236], [169, 51, 68, 68]],
+  'soul-bender': ['soul-bender-idle.png', [96, 44, 196, 228], [160, 52, 68, 68]],
+  ghostblade: ['ghostblade-idle.png', [96, 44, 196, 228], [160, 52, 68, 68]],
+  launcher: ['launcher-idle.png', [92, 44, 204, 228], [160, 52, 68, 68]],
+  elementalist: ['elementalist-idle.png', [96, 48, 192, 224], [160, 54, 68, 68]],
 };
 
 export function characterArt(id: CharacterId | string, portrait = false): HTMLCanvasElement {

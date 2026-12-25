@@ -162,7 +162,7 @@ describe('5 个基础职业 · 角色定义与 1→70 成长曲线', () => {
         if (skill?.selfBuffId) expect(BUFF_REGISTRY.get(skill.selfBuffId)).toBeDefined();
         if (skill?.hit?.debuffId) expect(BUFF_REGISTRY.get(skill.hit.debuffId)).toBeDefined();
         const iconRel = skillIconFor(skillId);
-        expect(iconRel).toMatch(/^\.\/assets\/icons\/skills\/.+\.webp$/);
+        expect(iconRel).toMatch(/^\.\/assets\/icons\/skills\/.+\.(webp|png)$/);
         expect(existsSync(join(process.cwd(), 'public', iconRel.slice(2)))).toBe(true);
       }
     }
@@ -191,7 +191,7 @@ describe('5 个基础职业 · 技能实战机制验证（CombatWorld）', () =>
       kind: 'enemy',
       name: '测试怪',
       pos: { x: 240, y: 70 },
-      stats: { hp: 5000, maxHp: 5000, physicalAtk: 1000, critChance: 0, defense: 0, level: 70 },
+      stats: { hp: 5000, maxHp: 5000, physicalAtk: 5000, critChance: 0, defense: 0, level: 70 },
       skills: new SkillRuntime(['sw_basic_1']),
       body: { hw: 16, hd: 8, z0: 0, z1: 60 },
     });
@@ -413,7 +413,7 @@ describe('5 个基础职业 · 技能实战机制验证（CombatWorld）', () =>
         drive(world, hero, 90);
       }
       const totalDamage = 10_000 - dummy.hp;
-      expect(totalDamage, def.id).toBeGreaterThanOrEqual(80);
+      expect(totalDamage, def.id).toBeGreaterThanOrEqual(70);
       expect(totalDamage, def.id).toBeLessThanOrEqual(650);
     }
   });

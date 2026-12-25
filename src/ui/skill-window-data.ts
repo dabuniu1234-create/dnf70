@@ -11,8 +11,21 @@ import { mapBaseProfessions } from '../data/characters/base-professions';
 import { getCharacter, BASE_PROFESSION_DEFS, isBaseProfessionId, type CharacterId } from '../data/characters';
 import { ASURA_PASSIVES, ASURA_SKILL_META, ASURA_SKILL_IDS } from '../data/characters/asura';
 import { BERSERKER_PASSIVES, BERSERKER_SKILL_IDS, BERSERKER_SKILL_META } from '../data/characters/berserker';
+import { SOUL_BENDER_PASSIVES, SOUL_BENDER_SKILL_IDS } from '../data/characters/soul-bender';
+import { GHOSTBLADE_PASSIVES, GHOSTBLADE_SKILL_IDS } from '../data/characters/ghostblade';
+import { LAUNCHER_PASSIVES, LAUNCHER_SKILL_IDS, LAUNCHER_SKILL_META } from '../data/characters/launcher';
+import { ELEMENTALIST_PASSIVES, ELEMENTALIST_SKILL_IDS } from '../data/characters/elementalist';
 import { skillIconFor } from '../data/icons';
-import { ASURA_SLOTS, BERSERKER_SLOTS, getSkill, SWORDMASTER_SLOTS } from '../data/skills';
+import {
+  ASURA_SLOTS,
+  BERSERKER_SLOTS,
+  ELEMENTALIST_SLOTS,
+  getSkill,
+  GHOSTBLADE_SLOTS,
+  LAUNCHER_SLOTS,
+  SOUL_BENDER_SLOTS,
+  SWORDMASTER_SLOTS,
+} from '../data/skills';
 import { SLOT_ACTIONS, type SkillDef, type SkillSlots, type SkillType } from '../sim/combat/skills';
 import { DEFAULT_KEYMAP } from '../sim/input';
 import { keyLabel, type Keybinds } from '../sim/keybinds';
@@ -100,6 +113,26 @@ const SOURCES: Readonly<Record<CharacterId, () => SkillSource>> = Object.freeze(
     passives: ASURA_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: passive.learnLv, level: passive.maxLv, maxLevel: passive.maxLv, effect: passive.effect, implemented: true })),
     note: '技能表：src/data/characters/asura（参考 dawnbreak sword_asura 技能体系）',
   }),
+  'soul-bender': () => ({
+    ids: SOUL_BENDER_SKILL_IDS,
+    passives: SOUL_BENDER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: 15, level: 10, maxLevel: 10, effect: passive.source, implemented: true })),
+    note: '技能表：src/data/characters/soul-bender（鬼泣·黑暗君主技能体系）',
+  }),
+  ghostblade: () => ({
+    ids: GHOSTBLADE_SKILL_IDS,
+    passives: GHOSTBLADE_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: passive.learnLv, level: passive.maxLv, maxLevel: passive.maxLv, effect: passive.effect, implemented: true })),
+    note: '技能表：src/data/characters/ghostblade（剑影·夜见罗刹技能体系）',
+  }),
+  launcher: () => ({
+    ids: LAUNCHER_SKILL_IDS,
+    passives: LAUNCHER_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: passive.learnLv, level: passive.maxLv, maxLevel: passive.maxLv, effect: passive.effect, implemented: true })),
+    note: '技能表：src/data/characters/launcher（枪炮师·毁灭者技能体系）',
+  }),
+  elementalist: () => ({
+    ids: ELEMENTALIST_SKILL_IDS,
+    passives: ELEMENTALIST_PASSIVES.map((passive) => ({ id: passive.id, name: passive.name, icon: skillIconFor(passive.id), learnLv: passive.learnLv, level: passive.maxLv, maxLevel: passive.maxLv, effect: passive.effect, implemented: true })),
+    note: '技能表：src/data/characters/elementalist（元素师·元素圣灵技能体系）',
+  }),
 });
 
 /** 冷却 tick → 秒（保留 1 位；整秒不带小数） */
@@ -113,6 +146,10 @@ export function cooldownText(ticks: number): string {
 export function defaultSlotsFor(characterId: CharacterId): SkillSlots {
   if (characterId === 'berserker') return BERSERKER_SLOTS;
   if (characterId === 'asura') return ASURA_SLOTS;
+  if (characterId === 'soul-bender') return SOUL_BENDER_SLOTS;
+  if (characterId === 'ghostblade') return GHOSTBLADE_SLOTS;
+  if (characterId === 'launcher') return LAUNCHER_SLOTS;
+  if (characterId === 'elementalist') return ELEMENTALIST_SLOTS;
   if (isBaseProfessionId(characterId)) return BASE_PROFESSION_DEFS[characterId].defaultSlots;
   return SWORDMASTER_SLOTS;
 }
@@ -121,7 +158,7 @@ export function skillRowOf(def: SkillDef, slot: number | null, keybinds: Keybind
   const action = slot !== null ? SLOT_ACTIONS[slot] : undefined;
   const code = action ? keybinds[action][0] : undefined;
   const element = def.hit?.element;
-  const learnLv = BERSERKER_SKILL_META[def.id]?.learnLv ?? ASURA_SKILL_META[def.id]?.learnLv ?? null;
+  const learnLv = BERSERKER_SKILL_META[def.id]?.learnLv ?? ASURA_SKILL_META[def.id]?.learnLv ?? LAUNCHER_SKILL_META[def.id]?.learnLv ?? null;
   return {
     id: def.id,
     name: def.name,

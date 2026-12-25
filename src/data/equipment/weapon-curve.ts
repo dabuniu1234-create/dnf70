@@ -16,10 +16,18 @@
  * 3. 本模块零数据表依赖（不 import catalog / panels / weapons），供所有武器表与测试单向复用，杜绝循环引用。
  */
 
-import type { Rarity, WeaponType } from '../../sim/equipment/types';
+import type {
+  FighterWeaponType,
+  GunnerWeaponType,
+  MageWeaponType,
+  PriestWeaponType,
+  Rarity,
+  SlayerWeaponType,
+  WeaponType,
+} from '../../sim/equipment/types';
 import type { StatLayer } from '../../sim/stats/types';
 
-export type SlayerWeaponType = '光剑' | '太刀' | '巨剑' | '短剑' | '钝器';
+export type { FighterWeaponType, GunnerWeaponType, MageWeaponType, PriestWeaponType, SlayerWeaponType };
 
 /** 等级成长基准与步进率：每 5 级 +5% 复利 */
 export const WEAPON_LEVEL_BASE = 50;
@@ -66,6 +74,38 @@ export const SLAYER_WEAPON_BASE_50_SS: Readonly<Record<SlayerWeaponType, WeaponB
   钝器: Object.freeze({ weaponPhys: 758, weaponMag: 551, independent: 380, str: 64, int: 0 }),
 });
 
+/**
+ * 50 级史诗（SS，基准系数 1.000）全职业五系×五类（25 种）武器标准基础面板：
+ * 鬼剑士沿用 SLAYER_WEAPON_BASE_50_SS；神枪手 / 魔法师 / 格斗家 / 圣职者各五系按 WEAPON_TYPE_RATIO 校准。
+ */
+export const ALL_WEAPON_BASE_50_SS: Readonly<Record<WeaponType, WeaponBaseTemplate>> = Object.freeze({
+  ...SLAYER_WEAPON_BASE_50_SS,
+  // 神枪手（左轮 / 自动手枪 / 手炮 / 步枪 / 手弩）
+  左轮枪: Object.freeze({ weaponPhys: 689, weaponMag: 586, independent: 380, str: 48, int: 0 }),
+  自动手枪: Object.freeze({ weaponPhys: 606, weaponMag: 792, independent: 380, str: 0, int: 48 }),
+  手炮: Object.freeze({ weaponPhys: 827, weaponMag: 496, independent: 380, str: 60, int: 0 }),
+  步枪: Object.freeze({ weaponPhys: 744, weaponMag: 634, independent: 380, str: 48, int: 32 }),
+  手弩: Object.freeze({ weaponPhys: 661, weaponMag: 717, independent: 380, str: 36, int: 36 }),
+  // 魔法师（法杖 / 魔杖 / 棍棒 / 矛 / 扫把）
+  法杖: Object.freeze({ weaponPhys: 537, weaponMag: 827, independent: 380, str: 0, int: 64 }),
+  魔杖: Object.freeze({ weaponPhys: 586, weaponMag: 744, independent: 380, str: 0, int: 52 }),
+  棍棒: Object.freeze({ weaponPhys: 703, weaponMag: 655, independent: 380, str: 44, int: 44 }),
+  矛: Object.freeze({ weaponPhys: 772, weaponMag: 565, independent: 380, str: 56, int: 0 }),
+  扫把: Object.freeze({ weaponPhys: 634, weaponMag: 723, independent: 380, str: 0, int: 48 }),
+  // 格斗家（手套 / 臂铠 / 爪 / 东方棍 / 拳套）
+  手套: Object.freeze({ weaponPhys: 593, weaponMag: 785, independent: 380, str: 0, int: 54 }),
+  臂铠: Object.freeze({ weaponPhys: 813, weaponMag: 524, independent: 380, str: 62, int: 0 }),
+  爪: Object.freeze({ weaponPhys: 689, weaponMag: 661, independent: 380, str: 44, int: 44 }),
+  东方棍: Object.freeze({ weaponPhys: 655, weaponMag: 655, independent: 380, str: 42, int: 42 }),
+  拳套: Object.freeze({ weaponPhys: 717, weaponMag: 593, independent: 380, str: 48, int: 0 }),
+  // 圣职者（十字架 / 念珠 / 图腾 / 镰刀 / 战斧）
+  十字架: Object.freeze({ weaponPhys: 620, weaponMag: 723, independent: 380, str: 0, int: 48 }),
+  念珠: Object.freeze({ weaponPhys: 565, weaponMag: 813, independent: 380, str: 0, int: 60 }),
+  图腾: Object.freeze({ weaponPhys: 744, weaponMag: 579, independent: 380, str: 52, int: 0 }),
+  镰刀: Object.freeze({ weaponPhys: 661, weaponMag: 730, independent: 380, str: 36, int: 44 }),
+  战斧: Object.freeze({ weaponPhys: 827, weaponMag: 524, independent: 380, str: 64, int: 0 }),
+});
+
 export function isSlayerWeaponType(type: WeaponType): type is SlayerWeaponType {
   return type === '光剑' || type === '太刀' || type === '巨剑' || type === '短剑' || type === '钝器';
 }
@@ -78,9 +118,9 @@ export interface StandardWeaponStats {
   readonly int?: number;
 }
 
-/** 计算指定鬼剑士武器类型、品级与等级的统一标准基础面板 */
-export function standardWeaponStats(type: SlayerWeaponType, rarity: Rarity, level: number): StandardWeaponStats {
-  const base = SLAYER_WEAPON_BASE_50_SS[type];
+/** 计算指定武器类型、品级与等级的统一标准基础面板 */
+export function standardWeaponStats(type: WeaponType, rarity: Rarity, level: number): StandardWeaponStats {
+  const base = ALL_WEAPON_BASE_50_SS[type];
   const scale = WEAPON_RARITY_SCALE[rarity] * weaponLevelScale(level);
   const str = base.str > 0 ? Math.round(base.str * scale) : undefined;
   const int = base.int > 0 ? Math.round(base.int * scale) : undefined;
@@ -94,7 +134,7 @@ export function standardWeaponStats(type: SlayerWeaponType, rarity: Rarity, leve
 }
 
 /** 构造统一基础面板 + 武器特色附加属性层（不会覆盖非零特色增量，且保持基础面板唯一口径） */
-export function standardWeaponLayer(type: SlayerWeaponType, rarity: Rarity, level: number, extras: StatLayer = {}): StatLayer {
+export function standardWeaponLayer(type: WeaponType, rarity: Rarity, level: number, extras: StatLayer = {}): StatLayer {
   const std = standardWeaponStats(type, rarity, level);
   return Object.freeze({
     ...extras,

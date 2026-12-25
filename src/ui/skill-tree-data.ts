@@ -11,6 +11,10 @@
 import { BASE_PROFESSION_DEFS, isBaseProfessionId, type CharacterId } from '../data/characters';
 import { ASURA_PASSIVES, ASURA_SKILL_IDS, ASURA_SKILL_META } from '../data/characters/asura';
 import { BERSERKER_PASSIVES, BERSERKER_SKILL_IDS, BERSERKER_SKILL_META } from '../data/characters/berserker';
+import { SOUL_BENDER_PASSIVES, SOUL_BENDER_SKILL_IDS } from '../data/characters/soul-bender';
+import { GHOSTBLADE_PASSIVES, GHOSTBLADE_SKILL_IDS } from '../data/characters/ghostblade';
+import { LAUNCHER_PASSIVES, LAUNCHER_SKILL_IDS, LAUNCHER_SKILL_META } from '../data/characters/launcher';
+import { ELEMENTALIST_PASSIVES, ELEMENTALIST_SKILL_IDS } from '../data/characters/elementalist';
 import { skillIconFor } from '../data/icons';
 import { getSkill } from '../data/skills';
 import { SLOT_COUNT, type SkillDef, type SkillSlots, type SkillType } from '../sim/combat/skills';
@@ -169,7 +173,15 @@ function isAwakenSkill(id: string): boolean {
     id === 'as_antian' ||
     id === 'as_leishen_jiangshi' ||
     id === 'as_xinyan' ||
-    id === 'as_leishen_zhixi'
+    id === 'as_leishen_zhixi' ||
+    id === 'sb_blache' ||
+    id === 'sb_zig' ||
+    id === 'gb_yadaoshen' ||
+    id === 'gb_liehun' ||
+    id === 'ln_satellite_beam' ||
+    id === 'ln_buster_beam' ||
+    id === 'el_astral_storm' ||
+    id === 'el_sixth_element'
   );
 }
 
@@ -278,7 +290,7 @@ function buildCatalogFor(characterId: CharacterId): SkillNode[] {
         perLvBoostPct: 5,
       });
     }
-  } else {
+  } else if (characterId === 'asura') {
     for (const id of ASURA_SKILL_IDS) {
       const meta = ASURA_SKILL_META[id];
       const tab: SkillCategoryTab = ASURA_BASE_IDS.has(id) ? 'base' : 'job';
@@ -291,6 +303,131 @@ function buildCatalogFor(characterId: CharacterId): SkillNode[] {
         name: p.name,
         icon: skillIconFor(p.id),
         tab: ASURA_BASE_IDS.has(p.id) ? 'base' : 'job',
+        isPassive: true,
+        isAwaken: false,
+        isBasic: false,
+        type: 'buff',
+        typeLabel: '被动',
+        learnLv: p.learnLv,
+        maxLv: p.maxLv,
+        minLv: 0,
+        spCost: 25,
+        cooldownSec: 0,
+        mpCost: 0,
+        command: '',
+        desc: p.effect,
+        baseSummary: p.effect,
+        perLvBoostPct: 5,
+      });
+    }
+  } else if (characterId === 'soul-bender') {
+    const baseIds = new Set(['sb_basic_1', 'sb_uppercut', 'sb_backstep', 'sb_triple', 'sb_kazan', 'sb_cloth_mastery']);
+    for (const id of SOUL_BENDER_SKILL_IDS) {
+      if (SOUL_BENDER_PASSIVES.some((p) => p.id === id)) continue;
+      const tab: SkillCategoryTab = baseIds.has(id) ? 'base' : 'job';
+      const awaken = isAwakenSkill(id);
+      pushActive(id, tab, tab === 'base' ? 1 : awaken ? 50 : 25, awaken ? 5 : id.endsWith('_basic_1') ? 1 : 20, awaken ? 80 : 25);
+    }
+    for (const p of SOUL_BENDER_PASSIVES) {
+      out.push({
+        id: p.id,
+        name: p.name,
+        icon: skillIconFor(p.id),
+        tab: baseIds.has(p.id) ? 'base' : 'job',
+        isPassive: true,
+        isAwaken: false,
+        isBasic: false,
+        type: 'buff',
+        typeLabel: '被动',
+        learnLv: 15,
+        maxLv: 10,
+        minLv: 0,
+        spCost: 25,
+        cooldownSec: 0,
+        mpCost: 0,
+        command: '',
+        desc: p.source,
+        baseSummary: p.source,
+        perLvBoostPct: 5,
+      });
+    }
+  } else if (characterId === 'ghostblade') {
+    const baseIds = new Set(['gb_basic_1', 'gb_uppercut', 'gb_backstep', 'gb_leather_mastery', 'gb_physcrit']);
+    for (const id of GHOSTBLADE_SKILL_IDS) {
+      if (GHOSTBLADE_PASSIVES.some((p) => p.id === id)) continue;
+      const tab: SkillCategoryTab = baseIds.has(id) ? 'base' : 'job';
+      const awaken = isAwakenSkill(id);
+      pushActive(id, tab, tab === 'base' ? 1 : awaken ? 50 : 25, awaken ? 5 : id.endsWith('_basic_1') ? 1 : 20, awaken ? 80 : 25);
+    }
+    for (const p of GHOSTBLADE_PASSIVES) {
+      out.push({
+        id: p.id,
+        name: p.name,
+        icon: skillIconFor(p.id),
+        tab: baseIds.has(p.id) ? 'base' : 'job',
+        isPassive: true,
+        isAwaken: false,
+        isBasic: false,
+        type: 'buff',
+        typeLabel: '被动',
+        learnLv: p.learnLv,
+        maxLv: p.maxLv,
+        minLv: 0,
+        spCost: 25,
+        cooldownSec: 0,
+        mpCost: 0,
+        command: '',
+        desc: p.effect,
+        baseSummary: p.effect,
+        perLvBoostPct: 5,
+      });
+    }
+  } else if (characterId === 'launcher') {
+    const baseIds = new Set(['ln_basic_1', 'ln_backstep', 'ln_bbq', 'ln_heavy_armor']);
+    for (const id of LAUNCHER_SKILL_IDS) {
+      if (LAUNCHER_PASSIVES.some((p) => p.id === id)) continue;
+      const meta = LAUNCHER_SKILL_META[id];
+      const tab: SkillCategoryTab = baseIds.has(id) ? 'base' : 'job';
+      const awaken = isAwakenSkill(id);
+      pushActive(id, tab, meta?.learnLv ?? (tab === 'base' ? 1 : 25), awaken ? 5 : id.endsWith('_basic_1') ? 1 : 20, awaken ? 80 : 25);
+    }
+    for (const p of LAUNCHER_PASSIVES) {
+      out.push({
+        id: p.id,
+        name: p.name,
+        icon: skillIconFor(p.id),
+        tab: baseIds.has(p.id) ? 'base' : 'job',
+        isPassive: true,
+        isAwaken: false,
+        isBasic: false,
+        type: 'buff',
+        typeLabel: '被动',
+        learnLv: p.learnLv,
+        maxLv: p.maxLv,
+        minLv: 0,
+        spCost: 25,
+        cooldownSec: 0,
+        mpCost: 0,
+        command: '',
+        desc: p.effect,
+        baseSummary: p.effect,
+        perLvBoostPct: 5,
+      });
+    }
+  } else {
+    const baseIds = new Set(['el_basic_1', 'el_backstep', 'el_phase', 'el_shield', 'el_cloth_mastery']);
+    for (const id of ELEMENTALIST_SKILL_IDS) {
+      if (ELEMENTALIST_PASSIVES.some((p) => p.id === id)) continue;
+      const tab: SkillCategoryTab = baseIds.has(id) ? 'base' : 'job';
+      const awaken = isAwakenSkill(id);
+      pushActive(id, tab, tab === 'base' ? 1 : awaken ? 50 : 25, awaken ? 5 : id.endsWith('_basic_1') ? 1 : 20, awaken ? 80 : 25);
+    }
+    for (const p of ELEMENTALIST_PASSIVES) {
+      out.push({
+        id: p.id,
+        name: p.name,
+        icon: skillIconFor(p.id),
+        tab: baseIds.has(p.id) ? 'base' : 'job',
         isPassive: true,
         isAwaken: false,
         isBasic: false,

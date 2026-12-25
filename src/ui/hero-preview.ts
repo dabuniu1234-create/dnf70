@@ -7,6 +7,7 @@
  * 5. 4 帧动态跟随宠物（./assets/pet/<id>_0..3.webp）
  */
 
+import { drawArmorHelmetOnCanvas2D } from '../render/armor-helmet';
 import { drawWeaponOnCanvas2D } from '../render/held-weapon';
 import {
   AVATAR_SET_THEMES,
@@ -22,7 +23,7 @@ import {
   type BackWingStyle,
   type ResolvedAppearance,
 } from '../data/appearance';
-import { extractAndEraseHeroBlade, recolorHeroFramePixels, type BladeSpan } from '../data/appearance-pixels';
+import { armorHelmetPaletteOf, extractAndEraseHeroBlade, recolorHeroFramePixels, type BladeSpan } from '../data/appearance-pixels';
 import { el } from './dom';
 
 interface HeroCropSpec {
@@ -99,9 +100,9 @@ const HERO_CROPS: Readonly<Record<string, HeroCropSpec>> = {
   swordmaster: {
     file: 'swordmaster-c',
     crop: [56, 4, 102, 134],
-    pad: [10, 46, 52, 6],
-    facePct: [0.335, 0.453],
-    backPct: [0.279, 0.572],
+    pad: [52, 20, 42, 20],
+    facePct: [0.495, 0.335],
+    backPct: [0.448, 0.462],
   },
   berserker: {
     file: 'berserker-idle',
@@ -114,6 +115,30 @@ const HERO_CROPS: Readonly<Record<string, HeroCropSpec>> = {
     crop: [107, 53, 212, 220],
     facePct: [0.434, 0.21],
     backPct: [0.38, 0.42],
+  },
+  'soul-bender': {
+    file: 'soul-bender-idle',
+    crop: [96, 44, 196, 228],
+    facePct: [0.48, 0.21],
+    backPct: [0.42, 0.42],
+  },
+  ghostblade: {
+    file: 'ghostblade-idle',
+    crop: [96, 44, 196, 228],
+    facePct: [0.48, 0.21],
+    backPct: [0.42, 0.42],
+  },
+  launcher: {
+    file: 'launcher-idle',
+    crop: [92, 44, 204, 228],
+    facePct: [0.52, 0.21],
+    backPct: [0.44, 0.42],
+  },
+  elementalist: {
+    file: 'elementalist-idle',
+    crop: [96, 48, 192, 224],
+    facePct: [0.5, 0.21],
+    backPct: [0.44, 0.42],
   },
 };
 
@@ -344,13 +369,29 @@ export function renderHeroPreview(options: HeroPreviewOptions): HeroPreviewHandl
   for (const slot of ['hair', 'face', 'hat'] as const) {
     const setId = slot === 'hat' ? appearance.hatSet : slot === 'hair' ? appearance.hairSet : appearance.faceSet;
     const acc = accessoryForSlot(slot, setId);
-    if (!acc) continue;
-    const img = el('img', `hero-preview-acc is-${slot}`);
-    img.src = acc.src;
-    img.alt = '';
-    img.draggable = false;
-    img.style.transform = `translate(calc(-50% + ${acc.dx}px), calc(-50% + ${acc.dy}px)) scale(${acc.scale}) rotate(${acc.angleRad}rad)`;
-    accLayer.appendChild(img);
+    if (acc) {
+      const img = el('img', `hero-preview-acc is-${slot}`);
+      img.src = acc.src;
+      img.alt = '';
+      img.draggable = false;
+      img.style.transform = `translate(calc(-50% + ${acc.dx}px), calc(-50% + ${acc.dy}px)) scale(${acc.scale}) rotate(${acc.angleRad}rad)`;
+      accLayer.appendChild(img);
+      continue;
+    }
+    if (slot === 'hat') {
+      const helmPal = armorHelmetPaletteOf(appearance);
+      if (helmPal) {
+        const helmCanvas = el('canvas', 'hero-preview-acc is-hat is-armor-helm');
+        helmCanvas.width = 48;
+        helmCanvas.height = 36;
+        const hctx = helmCanvas.getContext('2d');
+        if (hctx) drawArmorHelmetOnCanvas2D(hctx, 48, 36, helmPal);
+        helmCanvas.style.transform = options.compact
+          ? 'translate(calc(-50% + 0px), calc(-50% - 10px)) scale(0.42)'
+          : 'translate(calc(-50% + 0px), calc(-50% - 11px)) scale(0.44)';
+        accLayer.appendChild(helmCanvas);
+      }
+    }
   }
   bodyWrap.appendChild(accLayer);
   root.appendChild(bodyWrap);

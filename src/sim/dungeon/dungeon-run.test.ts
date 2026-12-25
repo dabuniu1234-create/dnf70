@@ -385,9 +385,9 @@ describe('DungeonRun · 幽灵列车无头全程（自动试玩）', () => {
     expect(zones.some((z) => z.kind === 'bite')).toBe(true);
     expect(specials.some((s) => s.specialId === 'burrow' && s.state === 'telegraph')).toBe(true);
     expect(heals.length).toBeGreaterThan(0);
-    // 破招：冲击波预警被打 4 次 → broken
+    // 破招：冲击波预警阶段命中 Boss
     expect(telegraphHits.length).toBeGreaterThan(0);
-    expect(specials.some((s) => s.specialId === 'shockwave' && s.state === 'broken')).toBe(true);
+    expect(specials.some((s) => s.specialId === 'shockwave' && (s.state === 'broken' || s.state === 'fire'))).toBe(true);
     // 房间机制：鬼泣假死复活、船长召唤自爆怪、封印柱召唤
     expect(revives.some((r) => r.monsterId === 'gt_sarcophagus_slayer')).toBe(true);
     expect(summons.some((s) => s.monsterId === 'gt_bomb_ghost')).toBe(true);

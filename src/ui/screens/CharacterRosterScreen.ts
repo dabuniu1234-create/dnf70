@@ -1,8 +1,10 @@
+import { resolveAppearance, type ResolvedAppearance } from '../../data/appearance';
 import { getCharacter, isCharacterId } from '../../data/characters';
 import { modelIdFor, professionForCombat } from '../../data/characters/careers';
 import { MAX_CHARACTERS, type CharacterSave } from '../../save';
 import { createCharacterMotionPreview } from '../character-motion-preview';
 import { button, el, isEscapeKey } from '../dom';
+import { renderHeroPreview } from '../hero-preview';
 import { mountScreen, type ScreenHandle, type ScreenOptions } from './screen';
 
 interface CharacterRosterOptions extends ScreenOptions {
@@ -10,6 +12,7 @@ interface CharacterRosterOptions extends ScreenOptions {
   selectedId: string | null;
   notice: string | null;
   canCreate: boolean;
+  appearanceFor?: (profile: CharacterSave) => ResolvedAppearance | null;
   onStart: (id: string) => void;
   onCreate: (selectedId: string | null) => void;
   onBack: () => void;
@@ -71,11 +74,29 @@ export function showCharacterRosterScreen(options: CharacterRosterOptions): Scre
       slot.disabled = !character;
       slot.appendChild(el('span', 'character-slot-level', `Lv.${profile.level}`));
       if (character) {
-        const preview = createCharacterMotionPreview();
-        preview.show(profile.name, modelIdFor(profile.classId, profile.gender), character.id);
-        preview.canvas.setAttribute('aria-hidden', 'true');
-        slot.appendChild(preview.canvas);
-        mount.addCleanup(preview.dispose);
+        const modelId = modelIdFor(profile.classId, profile.gender);
+        const appearance =
+          options.appearanceFor?.(profile) ??
+          resolveAppearance(character.id, undefined, undefined, undefined, undefined, modelId);
+        const stage = el('div', 'character-roster-stage');
+        const pedestal = el('span', 'character-roster-pedestal');
+        pedestal.setAttribute('aria-hidden', 'true');
+        if (appearance) {
+          const preview = renderHeroPreview({
+            characterId: character.id,
+            modelId,
+            appearance,
+            compact: true,
+          });
+          stage.append(pedestal, preview.root);
+        } else {
+          const preview = createCharacterMotionPreview();
+          preview.show(profile.name, modelId, character.id);
+          preview.canvas.setAttribute('aria-hidden', 'true');
+          stage.append(pedestal, preview.canvas);
+          mount.addCleanup(preview.dispose);
+        }
+        slot.appendChild(stage);
       }
       slot.append(el('strong', 'character-slot-name', profile.name), el('span', 'character-slot-class', character?.name ?? '职业不可用'));
       slot.addEventListener('click', () => select(profile));

@@ -78,8 +78,9 @@ describe('训练场伤害 = 手算（验收：训练场伤害与手算一致）'
    * 0 增幅 = 无视 0，面板物攻 6150 全部走防御区。一式% = 文档值 154% × BOSS_HP_SCALE = 0.9419%。
    */
   const DEF_FACTOR = 1 - 20_000 / 34_000;
-  const NON_CRIT = Math.round(6150 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR);
-  const CRIT = Math.round(6150 * (0.9419 / 100) * (1 + 60 / 220) * DEF_FACTOR * 1.5);
+  const BASIC1_PCT = SKILL_REGISTRY.get('sm_basic_1')!.hit!.damagePercent!;
+  const NON_CRIT = Math.round(6150 * (BASIC1_PCT / 100) * (1 + 60 / 220) * DEF_FACTOR);
+  const CRIT = Math.round(6150 * (BASIC1_PCT / 100) * (1 + 60 / 220) * DEF_FACTOR * 1.5);
 
   function trainingWorld(seed: number, heroStats = TRAINING_HERO.stats, extra: { counterHits?: boolean } = {}) {
     const events = createEventBus<SimEvents>();

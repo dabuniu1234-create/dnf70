@@ -28,7 +28,12 @@ export function drawWeaponOnCanvas2D(
   ctx.translate(span.hiltX, span.hiltY);
   ctx.rotate(angle);
   if (dx < 0) ctx.scale(1, -1);
-  ctx.imageSmoothingEnabled = true;
+  if (imgW <= 64 && imgH <= 64) {
+    ctx.imageSmoothingEnabled = false;
+  } else {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+  }
   // 背包原画从左下剑柄指向右上剑尖，沿角色动作帧的剑轴旋转。
   const iconGrip = 0.135;
   const side = drawLen / (Math.SQRT2 * (0.96 - iconGrip));

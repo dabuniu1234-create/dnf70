@@ -10,12 +10,16 @@
 import { SWORDMASTER } from './swordmaster';
 import { BERSERKER } from './berserker';
 import { ASURA } from './asura';
+import { SOUL_BENDER } from './soul-bender';
+import { GHOSTBLADE } from './ghostblade';
+import { LAUNCHER } from './launcher';
+import { ELEMENTALIST } from './elementalist';
 
 import type { ProfessionId } from './careers';
 import { mapBaseProfessions } from './base-professions';
 
 export type CharacterId = LegacyCharacterId | ProfessionId;
-export type LegacyCharacterId = 'swordmaster' | 'berserker' | 'asura';
+export type LegacyCharacterId = 'swordmaster' | 'berserker' | 'asura' | 'soul-bender' | 'ghostblade' | 'launcher' | 'elementalist';
 
 /** 1 级裸属性（占位；70 级成长曲线由角色成员补） */
 export interface CharacterBaseStats {
@@ -62,6 +66,10 @@ export const CHARACTERS: Record<CharacterId, CharacterDef> = {
   swordmaster: SWORDMASTER,
   berserker: BERSERKER,
   asura: ASURA,
+  'soul-bender': SOUL_BENDER,
+  ghostblade: GHOSTBLADE,
+  launcher: LAUNCHER,
+  elementalist: ELEMENTALIST,
   ...mapBaseProfessions((def) => ({ ...def, awakening1Name: '', awakening2Name: '', stub: false })),
 };
 

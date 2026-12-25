@@ -30,13 +30,20 @@ export const AVATAR_PALETTES: Readonly<Record<AvatarSetId, AvatarPalette>> = Obj
 
 /** 普通 / 高级 / 稀有 / 神器 / 远古 / 史诗防具清晰可辨的护甲配色 */
 export const ARMOR_RARITY_PALETTES: Readonly<Record<Rarity, AvatarPalette | null>> = Object.freeze({
-  white: { primary: [142, 148, 158], secondary: [192, 198, 210], trim: [226, 232, 240], strength: 0.65 },
-  blue: { primary: [58, 128, 216], secondary: [112, 184, 255], trim: [198, 232, 255], strength: 0.74 },
-  purple: { primary: [118, 68, 196], secondary: [180, 122, 250], trim: [228, 190, 255], strength: 0.78 },
-  inherit: { primary: [138, 86, 212], secondary: [202, 148, 255], trim: [245, 216, 255], strength: 0.8 },
-  pink: { primary: [196, 62, 136], secondary: [248, 124, 196], trim: [255, 206, 236], strength: 0.82 },
-  brave: { primary: [188, 44, 48], secondary: [242, 92, 82], trim: [255, 186, 122], strength: 0.84 },
-  ss: { primary: [168, 134, 62], secondary: [242, 206, 112], trim: [255, 244, 184], strength: 0.8 },
+  white: { primary: [152, 160, 174], secondary: [204, 212, 224], trim: [236, 240, 248], strength: 0.78 },
+  blue: { primary: [60, 138, 232], secondary: [122, 194, 255], trim: [208, 238, 255], strength: 0.86 },
+  purple: { primary: [132, 74, 214], secondary: [194, 134, 255], trim: [238, 202, 255], strength: 0.88 },
+  inherit: { primary: [148, 92, 226], secondary: [212, 158, 255], trim: [248, 222, 255], strength: 0.89 },
+  pink: { primary: [212, 68, 148], secondary: [255, 134, 206], trim: [255, 216, 242], strength: 0.9 },
+  brave: { primary: [206, 48, 52], secondary: [248, 98, 86], trim: [255, 196, 128], strength: 0.92 },
+  ss: { primary: [188, 148, 64], secondary: [250, 214, 114], trim: [255, 246, 192], strength: 0.9 },
+});
+
+/** 套装专属护甲配色（还原 65 史诗星辉战甲等具名防具的图标色彩） */
+export const ARMOR_SET_PALETTES: Readonly<Record<string, AvatarPalette>> = Object.freeze({
+  set_ss_dawn_armor: { primary: [194, 34, 42], secondary: [244, 82, 68], trim: [255, 214, 98], strength: 0.94 },
+  set_heisewenyi: { primary: [62, 42, 92], secondary: [112, 76, 156], trim: [138, 232, 146], strength: 0.92 },
+  set_inherit_mojie: { primary: [48, 96, 198], secondary: [98, 156, 244], trim: [255, 224, 136], strength: 0.9 },
 });
 
 export interface ArmorMaterialMod {
@@ -324,8 +331,8 @@ export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = 
     headDy: -86,
     backDx: -8,
     backDy: -58,
-    runHeadDx: 25,
-    runHeadDy: 20,
+    runHeadDx: 23,
+    runHeadDy: 7,
     runBackDx: 14,
     runBackDy: 9,
     runHeadTiltRad: 0.22,
@@ -361,6 +368,70 @@ export const HERO_ANCHOR_SPECS: Readonly<Record<CharacterId, HeroAnchorSpec>> = 
     runBackDx: -5,
     runBackDy: 5,
     runHeadTiltRad: 0.16,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  'soul-bender': {
+    headDx: 3,
+    headDy: -81,
+    backDx: -8,
+    backDy: -56,
+    runHeadDx: 16,
+    runHeadDy: 4,
+    runBackDx: -5,
+    runBackDy: 4,
+    runHeadTiltRad: 0.16,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  ghostblade: {
+    headDx: 4,
+    headDy: -81,
+    backDx: -8,
+    backDy: -56,
+    runHeadDx: 18,
+    runHeadDy: 4,
+    runBackDx: -5,
+    runBackDy: 4,
+    runHeadTiltRad: 0.16,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  launcher: {
+    headDx: 0,
+    headDy: -83,
+    backDx: -8,
+    backDy: -57,
+    runHeadDx: 10,
+    runHeadDy: 4,
+    runBackDx: -3,
+    runBackDy: 5,
+    runHeadTiltRad: 0.14,
+    cutTop: 0.26,
+    cutChest: 0.37,
+    cutBelt: 0.51,
+    cutBottom: 0.60,
+    cutShoes: 0.82,
+  },
+  elementalist: {
+    headDx: 3,
+    headDy: -79,
+    backDx: -8,
+    backDy: -54,
+    runHeadDx: 9,
+    runHeadDy: 3,
+    runBackDx: -3,
+    runBackDy: 3,
+    runHeadTiltRad: 0.14,
     cutTop: 0.26,
     cutChest: 0.37,
     cutBelt: 0.51,
@@ -459,6 +530,8 @@ export type BackWingStyle = 'sky1' | 'sky2' | 'spring' | 'summer' | 'academy' | 
 export interface ArmorSlotAppearance {
   readonly rarity: Rarity | null;
   readonly armorType: ArmorType | null;
+  readonly setId?: string | null;
+  readonly itemId?: string | null;
 }
 
 export interface ResolvedAppearance {
@@ -535,11 +608,13 @@ export function resolveAppearance(
 
   const armorSlotOf = (slot: 'shoulder' | 'top' | 'belt' | 'bottom' | 'shoes'): ArmorSlotAppearance => {
     const inst = bag?.loadout[slot];
-    if (!inst) return { rarity: null, armorType: null };
+    if (!inst) return { rarity: null, armorType: null, setId: null, itemId: null };
     const def = EQUIPMENT_REGISTRY.items.get(inst.itemId);
     return {
       rarity: def?.rarity ?? null,
       armorType: def?.armorType ?? null,
+      setId: def?.setId ?? null,
+      itemId: inst.itemId,
     };
   };
 
@@ -575,7 +650,8 @@ export function resolveAppearance(
 
   const weaponArtKey = resolveWeaponArtKey(weaponType, weaponRarity, weaponItemId, weaponCosmetic);
 
-  const armorKey = (s: ArmorSlotAppearance): string => (s.rarity ? `${s.rarity}${s.armorType ? `@${s.armorType}` : ''}` : 'none');
+  const armorKey = (s: ArmorSlotAppearance): string =>
+    s.rarity ? `${s.rarity}${s.armorType ? `@${s.armorType}` : ''}${s.setId ? `#${s.setId}` : ''}` : 'none';
   const enhTier = Math.max(weaponEnhance, weaponAmplify);
   const bodyKey = [
     effectiveModelId,

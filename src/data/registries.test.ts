@@ -8,10 +8,27 @@ import { DUNGEON_LIST, getDungeon, isDungeonId } from './dungeons';
 import { skillIconFor } from './icons';
 
 describe('注册表', () => {
-  it('八个角色 id 稳定且唯一', () => {
-    expect(CHARACTER_LIST.map((c) => c.id)).toEqual(['swordmaster', 'berserker', 'asura', 'sword', 'gun', 'mage', 'fighter', 'priest']);
-    expect(new Set(CHARACTER_LIST.map((c) => c.id)).size).toBe(8);
+  it('十二个角色 id 稳定且唯一', () => {
+    expect(CHARACTER_LIST.map((c) => c.id)).toEqual([
+      'swordmaster',
+      'berserker',
+      'asura',
+      'soul-bender',
+      'ghostblade',
+      'launcher',
+      'elementalist',
+      'sword',
+      'gun',
+      'mage',
+      'fighter',
+      'priest',
+    ]);
+    expect(new Set(CHARACTER_LIST.map((c) => c.id)).size).toBe(12);
     expect(isCharacterId('swordmaster')).toBe(true);
+    expect(isCharacterId('soul-bender')).toBe(true);
+    expect(isCharacterId('ghostblade')).toBe(true);
+    expect(isCharacterId('launcher')).toBe(true);
+    expect(isCharacterId('elementalist')).toBe(true);
     expect(isCharacterId('dark-knight')).toBe(false);
     expect(getCharacter('berserker')?.name).toBe('狂战士');
     expect(getCharacter('nope')).toBeUndefined();
@@ -22,8 +39,18 @@ describe('注册表', () => {
     expect(PROFESSIONS.map((profession) => profession.id)).toEqual(['sword', 'gun', 'mage', 'fighter', 'priest']);
     expect(careers).toHaveLength(23);
     expect(new Set(careers.map((career) => career.id)).size).toBe(23);
-    expect(careers.flatMap((career) => career.combatId ? [career.combatId] : [])).toEqual(['swordmaster', 'berserker', 'asura']);
+    expect(careers.flatMap((career) => (career.combatId ? [career.combatId] : []))).toEqual([
+      'swordmaster',
+      'berserker',
+      'asura',
+      'soul-bender',
+      'ghostblade',
+      'launcher',
+      'elementalist',
+    ]);
     expect(professionForCombat('berserker')?.id).toBe('sword');
+    expect(professionForCombat('launcher')?.id).toBe('gun');
+    expect(professionForCombat('elementalist')?.id).toBe('mage');
     expect(professionForCombat('paramedic')).toBeUndefined();
   });
 
@@ -35,7 +62,7 @@ describe('注册表', () => {
       for (const skill of profession.basicSkills) {
         expect(skill.description.trim().length).toBeGreaterThan(0);
         const iconPath = skillIconFor(skill.id);
-        expect(iconPath).toMatch(/^\.\/assets\/icons\/skills\/.+\.webp$/);
+        expect(iconPath).toMatch(/^\.\/assets\/icons\/skills\/.+\.(webp|png)$/);
         const diskPath = join(process.cwd(), 'public', iconPath.slice(2));
         expect(existsSync(diskPath)).toBe(true);
       }
@@ -43,10 +70,11 @@ describe('注册表', () => {
   });
 
   it('每个基础职业（含已有动作资源的性别）与规划中的转职都有独立的动作预览形象', () => {
+    const LEGACY_3 = new Set(['swordmaster', 'berserker', 'asura']);
     const models = [...new Set(PROFESSIONS.flatMap((profession) => [
       profession.id,
       ...profession.genders.filter((gender) => gender.hasSpriteArt).map((gender) => gender.modelId),
-      ...profession.careers.filter((career) => !career.combatId).map((career) => career.id),
+      ...profession.careers.filter((career) => !LEGACY_3.has(career.id)).map((career) => career.id),
     ]))];
     expect(Object.keys(PREVIEW_DESIGNS).sort()).toEqual(models.sort());
     const silhouettes = Object.values(PREVIEW_DESIGNS).map(({ outfit, weapon, detail, cloth, hairStyle }) =>
@@ -71,6 +99,10 @@ describe('注册表', () => {
     expect(getCharacter('swordmaster')?.stub).toBe(false);
     expect(getCharacter('berserker')?.stub).toBe(false);
     expect(getCharacter('asura')?.stub).toBe(false);
+    expect(getCharacter('soul-bender')?.stub).toBe(false);
+    expect(getCharacter('ghostblade')?.stub).toBe(false);
+    expect(getCharacter('launcher')?.stub).toBe(false);
+    expect(getCharacter('elementalist')?.stub).toBe(false);
     for (const d of DUNGEON_LIST) expect(d.stub).toBe(true);
   });
 

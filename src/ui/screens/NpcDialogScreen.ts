@@ -8,7 +8,8 @@
  */
 
 import { RELIC_SHOP } from '../../data/equipment/relics';
-import type { CharacterId } from '../../data/characters';
+import { isBaseProfessionId, isCharacterId, type CharacterId } from '../../data/characters';
+import { PROFESSIONS } from '../../data/characters/careers';
 import { EQUIPMENT_REGISTRY, SHOP_LOW_EQUIPMENT } from '../../data/equipment';
 import { itemIconFor } from '../../data/icons';
 import { setEquipmentEdge } from '../equipment-edge';
@@ -84,6 +85,7 @@ export interface NpcDialogOptions extends ScreenOptions {
   onOpenSkillWindow?: () => void;
   onEnterTraining?: () => void;
   onOpenEnhance?: () => void;
+  onAdvanceClass?: (nextClassId: CharacterId) => { ok: boolean; reason?: string } | void;
 }
 
 export type NpcDialogHandle = ScreenHandle;
@@ -100,6 +102,7 @@ type StageMenuAction =
   | 'enchant'
   | 'skillWindow'
   | 'training'
+  | 'advance'
   | 'jewelry'
   | 'emblems';
 
@@ -139,6 +142,7 @@ type View =
   | { kind: 'service'; service: Service }
   | { kind: 'stat'; entry: NpcItemEntry; index: number }
   | { kind: 'repair' }
+  | { kind: 'advance' }
   | { kind: 'message'; title: string; text: string };
 
 type Row = { kind: 'item'; entry: NpcItemEntry } | { kind: 'def'; def: ItemDef };
@@ -688,6 +692,9 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
         }
         view = { kind: 'message', title: '修炼场', text: '暂未开放。' };
         break;
+      case 'advance':
+        view = { kind: 'advance' };
+        break;
     }
     renderView();
   }
@@ -700,6 +707,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     }
     if (view.kind === 'stat') return NPC_ACTION_DEFS.assignRed.title;
     if (view.kind === 'repair') return repairPolicyFor(npc.id).title;
+    if (view.kind === 'advance') return '职业转职';
     if (view.kind === 'message') return view.title;
     return facilityLabel ?? npc.name;
   }
@@ -954,6 +962,13 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
       row.dataset.kind = item.action;
       row.addEventListener('click', () => triggerMenuAction(item.action));
       rightMenu.appendChild(row);
+    }
+
+    if (npc.id === 'gsd' && options.playerCharacterId && isBaseProfessionId(options.playerCharacterId)) {
+      const advBtn = button(bag.characterLevel >= 15 ? '职业转职' : '职业转职 (Lv.15)', 'npcdlg-menu-btn');
+      advBtn.dataset.kind = 'advance';
+      advBtn.addEventListener('click', () => triggerMenuAction('advance'));
+      rightMenu.appendChild(advBtn);
     }
 
     const chatBtn = button('闲聊', 'npcdlg-menu-btn');
@@ -1255,6 +1270,58 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     draw();
   }
 
+  function renderAdvance(): void {
+    const body = el('div', 'npcdlg-body is-single');
+    const card = el('div', 'npcdlg-detail');
+    const baseId = options.playerCharacterId;
+    const profession = baseId && isBaseProfessionId(baseId) ? PROFESSIONS.find((entry) => entry.id === baseId) : undefined;
+    if (!profession) {
+      card.appendChild(el('h3', 'npcdlg-detail-name', '职业转职'));
+      card.appendChild(el('p', 'npcdlg-message', '当前角色已完成转职或无法识别基础职业。'));
+      card.appendChild(actions(backButton('返回')));
+      body.appendChild(card);
+      bodyRoot.appendChild(body);
+      return;
+    }
+
+    card.appendChild(el('h3', 'npcdlg-detail-name', `${profession.name} · 职业转职`));
+    if (bag.characterLevel < 15) {
+      card.appendChild(el('p', 'npcdlg-message', `需要达到 Lv.15 才可开启转职（当前 Lv.${bag.characterLevel}）。`));
+      card.appendChild(actions(backButton('返回')));
+      body.appendChild(card);
+      bodyRoot.appendChild(body);
+      return;
+    }
+
+    card.appendChild(el('p', 'npcdlg-message', '请选择要转职的开放进阶职业分支（转职后将自动重置技能栏位并保留背包物品）：'));
+    const list = el('div', 'npcdlg-advance-list');
+    for (const career of profession.careers) {
+      const row = el('div', 'npcdlg-card');
+      row.appendChild(el('strong', '', career.name));
+      row.appendChild(el('p', 'npcdlg-message', career.style));
+      row.appendChild(el('p', 'npcdlg-message', `代表技能：${career.skills.join(' / ')}`));
+      const openTarget = career.combatId && isCharacterId(career.combatId) ? career.combatId : undefined;
+      const btn = button(openTarget ? `转职为${career.name}` : '暂未开放', 'npcdlg-btn is-primary');
+      btn.disabled = !openTarget;
+      if (openTarget) {
+        btn.addEventListener('click', () => {
+          const res = options.onAdvanceClass?.(openTarget);
+          if (res && !res.ok) {
+            float(res.reason ?? '转职失败', 'bad');
+            return;
+          }
+          close();
+        });
+      }
+      row.appendChild(btn);
+      list.appendChild(row);
+    }
+    card.appendChild(list);
+    card.appendChild(actions(backButton('返回')));
+    body.appendChild(card);
+    bodyRoot.appendChild(body);
+  }
+
   function renderMessage(): void {
     if (view.kind !== 'message') return;
     const body = el('div', 'npcdlg-body is-single');
@@ -1282,6 +1349,7 @@ export function showNpcDialogScreen(options: NpcDialogOptions): NpcDialogHandle 
     else if (view.kind === 'stat') renderStat();
     else if (view.kind === 'service') renderNpcService(bodyRoot, view.service, bag, options.nextShopUid);
     else if (view.kind === 'repair') renderRepair();
+    else if (view.kind === 'advance') renderAdvance();
     else renderMessage();
   }
 

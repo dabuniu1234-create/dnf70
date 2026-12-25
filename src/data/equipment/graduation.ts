@@ -72,7 +72,15 @@ export const WEAPON_TYPE_RATIO: Readonly<Record<WeaponType, { readonly phys: num
 });
 
 /** 各角色的毕业武器类型（其它类型按 WEAPON_TYPE_RATIO 相对它换算） */
-export const GRADUATION_WEAPON_TYPE: Readonly<Record<CharacterId, WeaponType>> = Object.freeze({ swordmaster: '光剑', berserker: '巨剑', asura: '短剑' });
+export const GRADUATION_WEAPON_TYPE: Readonly<Record<CharacterId, WeaponType>> = Object.freeze({
+  swordmaster: '光剑',
+  berserker: '巨剑',
+  asura: '短剑',
+  'soul-bender': '太刀',
+  ghostblade: '太刀',
+  launcher: '手炮',
+  elementalist: '法杖',
+});
 
 const roundTo = (value: number, step: number): number => Math.round(value / step) * step;
 

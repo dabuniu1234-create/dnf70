@@ -629,9 +629,11 @@ kbd {
   padding: 12px;
   overflow: hidden;
   background:
-    radial-gradient(ellipse at 50% 38%, #2117214d, #100d17bd 92%),
-    linear-gradient(180deg, #1b172344, #100c17bf 92%),
-    #251a24 url('/assets/stages/town/backdrop.png') 75% center / cover no-repeat;
+    radial-gradient(ellipse 68% 48% at 50% 34%, rgba(122, 84, 152, 0.24), transparent 72%),
+    radial-gradient(ellipse 38% 60% at 14% 58%, rgba(235, 148, 62, 0.14), transparent 74%),
+    radial-gradient(ellipse 38% 60% at 86% 58%, rgba(235, 148, 62, 0.14), transparent 74%),
+    linear-gradient(180deg, rgba(16, 13, 28, 0.96) 0%, rgba(12, 11, 22, 0.98) 62%, rgba(7, 6, 12, 1) 100%),
+    repeating-linear-gradient(90deg, rgba(255, 222, 158, 0.025) 0 2px, transparent 2px 128px);
 }
 
 .character-menu-panel.plate {
@@ -715,6 +717,50 @@ kbd {
   height: clamp(80px, 17vh, 142px);
   object-fit: contain;
   filter: drop-shadow(0 5px 6px #100a10b3);
+}
+
+.character-roster-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(118px, 21vh, 168px);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.character-roster-stage .hero-preview {
+  width: 100%;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  align-items: end;
+  justify-items: center;
+  overflow: hidden;
+}
+
+.character-roster-stage .hero-preview.is-compact .hero-preview-body-wrap {
+  position: absolute;
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: auto;
+  max-width: none;
+  height: 152px;
+  max-height: 100%;
+}
+
+.character-roster-pedestal {
+  position: absolute;
+  bottom: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 92px;
+  height: 20px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(235, 192, 108, 0.32), rgba(110, 76, 44, 0.16) 56%, transparent 76%);
+  box-shadow: 0 0 12px rgba(218, 166, 78, 0.18);
+  z-index: 0;
 }
 
 .character-slot-level {

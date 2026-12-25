@@ -19,8 +19,8 @@
 
 import { resolveAppearance, type ResolvedAppearance } from '../data/appearance';
 import { createInitialWardrobeState, type CashWardrobeState } from '../data/cash-shop';
-import { isBaseProfessionId, isCharacterId, type CharacterId } from '../data/characters';
-import { modelIdFor } from '../data/characters/careers';
+import { getCharacter, isBaseProfessionId, isCharacterId, type CharacterId } from '../data/characters';
+import { modelIdFor, PROFESSIONS } from '../data/characters/careers';
 import { NEW_CHARACTER_GOLD, NEW_CHARACTER_LEVEL } from '../data/characters/creation';
 import { createInitialQuestState, npcQuestMarker, type NpcQuestMarker, type QuestState } from '../data/quests';
 import { EQUIPMENT_REGISTRY, MATERIAL } from '../data/equipment';
@@ -140,6 +140,16 @@ export interface FlowState {
 }
 
 export const GAME_TITLE = '地下城与勇士 70级版';
+
+/** 角色转职最低等级要求（Lv.15 基础职业 → 开放转职分支） */
+export const CLASS_ADVANCEMENT_LEVEL = 15;
+
+export interface ClassAdvancementResult {
+  readonly ok: boolean;
+  readonly reason?: string;
+  readonly previousClassId?: CharacterId;
+  readonly classId?: CharacterId;
+}
 
 /** 自动存档间隔（毫秒）：切页 / 关面板 / 进本 / 结算之外的兜底，面板开着时改了背包也会在这个时间内落盘 */
 export const AUTOSAVE_INTERVAL_MS = 3000;
@@ -318,6 +328,88 @@ class FlowController {
     syncSkillTreeLevel(this.skillTreeFor(characterId), target);
     this.townHandle?.refreshPlayerStats();
     this.flushProgress();
+  }
+
+  /**
+   * Lv.15+ 基础职业转职为开放的进阶分支：
+   * - 校验角色当前为基础职业、等级 >= 15、目标分支已开放且归属该基础职业；
+   * - 同步更新 SaveStore 的 classId、重置技能栏位与技能树（保留用户键位）；
+   * - 清理与新职业不兼容的已装备武器（退回背包并按需补发兼容基础武器），保留背包物品与货币；
+   * - 若当前在城镇，刷新城镇场景与角色模型。
+   */
+  advanceCharacterClass(nextClassId: CharacterId, profileId?: string): ClassAdvancementResult {
+    if (this.careerTrial) {
+      return { ok: false, reason: '体验模式暂不支持转职。' };
+    }
+    const saveId = profileId ?? this.activeProfileId ?? this.saveIdFor(this.state.characterId);
+    const profile = this.save.progressOf(saveId);
+    if (!profile) {
+      return { ok: false, reason: '未找到角色存档。' };
+    }
+    const previousClassId = profile.classId;
+    if (!isBaseProfessionId(previousClassId)) {
+      return { ok: false, reason: '当前角色已完成转职，无法重复转职。' };
+    }
+    if (profile.level < CLASS_ADVANCEMENT_LEVEL) {
+      return { ok: false, reason: `需要达到 Lv.${CLASS_ADVANCEMENT_LEVEL} 才可转职（当前 Lv.${profile.level}）。` };
+    }
+    const profession = PROFESSIONS.find((entry) => entry.id === previousClassId);
+    const validCareer = profession?.careers.some((career) => career.combatId === nextClassId) ?? false;
+    if (!validCareer || !isCharacterId(nextClassId)) {
+      return { ok: false, reason: '目标转职分支未开放或不属于当前职业。' };
+    }
+
+    this.save.patch(saveId, { classId: nextClassId });
+    if (saveId === this.activeProfileId || this.state.characterId === previousClassId) {
+      this.state.characterId = nextClassId;
+    }
+
+    const keybinds = this.keybindStore.get(saveId).keybinds;
+    const nextSlots = defaultSlotsFor(nextClassId);
+    this.save.setKeybinds(saveId, { characterId: saveId, keybinds, slots: nextSlots });
+    this.keybindCache.delete(saveId);
+
+    const nextTree = createInitialSkillTree(nextClassId, nextSlots, profile.level);
+    this.skillTrees.set(saveId, nextTree);
+    this.save.patch(saveId, {
+      skillLevels: { ...nextTree.levels },
+      slots: nextSlots.map((skill) => skill || null),
+      commandLocks: {},
+      autoFire: {},
+      sp: nextTree.sp,
+    });
+
+    const bag = this.save.bagFor(saveId);
+    const charDef = getCharacter(nextClassId);
+    const equippedWeapon = bag.loadout.weapon;
+    if (equippedWeapon && charDef) {
+      const weaponDef = EQUIPMENT_REGISTRY.items.get(equippedWeapon.itemId);
+      if (weaponDef?.weaponType && !charDef.weapons.includes(weaponDef.weaponType)) {
+        bag.unequipToBag('weapon');
+      }
+    }
+    if (!bag.loadout.weapon && charDef) {
+      const fallback = [...EQUIPMENT_REGISTRY.items.values()]
+        .filter((item) => item.slot === 'weapon' && item.weaponType && charDef.weapons.includes(item.weaponType) && item.level <= profile.level)
+        .sort((a, b) => a.level - b.level)[0];
+      if (fallback) {
+        const added = bag.add(fallback.id);
+        bag.equipFromBag(added.uid, 'weapon');
+      }
+    }
+
+    this.save.markDirty();
+    this.flushProgress();
+
+    if (this.state.screen === 'town' && this.driver) {
+      this.driver.start(FLOW_SCENE.town, {
+        characterId: nextClassId,
+        modelId: modelIdFor(nextClassId, profile.gender),
+        characterName: profile.name,
+      });
+    }
+
+    return { ok: true, previousClassId, classId: nextClassId };
   }
 
   /** 保存当前角色的个人键位、14 格技能栏、技能加点与手搓锁到独立备份槽，并导出 JSON 文件（不影响协作者） */
@@ -766,6 +858,17 @@ class FlowController {
       selectedId,
       notice: this.saveNotice,
       canCreate: this.save.persistent && this.save.data.characters.length < MAX_CHARACTERS,
+      appearanceFor: (profile) =>
+        isCharacterId(profile.classId)
+          ? resolveAppearance(
+              profile.classId,
+              this.save.bagFor(profile.id),
+              this.save.progressOf(profile.id)?.wardrobe,
+              undefined,
+              undefined,
+              modelIdFor(profile.classId, profile.gender),
+            )
+          : null,
       onStart: (id) => {
         const profile = this.save.data.characters.find((entry) => entry.id === id);
         if (profile) this.enterTown(profile);
@@ -849,6 +952,7 @@ class FlowController {
           onOpenCashShop: () => this.togglePanel('cashShop', { keyMode: 'dom' }),
           onOpenSettings: () => this.togglePanel('settings', { keyMode: 'dom' }),
           onOpenCodex: () => this.togglePanel('codex', { keyMode: 'dom' }),
+          onAdvanceClass: (nextClassId) => this.advanceCharacterClass(nextClassId),
           overlayOpen: () => this.panelKind !== null,
         }),
     );

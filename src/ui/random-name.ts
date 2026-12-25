@@ -47,6 +47,10 @@ export const CHARACTER_NAME_POOLS: Readonly<Record<CharacterId, readonly string[
     '冰雷天征',
     '静夜听风',
   ],
+  'soul-bender': ['幽冥鬼泣', '暗月残影', '噬魂君主', '冥炎卡洛', '霜阵萨亚', '紫雾罗刹', '寒鸦鬼阵', '夜影吉格'],
+  ghostblade: ['夜刀剑影', '双魂鬼步', '幻鬼连斩', '断魂罗刹', '青血孤刃', '幽冥共鸣', '苍蓝鬼斩', '影刃无双'],
+  launcher: ['炽焰重炮', '天界炮手', '轨道射线', '量子风暴', '铁壁枪炮', '毁灭激光', '星辰弹幕', '荒原轰炸'],
+  elementalist: ['元素圣灵', '星辰魔导', '极冰盛宴', '湮灭黑洞', '四印燃灯', '陨星幻灭', '霜火法师', '第六元素'],
 };
 
 export function pickRandomCharacterName(id: CharacterId, exclude?: string, rand: () => number = Math.random): string {

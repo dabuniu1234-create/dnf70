@@ -38,6 +38,7 @@ import {
   swordmasterFrameFor,
   swordmasterPoseScale,
   swordmasterIndexFor,
+  walkFrameIndex,
 } from '../assets';
 import { ACTOR_FEET_X, ACTOR_FEET_Y, ACTOR_FRAME_HEIGHT, ACTOR_FRAME_WIDTH, POSES, type ActorAnim, type ActorSkin } from './actor';
 import type { ActorLibrary } from './actor-library';
@@ -87,6 +88,33 @@ export function ensureShadowTextures(scene: Phaser.Scene): void {
 }
 
 const mod = (a: number, n: number): number => ((a % n) + n) % n;
+
+export interface WalkKinematics {
+  /** 2.5D 垂直抬升（passing 帧抬脚离地感，contact 帧落地稳踏） */
+  readonly bobZ: number;
+  /** 角色前倾角（度） */
+  readonly angleDeg: number;
+  /** 角色前倾角（弧度，供头部挂件同步） */
+  readonly tiltRad: number;
+  /** 脚底影子缩放倍率 */
+  readonly shadowFactor: number;
+}
+
+/**
+ * 4 帧走动步态微动效（0/2 为跨步着地帧，1/3 为收腿过步帧）：
+ * 消除「贴图平移」僵硬感，同时保持脚底锚点与挂件严格同步。
+ */
+export function walkKinematicsFor(frame: number, facing: 1 | -1): WalkKinematics {
+  const f = mod(frame, 4);
+  const passing = f === 1 || f === 3;
+  const angleDeg = facing * (passing ? 2.2 : 1.3);
+  return {
+    bobZ: passing ? 2.5 : 0,
+    angleDeg,
+    tiltRad: (angleDeg * Math.PI) / 180,
+    shadowFactor: passing ? 0.95 : 1,
+  };
+}
 
 /** 规则状态 + 施放阶段 → 动画与帧 */
 export function poseFor(entity: CombatEntity, cast?: CastPose): { anim: ActorAnim; frame: number } {
@@ -149,6 +177,10 @@ export class ActorSprite {
   private readonly moveSheetKey?: string;
   private currentSheetKey = '';
   private currentBaseSheetKey = '';
+  private currentAnim: ActorAnim = 'idle';
+  private currentAnimFrame = 0;
+  private walkBobZ = 0;
+  private walkTiltRad = 0;
   private sheetOverrides: Record<string, string> = {};
   private readonly library: ActorLibrary;
   private readonly skin: ActorSkin;
@@ -253,9 +285,14 @@ export class ActorSprite {
 
   setSheetOverrides(overrides: Record<string, string>): void {
     this.sheetOverrides = overrides;
-    if (this.currentBaseSheetKey && (this.sheetMode || this.idleSheetKey)) {
+    if (this.currentBaseSheetKey && (this.sheetMode || this.berserkerSheetMode || this.asuraSheetMode || this.idleSheetKey)) {
       this.setSheetTextureAndFrame(this.currentBaseSheetKey, this.currentSheetFrame);
     }
+  }
+
+  /** 供 HeroAppearanceOverlay 同步走动时的垂直起伏与前倾角 */
+  walkOverlayOffset(): { readonly bobZ: number; readonly tiltRad: number } {
+    return { bobZ: this.walkBobZ, tiltRad: this.walkTiltRad };
   }
 
   private resolveSheetKey(baseKey: string): string {
@@ -264,6 +301,8 @@ export class ActorSprite {
   }
 
   setFrame(anim: ActorAnim, frame: number): void {
+    this.currentAnim = anim;
+    this.currentAnimFrame = frame;
     if (this.sheetMode) {
       if (anim === 'walk' && this.walkSheetKey) {
         this.setSheetTextureAndFrame(this.walkSheetKey, mod(frame, 4));
@@ -274,10 +313,18 @@ export class ActorSprite {
       return;
     }
     if (this.berserkerSheetMode) {
+      if (anim === 'walk' && this.walkSheetKey) {
+        this.setSheetTextureAndFrame(this.walkSheetKey, mod(frame, 4));
+        return;
+      }
       this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerIndexFor(anim, frame));
       return;
     }
     if (this.asuraSheetMode) {
+      if (anim === 'walk' && this.walkSheetKey) {
+        this.setSheetTextureAndFrame(this.walkSheetKey, mod(frame, 4));
+        return;
+      }
       this.setSheetTextureAndFrame(ASURA_SHEET_KEY, asuraIndexFor(anim, frame));
       return;
     }
@@ -299,6 +346,20 @@ export class ActorSprite {
     this.body.setOrigin(ACTOR_FEET_X / ACTOR_FRAME_WIDTH, ACTOR_FEET_Y / ACTOR_FRAME_HEIGHT);
   }
 
+  private scaleForSheetKey(baseKey: string): number {
+    if (this.berserkerSheetMode) {
+      return baseKey === BERSERKER_SHEET_KEY
+        ? this.skin.scale * BERSERKER_FRAME.scale
+        : this.skin.scale * HERO_IDLE_FRAME.scale;
+    }
+    if (this.asuraSheetMode) {
+      return baseKey === ASURA_SHEET_KEY
+        ? this.skin.scale * ASURA_FRAME.scale
+        : this.skin.scale * HERO_IDLE_FRAME.scale;
+    }
+    return this.baseScale;
+  }
+
   private setSheetTextureAndFrame(baseKey: string, index: number): void {
     this.currentBaseSheetKey = baseKey;
     const key = this.resolveSheetKey(baseKey);
@@ -314,6 +375,15 @@ export class ActorSprite {
             ? (SWORDMASTER_FRAME.anchorY + SWORDMASTER_COSTUME_PAD.top) / paddedH
             : SWORDMASTER_FRAME.anchorY / SWORDMASTER_FRAME.height;
         this.body.setOrigin(0.5, originY);
+      } else if (this.berserkerSheetMode || this.asuraSheetMode) {
+        const frameSpec =
+          baseKey === BERSERKER_SHEET_KEY
+            ? BERSERKER_FRAME
+            : baseKey === ASURA_SHEET_KEY
+              ? ASURA_FRAME
+              : HERO_IDLE_FRAME;
+        this.body.setOrigin(0.5, frameSpec.anchorY / frameSpec.height);
+        this.body.setScale(this.scaleForSheetKey(baseKey));
       }
       return;
     }
@@ -552,6 +622,18 @@ export class ActorSprite {
       visualZOffset = Math.sin((f / 10) * Math.PI) * 36;
     }
 
+    const isWalkGait = !this.monsterArt && entity.state === 'move' && gait === 'walk';
+    const walkStep = isWalkGait ? walkFrameIndex(entity.stateTicks) : 0;
+    const walkKin = isWalkGait ? walkKinematicsFor(walkStep, entity.facing) : null;
+    if (walkKin) {
+      visualZOffset += walkKin.bobZ;
+      this.walkBobZ = walkKin.bobZ;
+      this.walkTiltRad = (walkKin.angleDeg * Math.PI) / 180;
+    } else {
+      this.walkBobZ = 0;
+      this.walkTiltRad = 0;
+    }
+
     this.body.x = entity.pos.x + visualXOffset;
     this.shadow.x = entity.pos.x + blinkX;
     this.aura.x = entity.pos.x + visualXOffset;
@@ -560,11 +642,12 @@ export class ActorSprite {
     this.auraPlaced.y = entity.pos.y + blinkY;
     this.auraPlaced.z = entity.pos.z + visualZOffset;
     this.shadowPlaced.y = entity.pos.y + blinkY;
-    this.body.setAngle(airborneTilt !== 0 ? airborneTilt : entity.facing * 12 * lean);
+    this.body.setAngle(airborneTilt !== 0 ? airborneTilt : walkKin ? walkKin.angleDeg : entity.facing * 12 * lean);
 
     const totalZ = entity.pos.z + visualZOffset;
     const lift = Math.min(1, totalZ / 240);
-    this.shadow.setScale(this.shadowScale * (1 - lift * 0.35)).setAlpha(1 - lift * 0.5);
+    const walkShadow = walkKin ? walkKin.shadowFactor : 1;
+    this.shadow.setScale(this.shadowScale * (1 - lift * 0.35) * walkShadow).setAlpha(1 - lift * 0.5);
     this.body.setFlipX(this.monsterArt ? entity.facing === 1 : entity.facing === -1);
 
     if (this.monsterArt && ai) {
@@ -585,7 +668,7 @@ export class ActorSprite {
       }
     } else if (this.sheetMode) {
       if (entity.state === 'move' && gait === 'walk' && this.walkSheetKey) {
-        this.setSheetTextureAndFrame(this.walkSheetKey, mod(Math.floor(entity.stateTicks / 9), 4));
+        this.setSheetTextureAndFrame(this.walkSheetKey, walkStep);
       } else {
         this.setSheetTextureAndFrame(SWORDMASTER_SHEET_KEY, swordmasterFrameFor(entity, cast));
       }
@@ -634,8 +717,12 @@ export class ActorSprite {
         }
       }
     } else if (this.berserkerSheetMode) {
-      this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerFrameFor(entity, cast, gait));
-      this.body.setScale(this.baseScale);
+      if (entity.state === 'move' && gait === 'walk' && this.walkSheetKey) {
+        this.setSheetTextureAndFrame(this.walkSheetKey, walkStep);
+      } else {
+        this.setSheetTextureAndFrame(BERSERKER_SHEET_KEY, berserkerFrameFor(entity, cast, gait));
+      }
+      this.body.setScale(this.scaleForSheetKey(this.currentBaseSheetKey));
       const tickKey = cast ? f : entity.stateTicks;
       const isBzSwingBurst =
         (baseId === 'bz_basic_1' && f === 4) ||
@@ -668,8 +755,12 @@ export class ActorSprite {
         this.spawnAfterimage(entity.facing * 6, 0x700c14, 0.34, this.currentSheetFrame, { durationMs: 160 });
       }
     } else if (this.asuraSheetMode) {
-      this.setSheetTextureAndFrame(ASURA_SHEET_KEY, asuraFrameFor(entity, cast, gait));
-      this.body.setScale(this.baseScale);
+      if (entity.state === 'move' && gait === 'walk' && this.walkSheetKey) {
+        this.setSheetTextureAndFrame(this.walkSheetKey, walkStep);
+      } else {
+        this.setSheetTextureAndFrame(ASURA_SHEET_KEY, asuraFrameFor(entity, cast, gait));
+      }
+      this.body.setScale(this.scaleForSheetKey(this.currentBaseSheetKey));
       const tickKey = cast ? f : entity.stateTicks;
       if (
         (baseId === 'as_triple' || baseId === 'as_xieguang' || baseId === 'as_dilie_eye') &&
@@ -686,16 +777,22 @@ export class ActorSprite {
     } else if (this.idleSheetKey) {
       if (entity.state === 'move') {
         if (gait === 'walk' && this.walkSheetKey) {
-          this.setSheetTextureAndFrame(this.walkSheetKey, mod(Math.floor(entity.stateTicks / 9), 4));
+          this.setSheetTextureAndFrame(this.walkSheetKey, walkStep);
         } else if (this.moveSheetKey) {
           this.setSheetTextureAndFrame(this.moveSheetKey, mod(Math.floor(entity.stateTicks / 6), 4));
         } else {
           this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 14), 4));
         }
+      } else if (entity.state === 'attack' || entity.state === 'skill') {
+        const activeKey = this.moveSheetKey ?? this.idleSheetKey;
+        const attackFrame = cast?.phase === 'startup' ? 0 : cast?.phase === 'active' ? mod(Math.floor(f / 4) + 1, 4) : 3;
+        this.setSheetTextureAndFrame(activeKey, attackFrame);
+      } else if (entity.state === 'hit' || entity.state === 'down' || entity.state === 'dead') {
+        this.setSheetTextureAndFrame(this.idleSheetKey, 2);
       } else {
         this.setSheetTextureAndFrame(this.idleSheetKey, mod(Math.floor(entity.stateTicks / 14), 4));
       }
-      // 狂战士高速突进/爆发技能拖出纯血红残影；后跳滞空拖出轻暗红跃动残影
+      // 高速突进/爆发技能拖出职业色残影；后跳滞空拖出轻跃动残影
       if (
         (baseId === 'bz_triple' || baseId === 'bz_xuejian' || baseId === 'bz_dabeng') &&
         f % 3 === 0 &&
@@ -703,6 +800,20 @@ export class ActorSprite {
       ) {
         this.lastAfterimageTick = f;
         this.spawnAfterimage(-entity.facing * 10, f % 6 === 0 ? 0xff4d5a : 0xd8202a, 0.45);
+      } else if (
+        (baseId === 'sb_triple' || baseId === 'sb_ghost_flash') &&
+        f % 3 === 0 &&
+        f !== this.lastAfterimageTick
+      ) {
+        this.lastAfterimageTick = f;
+        this.spawnAfterimage(-entity.facing * 10, f % 6 === 0 ? 0xc896ff : 0x5c2e91, 0.48);
+      } else if (
+        (baseId === 'gb_guibu' || baseId === 'gb_shuangren' || baseId === 'gb_gongming_lihun') &&
+        f % 2 === 0 &&
+        f !== this.lastAfterimageTick
+      ) {
+        this.lastAfterimageTick = f;
+        this.spawnAfterimage(-entity.facing * 12, f % 4 === 0 ? 0x88f0e2 : 0x2a6f82, 0.52);
       } else if (isBackstep && f >= 2 && f <= 21 && f % 4 === 0 && f !== this.lastAfterimageTick) {
         this.lastAfterimageTick = f;
         this.spawnAfterimage(entity.facing * 6, baseId === 'bz_backstep' ? 0x8a0e16 : 0x70c8ff, 0.32);
@@ -730,16 +841,23 @@ export class ActorSprite {
     this.setFrame(anim, frame);
   }
 
-  /** 静态 / 滚筒舞台移动与纵深重排（2.5D 投影按 y 排序，z 抬高离地） */
+  /** 静态 / 滚筒舞台移动与纵深重排（2.5D 投影按 y 排序，z 抬高离地；城镇 walk 自动附带步态微起伏） */
   placeAt(x: number, y: number, z = 0): void {
+    const facing: 1 | -1 = this.body.flipX ? -1 : 1;
+    const walkKin = this.currentAnim === 'walk' && z === 0 ? walkKinematicsFor(this.currentAnimFrame, facing) : null;
+    const bobZ = walkKin ? walkKin.bobZ : 0;
+    this.walkBobZ = bobZ;
+    this.walkTiltRad = walkKin ? walkKin.tiltRad : 0;
+    this.body.setAngle(walkKin ? walkKin.angleDeg : 0);
+    this.shadow.setScale(this.shadowScale * (walkKin ? walkKin.shadowFactor : 1));
     this.body.x = x;
     this.shadow.x = x;
     this.aura.x = x;
     this.bodyPlaced.y = y;
-    this.bodyPlaced.z = z;
+    this.bodyPlaced.z = z + bobZ;
     this.shadowPlaced.y = y;
     this.auraPlaced.y = y;
-    this.auraPlaced.z = z;
+    this.auraPlaced.z = z + bobZ;
     this.projection.apply();
   }
 

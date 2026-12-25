@@ -412,12 +412,19 @@ export function berserkerIndexFor(anim: ActorAnim, frame: number): number {
   return swordmasterIndexFor(anim, frame);
 }
 
+/** 走动动画每帧持续 tick（60Hz 下 7 tick ≈ 117ms/帧，4 帧周期 ≈ 467ms，匹配实际步速防贴图滑步） */
+export const WALK_TICKS_PER_FRAME = 7;
+
+export function walkFrameIndex(stateTicks: number): number {
+  return ((Math.floor(stateTicks / WALK_TICKS_PER_FRAME) % 4) + 4) % 4;
+}
+
 /** 狂战士规则状态 + 施放阶段 + 技能 ID → 20 帧战斗动作精灵帧索引 */
 export function berserkerFrameFor(entity: CombatEntity, cast?: CastPose, gait?: 'idle' | 'walk' | 'run'): number {
   const t = entity.stateTicks;
   switch (entity.state) {
     case 'move':
-      return FRAMES.move[Math.floor(t / (gait === 'walk' ? 9 : 5)) % FRAMES.move.length]!;
+      return FRAMES.move[Math.floor(t / (gait === 'walk' ? WALK_TICKS_PER_FRAME : 5)) % FRAMES.move.length]!;
     case 'jump':
       return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
     case 'hit':
@@ -590,7 +597,7 @@ export function asuraFrameFor(entity: CombatEntity, cast?: CastPose, gait?: 'idl
   const t = entity.stateTicks;
   switch (entity.state) {
     case 'move':
-      return FRAMES.move[Math.floor(t / (gait === 'walk' ? 9 : 5)) % FRAMES.move.length]!;
+      return FRAMES.move[Math.floor(t / (gait === 'walk' ? WALK_TICKS_PER_FRAME : 5)) % FRAMES.move.length]!;
     case 'jump':
       return entity.vel.z > 40 ? FRAMES.jump : FRAMES.fall;
     case 'hit':
@@ -738,6 +745,10 @@ export function npcSheetPath(npcId: string): string {
 export const HERO_IDLE_ART_IDS = [
   'berserker',
   'asura',
+  'soul-bender',
+  'ghostblade',
+  'launcher',
+  'elementalist',
   'sword',
   'sword-female',
   'gun',

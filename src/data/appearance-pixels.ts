@@ -10,6 +10,7 @@
 import {
   ARMOR_MATERIAL_MODS,
   ARMOR_RARITY_PALETTES,
+  ARMOR_SET_PALETTES,
   AVATAR_PALETTES,
   heroAnchorFor,
   WEAPON_COSMETIC_STYLES,
@@ -29,11 +30,25 @@ export interface FrameRect {
 }
 
 type SwordmasterPose = 'preview' | 'idle' | 'walk' | 'move';
-const PALM_POINTS: Record<SwordmasterPose, readonly (readonly [number, number])[]> = {
-  move: [[79, 71], [80, 70], [81, 71], [86, 71]],
+const FAR_PALM_POINTS: Record<SwordmasterPose, readonly (readonly [number, number])[]> = {
+  move: [[124, 65], [124, 63], [124, 64], [126, 64]],
   walk: [[118, 75], [118, 70], [119, 68], [118, 70]],
   idle: [[118, 73]],
   preview: [[62, 69]],
+};
+
+const RIGHT_HAND_POINTS: Record<SwordmasterPose, readonly (readonly [number, number])[]> = {
+  move: [[79, 71], [80, 70], [81, 71], [86, 71]],
+  walk: [[91, 87], [88, 83], [83, 82], [88, 83]],
+  idle: [[84, 85]],
+  preview: [[28, 81]],
+};
+
+const ORIG_PALM_POINTS: Record<SwordmasterPose, readonly (readonly [number, number])[]> = {
+  move: RIGHT_HAND_POINTS.move,
+  walk: FAR_PALM_POINTS.walk,
+  idle: FAR_PALM_POINTS.idle,
+  preview: FAR_PALM_POINTS.preview,
 };
 
 export interface BladeSpan {
@@ -50,7 +65,11 @@ const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 function armorPaletteFor(slot: ArmorSlotAppearance, fallback?: ArmorSlotAppearance): AvatarPalette | null {
   const effective = slot.rarity ? slot : fallback?.rarity ? fallback : null;
   if (!effective || !effective.rarity) return null;
-  const base = ARMOR_RARITY_PALETTES[effective.rarity];
+  const setId = effective.setId;
+  const setPalette = setId
+    ? ARMOR_SET_PALETTES[setId] ?? (setId.startsWith('set_inherit_mojie') ? ARMOR_SET_PALETTES.set_inherit_mojie : undefined)
+    : undefined;
+  const base = setPalette ?? ARMOR_RARITY_PALETTES[effective.rarity];
   if (!base) return null;
   const mod = effective.armorType ? ARMOR_MATERIAL_MODS[effective.armorType] : null;
   if (!mod) return base;
@@ -66,26 +85,26 @@ function armorPaletteFor(slot: ArmorSlotAppearance, fallback?: ArmorSlotAppearan
       clamp255(base.secondary[2] * mod.lumaMul),
     ],
     trim: base.trim,
-    strength: Math.max(0.45, Math.min(0.92, base.strength + mod.strengthBoost)),
+    strength: Math.max(0.45, Math.min(0.95, base.strength + mod.strengthBoost)),
   };
 }
 
 function paletteColor(palette: AvatarPalette, luma: number, isWarmTrim: boolean): Rgb {
-  const shade = Math.max(0, Math.min(1, (luma - 0.11) / 0.68));
-  if (isWarmTrim || shade > 0.74) {
-    const k = isWarmTrim ? 0.55 + shade * 0.45 : 0.45 + ((shade - 0.74) / 0.26) * 0.55;
+  const shade = Math.max(0, Math.min(1, (luma - 0.11) / 0.62));
+  if (isWarmTrim || shade > 0.72) {
+    const k = isWarmTrim ? 0.6 + shade * 0.4 : 0.5 + ((shade - 0.72) / 0.28) * 0.5;
     return [
       clamp255(palette.trim[0] * k),
       clamp255(palette.trim[1] * k),
       clamp255(palette.trim[2] * k),
     ];
   }
-  const low: Rgb = [palette.primary[0] * 0.44, palette.primary[1] * 0.44, palette.primary[2] * 0.44];
-  if (shade < 0.5) {
-    const t = shade / 0.5;
+  const low: Rgb = [palette.primary[0] * 0.5, palette.primary[1] * 0.5, palette.primary[2] * 0.5];
+  if (shade < 0.48) {
+    const t = shade / 0.48;
     return [clamp255(lerp(low[0], palette.primary[0], t)), clamp255(lerp(low[1], palette.primary[1], t)), clamp255(lerp(low[2], palette.primary[2], t))];
   }
-  const t = (shade - 0.5) / 0.5;
+  const t = (shade - 0.48) / 0.52;
   return [
     clamp255(lerp(palette.primary[0], palette.secondary[0], t)),
     clamp255(lerp(palette.primary[1], palette.secondary[1], t)),
@@ -153,6 +172,7 @@ export function extractAndEraseSwordmasterBlade(
   imageWidth: number,
   rect: FrameRect,
   pose?: SwordmasterPose,
+  facing: 1 | -1 = 1,
 ): BladeSpan | null {
   const cyanPts: { x: number; y: number }[] = [];
   const cyanSet = new Set<number>();
@@ -344,15 +364,14 @@ export function extractAndEraseSwordmasterBlade(
   }
 
   if (pose) {
-    // 原图集每帧的掌心坐标。预览裁切自待机第 0 帧的 (56, 4)。
+    // 擦除原图集持剑手上的护手、柄尾及剑芯，保留手指与袖口。
     const col = Math.floor(rect.x / rect.width) % 4;
-    const points = PALM_POINTS[pose];
-    const [palmX, palmY] = points[col % points.length]!;
-    // 只清除拳头外露的护手、柄尾及剑芯，保留手指和袖口。
+    const origPoints = ORIG_PALM_POINTS[pose];
+    const [origX, origY] = origPoints[col % origPoints.length]!;
     for (let y = -14; y <= 11; y++) {
       for (let x = -15; x <= 12; x++) {
-        const lx = palmX + x;
-        const ly = palmY + y;
+        const lx = origX + x;
+        const ly = origY + y;
         if (lx < 0 || ly < 0 || lx >= rect.width || ly >= rect.height) continue;
         const i = ((rect.y + ly) * imageWidth + rect.x + lx) * 4;
         if (data[i]! > data[i + 2]! + 15) continue;
@@ -363,7 +382,37 @@ export function extractAndEraseSwordmasterBlade(
         if (erase) data[i + 3] = 0;
       }
     }
-    return { hiltX: palmX, hiltY: palmY, tipX, tipY, behindHand: true };
+
+    // 奔跑姿态无论朝右（flipX=false）还是朝左（flipX=true）均以近侧后手拖刀向后下方（朝左跑 flipX 后即剑锋朝右）。
+    // 其余姿态（preview / idle / walk）在朝左时切换到远侧右手，保持右手持剑。
+    if (pose === 'move') {
+      const [moveHiltX, moveHiltY] = RIGHT_HAND_POINTS.move[col % RIGHT_HAND_POINTS.move.length]!;
+      const moveDeg = [148, 150, 152, 148][col % 4]!;
+      const rad = (moveDeg * Math.PI) / 180;
+      const bladeLen = 54;
+      return {
+        hiltX: moveHiltX,
+        hiltY: moveHiltY,
+        tipX: moveHiltX + Math.cos(rad) * bladeLen,
+        tipY: moveHiltY + Math.sin(rad) * bladeLen,
+        behindHand: false,
+      };
+    }
+
+    const targetPoints = facing === -1 ? FAR_PALM_POINTS[pose] : RIGHT_HAND_POINTS[pose];
+    const [hiltX, hiltY] = targetPoints[col % targetPoints.length]!;
+    const behindHand = facing === -1;
+
+    const walkDeg = [36, 42, 46, 40][col % 4]!;
+    const downRad = ((pose === 'walk' ? walkDeg : 42) * Math.PI) / 180;
+    const bladeLen = 56;
+    return {
+      hiltX,
+      hiltY,
+      tipX: hiltX + Math.cos(downRad) * bladeLen,
+      tipY: hiltY + Math.sin(downRad) * bladeLen,
+      behindHand,
+    };
   }
   return { hiltX, hiltY, tipX, tipY };
 }
@@ -555,10 +604,16 @@ export function extractAndEraseHeroBlade(
   imageWidth: number,
   rect: FrameRect,
   pose?: SwordmasterPose,
+  facing: 1 | -1 = 1,
 ): BladeSpan | null {
-  if (modelId === 'swordmaster') return extractAndEraseSwordmasterBlade(data, imageWidth, rect, pose);
+  if (modelId === 'swordmaster') return extractAndEraseSwordmasterBlade(data, imageWidth, rect, pose, facing);
   if (modelId === 'sword' || modelId === 'sword-female') return extractAndEraseSwordBlade(data, imageWidth, rect);
   return null;
+}
+
+export function armorHelmetPaletteOf(appearance: ResolvedAppearance): AvatarPalette | null {
+  if (appearance.hatSet !== null) return null;
+  return armorPaletteFor(appearance.armorSlots.shoulder);
 }
 
 export function recolorHeroFramePixels(
@@ -569,12 +624,10 @@ export function recolorHeroFramePixels(
 ): void {
   const effectiveModelId = appearance.modelId || appearance.characterId;
   const anchor = heroAnchorFor(effectiveModelId, appearance.characterId);
-  const shoulderPalette = appearance.topSet
-    ? AVATAR_PALETTES[appearance.topSet]
-    : armorPaletteFor(appearance.armorSlots.shoulder, appearance.armorSlots.top);
   const topPalette = appearance.topSet
     ? AVATAR_PALETTES[appearance.topSet]
     : armorPaletteFor(appearance.armorSlots.top);
+  const shoulderPalette = topPalette;
   const beltPalette = appearance.topSet
     ? AVATAR_PALETTES[appearance.topSet]
     : armorPaletteFor(appearance.armorSlots.belt, appearance.armorSlots.top);
@@ -653,7 +706,7 @@ export function recolorHeroFramePixels(
       }
 
       if (isSkinPixel(r, g, b, ry)) continue;
-      if (ry < 0.3 && luma > 0.42 && sat < 0.28) continue;
+      if (ry < anchor.cutTop && luma > 0.42 && sat < 0.28) continue;
 
       if (ry < anchor.cutTop - 0.02) continue;
 

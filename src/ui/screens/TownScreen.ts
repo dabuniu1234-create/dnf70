@@ -75,6 +75,7 @@ export interface TownScreenOptions extends ScreenOptions {
   onOpenCodex?: () => void;
   onOpenEnhance?: () => void;
   onOpenCashShop?: () => void;
+  onAdvanceClass?: (nextClassId: CharacterId) => { ok: boolean; reason?: string } | void;
   /** 流程面板（背包 / 技能窗 / 图鉴）开着时为 true：城镇不再响应 Esc / Enter，交给面板 */
   overlayOpen?: () => boolean;
 }
@@ -234,6 +235,13 @@ export function showTownScreen(options: TownScreenOptions): TownScreenHandle {
         ? () => {
             closeNpcDialog();
             options.onOpenEnhance?.();
+          }
+        : undefined,
+      onAdvanceClass: options.onAdvanceClass
+        ? (nextClassId) => {
+            const res = options.onAdvanceClass?.(nextClassId);
+            if (!res || res.ok) closeNpcDialog();
+            return res;
           }
         : undefined,
       // 修炼场：复用城镇「选图 → 进入」的同一条路（进训练场、扣 0 疲劳）

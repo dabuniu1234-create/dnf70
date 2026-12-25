@@ -402,6 +402,10 @@ const EPIC12_WEAPON_BY_CLASS: Readonly<Record<LegacyCharacterId, { itemId: strin
   swordmaster: { itemId: 'ss_qiannian', enchantId: 'ench_weapon_light' },
   berserker: { itemId: 'ss_duanhun', enchantId: 'ench_weapon_str_30' },
   asura: { itemId: 'ss_wuying', enchantId: 'ench_weapon_light' },
+  'soul-bender': { itemId: 'wp_guiming', enchantId: 'ench_top_int_38' },
+  ghostblade: { itemId: 'wp_mingying', enchantId: 'ench_weapon_str_30' },
+  launcher: { itemId: 'wp_zhurong', enchantId: 'ench_weapon_str_30' },
+  elementalist: { itemId: 'wp_xingchen', enchantId: 'ench_top_int_38' },
 });
 
 const EPIC12_ARMOR_SLOTS: readonly { slot: EquipSlot; itemId: string; enchantId?: string }[] = [
@@ -446,7 +450,8 @@ export function createEpic12Bag(characterId: CharacterId, saveId = characterId a
   bag.equipFromBag(weaponInst.uid, 'weapon');
 
   for (const entry of EPIC12_ARMOR_SLOTS) {
-    const enchantId = characterId === 'asura' && entry.slot === 'top' ? 'ench_top_int_38' : entry.enchantId;
+    const isIntClass = characterId === 'asura' || characterId === 'soul-bender' || characterId === 'elementalist';
+    const enchantId = isIntClass && entry.slot === 'top' ? 'ench_top_int_38' : entry.enchantId;
     const inst = bag.add(entry.itemId, { enhance: 12, enchantId, bound: true });
     bag.equipFromBag(inst.uid, entry.slot);
   }

@@ -23,6 +23,7 @@ import { modelIdFor } from './characters/careers';
 import {
   extractAndEraseHeroBlade,
   extractAndEraseSwordmasterBlade,
+  armorHelmetPaletteOf,
   recolorHeroFramePixels,
 } from './appearance-pixels';
 import { createEpic12Bag } from '../ui/inventory-data';
@@ -90,7 +91,7 @@ describe('统一角色外观解析与换装', () => {
     const blueTop = bag.list().find((item) => item.itemId === 'ar_blue60_heavy_top')!;
     bag.equipFromBag(blueTop.uid, 'top');
     const blueApp = resolveAppearance('swordmaster', bag, wardrobe);
-    expect(blueApp.armorSlots.top).toEqual({ rarity: 'blue', armorType: '重甲' });
+    expect(blueApp.armorSlots.top).toMatchObject({ rarity: 'blue', armorType: '重甲' });
     expect(blueApp.bodyKey).not.toBe(unarmed.bodyKey);
 
     // 穿全套苍穹之翼（天1）再混搭夏日下装并单卸帽子
@@ -287,7 +288,7 @@ describe('统一角色外观解析与换装', () => {
     expect(data[(50 * w + 60) * 4 + 3]).toBe(255);
   });
 
-  it('剑魂预览把握点移至掌心，擦除原护手和柄尾并保留手指', () => {
+  it('剑魂预览握持在右手掌心（near hand），同时擦除原左手护手和柄尾并保留手指', () => {
     const data = new Uint8ClampedArray(102 * 134 * 4);
     const pixel = (x: number, y: number) => (y * 102 + x) * 4;
     for (let t = 0; t < 50; t++) data.set([0, 236, 255, 255], pixel(68 + Math.floor(t / 2), 58 - t));
@@ -295,7 +296,7 @@ describe('统一角色外观解析与换装', () => {
     data.set([80, 90, 120, 255], pixel(60, 76));
     data.set([210, 150, 118, 255], pixel(64, 69));
     const span = extractAndEraseHeroBlade('swordmaster', data, 102, { x: 0, y: 0, width: 102, height: 134 }, 'preview');
-    expect(span).toMatchObject({ hiltX: 62, hiltY: 69, behindHand: true });
+    expect(span).toMatchObject({ hiltX: 28, hiltY: 81, behindHand: false });
     expect(data[pixel(66, 62) + 3]).toBe(0);
     expect(data[pixel(60, 76) + 3]).toBe(0);
     expect(data[pixel(64, 69) + 3]).toBe(255);
@@ -367,5 +368,116 @@ describe('统一角色外观解析与换装', () => {
       expect(anchor.headDy).toBeLessThan(-70);
       expect(Number.isFinite(anchor.runHeadDx)).toBe(true);
     }
+  });
+
+  it('剑魂在 preview / idle / walk 姿态下返回剑锋朝右下方的 BladeSpan', () => {
+    const w = 192;
+    const h = 144;
+    for (const pose of ['preview', 'idle', 'walk'] as const) {
+      const buf = new Uint8ClampedArray(w * h * 4);
+      for (let y = 30; y <= 120; y++) {
+        for (let x = 70; x <= 115; x++) {
+          const i = (y * w + x) * 4;
+          buf[i] = 80;
+          buf[i + 1] = 80;
+          buf[i + 2] = 95;
+          buf[i + 3] = 255;
+        }
+      }
+      for (let t = 0; t <= 44; t++) {
+        const bx = 118 + Math.round(t * 0.45);
+        const by = 70 - t;
+        const i = (by * w + bx) * 4;
+        buf[i] = 45;
+        buf[i + 1] = 215;
+        buf[i + 2] = 248;
+        buf[i + 3] = 255;
+      }
+      const spanRight = extractAndEraseSwordmasterBlade(buf.slice(), w, { x: 0, y: 0, width: w, height: h }, pose, 1);
+      expect(spanRight).not.toBeNull();
+      expect(spanRight!.tipX).toBeGreaterThan(spanRight!.hiltX);
+      expect(spanRight!.tipY).toBeGreaterThan(spanRight!.hiltY);
+      expect(spanRight!.hiltX).toBeLessThan(96);
+      expect(spanRight!.behindHand).toBe(false);
+
+      const spanLeft = extractAndEraseSwordmasterBlade(buf.slice(), w, { x: 0, y: 0, width: w, height: h }, pose, -1);
+      expect(spanLeft).not.toBeNull();
+      expect(spanLeft!.hiltX).toBe(pose === 'preview' ? 62 : 118);
+      expect(spanLeft!.behindHand).toBe(true);
+    }
+    // move 姿态：朝右用近侧右手，朝左用远侧手（flipX 后仍是右手），且剑锋均斜向后下方
+    const moveBuf = new Uint8ClampedArray(w * h * 4);
+    for (let t = 0; t <= 44; t++) {
+      const bx = 76 - t;
+      const by = 72 + Math.round(t * 0.7);
+      const i = (by * w + bx) * 4;
+      moveBuf[i] = 45;
+      moveBuf[i + 1] = 215;
+      moveBuf[i + 2] = 248;
+      moveBuf[i + 3] = 255;
+    }
+    const mRight = extractAndEraseSwordmasterBlade(moveBuf.slice(), w, { x: 0, y: 0, width: w, height: h }, 'move', 1);
+    const mLeft = extractAndEraseSwordmasterBlade(moveBuf.slice(), w, { x: 0, y: 0, width: w, height: h }, 'move', -1);
+    expect(mRight).toMatchObject({ hiltX: 79, hiltY: 71, behindHand: false });
+    expect(mLeft).toMatchObject({ hiltX: 79, hiltY: 71, behindHand: false });
+    expect(mRight!.tipX).toBeLessThan(mRight!.hiltX);
+    expect(mRight!.tipY).toBeGreaterThan(mRight!.hiltY);
+    expect(mLeft!.tipX).toBeLessThan(mLeft!.hiltX);
+    expect(mLeft!.tipY).toBeGreaterThan(mLeft!.hiltY);
+  });
+
+  it('穿戴星辉战甲时在头部解析头盔配色，并将手臂/胸甲染为绯红金边且不污染轮廓外像素', () => {
+    const bag = createEpic12Bag('swordmaster');
+    const wardrobe = createInitialWardrobeState();
+    const app = resolveAppearance('swordmaster', bag, wardrobe);
+    expect(app.armorSlots.top.setId).toBe('set_ss_dawn_armor');
+    expect(app.bodyKey).toContain('set_ss_dawn_armor');
+    expect(armorHelmetPaletteOf(app)).not.toBeNull();
+
+    const withHat = resolveAppearance('swordmaster', bag, wardrobe, { hat: 'sky1' });
+    expect(armorHelmetPaletteOf(withHat)).toBeNull();
+
+    const w = 100;
+    const h = 120;
+    const buf = new Uint8ClampedArray(w * h * 4);
+    for (let y = 10; y <= 110; y++) {
+      for (let x = 35; x <= 65; x++) {
+        const i = (y * w + x) * 4;
+        buf[i] = 140;
+        buf[i + 1] = 142;
+        buf[i + 2] = 148;
+        buf[i + 3] = 255;
+      }
+    }
+    recolorHeroFramePixels(buf, w, { x: 0, y: 0, width: w, height: h }, app);
+    // 上身/手臂区域应呈绯红主导色（R > B + 40）
+    const armChestIdx = (38 * w + 38) * 4;
+    expect(buf[armChestIdx]!).toBeGreaterThan(buf[armChestIdx + 2]! + 40);
+    // 轮廓外像素必须保持完全透明（无跑动横条残影）
+    const outsideIdx = (60 * w + 10) * 4;
+    expect(buf[outsideIdx + 3]).toBe(0);
+
+    // 仅穿戴头盔（卸下上衣）时，只解析头盔配色，绝不把肩膀/上衣染红
+    const helmOnlyBag = createEpic12Bag('swordmaster');
+    helmOnlyBag.unequipToBag('top');
+    const helmOnlyApp = resolveAppearance('swordmaster', helmOnlyBag, wardrobe);
+    expect(helmOnlyApp.armorSlots.shoulder.setId).toBe('set_ss_dawn_armor');
+    expect(helmOnlyApp.armorSlots.top.setId).toBeNull();
+    expect(armorHelmetPaletteOf(helmOnlyApp)).not.toBeNull();
+    const helmOnlyBuf = new Uint8ClampedArray(w * h * 4);
+    for (let y = 10; y <= 110; y++) {
+      for (let x = 35; x <= 65; x++) {
+        const i = (y * w + x) * 4;
+        helmOnlyBuf[i] = 140;
+        helmOnlyBuf[i + 1] = 142;
+        helmOnlyBuf[i + 2] = 148;
+        helmOnlyBuf[i + 3] = 255;
+      }
+    }
+    recolorHeroFramePixels(helmOnlyBuf, w, { x: 0, y: 0, width: w, height: h }, helmOnlyApp);
+    const helmOnlyTorso = (38 * w + 38) * 4;
+    expect(helmOnlyBuf[helmOnlyTorso]).toBe(140);
+    expect(helmOnlyBuf[helmOnlyTorso + 1]).toBe(142);
+    expect(helmOnlyBuf[helmOnlyTorso + 2]).toBe(148);
   });
 });

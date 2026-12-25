@@ -9,11 +9,19 @@ import type { SkillDef } from '../../sim/combat/skills';
 import { SWORDMASTER_SKILLS } from './swordmaster';
 import { BERSERKER_ALL_SKILL_DEFS } from '../characters/berserker';
 import { ASURA_SKILLS } from '../characters/asura';
+import { SOUL_BENDER_SKILLS } from '../characters/soul-bender';
+import { GHOSTBLADE_SKILLS } from '../characters/ghostblade';
+import { LAUNCHER_SKILLS } from '../characters/launcher';
+import { ELEMENTALIST_SKILLS } from '../characters/elementalist';
 import { BASE_PROFESSION_SKILLS } from './base';
 
 export { SWORDMASTER_SLOTS, SWORDMASTER_BASIC } from './swordmaster';
 export { BERSERKER_SLOTS, BERSERKER_BASIC } from '../characters/berserker';
 export { ASURA_SLOTS, ASURA_BASIC } from '../characters/asura';
+export { SOUL_BENDER_SLOTS, SOUL_BENDER_BASIC } from '../characters/soul-bender';
+export { GHOSTBLADE_SLOTS, GHOSTBLADE_BASIC } from '../characters/ghostblade';
+export { LAUNCHER_SLOTS, LAUNCHER_BASIC } from '../characters/launcher';
+export { ELEMENTALIST_SLOTS, ELEMENTALIST_BASIC } from '../characters/elementalist';
 export { BASE_PROFESSION_SKILLS, BASE_PROFESSION_SLOTS_BY_ID, BASE_PROFESSION_SKILL_IDS_BY_ID } from './base';
 
 /** 全职业通用后跳（真实抛物线跳跃 + 后移 1.5 身位 = 90px，提速 1/4 后总演出 32 帧 ≈ 0.53s） */
@@ -34,6 +42,10 @@ export const ALL_SKILLS: readonly SkillDef[] = [
   ...SWORDMASTER_SKILLS,
   ...BERSERKER_ALL_SKILL_DEFS,
   ...ASURA_SKILLS,
+  ...SOUL_BENDER_SKILLS,
+  ...GHOSTBLADE_SKILLS,
+  ...LAUNCHER_SKILLS,
+  ...ELEMENTALIST_SKILLS,
   ...BASE_PROFESSION_SKILLS,
 ];
 

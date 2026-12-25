@@ -55,16 +55,15 @@ function uploadTexture(scene: Phaser.Scene, key: string, px: Px, tone?: 'backgro
   if (tone) toneDungeonPixels(image.data, px.width, tone === 'floor');
   texture.context.putImageData(image, 0, 0);
   texture.refresh();
-  texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
 }
 
 function skyBucket(height: number): number {
   return Math.max(128, Math.ceil(height / 64) * 64);
 }
 
-/** 端游黄金游戏逻辑视野（16:9，1080p 下精确 2.0× 高清缩放）：人物大而清晰、地板宽阔、底部 HUD 仅占 ~10% 不挡实战 */
-const GAMEPLAY_TARGET_WIDTH = 960;
-const GAMEPLAY_TARGET_HEIGHT = 540;
+/** 游戏逻辑参考视口（1280×720 下 1:1 像素锐利呈现，高分屏按比例整数/适度缩放，不虚糊、不遮挡战斗视野） */
+const GAMEPLAY_TARGET_WIDTH = 1280;
+const GAMEPLAY_TARGET_HEIGHT = 720;
 
 /**
  * 边缘触发推屏镜头（告别强制居中防头晕）：
@@ -99,7 +98,7 @@ export function textResolutionFor(scene: Phaser.Scene): number {
 export function applyGameplayZoom(scene: Phaser.Scene): void {
   // 左上角作镜头原点，让地面、固定视差层和交互区共用同一套世界坐标。
   const { width, height } = scene.scale;
-  const zoom = Math.max(1, Math.min(2.6, width / GAMEPLAY_TARGET_WIDTH, height / GAMEPLAY_TARGET_HEIGHT));
+  const zoom = Math.max(1, Math.min(2, width / GAMEPLAY_TARGET_WIDTH, height / GAMEPLAY_TARGET_HEIGHT));
   const camera = scene.cameras.main;
   camera.setOrigin(0, 0);
   const changed = camera.zoom !== zoom;
@@ -194,7 +193,6 @@ export class PixelStage {
     toneDungeonPixels(image.data, source.width, floor);
     ctx.putImageData(image, 0, 0);
     texture.refresh();
-    texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return toned;
   }
 
@@ -303,20 +301,20 @@ export class PixelStage {
       const floor = this.scene.textures.get(stageFloorKey(this.theme.id)).getSourceImage();
       const floorSrcH = floor.height;
       const train = /^((ghost|pirates)-train|painful-village|creeping-city|goblin-kingdom)/.test(this.theme.id);
+      const town = this.theme.id === 'town';
       // 列车每间只有一幅全景。铺满可视区域，视差移动只使用画面两侧的余量。
       // 领主镜头横移时，地板跟随人物，远景按视差移动，避免露出重复的贴图边缘。
       const extra = focusX > 0 ? this.cameraTravel : 0;
-      // 非列车背景墙（如修炼道场/城镇 512px）在紧凑端游视野下按比例贴合 groundY，完整保留灯笼/旗帜/屋顶不裁头也不露废天空
+      // 城镇 3100×512 与世界宽度 1:1 对齐以保证 NPC 门面锁定；其余非列车背景墙按比例贴合 groundY
       const backdropScale = train
         ? Math.max((width + extra * .35) / backdrop.width, groundY / backdrop.height)
-        : backdrop.height > groundY * 1.12
+        : !town && backdrop.height > groundY * 1.12
           ? Math.max(0.58, (groundY + 16) / backdrop.height)
           : 1;
       const backdropH = Math.ceil(backdrop.height * backdropScale);
       const floorScale = train ? Math.max(1, (width + extra) / floor.width) : 1;
       this.backdropTravel = Math.max(0, Math.floor(backdrop.width - width / backdropScale));
       this.floorTravel = Math.max(0, Math.floor(floor.width - width / floorScale));
-      const town = this.theme.id === 'town';
       const backdropTop = groundY - backdropH;
       const visibleFloor = Math.max(0, height - groundY);
       const floorHeight = town || train || visibleFloor <= floorSrcH + 80 ? visibleFloor : Math.min(visibleFloor, floorSrcH);
@@ -362,10 +360,15 @@ export class PixelStage {
         this.artBackdrop.setTilePosition(Math.round(this.backdropTravel / 2 + (progress - .5) * pan), 0);
         this.artFloor.setTilePosition(Math.min(this.floorTravel, Math.max(0, floorOffset / this.artFloor.tileScaleX)), 0);
       } else {
-        this.artBackdrop.setTilePosition(backdropOffset, 0);
-        this.artFloor.setTilePosition(floorOffset, 0);
+        const backdropScaleX = this.artBackdrop.tileScaleX || 1;
+        const floorScaleX = this.artFloor.tileScaleX || 1;
+        this.artBackdrop.setTilePosition(Math.round(backdropOffset / backdropScaleX), 0);
+        this.artFloor.setTilePosition(Math.round(floorOffset / floorScaleX), 0);
       }
-      this.townSky?.setTilePosition(backdropOffset, 0);
+      if (this.townSky) {
+        const skyScaleX = this.townSky.tileScaleX || 1;
+        this.townSky.setTilePosition(Math.round(backdropOffset / skyScaleX), 0);
+      }
     } else {
       this.far.setTilePosition(Math.round(scrollX * PARALLAX.far), 0);
       this.mid.setTilePosition(Math.round(scrollX * PARALLAX.mid), 0);
